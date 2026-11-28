@@ -3355,9 +3355,6 @@ impl Parser {
             format!("{prefix}{name}")
         };
         if self.take("::") {
-            if type_only && !prefix.is_empty() {
-                return Err(Diagnostic::new(span, "E_IMPORT", "self must begin a use path or terminate a grouped leaf"));
-            }
             return self.use_tree(format!("{path}::"), public, span);
         }
         let explicit_alias = self.take("as");

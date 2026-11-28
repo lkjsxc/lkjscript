@@ -1186,7 +1186,6 @@ impl<'a> Resolver<'a> {
         } else {
             let mut found = macro_found;
             for slot in 0usize..2usize {
-                if slot == 1usize && import.type_only { continue; }
                 let ns = if slot == 0usize { Namespace::Type } else { Namespace::Value };
                 let resolved = match self.path(scope, &import.path, ns, import.span, false) {
                     // An accessible macro does not import an inaccessible ordinary twin.

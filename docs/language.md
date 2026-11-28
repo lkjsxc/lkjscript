@@ -1509,7 +1509,9 @@ macros without copying their definitions. A textual definition can be exposed
 with `pub(crate) use name;`, imported with `use crate::macros::{name as alias};`,
 and invoked by the imported name or an accessible module path. Nested groups,
 module aliases, explicit roots, glob reexports and block-local imports use the
-same source bindings. A grouped `self` leaf imports only the type namespace.
+same source bindings. A grouped `self` leaf never imports a macro; for ordinary
+names it keeps binding every namespace of the named item, and a `self` segment
+inside a path stays transparent, as before (both are lkjscript extensions).
 Private, parent, crate and ancestor-restricted visibility apply at every path
 component; a reexport cannot widen the imported binding. A nonexported textual
 macro can be reexported within its crate; public reexports require an exported

@@ -1,6 +1,0 @@
-// expect: reject E_IMPORT
-// witness: {"root":true,"rustAccept":false}
-// rust-error: `self` in paths can only be used in start position or last position
-mod a {macro_rules! m {()=>{42};} pub(crate) use m;}
-use crate::a::self::m;
-fn probe()->i32 {m!()}
