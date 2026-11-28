@@ -1112,7 +1112,12 @@ impl Parser {
                     "type" => matches!(following, "=" | ":" | "<"),
                     _ => matches!(following, "{" | ":" | "<"),
                 };
-                if plain { return (vec![identifier_name(&self.tokens[at + 1usize].text).to_string()], true, true); }
+                if plain {
+                    let empty_coherence = head == "static" && at == start
+                        && matches!(kind, "item" | "statement")
+                        && self.literal_static_footprint(start, end);
+                    return (vec![identifier_name(&self.tokens[at + 1usize].text).to_string()], true, !empty_coherence);
+                }
             }
             return (Vec::new(), true, true);
         }

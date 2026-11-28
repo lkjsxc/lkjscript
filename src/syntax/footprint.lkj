@@ -1,5 +1,5 @@
-//! A refused match can have a known empty declaration/coherence footprint.
-//! This is a syntax fact, never admission of its expressions or their effects.
+//! Refused literal tables and matches can have a known declaration footprint.
+//! These are syntax facts, never admission of static storage or expressions.
 use super::*;
 
 fn plain(path: &Path) -> bool {
@@ -10,7 +10,59 @@ fn contains(outer: Span, inner: Span) -> bool {
     outer.file == inner.file && outer.start <= inner.start && inner.end <= outer.end
 }
 
+fn literal_symbol(token: &Token, spelling: &str) -> bool {
+    token.kind == TokenKind::Symbol && token.text == spelling
+}
+
 impl Parser {
+    // The pinned tables need a declaration-footprint fact, not static storage.
+    // Recognize their complete authored token grammar without parsing, expanding
+    // or resolving anything. The refused binding and all original causes remain.
+    pub(super) fn literal_static_footprint(&self, start: usize, end: usize) -> bool {
+        if start >= end || end > self.tokens.len() || self.fragment || self.expansion.is_some() {
+            return false;
+        }
+        // Recovery may split an unknown attribute or malformed qualifier just
+        // before its declaration. That unclosed prefix is still part of the
+        // authored owner; whitespace/comments do not make a fresh table item.
+        if start > 0usize {
+            let previous = &self.tokens[start - 1usize];
+            if !literal_symbol(previous, ";") && !literal_symbol(previous, "}")
+                && self.recovery.iter().any(|failure| failure.scope == self.scope
+                    && failure.block == self.block && failure.span.file == previous.span.file
+                    && failure.span.end == previous.span.end) { return false; }
+        }
+        let tokens = &self.tokens[start..end];
+        if tokens.len() < 13usize || tokens.iter().any(|token|
+            self.documentation.contains_key(&token.span.start)) { return false; }
+        if tokens[0usize].kind != TokenKind::Ident || tokens[0usize].text != "static"
+            || tokens[1usize].kind != TokenKind::Ident
+            || !recovery_binding_name(&tokens[1usize].text)
+            || !literal_symbol(&tokens[2usize], ":")
+            || !literal_symbol(&tokens[3usize], "&")
+            || !literal_symbol(&tokens[4usize], "[")
+            || !literal_symbol(&tokens[5usize], "&")
+            || tokens[6usize].kind != TokenKind::Ident || tokens[6usize].text != "str"
+            || !literal_symbol(&tokens[7usize], "]")
+            || !literal_symbol(&tokens[8usize], "=")
+            || !literal_symbol(&tokens[9usize], "&")
+            || !literal_symbol(&tokens[10usize], "[") { return false; }
+        let mut at = 11usize;
+        if !literal_symbol(&tokens[at], "]") {
+            loop {
+                if tokens[at].kind != TokenKind::String { return false; }
+                at += 1usize;
+                if at == tokens.len() { return false; }
+                if literal_symbol(&tokens[at], "]") { break; }
+                if !literal_symbol(&tokens[at], ",") { return false; }
+                at += 1usize;
+                if at == tokens.len() { return false; }
+                if literal_symbol(&tokens[at], "]") { break; }
+            }
+        }
+        at += 1usize;
+        at + 1usize == tokens.len() && literal_symbol(&tokens[at], ";")
+    }
     // Wait until ordinary parsing has published enclosing blocks and parameters.
     // Immediate recovery cannot distinguish a local from an unresolved arm path.
     pub(super) fn complete_match_footprints(&mut self) {

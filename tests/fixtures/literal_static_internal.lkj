@@ -1,0 +1,97 @@
+
+// Appended to a disposable compiler main after its normal main is removed.
+fn literal_static_internal_source(text: &str, debug: bool) -> source::SourceReport {
+    let mut configuration = ast::BuildConfiguration::default();
+    configuration.debug_assertions = debug;
+    source::parse_bundle_report(&source::SourceBundle {
+        root: "case.lkj".to_string(), library: None, configuration,
+        files: vec![source::SourceInput { path: "case.lkj".to_string(), text: text.to_string() }],
+    })
+}
+fn literal_static_internal_table(index: usize) -> String {
+    match index {
+        0usize => "A".to_string(), 1usize => "B".to_string(), 2usize => "C".to_string(),
+        3usize => "D".to_string(), 4usize => "E".to_string(), _ => panic!("unexpected table index"),
+    }
+}
+fn literal_static_internal_rows(report: &partial_check::Report, coherence: Option<usize>) {
+    let expected = if coherence.is_some() { (1usize, 6usize, 0usize) } else { (2usize, 5usize, 0usize) };
+    assert_eq!((report.checked, report.blocked, report.rejected), expected);
+    let value = std::json::parse(report.text[16usize..].as_bytes()).unwrap();
+    let rows = value.get("items").unwrap().as_array().unwrap();
+    assert_eq!(rows.len(), 7usize);
+    let mut seen = [false; 7usize];
+    for row in rows {
+        let name = row.get("name").unwrap().as_str().unwrap();
+        let index = match name {
+            "value" => 0usize, "probe" => 1usize,
+            "dependent_a" => 2usize, "dependent_b" => 3usize, "dependent_c" => 4usize,
+            "dependent_d" => 5usize, "dependent_e" => 6usize,
+            _ => panic!("unexpected item name"),
+        };
+        assert!(!seen[index]); seen[index] = true;
+        if name == "probe" || name == "value" && coherence.is_none() {
+            assert_eq!(row.get("status").unwrap().as_str().unwrap(), "checked");
+            continue;
+        }
+        assert_eq!(row.get("status").unwrap().as_str().unwrap(), "blocked");
+        let cause = row.get("cause").unwrap();
+        assert_eq!(cause.get("path").unwrap().as_str().unwrap(), "case.lkj");
+        assert_eq!(cause.get("code").unwrap().as_str().unwrap(), "E_UNSUPPORTED");
+        assert_eq!(cause.get("column").unwrap().as_usize().unwrap(), 1usize);
+        if name == "value" {
+            assert_eq!(cause.get("line").unwrap().as_usize().unwrap(), 3usize + coherence.unwrap());
+            assert_eq!(row.get("reason").unwrap().as_str().unwrap(), "implementation coherence depends on refused source");
+        } else {
+            let table = literal_static_internal_table(index - 2usize);
+            assert_eq!(cause.get("line").unwrap().as_usize().unwrap(), index + 1usize);
+            assert_eq!(row.get("reason").unwrap().as_str().unwrap(),
+                format!("blocked name lookup {table}; refused source may change its binding"));
+        }
+    }
+    for index in 0usize..7usize { assert!(seen[index]); }
+}
+fn literal_static_internal_coherence(debug: bool) -> usize {
+    let text = "struct Item;\nimpl Item { fn value(&self) -> i64 { 42 } }\nstatic A: &[&str] = &[\"a\"];\nstatic B: &[&str] = &[\"b\", \"b2\"];\nstatic C: &[&str] = &[];\nstatic D: &[&str] = &[\"d\",];\nstatic E: &[&str] = &[\"e\"];\nfn dependent_a() -> i64 { let _ = A; 42 }\nfn dependent_b() -> i64 { let _ = B; 42 }\nfn dependent_c() -> i64 { let _ = C; 42 }\nfn dependent_d() -> i64 { let _ = D; 42 }\nfn dependent_e() -> i64 { let _ = E; 42 }\nfn probe() -> i64 { 42 }\n";
+    let mut report = literal_static_internal_source(text, debug);
+    assert_eq!(report.recovery.len(), 5usize);
+    assert_eq!(report.diagnostics.len(), 5usize);
+    let original = report.recovery.clone();
+    for (index, failure) in report.recovery.iter().enumerate() {
+        assert!(failure.namespace); assert!(!failure.coherence);
+        assert_eq!(failure.names.len(), 1usize);
+        assert_eq!(failure.names[0usize], literal_static_internal_table(index));
+        assert_eq!(failure.kind, "item"); assert_eq!(failure.scope, 0usize); assert!(failure.block.is_none());
+        assert_eq!(failure.diagnostic.code, "E_UNSUPPORTED");
+        assert_eq!(failure.diagnostic.message, "unsupported construct: static");
+        assert_eq!(failure.span.line, index + 3usize); assert_eq!(failure.span.column, 1usize);
+        assert!(text[failure.span.start..failure.span.end].starts_with("static "));
+        assert!(text[failure.span.start..failure.span.end].ends_with(';'));
+    }
+    let admitted = partial_check::analyze(&report);
+    literal_static_internal_rows(&admitted, None);
+    let mut count = 1usize;
+    for index in 0usize..5usize {
+        report.recovery[index].coherence = true;
+        let restored = partial_check::analyze(&report);
+        literal_static_internal_rows(&restored, Some(index));
+        report.recovery[index].coherence = false;
+        for (at, failure) in report.recovery.iter().enumerate() {
+            assert_eq!(failure.span, original[at].span); assert_eq!(failure.scope, original[at].scope);
+            assert_eq!(failure.block, original[at].block); assert_eq!(failure.kind, original[at].kind);
+            assert_eq!(failure.names, original[at].names); assert_eq!(failure.namespace, original[at].namespace);
+            assert_eq!(failure.coherence, original[at].coherence);
+            assert_eq!(failure.diagnostic, original[at].diagnostic);
+        }
+        count += 1usize;
+    }
+    assert_eq!(partial_check::analyze(&report).text, admitted.text);
+    count + 1usize
+}
+pub fn main() -> usize {
+    let mut count = syntax::literal_static_predicate_tests();
+    for debug in vec![false, true] {
+        count += literal_static_internal_coherence(debug);
+    }
+    count
+}

@@ -1295,6 +1295,20 @@ arena and prior provenance state is restored before publishing that diagnostic
 fact. This does not grant static storage, unsafe code, ambient output, unchecked
 IR, execution or checked editing of the whole refused source.
 
+Source `static` declarations remain unsupported. A complete bare declaration
+`static NAME: &[&str] = &[string literals];` can nevertheless prove an empty
+coherence footprint. Its exact name remains namespace poison, its original cause
+and owner span remain, and references to it stay blocked. The compiler inspects
+real token kinds through the final semicolon without parsing, expanding or
+resolving anything. Empty arrays, ordinary comments, raw binding names, escaped
+strings and a single trailing comma fit this syntax fact. Attributes, attached
+outer documentation, visibility/qualifiers, opaque fragments, other types,
+nonliteral initializers and malformed boundaries retain uncertainty. An unclosed
+previous refusal prevents treating its following static suffix as a fresh owner.
+Block-local tables retain lexical poison and unconditional containing-function
+overlap; trait/implementation members remain conservative. This proves absence
+of competing implementations, not type validity or static storage.
+
 The independent population covers scalar constants, primitive and view types,
 tuples, arrays, ordinary local control flow and direct calls to eligible source
 or library functions. Plain generic parameters use ordinary rigid checking.

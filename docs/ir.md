@@ -424,6 +424,11 @@ once. `exact` preserves the selected referent; `bound` permits a descendant.
 actual arguments' provenance through the declared contract. A local owner or
 temporary reference carrier cannot become an escaping view's origin.
 
+This is an origin contract, not a general module-data declaration. The current
+`text` operation creates immutable UTF-8 text or an exact-length byte array;
+there is no typed static-cell/aggregate-data operation. Constant expansion cannot
+provide a unique static address or promote a local array of references.
+
 An opaque source callable returning argument-derived views lowers to ordinary
 closure storage and calls with these same leaf contracts. The frontend checks
 that concrete closure origins fit the advertised source signature. The

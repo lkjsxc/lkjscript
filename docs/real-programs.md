@@ -2058,14 +2058,83 @@ actual checked-edit commands retain the original capability refusal. Slow
 compiler-in-interpreter replay and Rust context witnesses run in witness/check.sh;
 the serialized native gate adds only the bounded native suite.
 
-The next measured shape is five immutable borrowed-string-array statics in
-html5ever tree_builder/data.lkj at lines 15, 72, 78, 81 and 86. A later slice may
-prove only empty coherence from their complete types and initializers, retaining
-each exact name as namespace poison and the unsupported-static refusal. Unknown
-producers, mutable/qualified declarations, attributes and malformed extents need
-separate proof. No static storage or initializer execution is introduced here.
+This checkpoint exposed the five immutable borrowed-string-array statics in
+html5ever tree_builder/data.lkj. The following slice measures their empty
+coherence footprint while retaining static refusals.
 
 Raw input inventories, exact commands, paired outputs, full changed rows and
 verification logs are in
 `/home/coder/.local/state/crew-m3/reports/lkjscript-match-footprint-pro/`.
 Lead owns tools/check.sh at integration; this slice does not run that full gate.
+
+#### Literal string table declaration footprints
+
+All five pinned html5ever tables have the complete authored form
+`static NAME: &[&str] = &[string literals];`. The compiler now proves that this
+syntax introduces no competing implementation. Each exact declared name remains
+namespace poison, every original refusal and owner extent remains, and no static
+initializer is checked or executed. Only the coherence flag becomes false.
+
+| Table | Source lines | Exact bytes | String literals |
+| --- | --- | --- | ---: |
+| QUIRKY_PUBLIC_PREFIXES | 15–70 | [640, 3092) | 54 |
+| QUIRKY_PUBLIC_MATCHES | 72–76 | [3094, 3237) | 3 |
+| QUIRKY_SYSTEM_MATCHES | 78–79 | [3239, 3347) | 1 |
+| LIMITED_QUIRKY_PUBLIC_PREFIXES | 81–84 | [3349, 3487) | 2 |
+| HTML4_PUBLIC_PREFIXES | 86–89 | [3489, 3618) | 2 |
+
+Every table belongs to module scope 36 in
+`providers/html5ever-0.39.0/src/tree_builder/data.lkj`. The proof is a pure
+inspection of actual token kinds and complete delimiters. Strings containing
+keywords, punctuation or declaration text remain data. Visibility, qualifiers,
+attributes, attached outer documentation, opaque fragments, all other type/value
+shapes and malformed extents remain conservative. An immediately preceding
+unclosed refused prefix prevents certifying a split declaration suffix. Member
+recovery keeps its existing coherence override; a block-local table retains
+lexical namespace poison and full containing-function refusal.
+
+This slice chose the explicitly bounded recovery proof after inspecting genuine
+static support. IR `from static` is an origin contract; the existing `text`
+operation stores only UTF-8 text or byte arrays. Stable scalar cells and arrays of
+string/slice descriptors need typed module data, declaration identity, independent
+checker/interpreter rules and native data relocations. Expanding a static as a
+constant would not supply those semantics. Even the equivalent borrowed-string
+array constant currently reaches the owned-array reference-storage refusal.
+
+The paired census retains every original ordinary diagnostic byte, all 54
+previously checked complete objects, all 7,140 ordered identities and all 5,550
+tombstone identities. Exactly ten tombstones change: five coherence flags per DOM
+configuration. Namespace flags, names, causes, owners and extents are identical;
+the other 5,540 complete tombstones are unchanged. Counts remain:
+
+| Root | Configuration | Checked / blocked / rejected | Ordered rows |
+| --- | --- | --- | ---: |
+| Sōzu bin | off and on, each | 9 / 622 / 0 | 631 |
+| Sōzu lib | off and on, each | 10 / 1236 / 0 | 1246 |
+| nom | off and on, each | 8 / 652 / 0 | 660 |
+| DOM | off and on, each | 0 / 685 / 0 | 685 |
+| selectors | off and on, each | 0 / 348 / 0 | 348 |
+
+In each DOM mode, 376 first causes move from the static refusal at data.lkj:15:1
+to the existing unsafe refusal at tokenizer/mod.lkj:766:38. The latter is
+`unsafe { self.data_state_simd_fast_path(&mut front_buffer) }`. All 752 changed
+rows differ only in their first cause; status, reason and dependencies are
+unchanged. No row becomes newly checked, so the exhaustive new-admission list is
+empty. The five new footprint facts remove earlier implementation poison but do
+not discharge the later unsafe owner. Static support and unsafe support are not
+inferred from this census movement.
+
+The focused suite verifies exact inventories and all five original tables,
+retained named dependencies, admitted unrelated sibling methods, malformed and
+excluded shapes, and native/interpreter execution, IR/native publication and
+checked-edit refusal. Existing scalar/text constants supply admitted source/IR
+value controls; Rust separately evaluates the literal table cases and records
+intentional static/storage boundaries. Private token-kind and recovery mutants
+exercise the proof independently. The native stage has a 300-second watchdog;
+compiler-in-interpreter replay and the Rust matrix are witness-only.
+
+Raw inputs, full paired outputs, independent census audit, exact first-cause
+transitions and focused verification results are retained in
+`/home/coder/.local/state/crew-m3/reports/lkjscript-literal-statics-pro/`.
+Real immutable static storage is a separate candidate for the 2026-12-01 language
+council; this slice does not start that implementation.
