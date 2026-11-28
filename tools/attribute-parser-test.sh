@@ -36,7 +36,7 @@ mkdir "$fixture/contracts"
 for source in ast diagnostic names syntax resolve source; do
     cp "src/$source.lkj" "$fixture/contracts/$source.lkj"
 done
-cp -R src/ast src/syntax src/resolve "$fixture/contracts/"
+cp -R src/ast src/syntax src/resolve src/source "$fixture/contracts/"
 cp tests/fixtures/attribute_parser.lkj "$fixture/contracts/main.lkj"
 cp tests/fixtures/attribute_parser_tests.lkj "$fixture/contracts/syntax/attribute_parser_tests.lkj"
 printf '\npub(crate) mod attribute_parser_tests;\n' >> "$fixture/contracts/syntax.lkj"

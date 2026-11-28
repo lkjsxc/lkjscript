@@ -553,6 +553,15 @@ pub struct LoadedModule {
     pub file: FileId,
     pub alternate: String,
 }
+/// One authored include site retains real source identity and immutable selected bytes.
+#[derive(Clone, PartialEq, Eq)]
+pub struct SourceInclude {
+    pub invocation: usize,
+    pub provider: usize,
+    pub input: usize,
+    pub file: FileId,
+    pub bytes: Vec<u8>,
+}
 #[derive(Clone, PartialEq, Eq)]
 pub struct SourceFile {
     pub path: String,
@@ -606,6 +615,7 @@ pub struct Program {
     pub macro_pattern_bindings: std::collections::BTreeMap<PatternId, (usize, bool, bool)>,
     pub files: Vec<SourceFile>,
     pub loaded_modules: Vec<LoadedModule>,
+    pub source_includes: Vec<SourceInclude>,
     pub scopes: Vec<ModuleScope>,
     pub declarations: Vec<Declaration>,
     pub resolved: bool,

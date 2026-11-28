@@ -30,6 +30,8 @@ bash tools/tcp-port-test.sh target/lkjscript --witness "$witness_rustc"
 bash tools/declarative-macro-test.sh target/lkjscript --witness "$witness_rustc"
 bash tools/macro-provider-test.sh target/lkjscript "$witness_rustc"
 bash tools/macro-provider-dependency-test.sh target/lkjscript "$witness_rustc"
+bash tools/macro-provider-generated-test.sh target/lkjscript "$witness_rustc"
+bash tools/macro-provider-generated-origin-test.sh target/lkjscript
 bash tools/macro-pattern-parity.sh --rust-only "$witness_rustc"
 bash tools/module-path-test.sh target/lkjscript "$witness_rustc"
 bash tools/temporary-files-test.sh target/lkjscript --witness "$witness_rustc"

@@ -19,7 +19,7 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 for module in ast diagnostic names syntax resolve source; do cp "src/$module.lkj" "$work/"; done
-cp -R src/ast src/syntax src/resolve "$work/"
+cp -R src/ast src/syntax src/resolve src/source "$work/"
 cp tests/fixtures/macro_import_origins.lkj "$work/main.lkj"
 for engine in native interpreter; do
     "$compiler" run main.lkj --source-dir "$work" --library-dir "$root/library" --no-store \

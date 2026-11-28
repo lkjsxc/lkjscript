@@ -534,7 +534,7 @@ fn macro_provider_replays_exact_source_and_capture() {
             #[macro_export] macro_rules! incr { ($value:expr) => { count!($value) }; }
         "[..].to_vec()),
     ];
-    let providers = vec![crate::ast::macros::MacroProviderInput {
+    let providers = vec![crate::ast::macros::MacroProviderInput { generated: Vec::new(), environment: Vec::new(),
         name: "counters".to_string(), alias: "chosen".to_string(), path: "case/provider.lkj".to_string(), dependencies: Vec::new(),
     }];
     let program = source::load_report_with_providers("case/main.lkj", None, &providers, crate::ast::BuildConfiguration::default(), &mut |path: &str|

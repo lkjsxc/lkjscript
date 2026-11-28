@@ -89,6 +89,10 @@ pub fn validate_macro_provider_inputs(providers: &[ast::macros::MacroProviderInp
     source::validate_macro_provider_inputs(providers)
 }
 
+/// Bridge selected generated-source option validation across the same split.
+pub fn generated_source_path(path: &str) -> bool { source::generated_source_path(path) }
+pub fn generated_environment_name(name: &str) -> bool { source::generated_environment_name(name) }
+
 /// Bridge source loading with explicit macro providers across the same split.
 pub fn load_report_with_providers<F: FnMut(&str) -> Result<Option<Vec<u8>>, String>>(
     root: &str,

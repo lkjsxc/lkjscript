@@ -890,12 +890,131 @@ unsupported boundary, and an unresolved `tendril` import becomes visible.
 There is no new checked or executed DOM item; Sōzu, nom and selectors retain
 identical diagnostics and item/tombstone arrays.
 
-The next bounded slice is authenticated, explicitly selected generated inputs
-for web_atoms' `include!` sites at `lib.lkj:54:1` and `55:1`, supplying
-`named_entities.rs` and `generated.rs` with exact source provenance and
-crate identity. It must not discover files through ambient `OUT_DIR` or run
-build scripts implicitly. Expansion, checked admission and execution remain
-separate observations.
+The following slice supplies authenticated, explicitly selected generated inputs
+for web_atoms' two `include!` sites. Expansion, checked admission and execution
+remain separate observations.
+
+
+#### Selected generated provider inputs in the DOM census
+
+The selected input surface now authenticates the two generated files included
+by pinned web_atoms 0.2.3 at `lib.lkj:54:1` and `55:1`. Preparation reused the
+crate archive's unchanged `build.rs`, `entities.rs` and `local_names.txt`.
+The archived build program was compiled as an explicitly invoked binary, with
+implicit package build-script execution disabled, using the pinned DOM
+`Cargo.lock` dependency closure: `phf_codegen`, `phf_generator` and
+`phf_shared` 0.13.1, `string_cache_codegen` 0.6.1, `fastrand` 2.3.0,
+`proc-macro2` 1.0.103, `quote` 1.0.42, `siphasher` 1.0.1 and
+`unicode-ident` 1.0.22. An offline, locked Cargo build and two explicit
+generator runs produced byte-identical `generated.rs` (327,575 bytes) and
+`named_entities.rs` (324,943 bytes). The compiler does not run this generator.
+
+The source mount `target/dom-generated-provider-inputs` copies the preceding
+DOM/provider projection without changing its files and adds the two original
+`.rs` outputs under `generated/web_atoms/`. Both census selections authenticate
+the same complete input inventory, including these files. The provider roots,
+consumer aliases and two dependency edges from the preceding section stay fixed.
+The selected run adds exactly:
+
+```text
+--macro-provider-generated web_atoms=generated/web_atoms/generated.rs
+--macro-provider-generated web_atoms=generated/web_atoms/named_entities.rs
+--macro-provider-env web_atoms:OUT_DIR=../../generated/web_atoms
+```
+
+The relative value resolves from the including
+`providers/web_atoms-0.2.3/lib.lkj` directory. The runner deletes ambient
+`OUT_DIR`; the explicit values and exact selected bytes participate in
+authentication and replay. Included tokens preserve their source file, include
+ancestry and defining provider identity.
+
+The final fixed-point compiler first receives the unchanged selection without
+generated inputs. Against the immutable pre-slice compiler, only the two
+`include!` refusals and their associated blocked/invocation renderings change:
+`E_UNSUPPORTED_MACRO` becomes `E_INCLUDE_ENV`, because the provider's
+`OUT_DIR` has not been selected. No item row or first cause changes in that
+comparison. A second comparison holds the final compiler fixed and adds the
+three options above.
+
+Both comparisons preserve all **54 complete raw checked observations** and all
+**7,128 original item identities in order** across five roots and two debug
+modes. There are no item-ordinal renumberings and no mount-path mappings. Each
+count below applies independently to debug assertions off and on.
+
+| Root | Without generated selection, checked / blocked / rejected | With generated selection, checked / blocked / rejected |
+| --- | --- | --- |
+| Sōzu bin | 9 / 622 / 0 | 9 / 622 / 0 |
+| Sōzu lib | 10 / 1236 / 0 | 10 / 1236 / 0 |
+| nom | 8 / 652 / 0 | 8 / 652 / 0 |
+| DOM with selected providers | 0 / 679 / 0 | 0 / 685 / 0 |
+| selectors | 0 / 348 / 0 | 0 / 348 / 0 |
+
+Per mode, DOM ordinary diagnostic lines change **2,334 → 279** and tombstones
+**1,723 → 368**. Both selected include refusals disappear. The helper counts
+below distinguish ordinary source locations, invocation tombstones and item
+first causes; generated expansions can repeat a source location.
+
+| Refusal | Before: locations / invocation tombstones / item first causes | After |
+| --- | ---: | ---: |
+| `include!` | 2 / 2 / 0 | 0 / 0 / 0 |
+| `ns!` | 151 / 307 / 145 | 0 / 0 / 0 |
+| `local_name!` | 557 / 1012 / 32 | 0 / 0 / 0 |
+| `namespace_prefix!` | 11 / 11 / 0 | 0 / 0 / 0 |
+
+`namespace_url!`, `small_char_set!` and `expanded_name!` retain zero
+unavailable-definition locations, invocation tombstones and item first causes.
+All eight non-DOM ordinary streams and complete item/tombstone reports remain
+byte-identical between selections.
+
+Exactly **177 old DOM rows** change first cause in each mode: 57 consumer rows
+change cause only, while 120 provider rows change cause and reason. The new
+causes remain authentic refusals at these authored locations:
+
+| Rows | Consumer / provider | New first cause |
+| ---: | ---: | --- |
+| 96 | 0 / 96 | Unsupported unsafe impl member, html5ever `tokenizer/mod.lkj:1947:5` |
+| 42 | 41 / 1 | Ambient `print!`, html5ever `tree_builder/mod.lkj:301:30` |
+| 34 | 16 / 18 | `std::cell::Ref`, consumer `src/selection.lkj:1:19` |
+| 1 | 0 / 1 | Unavailable `warn!`, html5ever `serialize/mod.lkj:69:13` |
+| 4 | 0 / 4 | Unavailable `warn!`, html5ever `serialize/mod.lkj:153:21` |
+
+The six added rows are generated methods, all blocked. Three `get` methods
+retain parse refusals at block-local static expressions in `generated.rs`,
+at 3:118, 4125:115 and 4150:118. Three `empty_string_index` methods retain
+namespace uncertainty caused by the existing unsupported static at web_atoms
+`lib.lkj:19:5`. The final DOM catalog contains 416 original consumer rows,
+263 selected-provider rows and these six generated rows. No DOM item or root
+is newly checked or executed; ordinary provider types, static initialization,
+trait/coherence, borrowing, unsafe behavior and capabilities remain separate
+obligations.
+
+The serial final runs take 51.166 s without selection and 58.794 s with it.
+Against the preliminary compiler, all 20 ordinary streams, complete item/tombstone
+reports and stdout files are byte-identical across both selections. Each raw
+stderr changes only its statistics line, with decoded differences limited to
+timings and peak RSS. These are refusal-frontier measurements, not a performance
+or whole-program admission claim. Raw commands, source inventories, generated
+source provenance and independent comparisons are retained outside the repository
+under `/home/coder/.local/state/crew-m3/reports/lkjscript-web-atoms-pro/`:
+`census-investigation/generation-provenance.json` and
+`final/census-report.md` identify the exact preparation and final runs.
+
+The next bounded slice should preserve complete qualified refused declarations
+and their authored owners before narrowing recovery uncertainty. Exact UTF-8
+byte spans show that both unsafe SIMD methods are split between `unsafe` and
+`fn`, while two `pub static` declarations are split after `pub`. They remain
+blocked today; recovery must retain the qualifier, attributes, signature, body
+and provider identity together rather than expose an independently admissible
+ordinary function after dropping its qualifier.
+
+A separate later slice can prove declaration and coherence effects for complete
+recovered control-flow regions. The current generated census reports a match
+containing the ambient `print!` refusal as first cause for 376 rows, the unsafe
+member for 141, and complete-context `Ref` refusals for 129. These are current
+populations, distinct from the 177 newly moved rows. Clearing one earlier cause
+can expose another and does not predict checked admission. Any narrower
+control-flow summary must account for all branches, nested declarations,
+attributes and opaque macros while preserving the refused owner.
 
 
 #### Borrowed receiver and trait evidence

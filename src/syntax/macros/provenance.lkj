@@ -18,7 +18,9 @@ fn raw_token(program: &Program, token: &MacroToken) -> bool {
 }
 fn valid_declaration(program: &Program, owner: usize, span: Span) -> bool {
     let Some(loaded) = program.loaded_modules.iter().find(|loaded| loaded.scope == owner) else { return false; };
-    span.file == loaded.file && span.start <= span.end
+    (span.file == loaded.file || program.source_includes.iter().any(|included|
+        included.file == span.file && program.macro_invocations.get(included.invocation)
+            .is_some_and(|invocation| invocation.scope == owner))) && span.start <= span.end
         && program.files.get(span.file).is_some_and(|file|
             file.crate_root == owner && span.end <= file.byte_len)
 }
@@ -106,6 +108,8 @@ fn source_input(program: &Program) -> Result<(), Diagnostic> {
             }
         }
     }
+    crate::source::validate_generated_sources(program)
+        .map_err(|message| failure(Span::default(), &message))?;
     Ok(())
 }
 
@@ -113,7 +117,7 @@ pub(crate) fn validate(program: &Program) -> Result<(), Diagnostic> {
     let Some(input) = &program.macro_input else {
         if !program.macro_definitions.is_empty() || !program.macro_invocations.is_empty()
             || !program.macro_expansions.is_empty() || !program.macro_aliases.is_empty() || !program.macro_pattern_aliases.is_empty()
-            || !program.macro_providers.is_empty() || !program.pattern_exports.is_empty()
+            || !program.macro_providers.is_empty() || !program.source_includes.is_empty() || !program.pattern_exports.is_empty()
             || !program.macro_inputs.is_empty() || !program.macro_captures.is_empty()
             || !program.macro_identifier_uses.is_empty()
             || !program.macro_parse_writes.is_empty()
@@ -126,6 +130,8 @@ pub(crate) fn validate(program: &Program) -> Result<(), Diagnostic> {
     let mut replay = (**input).clone();
     super::expand::replay(&mut replay)
         .map_err(|problem| replay_failure(problem, "macro origin replay refused"))?;
+    crate::source::validate_generated_bindings(&replay)
+        .map_err(|problem| replay_failure(problem, "generated source binding replay refused"))?;
     crate::source::replay_macro_includes(&mut replay, &program.macro_inputs)
         .map_err(|problem| replay_failure(problem, "macro include replay refused"))?;
     let mut replay = crate::resolve::resolve(&replay)
@@ -205,7 +211,7 @@ pub(crate) fn validate_inputs(program: &Program, inputs: &[(String, Vec<u8>)])
     -> Result<(), Diagnostic> {
     let Some(input) = &program.macro_input else { return Ok(()); };
     source_input(input)?;
-    if program.macro_providers != input.macro_providers {
+    if program.macro_providers != input.macro_providers || program.source_includes != input.source_includes {
         return Err(failure(Span::default(), "expanded macro provider selections differ from their source input"));
     }
     let mut exact: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
@@ -216,6 +222,12 @@ pub(crate) fn validate_inputs(program: &Program, inputs: &[(String, Vec<u8>)])
                 return Err(failure(Span::default(), "conflicting authenticated macro source inputs"));
             }
         } else { exact.insert(path.clone(), index); }
+    }
+    for included in &input.source_includes {
+        let path = &input.files[included.file].path;
+        if !inputs.iter().any(|(candidate, bytes)| candidate == path && bytes == &included.bytes) {
+            return Err(failure(Span::default(), "generated source bytes differ from the authenticated selected input"));
+        }
     }
     authenticated_input(input, inputs)?;
     let mut seen: BTreeSet<String> = BTreeSet::new();

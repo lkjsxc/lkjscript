@@ -1,4 +1,5 @@
 //! Source loading owns module discovery; the host supplies bytes for requested paths.
+mod generated;
 use crate::ast::*;
 use crate::diagnostics::{BlockedRegion, Recovery};
 use crate::syntax;
@@ -435,6 +436,21 @@ fn complete_recovery(program: &Program, texts: &[String], diagnostics: &[Diagnos
     }
 }
 
+pub(crate) fn validate_generated_sources(program: &Program) -> Result<(), String> {
+    generated::validate(program)
+}
+pub(crate) fn validate_generated_bindings(program: &Program) -> Result<(), Diagnostic> {
+    generated::validate_bindings(program)
+}
+pub(crate) fn generated_source_path(path: &str) -> bool {
+    if path.is_empty() || path.starts_with('$') || path.as_bytes().contains(&0u8) { return false; }
+    let path = if path.starts_with('/') { &path[1usize..] } else { path };
+    path.split('/').all(|part| !part.is_empty() && part != "." && part != "..")
+}
+pub(crate) fn generated_environment_name(name: &str) -> bool {
+    !name.is_empty() && !name.as_bytes().contains(&0u8) && !name.contains('=')
+}
+
 /// Validate the complete selected graph before any source bytes are requested.
 /// Edges bind an owner's aliases to selected identities; they never discover files.
 pub(crate) fn validate_macro_provider_inputs(providers: &[crate::ast::macros::MacroProviderInput])
@@ -450,6 +466,17 @@ pub(crate) fn validate_macro_provider_inputs(providers: &[crate::ast::macros::Ma
         if providers[..index].iter().any(|prior| prior.name == provider.name
             || prior.alias == provider.alias || prior.path == provider.path) {
             return Err("duplicate macro provider name, alias or source root".to_string());
+        }
+        for (index, path) in provider.generated.iter().enumerate() {
+            if !generated_source_path(path) || provider.generated[..index].contains(path) {
+                return Err("invalid or duplicate selected generated source path".to_string());
+            }
+        }
+        for (index, value) in provider.environment.iter().enumerate() {
+            if !generated_environment_name(&value.name) || value.value.as_bytes().contains(&0u8)
+                || provider.environment[..index].iter().any(|prior| prior.name == value.name) {
+                return Err("invalid or duplicate selected provider environment value".to_string());
+            }
         }
         for (edge, dependency) in provider.dependencies.iter().enumerate() {
             if dependency.name == "std" || dependency.alias == "std"
@@ -804,6 +831,7 @@ pub(crate) fn load_report_with_providers<F: FnMut(&str) -> std::result::Result<O
             pending.push((selected, module.scope, Some(index), alternate));
         }
     }
+    generated::load(&mut program, &mut texts, read, &mut diagnostics, &mut blocked, &mut recovery);
     if !providers.is_empty() {
         for definition in &program.macro_definitions {
             let crate_root = program.scopes[definition.scope].crate_root;
@@ -822,6 +850,7 @@ pub(crate) fn load_report_with_providers<F: FnMut(&str) -> std::result::Result<O
     }
     for region in expansion.blocked { blocked.push(region); }
     let mut recovery = expansion.recovery;
+    if let Err(problem) = generated::validate_bindings(&program) { diagnostics.push(problem); }
     if !program.macro_expansions.is_empty() { capture_macro_includes(&mut program, read, &mut diagnostics); }
     if !diagnostics.is_empty() {
         blocked.push(BlockedRegion {

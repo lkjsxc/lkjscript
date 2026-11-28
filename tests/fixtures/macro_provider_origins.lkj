@@ -11,7 +11,7 @@ mod diagnostics {
     }
 }
 fn selected() -> Vec<ast::macros::MacroProviderInput> {
-    vec![ast::macros::MacroProviderInput {
+    vec![ast::macros::MacroProviderInput { generated: Vec::new(), environment: Vec::new(),
         name: "counters".to_string(), alias: "chosen".to_string(), path: "provider.lkj".to_string(), dependencies: Vec::new(),
         }]
 }
@@ -65,10 +65,10 @@ fn rejected_before_reads(providers: &[ast::macros::MacroProviderInput]) -> usize
 }
 fn failed_binding_is_not_absence(text: &str) -> usize {
     let providers = vec![
-        ast::macros::MacroProviderInput {
+        ast::macros::MacroProviderInput { generated: Vec::new(), environment: Vec::new(),
             name: "counters".to_string(), alias: "chosen".to_string(), path: "missing.lkj".to_string(), dependencies: Vec::new(),
         },
-        ast::macros::MacroProviderInput {
+        ast::macros::MacroProviderInput { generated: Vec::new(), environment: Vec::new(),
             name: "other".to_string(), alias: "other".to_string(), path: "other.lkj".to_string(), dependencies: Vec::new(),
         },
     ];
@@ -215,10 +215,10 @@ fn main() -> usize {
 }
 
 fn dependency_inputs() -> Vec<ast::macros::MacroProviderInput> {
-    vec![ast::macros::MacroProviderInput {
+    vec![ast::macros::MacroProviderInput { generated: Vec::new(), environment: Vec::new(),
         name: "leaf".to_string(), alias: "atoms".to_string(), path: "leaf.lkj".to_string(),
         dependencies: Vec::new(),
-    }, ast::macros::MacroProviderInput {
+    }, ast::macros::MacroProviderInput { generated: Vec::new(), environment: Vec::new(),
         name: "facade".to_string(), alias: "front".to_string(), path: "facade.lkj".to_string(),
         dependencies: vec![ast::macros::MacroProviderDependencyInput {
             name: "leaf".to_string(), alias: "dep".to_string(),

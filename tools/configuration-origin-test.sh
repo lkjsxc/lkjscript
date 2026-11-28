@@ -30,7 +30,7 @@ mkdir "$fixture/contracts"
 for source in ast diagnostic names syntax resolve source; do
     cp "src/$source.lkj" "$fixture/contracts/$source.lkj"
 done
-cp -R src/ast src/syntax src/resolve "$fixture/contracts/"
+cp -R src/ast src/syntax src/resolve src/source "$fixture/contracts/"
 cp tests/fixtures/configuration_origins.lkj "$fixture/contracts/main.lkj"
 for engine in native interpreter; do
     if [[ $mode == --native && $engine != native || $mode == --interpreter && $engine != interpreter ]]; then continue; fi

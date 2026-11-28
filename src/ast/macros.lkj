@@ -8,6 +8,15 @@ pub struct MacroProviderInput {
     pub path: String,
     /// Explicit external aliases in this provider, targeting already selected crate identities.
     pub dependencies: Vec<MacroProviderDependencyInput>,
+    /// Individually selected source paths; an environment value grants no reads.
+    pub generated: Vec<String>,
+    pub environment: Vec<MacroProviderEnvironmentInput>,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct MacroProviderEnvironmentInput {
+    pub name: String,
+    pub value: String,
 }
 
 #[derive(Clone, PartialEq, Eq)]
