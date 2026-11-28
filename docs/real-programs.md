@@ -774,11 +774,69 @@ its already selected provider aliases. In each mode, bin replaces 143
 import records while retaining their original import leaves. nom, selectors
 and the unselected DOM ordinary diagnostics remain byte-identical.
 
-The next bounded slice is ordinary macro imports and reexports, beginning with
-html5ever's existing `time!` and `unwrap_or_return!` definitions. Their 62
-current invocation refusals do not require generated atoms. Later work needs
-explicit per-provider dependency mappings and authenticated web_atoms generator
-outputs; the selected roots alone do not establish either capability.
+The following import/reexport slice advances the 62 existing `time!` and
+`unwrap_or_return!` invocation refusals without supplying generated atoms.
+
+#### Ordinary macro imports in the DOM census
+
+The compiler resolves ordinary imports/reexports from existing source definitions,
+with Rust-2021 textual order, visibility, namespace separation and original-definition
+hygiene. Compare the explicit-provider parent `28765e8a5` with the current compiler
+using the same five roots, provider selections and unchanged source bytes. Each
+count below applies independently to debug assertions off and on.
+
+| Root | Before and after checked / blocked / rejected | Changed item first causes |
+| --- | --- | ---: |
+| Sōzu bin | 9 / 622 / 0 | 0 |
+| Sōzu lib | 10 / 1236 / 0 | 0 |
+| nom | 8 / 652 / 0 | 0 |
+| DOM with selected providers | 0 / 679 / 0 | 2 |
+| selectors | 0 / 348 / 0 | 0 |
+
+All 54 previously checked observations remain deeply identical. Every original
+item ID and extent remains; all 416 original DOM item objects and its 42 original
+unsupported-macro diagnostic lines are unchanged. This is expansion progress,
+with no new checked DOM item or executable root.
+
+All 62 targeted invocation refusals clear: two `time!` and 60
+`unwrap_or_return!`. Nine unwrap sites now expose nested `small_char_set!`
+refusals; the other 51 have no replacement macro-refusal tombstone within their
+original extents. The 60 unwrap sites belong to tokenizer `step`, whose first
+cause remains the authored unsafe construct at `tokenizer/mod.lkj:766:38`.
+The two time-owning item rows, `process_token` and `run`, move from unavailable
+macros at 245:29 and 361:37 to the refused unsafe impl member at 1947:5. Their
+reasons report uncertain name lookup after that source refusal. The full-root
+census does not report an Instant/clock diagnostic; any isolated timing probe
+is a different observation.
+
+Selected DOM ordinary diagnostics change 2,263 → 2,153; unsupported macro lines
+change 761 → 708, exactly 62 removed plus nine new children. Four direct macro
+import refusals clear. Tombstones change 1,615 → 1,556: 62 invocation, four direct
+import and two dependent-import records disappear, and nine child records appear.
+Two retained dependent imports now point to the unresolved `markup5ever` glob in
+html5ever's root. Sōzu lib also loses three unresolved `crate::StateMachineBuilder`
+macro-import diagnostics/tombstones; its item rows remain identical.
+
+The nine newly exposed child sites are tokenizer lines 805, 819, 832, 845, 862,
+882, 1238 and 1252 at column 53, plus 1269:21 inside the original multiline parent
+beginning at 1266:23. They join the existing unresolved `small_char_set!` site.
+The actual definition is already exported by markup5ever's root; its use from
+html5ever needs that provider's dependency alias environment.
+
+Markup5ever's `expanded_name!` is likewise already exported. Its templates
+qualify `$crate::interface::ExpandedName`, but call `ns!` and `local_name!`
+unqualified. Independent Rust crate-chain controls show that importing only
+`expanded_name!` leaves those helpers absent; importing the helpers at the
+caller works, caller definitions can change their meaning, and `$crate` stays
+with markup5ever through html5ever's glob reexport. Source roots selected for
+the consumer do not create aliases inside either provider.
+
+The next bounded slice is explicit per-provider dependency alias resolution over
+existing roots, using `expanded_name!` and `small_char_set!` as ordinary specimens.
+Generated `web_atoms` definitions still require authenticated build outputs for
+its two `include!(concat!(env!("OUT_DIR"), ...))` inputs. Ordinary provider types,
+coherence, borrowing and capabilities remain separate checking obligations.
+
 
 #### Borrowed receiver and trait evidence
 

@@ -149,7 +149,7 @@ fn within(program: &Program, mut scope: ModuleId, ancestor: ModuleId) -> bool {
         }
     }
 }
-fn region(program: &Program, scope: ModuleId, visibility: Visibility) -> Option<ModuleId> {
+pub(crate) fn region(program: &Program, scope: ModuleId, visibility: Visibility) -> Option<ModuleId> {
     let scope = module_scope(program, scope);
     match visibility {
         Visibility::Public => None,
@@ -1110,6 +1110,23 @@ impl<'a> Resolver<'a> {
         let module = *self.modules.get(&import.module).unwrap();
         let scope = self.import_scopes.import_owner(&import, module);
         let mut changed = false;
+        let macro_found = crate::syntax::macros::imports::imported(self.program, index)?;
+        if macro_found {
+            if let Some(path) = crate::syntax::macros::imports::provider_path(self.program, index)? {
+                // Macro-only imports may use the selected external namespace.
+                // Accessible ordinary twins still need the ordinary provider contract.
+                for slot in 0usize..2usize {
+                    let ns = if slot == 0usize { Namespace::Type } else { Namespace::Value };
+                    match self.path(scope, &path, ns, import.span, false) {
+                        Ok(Some(_)) => return Err(Diagnostic::new(import.span, "E_MACRO_PROVIDER",
+                            "ordinary paths through a selected macro provider are not implemented")),
+                        Err(problem) if problem.code != "E_PRIVACY" => return Err(problem),
+                        _ => (),
+                    }
+                }
+                return Ok((false, true));
+            }
+        }
         if import.glob {
             let mut target = self.module_anchor(scope, &import.path, import.span)?;
             let mut enum_target: Option<(usize, Binding)> = None;
@@ -1167,13 +1184,24 @@ impl<'a> Resolver<'a> {
             }
             Ok((changed, true))
         } else {
-            let mut found = false;
+            let mut found = macro_found;
             for slot in 0usize..2usize {
+                if slot == 1usize && import.type_only { continue; }
                 let ns = if slot == 0usize { Namespace::Type } else { Namespace::Value };
-                if let Some(binding) = self
-                    .path(scope, &import.path, ns, import.span, false)?
-                    .and_then(|resolved| resolved.binding)
-                {
+                let resolved = match self.path(scope, &import.path, ns, import.span, false) {
+                    // An accessible macro does not import an inaccessible ordinary twin.
+                    Err(problem) if macro_found && problem.code == "E_PRIVACY" => None,
+                    result => result?,
+                };
+                if let Some(binding) = resolved.and_then(|resolved| resolved.binding) {
+                    if macro_found && import.alias != "_" {
+                        if let Some(previous) = self.lookup(scope, &import.alias, ns) {
+                            if !previous.glob && previous.import != Some(index) {
+                                return Err(Diagnostic::new(import.span, "E_NAME",
+                                    "macro import also duplicates an ordinary binding"));
+                            }
+                        }
+                    }
                     found = true;
                     changed |= self.import_binding(index, &import, module, &import.alias, ns, &binding)?;
                 }
@@ -1245,6 +1273,12 @@ pub(crate) fn bind_lexical_scopes(result: &mut Program) {
     for id in 0usize..result.patterns.len() {
         if let Some(block) = result.patterns[id].block { result.patterns[id].scope = modules + block; }
     }
+}
+
+/// Macro replay follows lexical parents before ordinary name resolution.
+pub(crate) fn validate_import_scopes(program: &Program) -> Result<()> {
+    ImportScopes::new(program, &BTreeMap::new())?;
+    Ok(())
 }
 
 pub fn resolve(source: &Program) -> Result<Program> {

@@ -44,7 +44,8 @@ impl ImportScopes {
             }
         }
         for import in &program.uses {
-            if import.block.is_some_and(|id| id >= program.blocks.len()
+            if !program.scopes.iter().any(|scope| scope.path == import.module)
+                || import.block.is_some_and(|id| id >= program.blocks.len()
                 || program.scopes[program.blocks[id].scope].path != import.module) {
                 return Err(Diagnostic::new(import.span, "E_IMPORT", "import has no structural block owner"));
             }

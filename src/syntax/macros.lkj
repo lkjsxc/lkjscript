@@ -1,6 +1,7 @@
 //! Token-tree expansion is an untrusted source producer. Captures retain syntax context.
 mod matcher;
 mod expand;
+pub(crate) mod imports;
 pub(crate) mod provenance;
 use super::{FormatOrigin, Parser, Token, TokenKind, recovery_binding_name, identifier_name, identifier_source};
 use crate::ast::*;

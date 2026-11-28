@@ -272,6 +272,8 @@ pub struct Use {
     pub alias: String,
     /// True even when `as` repeats the original spelling.
     pub explicit_alias: bool,
+    /// A grouped self leaf imports only the type namespace.
+    pub type_only: bool,
     pub glob: bool,
     pub public: Visibility,
     pub span: Span,

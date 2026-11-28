@@ -1504,6 +1504,38 @@ ownership, generic, capability and effect obligations use the normal frontend
 and independent IR checker. Expansion adds no runtime operation or checker
 privilege.
 
+Ordinary Rust-2021-shaped macro imports and reexports bind existing source
+macros without copying their definitions. A textual definition can be exposed
+with `pub(crate) use name;`, imported with `use crate::macros::{name as alias};`,
+and invoked by the imported name or an accessible module path. Nested groups,
+module aliases, explicit roots, glob reexports and block-local imports use the
+same source bindings. A grouped `self` leaf imports only the type namespace.
+Private, parent, crate and ancestor-restricted visibility apply at every path
+component; a reexport cannot widen the imported binding. A nonexported textual
+macro can be reexported within its crate; public reexports require an exported
+macro or an already-public macro binding.
+
+The unqualified right-hand side of a macro reexport selects the textual
+definition visible at that use declaration. The resulting path binding is
+hoisted, so earlier calls may use it. Textual definitions keep source order and
+win over imported macros in the same lexical scope. A closer import of a
+different definition conflicts with inherited textual scope. Ordinary imports
+do not leak unqualified names into child modules; exported path names live at
+the defining crate root. Distinct glob candidates are ambiguous on use, identical
+definitions reached through multiple globs agree, and duplicate explicit macro
+imports refuse even when unused. Aliases preserve the original definition's
+syntax context and `$crate`; free helper macros still resolve in the caller's
+namespace. Macro, value and type imports are checked independently.
+
+Expansion rechecks selected definitions after all generated uses are present;
+a later generated import cannot silently change an earlier expansion. It does
+not defer an initially unresolved call to await a future producer. Built-in
+macro spellings remain reserved, including import aliases. Exact input and
+expansion replay retain use paths, type-only leaves, visibility and structural
+block owners; malformed module/block ancestry refuses before lookup. Diagnostic
+partial-item planning keeps its existing external/nested producer and exact
+import-replay boundaries. None of these source bindings adds IR authority.
+
 Bare `module_path!()` produces a static string for its expansion destination,
 including modules created by declarative output and the destination of forwarded
 expression, block and token-tree captures. The first component is the selected
@@ -1546,14 +1578,20 @@ declaration additionally imports the exports after ordinary local macro bindings
 `as ALIAS` is optional when the names match. A failed authored binding suppresses
 that provider's source reads, including after a later matching declaration.
 Repeat the flag for each provider; each has a separate crate identity. When
-two imports export the same spelling, the later source declaration wins.
+two legacy macro_use declarations export the same spelling, the later
+declaration wins.
 `::ALIAS::NAME!` selects the exact export; `ALIAS::NAME!` also works when the
-alias is free of possible lexical shadowing. Built-in macro names remain
+alias resolves to that selected root in the current module namespace. Built-in
+macro names remain
 reserved. `$crate` still names the defining root and observes ordinary privacy.
 Provider source and expanded calls undergo ordinary diagnostics and checking.
-Ordinary macro `use`/re-export paths, transitive provider dependency aliases,
-plain `extern crate` without `macro_use`, and generated build-script includes
-remain explicit boundaries. Provider selection supplies only the consumer's
+Named ordinary macro imports/reexports can select those exported definitions.
+Direct glob imports and module-alias imports through a selected external root
+remain ordinary-provider boundaries. An accessible ordinary type or value selected by the same external import remains
+an explicit provider-path refusal; an inaccessible ordinary twin is not imported.
+Transitive provider dependency aliases, plain `extern crate` without `macro_use`,
+and generated build-script includes remain explicit boundaries. Provider
+selection supplies only the consumer's
 external macro aliases; it does not invent a dependency graph. The crate name
 and alias `std` are reserved: replacing the implicit standard crate or prelude
 is outside this macro-provider interface.

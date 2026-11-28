@@ -3319,6 +3319,7 @@ impl Parser {
         public: Visibility,
         span: Span,
     ) -> Result<(), Diagnostic> {
+        let prefix = if prefix.is_empty() && self.take("::") { "::".to_string() } else { prefix };
         if self.take("{") {
             while !self.is("}") {
                 self.use_tree(prefix.clone(), public, span)?;
@@ -3338,6 +3339,7 @@ impl Parser {
                 path,
                 alias: String::new(),
                 explicit_alias: false,
+                type_only: false,
                 glob: true,
                 public,
                 span: self.finish_span(span),
@@ -3346,12 +3348,16 @@ impl Parser {
             return Ok(());
         }
         let name = self.ident()?;
+        let type_only = name == "self";
         let path = if name == "self" && !prefix.is_empty() {
             trim_module_separators(&prefix).to_string()
         } else {
             format!("{prefix}{name}")
         };
         if self.take("::") {
+            if type_only && !prefix.is_empty() {
+                return Err(Diagnostic::new(span, "E_IMPORT", "self must begin a use path or terminate a grouped leaf"));
+            }
             return self.use_tree(format!("{path}::"), public, span);
         }
         let explicit_alias = self.take("as");
@@ -3373,6 +3379,7 @@ impl Parser {
             path,
             alias,
             explicit_alias,
+            type_only,
             glob: false,
             public,
             span: self.finish_span(span),

@@ -177,7 +177,7 @@ pub(super) fn run(program: &mut Program, mut report: ExpansionReport) -> Expansi
             namespace: false, coherence: false, diagnostic: located(program, problem.clone()) });
     }
     let mut expander = Expander::new(rules, invalid, Some(report));
-    let result = expander.program(program);
+    let result = expander.program(program).and_then(|_| stable_selections(program));
     let mut report = expander.report.take().unwrap();
     if let Err(problem) = result {
         let problem = located(program, problem);

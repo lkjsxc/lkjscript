@@ -24,6 +24,24 @@ fn source_input(program: &Program) -> Result<(), Diagnostic> {
     {
         return Err(failure(Span::default(), "macro replay input is not an unexpanded source program"));
     }
+    // Lookup traverses module and block ancestors before ordinary resolution.
+    // Authenticate their structural bounds first; cycles cannot become a hang.
+    for (index, scope) in program.scopes.iter().enumerate() {
+        if scope.crate_root >= program.scopes.len()
+            || scope.parent.is_some_and(|parent| parent >= index)
+            || program.scopes[scope.crate_root].parent.is_some()
+            || program.scopes[scope.crate_root].crate_root != scope.crate_root
+            || scope.parent.is_some_and(|parent| program.scopes[parent].crate_root != scope.crate_root) {
+            return Err(failure(Span::default(), "macro source module has no structural lexical owner"));
+        }
+    }
+    for module in &program.modules {
+        if module.scope >= program.scopes.len() {
+            return Err(failure(module.span, "macro source module scope is absent"));
+        }
+    }
+    crate::resolve::validate_import_scopes(program)
+        .map_err(|problem| replay_failure(problem, "macro source lexical scopes refused"))?;
     for (index, provider) in program.macro_providers.iter().enumerate() {
         let span = provider.declaration.unwrap_or(Span::default());
         if provider.input.name == "std" || provider.input.alias == "std" {

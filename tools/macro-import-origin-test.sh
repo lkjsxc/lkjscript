@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Replay imports from exact source inputs, including malformed structural parents.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+compiler=$(realpath "${1:-target/lkjscript}")
+root=$PWD
+parent=${LKJSCRIPT_MACRO_IMPORT_OUTPUT:-$root/target}
+mkdir -p "$parent"
+work=$(mktemp -d "$parent/macro-import-origins.XXXXXX")
+cleanup() {
+    local status=$?
+    trap - EXIT HUP INT TERM
+    if ((status)); then [[ ! -f $work/error ]] || tail -n 40 "$work/error" >&2; fi
+    if [[ -n ${LKJSCRIPT_MACRO_IMPORT_OUTPUT:-} ]]; then printf 'macro_import_origin_results=%s\n' "$work"
+    else rm -rf -- "$work"; fi
+    exit "$status"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+for module in ast diagnostic names syntax resolve source; do cp "src/$module.lkj" "$work/"; done
+cp -R src/ast src/syntax src/resolve "$work/"
+cp tests/fixtures/macro_import_origins.lkj "$work/main.lkj"
+for engine in native interpreter; do
+    "$compiler" run main.lkj --source-dir "$work" --library-dir "$root/library" --no-store \
+        --engine "$engine" > "$work/output" 2> "$work/error"
+    [[ $(<"$work/output") == 23 ]] || { cat "$work/output" >&2; exit 1; }
+    printf 'ok macro-import origins: 23 controls (%s)\n' "$engine"
+done

@@ -131,8 +131,8 @@ for engine in native interpreter; do
     result=$("$compiler" run collision.lkj "${args[@]}" --macro-provider other_provider:other_provider=other.lkj \
         "${provider[@]}" --engine "$engine")
     [[ $result == 42 ]]
-    for control in hidden:E_UNSUPPORTED_MACRO malformed:E_UNSUPPORTED_MACRO shadowed:E_MACRO_PROVIDER \
-        shadowed_type:E_MACRO_PROVIDER \
+    for control in hidden:E_UNSUPPORTED_MACRO malformed:E_UNSUPPORTED_MACRO shadowed:E_UNSUPPORTED_MACRO \
+        shadowed_type:E_UNSUPPORTED_MACRO \
         duplicate:E_MACRO_PROVIDER private:E_PRIVACY lifetime:E_BORROW ambient:E_CAPABILITY; do
         name=${control%:*}
         diagnostic=${control#*:}
@@ -196,3 +196,5 @@ fi
 
 # Explicit external-prelude selection shares the same provider contract.
 bash tools/macro-provider-prelude-test.sh "$compiler" "$witness"
+
+bash tools/macro-import-test.sh "$compiler" "$witness"

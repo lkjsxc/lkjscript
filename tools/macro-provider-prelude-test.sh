@@ -137,11 +137,11 @@ LKJ
 specimen malformed E_UNSUPPORTED_MACRO refuse <<'LKJ'
 fn probe() -> i32 { chosen::wrong::count!(40) }
 LKJ
-specimen shadow_module E_MACRO_PROVIDER refuse <<'LKJ'
+specimen shadow_module E_UNSUPPORTED_MACRO refuse <<'LKJ'
 mod chosen {}
 fn probe() -> i32 { chosen::count!(40) }
 LKJ
-specimen shadow_type E_MACRO_PROVIDER refuse <<'LKJ'
+specimen shadow_type E_UNSUPPORTED_MACRO refuse <<'LKJ'
 type chosen = i32;
 fn probe() -> i32 { chosen::count!(40) }
 LKJ
@@ -155,7 +155,7 @@ fn probe() -> i32 {
     *outer
 }
 LKJ
-specimen imported E_UNSUPPORTED_MACRO boundary <<'LKJ'
+specimen imported 42 value <<'LKJ'
 use chosen::count;
 fn probe() -> i32 { count!(40) }
 LKJ

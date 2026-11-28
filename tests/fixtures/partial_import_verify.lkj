@@ -18,6 +18,12 @@ fn row(line: usize, column: usize, name: &str, checked: bool,
 }
 fn cases(name: &str) -> Vec<Expected> {
     match name {
+        "import_macro_reexport" => vec![
+            row(3, 1, "independent", true, 0, 0, "", ""),
+            row(4, 1, "imported", false, 6, 16, "E_CAPABILITY", ""),
+            row(5, 1, "probe", false, 6, 16, "E_CAPABILITY", "imported"),
+            row(6, 1, "refusal", false, 6, 16, "E_CAPABILITY", ""),
+        ],
         "import_replay" => vec![
             row(2, 9, "first::pick", true, 0, 0, "", ""),
             row(3, 9, "first::a", true, 0, 0, "", ""),
@@ -299,6 +305,9 @@ fn main(mut world: World) {
             }
             if name == "import_block_hidden" && want.name == "probe" {
                 assert_eq!(reason, "complete context required: a recorded block import slot changed during replay");
+            }
+            if name == "import_macro_reexport" && (want.name == "imported" || want.name == "probe") {
+                assert_eq!(reason, "complete context required: macro expansion has external or nested producer dependencies");
             }
             let cause = actual.get("cause").unwrap();
             assert_eq!(text(cause, "path"), path);

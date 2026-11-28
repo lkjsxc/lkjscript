@@ -27,12 +27,13 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' HUP TERM
 fail() { printf 'partial-import: %s\n' "$*" >&2; exit 1; }
-cases=(import_replay import_ambiguity import_poison import_nonleak import_outer_local import_macro_local import_empty import_pattern import_pattern_hidden import_namespaces import_ambiguous_inner import_ambiguous_outer import_ambiguous_pattern import_explicit_patterns import_grouped import_block_hidden import_inner_ambiguity import_inner_poison import_type_local import_enum_glob)
-valids=(replay ambiguity poison nonleak pattern pattern-hidden namespaces ambiguous-inner ambiguous-outer explicit-patterns grouped block-hidden outer-local macro-local inner-ambiguity inner-poison type-local block-projected pattern-projected enum-glob)
+cases=(import_replay import_ambiguity import_poison import_nonleak import_outer_local import_macro_local import_empty import_pattern import_pattern_hidden import_namespaces import_ambiguous_inner import_ambiguous_outer import_ambiguous_pattern import_explicit_patterns import_grouped import_block_hidden import_inner_ambiguity import_inner_poison import_type_local import_enum_glob import_macro_reexport)
+valids=(replay ambiguity poison nonleak pattern pattern-hidden namespaces ambiguous-inner ambiguous-outer explicit-patterns grouped block-hidden outer-local macro-local inner-ambiguity inner-poison type-local block-projected pattern-projected enum-glob macro-reexport)
 mkdir "$work/cases"
 for name in "${cases[@]}"; do cp "tests/fixtures/partial_check/$name.lkj" "$work/cases/"; done
 verifier_compiler=${baseline:-$compiler}
 "$verifier_compiler" build tests/fixtures/partial_import_verify.lkj --library-dir "$library" --no-store -o "$work/verify" > "$work/verifier-output" 2> "$work/verifier-error" || fail 'verifier build'
+sed '/^fn refusal()/d' "$work/cases/import_macro_reexport.lkj" > "$work/macro-reexport-valid.lkj"
 sed '/^fn refusal()/d' "$work/cases/import_replay.lkj" > "$work/replay-valid.lkj"
 sed '/^fn refusal()/d' "$work/cases/import_pattern.lkj" > "$work/pattern-valid.lkj"
 sed '/^fn refusal()/d' "$work/cases/import_namespaces.lkj" > "$work/namespaces-valid.lkj"
@@ -104,7 +105,7 @@ for mode in off on; do
         # the baseline's inherited-local precedence or macro marked spelling.
         if [[ -n $baseline && $name != outer-local && $name != macro-local
             && $name != inner-poison && $name != block-projected
-            && $name != pattern-projected ]]; then
+            && $name != pattern-projected && $name != macro-reexport ]]; then
             "$baseline" ir "$source" --entry probe --library-dir "$library" --debug-assertions "$mode" --no-store -o "$work/baseline.lkjir" > "$work/output" 2> "$work/error" || fail "$name baseline valid IR"
             cmp "$work/baseline.lkjir" "$work/$name-$mode.lkjir" || fail "$name $mode ordinary IR changed"
         fi
@@ -127,7 +128,7 @@ for mode in off on; do
                 fail 'independent report verifier accepted a changed checked row'
             fi
         fi
-        if [[ -n $baseline ]]; then
+        if [[ -n $baseline && $name != import_macro_reexport ]]; then
             status=0
             if [[ $name == import_ambiguous_pattern ]]; then
                 # The old partial inspector invented a pattern E_NAME here.
@@ -216,7 +217,7 @@ if [[ -n $witness ]]; then
                 status=0
                 "$witness" --edition=2021 --crate-name partial_imports -C "debug-assertions=$mode" -C "opt-level=$level" "$work/rust.lkj" -o "$work/rust" > "$work/rust-output" 2> "$work/rust-error" || status=$?
                 case "$name" in
-                    import_replay|import_outer_local|import_macro_local|import_empty|import_pattern|import_pattern_hidden|import_namespaces|import_ambiguous_inner|import_ambiguous_outer|import_explicit_patterns|import_grouped|import_block_hidden|import_type_local|import_enum_glob)
+                    import_replay|import_outer_local|import_macro_local|import_empty|import_pattern|import_pattern_hidden|import_namespaces|import_ambiguous_inner|import_ambiguous_outer|import_explicit_patterns|import_grouped|import_block_hidden|import_type_local|import_enum_glob|import_macro_reexport)
                         [[ $status == 0 && $("$work/rust") == 42 ]] || fail "Rust capability-boundary $name $mode/$level"
                         ;;
                     import_ambiguity|import_nonleak|import_poison|import_ambiguous_pattern|import_inner_ambiguity|import_inner_poison)
