@@ -581,7 +581,7 @@ pub(crate) fn parse_unexpanded_configured(source: &str, configuration: BuildConf
     });
     program.files.push(SourceFile {
         path: "<source>".to_string(),
-        crate_root: 0,
+        crate_root: 0, byte_len: source.len(),
     });
     let items = parse_file(&mut program, source, 0, 0)?;
     program.items = items;
@@ -602,7 +602,7 @@ pub(crate) fn parse_expression_unexpanded_configured(source: &str, configuration
         path: String::new(), parent: None, crate_root: 0,
     });
     program.files.push(SourceFile {
-        path: "<source>".to_string(), crate_root: 0,
+        path: "<source>".to_string(), crate_root: 0, byte_len: source.len(),
     });
     let mut parser = Parser {
         tokens, at: 0, program, module: String::new(), scope: 0,
@@ -1874,7 +1874,7 @@ impl Parser {
             return Ok(None);
         }
         let public = self.visibility()?;
-        if self.scope == 0 && !self.program.macro_providers.is_empty() && self.is("extern")
+        if !self.program.macro_providers.is_empty() && self.is("extern")
             && self.macro_provider_declaration(&attrs, &public)? {
             *disabled = true;
             return Ok(None);

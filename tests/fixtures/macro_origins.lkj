@@ -297,7 +297,7 @@ fn line_value() -> u32 { caller_line!() }
         b"#[macro_use] extern crate file_provider as alias; fn value() -> &'static str { outer_file!() }"[..].to_vec()),
         ("provider.lkj".to_string(), b"#[macro_export] macro_rules! leaf_file { () => { file!() }; } #[macro_export] macro_rules! outer_file { () => { $crate::leaf_file!() }; }"[..].to_vec())];
     let providers = vec![ast::macros::MacroProviderInput { name: "file_provider".to_string(),
-        alias: "alias".to_string(), path: "provider.lkj".to_string() }];
+        alias: "alias".to_string(), path: "provider.lkj".to_string() , dependencies: Vec::new(), }];
     let provider = source::load_report_with_providers("main.lkj", None, &providers, ast::BuildConfiguration::default(), &mut |path: &str| {
         Ok(provider_inputs.iter().find(|(name, _)| name == path).map(|(_, bytes)| bytes.clone()))
     }).into_result().unwrap();
@@ -365,7 +365,7 @@ mod right { pub fn value() -> &'static str { relay!() } }
         b"#[macro_use] extern crate provider_name as alias; fn value() -> &'static str { label!() }"[..].to_vec()),
         ("provider.lkj".to_string(), b"#[macro_export] macro_rules! label { () => { module_path!() }; }"[..].to_vec())];
     let providers = vec![ast::macros::MacroProviderInput { name: "provider_name".to_string(),
-        alias: "alias".to_string(), path: "provider.lkj".to_string() }];
+        alias: "alias".to_string(), path: "provider.lkj".to_string() , dependencies: Vec::new(), }];
     let provider = source::load_report_with_providers("main.lkj", None, &providers, ast::BuildConfiguration::default(), &mut |path: &str| {
         Ok(provider_inputs.iter().find(|(name, _)| name == path).map(|(_, bytes)| bytes.clone()))
     }).into_result().unwrap();

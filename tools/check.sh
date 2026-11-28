@@ -193,6 +193,7 @@ parallel_step 1 format-args timeout --kill-after=10s 600s bash tools/format-args
 parallel_step 1 borrowed-callable timeout --kill-after=10s 600s bash tools/borrowed-callable-test.sh "$check_binary"
 parallel_step 1 declarative-macros timeout --kill-after=10s 600s bash tools/declarative-macro-test.sh "$check_binary"
 parallel_step 1 macro-providers timeout --kill-after=10s 600s bash tools/macro-provider-test.sh "$check_binary"
+parallel_step 1 macro-provider-dependencies timeout --kill-after=10s 600s bash tools/macro-provider-dependency-test.sh "$check_binary"
 parallel_step 1 module-path timeout --kill-after=10s 600s bash tools/module-path-test.sh "$check_binary"
 parallel_step 1 file-line timeout --kill-after=10s 600s bash tools/file-test.sh "$check_binary"
 parallel_step 1 unit-file timeout --kill-after=10s 600s bash tools/unit-file-test.sh "$check_binary"

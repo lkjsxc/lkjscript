@@ -831,11 +831,71 @@ caller works, caller definitions can change their meaning, and `$crate` stays
 with markup5ever through html5ever's glob reexport. Source roots selected for
 the consumer do not create aliases inside either provider.
 
-The next bounded slice is explicit per-provider dependency alias resolution over
-existing roots, using `expanded_name!` and `small_char_set!` as ordinary specimens.
-Generated `web_atoms` definitions still require authenticated build outputs for
-its two `include!(concat!(env!("OUT_DIR"), ...))` inputs. Ordinary provider types,
+The following dependency slice supplies those explicit aliases. Generated
+`web_atoms` definitions still require authenticated build outputs for its two
+`include!(concat!(env!("OUT_DIR"), ...))` inputs. Ordinary provider types,
 coherence, borrowing and capabilities remain separate checking obligations.
+
+
+#### Explicit provider dependencies in the DOM census
+
+Provider dependency inputs name an owner, an owner-visible alias and an already
+selected crate. They authenticate a crate-local external prelude without selecting
+another file or granting ordinary-provider execution. The DOM selection adds
+`--macro-provider-dependency html5ever:markup5ever=markup5ever` and
+`--macro-provider-dependency markup5ever:web_atoms=web_atoms`. The source bytes,
+selected roots and consumer aliases remain unchanged. Authored root extern
+bindings retain their privacy; macro-use imports have importing-crate visibility.
+Original-definition `$crate` paths stay with that definition through reexports,
+while unqualified helper calls resolve at the invocation caller.
+
+The comparison has two stages. The immutable parent compiler `81a87da02` and
+the fixed-point current compiler first receive exactly the same selections with
+no edges: every ordinary diagnostic file and every complete item/tombstone array
+is identical. A second comparison uses that same current compiler and adds only
+the two explicit edges. Both stages preserve all 54 previously checked row
+objects and all 7,128 item identities in order across five roots and two modes.
+Every one of the 416 original DOM consumer item objects is unchanged.
+
+| Root | Before and after checked / blocked / rejected, per debug mode |
+| --- | --- |
+| Sōzu bin | 9 / 622 / 0 |
+| Sōzu lib | 10 / 1236 / 0 |
+| nom | 8 / 652 / 0 |
+| DOM with selected providers | 0 / 679 / 0 |
+| selectors | 0 / 348 / 0 |
+
+All ten unavailable `small_char_set!` sites disappear: the existing tokenizer
+site at 740:27 and the nine newly exposed sites at 805:53, 819:53, 832:53,
+845:53, 862:53, 882:53, 1238:53, 1252:53 and 1269:21. No replacement diagnostic
+or invocation tombstone appears at those coordinates. Their enclosing tokenizer
+`step` remains blocked by the existing unsafe construct at 766:38.
+
+All 36 unavailable `expanded_name!` source locations also disappear. Generated
+tag-set expansions repeat those locations, so they represent 192 invocation
+tombstones. They expose 192 unavailable `ns!` and 192 unavailable
+`local_name!` invocation tombstones, reported as 36 ordinary diagnostic lines
+for each helper. Exactly 83 selected html5ever item rows change only their first
+cause, from `expanded_name!` to `ns!` at the same coordinate: 59 in
+tree-builder `mod.lkj`, six in `rules.lkj`, 15 in `tag_sets.lkj` and
+three in `driver.lkj`. Two owners retain an earlier helper blocker:
+`step_foreign` retains `local_name!` at `rules.lkj:1626:17`, and
+`is_foreign` retains `ns!` at `mod.lkj:1625:16`.
+
+Per debug mode, DOM ordinary diagnostics change 2,153 → 2,334 and tombstones
+1,556 → 1,723. Unsupported macro lines change 708 → 734, exactly
+708 − 10 − 36 + 36 + 36. Markup5ever's authored `extern crate web_atoms`
+refusal clears. Ordinary selected-provider paths now reach their explicit
+unsupported boundary, and an unresolved `tendril` import becomes visible.
+There is no new checked or executed DOM item; Sōzu, nom and selectors retain
+identical diagnostics and item/tombstone arrays.
+
+The next bounded slice is authenticated, explicitly selected generated inputs
+for web_atoms' `include!` sites at `lib.lkj:54:1` and `55:1`, supplying
+`named_entities.rs` and `generated.rs` with exact source provenance and
+crate identity. It must not discover files through ambient `OUT_DIR` or run
+build scripts implicitly. Expansion, checked admission and execution remain
+separate observations.
 
 
 #### Borrowed receiver and trait evidence

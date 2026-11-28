@@ -390,6 +390,16 @@ impl<'a> Resolver<'a> {
                         "macro provider alias conflicts with a crate-root type or module name"));
                 }
             }
+            if let Some(owner) = provider.root {
+                for (index, dependency) in provider.input.dependencies.iter().enumerate() {
+                    if let Some(span) = provider.dependency_declarations[index].span {
+                        if result.lookup(owner, &dependency.alias, Namespace::Type).is_some() {
+                            return Err(Diagnostic::new(span, "E_MACRO_PROVIDER",
+                                "macro provider dependency alias conflicts with a crate-root type or module name"));
+                        }
+                    }
+                }
+            }
         }
         if !partial && problems.is_empty() { result.index_associated_constants()?; }
         Ok((result, problems))
@@ -594,15 +604,20 @@ impl<'a> Resolver<'a> {
     }
     fn provider_ordinary_path(&self, scope: ModuleId, path: &str, parts: &[String],
         namespace: Namespace, span: Span, reads: &mut Option<Vec<LookupRead>>) -> Result<()> {
-        if self.program.macro_providers.is_empty()
-            || self.program.scopes[module_scope(self.program, scope)].crate_root != 0usize { return Ok(()); }
+        if self.program.macro_providers.is_empty() { return Ok(()); }
         let absolute = path.starts_with("::");
         let first = if absolute { 1usize } else { 0usize };
         let Some(name) = parts.get(first) else { return Ok(()); };
         if (parts.len() == first + 1usize && namespace == Namespace::Value)
-            || !self.program.macro_providers.iter().any(|provider|
-                provider.input.alias == *name) { return Ok(()); }
-        if !absolute && self.lexical_path_reads(scope, name, Namespace::Type, span, reads).is_some() { return Ok(()); }
+            || crate::syntax::macros::imports::selected_provider(self.program,
+                module_scope(self.program, scope), name).is_none() { return Ok(()); }
+        if !absolute && self.lexical_path_reads(scope, name, Namespace::Type, span, reads).is_some() {
+            if crate::syntax::macros::imports::weak_external_shadow(self.program, scope, name, span)? {
+                return Err(Diagnostic::new(span, "E_MACRO_PROVIDER",
+                    "relative external alias with a glob or generated binding is not implemented; use an explicit crate or absolute path"));
+            }
+            return Ok(());
+        }
         // These inputs currently expose only macros. Falling through to a
         // primitive/prelude name would silently select a different source crate.
         Err(Diagnostic::new(span, "E_MACRO_PROVIDER",

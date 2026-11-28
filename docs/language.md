@@ -1568,41 +1568,75 @@ projection identities; imported generic bodies keep their defining source path.
 Meaning-preserving renames and moves check observable path/line values; explicit
 body replacements may change them. All candidates revalidate exact macro origins.
 
-A compiler invocation can select a declarative provider with
-`--source-dir DIR --macro-provider CRATE:ALIAS=PATH`. Use a separate relative
-`.lkj` root under DIR. Each explicit selector loads that root and its declared
-modules through the ordinary source directory capability, even without an
-`extern crate` declaration. Its `#[macro_export]` definitions are available as
-`ALIAS::NAME!` or `::ALIAS::NAME!` in the consumer crate, following the Rust
-2018-and-later external prelude. Selection alone never imports them unqualified.
-An optional exact consumer-root `#[macro_use] extern crate CRATE as ALIAS;`
-declaration additionally imports the exports after ordinary local macro bindings;
-`as ALIAS` is optional when the names match. A failed authored binding suppresses
-that provider's source reads, including after a later matching declaration.
-Repeat the flag for each provider; each has a separate crate identity. When
-two legacy macro_use declarations export the same spelling, the later
-declaration wins.
-`::ALIAS::NAME!` selects the exact export; `ALIAS::NAME!` also works when the
-alias resolves to that selected root in the current module namespace. Built-in
-macro names remain
-reserved. `$crate` still names the defining root and observes ordinary privacy.
-Provider source and expanded calls undergo ordinary diagnostics and checking.
-Named ordinary macro imports/reexports can select those exported definitions.
-Direct glob imports and module-alias imports through a selected external root
-remain ordinary-provider boundaries. An accessible ordinary type or value selected by the same external import remains
-an explicit provider-path refusal; an inaccessible ordinary twin is not imported.
-Transitive provider dependency aliases, plain `extern crate` without `macro_use`,
-and generated build-script includes remain explicit boundaries. Provider
-selection supplies only the consumer's
-external macro aliases; it does not invent a dependency graph. The crate name
-and alias `std` are reserved: replacing the implicit standard crate or prelude
-is outside this macro-provider interface.
-Use the selector with source `check`, `build` without `--index`, `run`, `ir`,
-`authority` or `residual`. Authored provider paths select macros. Ordinary paths through an external alias
-refuse before primitive/prelude fallback, so aliases such as `core` cannot silently
-select a different crate. Ordinary lexical type/module bindings and generic
-parameters retain their precedence; `crate::` and `self::` remain local. Generated
-`$crate` paths may also reach ordinary items in the defining crate.
+A compiler invocation selects a declarative provider with
+`--source-dir DIR --macro-provider CRATE:ALIAS=PATH`. Each selector names a
+separate relative `.lkj` root beneath DIR and loads its declared modules through
+the source directory capability. Selected crate names, consumer aliases and roots
+are unique. Selection exposes exported macros as `ALIAS::NAME!` or
+`::ALIAS::NAME!` in the consumer's external prelude; it never imports them
+unqualified or discovers dependencies implicitly.
+
+A provider gets its own external aliases through repeatable
+`--macro-provider-dependency OWNER:ALIAS=CRATE` options. OWNER and CRATE name
+already selected providers. ALIAS belongs only to OWNER, independently of the
+consumer aliases and of other providers' aliases. For example,
+`--macro-provider-dependency facade:tokens=atoms` lets the selected facade use
+`tokens::name!` from the selected atoms root. Options may precede the root
+selectors. The complete graph is validated before any source read: every endpoint
+must be selected, each owner's aliases must be unique, and self-edges and cycles
+refuse. Source loading and authenticated replay apply the same validation as the
+CLI. The graph is explicit source input and participates in request/reuse identity.
+
+An optional authored private crate-root declaration can use
+`extern crate CRATE as ALIAS;` or `extern crate ALIAS;` for its selected binding.
+The final alias must equal that binding's alias. The Rust control passes the
+authored external name as its `--extern` key; a crate's metadata name alone is
+not an additional external-prelude binding. A declaration creates a private
+crate-root module binding, so `crate::ALIAS::name!` and `self::ALIAS::name!`
+work within that crate and retain ordinary privacy across crates.
+`#[macro_use]` additionally supplies unqualified macros after ordinary local
+macro bindings. Its bindings are visible within the importing crate, including
+its descendant modules, and the later declaration wins between competing
+macro-use imports. They can be imported privately or with crate visibility, but
+cannot be publicly reexported by an unqualified name. An explicit qualified
+`pub use ALIAS::name;` can reexport an exported macro. The macro-use prelude by
+itself does not create a `$crate::name!` member.
+
+Consumer declaration failure still suppresses that selected root's source reads,
+even after a later matching declaration. Provider-owned declaration state belongs
+to its referring dependency edge; failure does not change another owner's edge
+or the target's crate identity. Public extern declarations, submodule extern
+bindings, selective `macro_use(name)`, and macro-generated extern declarations
+remain explicit boundaries. Structural validation requires a declaration's exact
+owning root file and an extent within that file's byte length. Exact byte replay
+also authenticates declarations, selected edges and unused loaded input.
+
+Ordinary named macro imports and reexports preserve the original definition.
+`$crate` names that defining crate through any reexport chain and obeys privacy.
+Unqualified helpers and plain external paths in a macro template retain caller
+lookup; selecting a provider dependency does not inject its helpers at a later
+consumer invocation. The parser and resolver share each owner's alias selection.
+Authored local type/module bindings and generic parameters retain their ordinary
+precedence. Relative external aliases colliding with glob-imported or generated
+bindings are refused until their expansion-context distinction is represented;
+explicit absolute or `crate::` paths disambiguate those cases. Built-in macro
+names remain reserved.
+
+Provider selection, expansion, checked admission and execution are separate.
+Direct external globs, module-alias imports, and accessible ordinary type/value
+twins of an external macro import remain ordinary-provider refusals. Same-crate
+ordinary imports remain available. Ordinary external aliases refuse before
+primitive or standard-prelude fallback, including aliases such as `core`,
+`alloc` or `u8`, inside consumers and providers alike. Generated `$crate`
+paths can reach checked ordinary items in their defining crate. The crate name
+and alias `std` are reserved on every selected root and dependency edge because
+this interface does not replace the implicit standard crate or prelude.
+Generated build-script includes remain unsupported; source selection neither runs
+build scripts nor reads an ambient `OUT_DIR`.
+
+Use these selectors with source `check`, `build` without `--index`, `run`,
+`ir`, `authority` or `residual`. Every selected source and expanded call still
+undergoes ordinary diagnostics, checked IR admission and capability checking.
 
 Statement invocations splice their output directly into the destination block;
 they create no implicit scope. Empty output is valid there. A trailing invocation

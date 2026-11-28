@@ -16,6 +16,12 @@ fn raw_token(program: &Program, token: &MacroToken) -> bool {
         && token.span == token.origin && token.span.file < program.files.len()
         && token.span.start <= token.span.end
 }
+fn valid_declaration(program: &Program, owner: usize, span: Span) -> bool {
+    let Some(loaded) = program.loaded_modules.iter().find(|loaded| loaded.scope == owner) else { return false; };
+    span.file == loaded.file && span.start <= span.end
+        && program.files.get(span.file).is_some_and(|file|
+            file.crate_root == owner && span.end <= file.byte_len)
+}
 fn source_input(program: &Program) -> Result<(), Diagnostic> {
     if program.resolved || program.macros_expanded || program.macro_input.is_some()
         || !program.macro_expansions.is_empty() || !program.macro_aliases.is_empty() || !program.macro_pattern_aliases.is_empty()
@@ -42,23 +48,35 @@ fn source_input(program: &Program) -> Result<(), Diagnostic> {
     }
     crate::resolve::validate_import_scopes(program)
         .map_err(|problem| replay_failure(problem, "macro source lexical scopes refused"))?;
+    let inputs: Vec<crate::ast::macros::MacroProviderInput> = program.macro_providers.iter()
+        .map(|provider| provider.input.clone()).collect();
+    crate::source::validate_macro_provider_inputs(&inputs)
+        .map_err(|message| failure(Span::default(), &message))?;
     for (index, provider) in program.macro_providers.iter().enumerate() {
         let span = provider.declaration.unwrap_or(Span::default());
         if provider.input.name == "std" || provider.input.alias == "std" {
             return Err(failure(span, "macro provider cannot replace the implicit std crate or prelude"));
         }
-        if provider.declaration_failed {
-            return Err(failure(span, "macro provider has a failed authored declaration"));
+        if provider.declaration_failed || (provider.macro_use && provider.declaration.is_none()) {
+            return Err(failure(span, "macro provider has a failed or absent authored declaration"));
         }
         let Some(root) = provider.root else { return Err(failure(span, "macro provider has no crate root")); };
-        if provider.declaration.is_some_and(|declaration|
-                declaration.start > declaration.end
-                    || !program.files.get(declaration.file).is_some_and(|file| file.crate_root == 0))
+        if provider.declaration.is_some_and(|declaration| !valid_declaration(program, 0usize, declaration))
             || root == 0usize
             || !program.scopes.get(root).is_some_and(|scope| scope.parent.is_none() && scope.crate_root == root
                 && scope.path == format!("$macro_provider{index}"))
             || root_path(program, root)? != provider.input.path {
             return Err(failure(span, "macro provider declaration or source root differs from its input"));
+        }
+        if provider.dependency_declarations.len() != provider.input.dependencies.len() {
+            return Err(failure(span, "macro provider dependency declarations differ from the selected edges"));
+        }
+        for declaration in &provider.dependency_declarations {
+            if declaration.failed || (declaration.macro_use && declaration.span.is_none())
+                || declaration.span.is_some_and(|span| !valid_declaration(program, root, span)) {
+                return Err(failure(declaration.span.unwrap_or(span),
+                    "macro provider dependency declaration has no authored root-file owner"));
+            }
         }
     }
     for definition in &program.macro_definitions {
@@ -187,6 +205,9 @@ pub(crate) fn validate_inputs(program: &Program, inputs: &[(String, Vec<u8>)])
     -> Result<(), Diagnostic> {
     let Some(input) = &program.macro_input else { return Ok(()); };
     source_input(input)?;
+    if program.macro_providers != input.macro_providers {
+        return Err(failure(Span::default(), "expanded macro provider selections differ from their source input"));
+    }
     let mut exact: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
     for (index, (path, bytes)) in inputs.iter().enumerate() {
         if exact.contains_key(path) {

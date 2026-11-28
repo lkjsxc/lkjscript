@@ -6,7 +6,7 @@ fn parser(text: &str) -> Parser {
     let mut lexer = Lexer { source: text, at: 0usize, line: 1usize, column: 1usize };
     let mut program = Program::default();
     program.scopes.push(ModuleScope { path: String::new(), parent: None, crate_root: 0usize });
-    program.files.push(SourceFile { path: "case.lkj".to_string(), crate_root: 0usize });
+    program.files.push(SourceFile { path: "case.lkj".to_string(), crate_root: 0usize, byte_len: text.len() });
     let mut parser = Parser {
         tokens: lexer.lex().unwrap(), at: 0usize, program, module: String::new(), scope: 0usize,
         block: None, macro_scope: None, macro_carriers: Vec::new(), diagnostics: Vec::new(),

@@ -21,7 +21,7 @@ mod structure_edit {
     pub use lkjscript::structural_error as error;
 }
 mod source {
-    pub use lkjscript::load_report_with_providers;
+    pub use lkjscript::{load_report_with_providers, validate_macro_provider_inputs};
     pub use lkjscript::source::*;
 }
 mod syntax {

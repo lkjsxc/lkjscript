@@ -557,6 +557,7 @@ pub struct LoadedModule {
 pub struct SourceFile {
     pub path: String,
     pub crate_root: ModuleId,
+    pub byte_len: usize,
 }
 #[derive(Clone, PartialEq, Eq)]
 pub struct ModuleScope {

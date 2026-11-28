@@ -8,6 +8,7 @@ use std::collections::BTreeSet;
 enum Target { Macro(usize), Module(usize), Other(String) }
 #[derive(Clone)]
 struct Binding {
+    weak: bool,
     target: Target,
     scope: ModuleId,
     public: Visibility,
@@ -15,6 +16,21 @@ struct Binding {
 struct Lookup<'a> {
     program: &'a Program,
     active: BTreeSet<(usize, bool, String)>,
+}
+fn generated_binding(program: &Program, item: Item) -> bool {
+    for expansion in &program.macro_expansions {
+        let (id, start, end) = match item {
+            Item::Module(id) => (id, expansion.start.modules, expansion.end.modules),
+            Item::Use(id) => (id, expansion.start.uses, expansion.end.uses),
+            Item::Struct(id) => (id, expansion.start.structs, expansion.end.structs),
+            Item::Enum(id) => (id, expansion.start.enums, expansion.end.enums),
+            Item::Trait(id) => (id, expansion.start.traits, expansion.end.traits),
+            Item::Alias(id) => (id, expansion.start.aliases, expansion.end.aliases),
+            _ => continue,
+        };
+        if start <= id && id < end { return true; }
+    }
+    false
 }
 fn before(left: Span, right: Span) -> bool { left.file == right.file && left.start < right.start }
 fn module_index(program: &Program, scope: ModuleId) -> Option<usize> {
@@ -55,6 +71,19 @@ fn exported(program: &Program, root: ModuleId, name: &str) -> Option<usize> {
     program.macro_definitions.iter().position(|definition| definition.exported && definition.name == name
         && program.scopes[definition.scope].crate_root == root)
 }
+/// External aliases belong to the actual caller crate, never to the selection list globally.
+/// Return the selected identity even when its root is unavailable, so ordinary
+/// resolution can refuse the alias instead of falling through to a built-in.
+pub(crate) fn selected_provider(program: &Program, module: ModuleId, name: &str) -> Option<usize> {
+    let root = program.scopes[module].crate_root;
+    if root == 0usize {
+        return program.macro_providers.iter().position(|provider| provider.input.alias == name);
+    }
+    let owner = program.macro_providers.iter().find(|provider| provider.root == Some(root))?;
+    let dependency = owner.input.dependencies.iter().find(|dependency| dependency.alias == name)?;
+    program.macro_providers.iter().position(|provider| provider.input.name == dependency.name)
+}
+
 impl<'a> Lookup<'a> {
     fn new(program: &'a Program) -> Self { Self { program, active: BTreeSet::new() } }
     fn module(&self, owner: usize) -> ModuleId {
@@ -91,21 +120,50 @@ impl<'a> Lookup<'a> {
         if macros {
             if self.program.scopes[owner].crate_root == owner {
                 if let Some(id) = exported(self.program, owner, name) {
-                    return Some(Binding { target: Target::Macro(id), scope: owner, public: Visibility::Public });
+                    return Some(Binding { weak: false, target: Target::Macro(id), scope: owner, public: Visibility::Public });
                 }
             }
             return None;
         }
+        if self.program.scopes[owner].crate_root == owner {
+            if let Some(index) = selected_provider(self.program, owner, name) {
+                let selected = &self.program.macro_providers[index];
+                let declared = if owner == 0usize { selected.declaration.is_some() && !selected.declaration_failed }
+                    else {
+                        self.program.macro_providers.iter().find(|provider| provider.root == Some(owner))
+                            .is_some_and(|provider| provider.input.dependencies.iter().enumerate().any(|(edge, dependency)|
+                                dependency.alias == name && provider.dependency_declarations[edge].span.is_some()
+                                    && !provider.dependency_declarations[edge].failed))
+                    };
+                if declared {
+                    if let Some(root) = selected.root {
+                        return Some(Binding { weak: false, target: Target::Module(root), scope: owner, public: Visibility::Private });
+                    }
+                }
+            }
+        }
         let path = &self.program.scopes[owner].path;
-        if let Some(module) = self.program.modules.iter().find(|item| item.parent == *path && item.name == name) {
-            return Some(Binding { target: Target::Module(module.scope), scope: owner, public: module.public });
+        for (id, module) in self.program.modules.iter().enumerate() {
+            if module.parent == *path && module.name == name {
+                return Some(Binding { weak: generated_binding(self.program, Item::Module(id)),
+                    target: Target::Module(module.scope), scope: owner, public: module.public });
+            }
         }
         let mut public: Option<Visibility> = None;
-        for item in &self.program.structs { if item.module == *path && item.name == name { public = Some(item.public); } }
-        for item in &self.program.enums { if item.module == *path && item.name == name { public = Some(item.public); } }
-        for item in &self.program.traits { if item.module == *path && item.name == name { public = Some(item.public); } }
-        for item in &self.program.aliases { if item.module == *path && item.name == name { public = Some(item.public); } }
-        public.map(|public| Binding { target: Target::Other(format!("{path}::{name}")), scope: owner, public })
+        let mut weak = false;
+        for (id, item) in self.program.structs.iter().enumerate() { if item.module == *path && item.name == name {
+            public = Some(item.public); weak = generated_binding(self.program, Item::Struct(id));
+        } }
+        for (id, item) in self.program.enums.iter().enumerate() { if item.module == *path && item.name == name {
+            public = Some(item.public); weak = generated_binding(self.program, Item::Enum(id));
+        } }
+        for (id, item) in self.program.traits.iter().enumerate() { if item.module == *path && item.name == name {
+            public = Some(item.public); weak = generated_binding(self.program, Item::Trait(id));
+        } }
+        for (id, item) in self.program.aliases.iter().enumerate() { if item.module == *path && item.name == name {
+            public = Some(item.public); weak = generated_binding(self.program, Item::Alias(id));
+        } }
+        public.map(|public| Binding { weak, target: Target::Other(format!("{path}::{name}")), scope: owner, public })
     }
     fn slot(&mut self, owner: usize, name: &str, macros: bool, span: Span) -> Result<Option<Binding>, Diagnostic> {
         let mut selected = self.direct(owner, name, macros);
@@ -155,7 +213,7 @@ impl<'a> Lookup<'a> {
             if let Some((id, scope)) = text {
                 if current == scope {
                     let definition = &self.program.macro_definitions[id];
-                    return Ok(Some(Binding { target: Target::Macro(id), scope,
+                    return Ok(Some(Binding { weak: false, target: Target::Macro(id), scope,
                         public: if definition.exported { Visibility::Public } else { Visibility::Crate } }));
                 }
             }
@@ -169,15 +227,49 @@ impl<'a> Lookup<'a> {
                 return Err(error(span, "E_NAME", &format!("ambiguous textual and imported macro {name}")));
             }
             let definition = &self.program.macro_definitions[id];
-            return Ok(Some(Binding { target: Target::Macro(id), scope,
+            return Ok(Some(Binding { weak: false, target: Target::Macro(id), scope,
                 public: if definition.exported { Visibility::Public } else { Visibility::Crate } }));
         }
-        Ok(imported.map(|(binding, _)| binding))
+        if let Some((binding, _)) = imported { return Ok(Some(binding)); }
+        self.macro_use(module, name, span)
+    }
+    fn macro_use(&mut self, module: ModuleId, name: &str, invocation_span: Span) -> Result<Option<Binding>, Diagnostic> {
+        let owner_root = self.program.scopes[module].crate_root;
+        let mut imports: Vec<(ModuleId, Span)> = Vec::new();
+        for provider in &self.program.macro_providers {
+            if owner_root == 0usize && provider.macro_use && !provider.declaration_failed {
+                if let (Some(root), Some(span)) = (provider.root, provider.declaration) { imports.push((root, span)); }
+            }
+            if provider.root == Some(owner_root) {
+                for (index, dependency) in provider.input.dependencies.iter().enumerate() {
+                    let state = &provider.dependency_declarations[index];
+                    if state.macro_use && !state.failed {
+                        if let (Some(root), Some(span)) = (self.external(owner_root, &dependency.alias), state.span) {
+                            imports.push((root, span));
+                        }
+                    }
+                }
+            }
+        }
+        let mut selected: Option<Binding> = None;
+        let mut selected_start = 0usize;
+        for (root, span) in imports {
+            if let Some(binding) = self.slot(root, name, true, invocation_span)? {
+                if visible(self.program, binding.scope, binding.public, module) {
+                    if matches!(binding.target, Target::Macro(_)) {
+                        if selected.is_none() || selected_start < span.start {
+                            selected = Some(Binding { weak: false, target: binding.target, scope: owner_root, public: Visibility::Crate });
+                            selected_start = span.start;
+                        }
+                    }
+                }
+            }
+        }
+        Ok(selected)
     }
     fn external(&self, module: ModuleId, name: &str) -> Option<ModuleId> {
-        if self.program.scopes[module].crate_root != 0usize { return None; }
-        self.program.macro_providers.iter().find(|provider| provider.input.alias == name)
-            .and_then(|provider| provider.root)
+        let index = selected_provider(self.program, module, name)?;
+        self.program.macro_providers[index].root
     }
     fn path(&mut self, owner: usize, path: &str, macros: bool, span: Span) -> Result<Option<Binding>, Diagnostic> {
         let mut parts: Vec<String> = Vec::new();
@@ -214,12 +306,18 @@ impl<'a> Lookup<'a> {
         }
         if at == parts.len() {
             return Ok(if macros { None } else {
-                Some(Binding { target: Target::Module(current), scope: current, public: Visibility::Public })
+                Some(Binding { weak: false, target: Target::Module(current), scope: current, public: Visibility::Public })
             });
         }
         if !rooted {
             let first_macro = macros && parts.len() == 1usize;
             if let Some((binding, _)) = self.lexical(owner, &parts[0], first_macro, span)? {
+                if !first_macro && binding.weak && selected_provider(self.program, from, &parts[0]).is_some() {
+                    // Rust distinguishes weak/glob and expansion-context shadowing.
+                    // Until that hygiene is represented, never choose a local target silently.
+                    return Err(error(span, "E_MACRO_PROVIDER",
+                        "relative external alias with a glob or generated binding is not implemented; use an explicit crate or absolute path"));
+                }
                 self.access(&binding, from, span)?;
                 if parts.len() == 1usize { return Ok(Some(binding)); }
                 let Target::Module(target) = binding.target else { return Ok(None); };
@@ -227,7 +325,7 @@ impl<'a> Lookup<'a> {
             } else if let Some(root) = self.external(from, &parts[0]) {
                 if parts.len() == 1usize {
                     return Ok(if macros { None } else {
-                        Some(Binding { target: Target::Module(root), scope: root, public: Visibility::Public })
+                        Some(Binding { weak: false, target: Target::Module(root), scope: root, public: Visibility::Public })
                     });
                 }
                 current = root; at = 1usize;
@@ -275,10 +373,16 @@ impl<'a> Lookup<'a> {
         if !allowed && !import.glob {
             return Err(error(import.span, "E_PRIVACY", "macro re-export is wider than the imported binding's visibility"));
         }
-        Ok(Some(Binding { target: source.target,
+        Ok(Some(Binding { weak: import.glob || generated_binding(self.program, Item::Use(index)), target: source.target,
             scope: if allowed { scope } else { source.scope },
             public: if allowed { import.public } else { source.public } }))
     }
+}
+
+pub(crate) fn weak_external_shadow(program: &Program, owner: usize, name: &str, span: Span)
+    -> Result<bool, Diagnostic> {
+    let mut lookup = Lookup::new(program);
+    Ok(lookup.lexical(owner, name, false, span)?.is_some_and(|(binding, _)| binding.weak))
 }
 
 /// Ordinary resolution still imports both ordinary namespaces independently.
@@ -298,21 +402,20 @@ pub(crate) fn imported(program: &Program, index: usize) -> Result<bool, Diagnost
     Ok(found)
 }
 
-/// Translate only an unshadowed selected alias for an ordinary-namespace probe.
-/// This never authorizes an ordinary provider binding.
+/// Probe the ordinary twins of a macro import through its actual module binding.
+/// Rooted externs and reexports must not hide an accessible ordinary namespace.
+/// This translation never authorizes an ordinary provider binding.
 pub(crate) fn provider_path(program: &Program, index: usize) -> Result<Option<String>, Diagnostic> {
     let import = &program.uses[index];
+    let Some(last) = import.path.rfind("::") else { return Ok(None); };
     let mut lookup = Lookup::new(program);
     let owner = lookup.import_owner(index);
-    let scope = lookup.module(owner);
-    let path = import.path.as_str();
-    let absolute = path.starts_with("::");
-    let path = if absolute { &path[2usize..] } else { path };
-    let first = path.find("::").unwrap_or(path.len());
-    let name = &path[..first];
-    let Some(root) = lookup.external(scope, name) else { return Ok(None); };
-    if !absolute && lookup.lexical(owner, name, false, import.span)?.is_some() { return Ok(None); }
-    Ok(Some(format!("{}{}", program.scopes[root].path, &path[first..])))
+    let Some(binding) = lookup.path(owner, &import.path[..last], false, import.span)? else { return Ok(None); };
+    let Target::Module(module) = binding.target else { return Ok(None); };
+    let root = program.scopes[module].crate_root;
+    if root == program.scopes[lookup.module(owner)].crate_root { return Ok(None); }
+    if !program.macro_providers.iter().any(|provider| provider.root == Some(root)) { return Ok(None); }
+    Ok(Some(format!("{}{}", program.scopes[module].path, &import.path[last..])))
 }
 
 pub(super) fn resolve(program: &Program, invocation: &MacroInvocation) -> Result<usize, Diagnostic> {
@@ -325,17 +428,6 @@ pub(super) fn resolve(program: &Program, invocation: &MacroInvocation) -> Result
         else { lookup.unqualified(owner, &invocation.name, invocation.span)? };
     if let Some(binding) = binding {
         if let Target::Macro(id) = binding.target { return Ok(id); }
-    }
-    if !qualified && program.scopes[invocation.scope].crate_root == 0usize {
-        let mut selected: Option<(usize, usize)> = None;
-        for provider in &program.macro_providers {
-            if let (Some(root), Some(span)) = (provider.root, provider.declaration) {
-                if let Some(id) = exported(program, root, &invocation.name) {
-                    if selected.is_none_or(|(_, start)| start < span.start) { selected = Some((id, span.start)); }
-                }
-            }
-        }
-        if let Some((id, _)) = selected { return Ok(id); }
     }
     Err(error(invocation.span, "E_UNSUPPORTED_MACRO",
         &format!("unsupported macro: {}!; no visible declarative definition", invocation.name)))

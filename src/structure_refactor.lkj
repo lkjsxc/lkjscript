@@ -55,7 +55,7 @@ fn parse_unit(catalog: &semantic::Catalog, target: &semantic::Item, inputs: &[(S
     while let Some(path) = parents.pop() {
         tree.scopes.push(a::ModuleScope { path, parent: Some(scope), crate_root: 0usize }); scope = tree.scopes.len() - 1usize;
     }
-    tree.files.push(a::SourceFile { path: target.file.clone(), crate_root: 0usize });
+    tree.files.push(a::SourceFile { path: target.file.clone(), crate_root: 0usize, byte_len: target.text.len() });
     tree.items = syntax::parse_file(&mut tree, &target.text, 0usize, scope)
         .map_err(|problem| fail(&target.identity, "SYNTAX", &problem.message))?;
     let tokens = syntax::semantic_tokens(&target.text).map_err(|problem| fail(&target.identity, "SYNTAX", &problem.message))?;

@@ -196,41 +196,94 @@ impl Parser {
     }
     pub(super) fn macro_provider_declaration(&mut self, attrs: &[Attribute], public: &Visibility)
         -> Result<bool, Diagnostic> {
-        if !attrs.iter().any(|attribute| attribute.name == "macro_use")
-            || !self.tokens.get(self.at + 1usize).is_some_and(|token| token.text == "crate") {
+        if !self.tokens.get(self.at + 1usize).is_some_and(|token| token.text == "crate") {
             return Ok(false);
         }
-        let index = match self.tokens.get(self.at + 2usize) {
-            Some(name) => self.program.macro_providers.iter().position(|provider| provider.input.name == identifier_name(&name.text)),
-            None => None,
+        let name = match self.tokens.get(self.at + 2usize) {
+            Some(token) => identifier_name(&token.text).to_string(),
+            None => return Ok(false),
         };
+        let alias = if self.tokens.get(self.at + 3usize).is_some_and(|token| token.text == "as") {
+            self.tokens.get(self.at + 4usize).map(|token: &Token| -> String { identifier_name(&token.text).to_string() })
+                .unwrap_or(String::new())
+        } else { name.clone() };
+        let root = self.program.scopes[self.scope].crate_root;
+        let owner = self.program.macro_providers.iter().position(|provider| provider.root == Some(root));
+        let mut index = None;
+        if root == 0usize {
+            for at in 0usize..self.program.macro_providers.len() {
+                if self.program.macro_providers[at].input.alias == alias { index = Some(at); break; }
+            }
+            if index.is_none() {
+                for at in 0usize..self.program.macro_providers.len() {
+                    let input = &self.program.macro_providers[at].input;
+                    if input.name == name || input.alias == name { index = Some(at); break; }
+                }
+            }
+        } else if let Some(owner) = owner {
+            let dependencies = &self.program.macro_providers[owner].input.dependencies;
+            for at in 0usize..dependencies.len() {
+                if dependencies[at].alias == alias { index = Some(at); break; }
+            }
+            if index.is_none() {
+                for at in 0usize..dependencies.len() {
+                    if dependencies[at].name == name || dependencies[at].alias == name { index = Some(at); break; }
+                }
+            }
+        }
         let Some(index) = index else { return Ok(false); };
-        let result = self.selected_macro_provider_declaration(index, attrs, public);
-        if result.is_err() { self.program.macro_providers[index].declaration_failed = true; }
+        let result = self.selected_macro_provider_declaration(owner, index, attrs, public);
+        if result.is_err() && !self.fragment {
+            if let Some(owner) = owner {
+                self.program.macro_providers[owner].dependency_declarations[index].failed = true;
+            } else { self.program.macro_providers[index].declaration_failed = true; }
+        }
         result
     }
 
-    fn selected_macro_provider_declaration(&mut self, index: usize, attrs: &[Attribute], public: &Visibility)
-        -> Result<bool, Diagnostic> {
+    fn selected_macro_provider_declaration(&mut self, owner: Option<usize>, index: usize,
+        attrs: &[Attribute], public: &Visibility) -> Result<bool, Diagnostic> {
         let span = self.token().span;
-        if self.fragment || !matches!(public, Visibility::Private)
+        if self.fragment || self.scope != self.program.scopes[self.scope].crate_root
+            || !matches!(public, Visibility::Private)
             || attrs.iter().any(|attribute| attribute.name == "macro_use" && !attribute.args.is_empty()) {
-            return Err(error(span, "E_MACRO_PROVIDER", "expected an authored #[macro_use] extern crate declaration"));
+            return Err(error(span, "E_MACRO_PROVIDER", "expected an authored private crate-root extern crate declaration"));
         }
         self.expect("extern")?;
         self.expect("crate")?;
         let name = self.ident()?;
-        let alias = if self.take("as") { self.ident()? } else { name };
-        // Leave the recovery boundary at the semicolon for a bad binding.
-        let provider = &self.program.macro_providers[index];
-        if provider.input.alias != alias {
+        let alias = if self.take("as") { self.ident()? } else { name.clone() };
+        let (selected_name, selected_alias, declaration) = if let Some(owner) = owner {
+            let provider = &self.program.macro_providers[owner];
+            let dependency = &provider.input.dependencies[index];
+            (dependency.name.clone(), dependency.alias.clone(), provider.dependency_declarations[index].span)
+        } else {
+            let provider = &self.program.macro_providers[index];
+            (provider.input.name.clone(), provider.input.alias.clone(), provider.declaration)
+        };
+        // The selected edge authenticates both the crate identity and its owner-visible alias.
+        // Rust's corresponding --extern key is the authored source name.
+        if name != selected_name && name != selected_alias {
+            return Err(error(span, "E_MACRO_PROVIDER", "extern crate name differs from the selected macro provider identity"));
+        }
+        if selected_alias != alias {
             return Err(error(span, "E_MACRO_PROVIDER", "extern crate alias differs from the selected macro provider alias"));
         }
-        if provider.declaration.is_some() {
+        if declaration.is_some() {
             return Err(error(span, "E_MACRO_PROVIDER", "duplicate macro provider declaration"));
         }
         self.expect(";")?;
-        self.program.macro_providers[index].declaration = Some(self.finish_span(span));
+        let declaration = self.finish_span(span);
+        let macro_use = attrs.iter().any(|attribute| attribute.name == "macro_use");
+        if let Some(owner) = owner {
+            let state = &mut self.program.macro_providers[owner].dependency_declarations[index];
+            state.span = Some(declaration);
+            state.macro_use = macro_use;
+        } else {
+            let provider = &mut self.program.macro_providers[index];
+            provider.declaration = Some(declaration);
+            provider.macro_use = macro_use;
+        }
         Ok(true)
     }
 

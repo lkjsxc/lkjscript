@@ -6,16 +6,34 @@ pub struct MacroProviderInput {
     pub name: String,
     pub alias: String,
     pub path: String,
+    /// Explicit external aliases in this provider, targeting already selected crate identities.
+    pub dependencies: Vec<MacroProviderDependencyInput>,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct MacroProviderDependencyInput {
+    pub name: String,
+    pub alias: String,
+}
+
+#[derive(Clone, Default, PartialEq, Eq)]
+pub struct MacroProviderDeclaration {
+    pub span: Option<Span>,
+    pub macro_use: bool,
+    pub failed: bool,
 }
 
 #[derive(Clone, PartialEq, Eq)]
 pub struct MacroProvider {
     pub input: MacroProviderInput,
-    /// A legacy macro_use declaration imports exports without qualification.
+    /// Optional authored consumer-root extern declaration.
     pub declaration: Option<Span>,
+    pub macro_use: bool,
     /// A failed authored binding is different from an absent optional declaration.
     pub declaration_failed: bool,
     pub root: Option<ModuleId>,
+    /// Declaration state belongs to each referring edge, never to its selected target.
+    pub dependency_declarations: Vec<MacroProviderDeclaration>,
 }
 
 #[derive(Clone, PartialEq, Eq)]

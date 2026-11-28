@@ -159,7 +159,7 @@ specimen imported 42 value <<'LKJ'
 use chosen::count;
 fn probe() -> i32 { count!(40) }
 LKJ
-specimen bare_extern E_UNSUPPORTED boundary <<'LKJ'
+specimen bare_extern 42 value <<'LKJ'
 extern crate counters as chosen;
 fn probe() -> i32 { chosen::count!(40) }
 LKJ
@@ -440,6 +440,6 @@ for engine in native interpreter; do
     "$compiler" run main.lkj --source-dir "$work/origins" --library-dir "$PWD/library" \
         --no-store --engine "$engine" > "$work/origins-output" 2> "$work/origins-error" \
         || fail "authenticated origins/$engine"
-    [[ $(<"$work/origins-output") == 23 ]] || fail "origin control count/$engine"
-    printf 'ok macro provider prelude authenticated origins: 23 controls (%s)\n' "$engine"
+    [[ $(<"$work/origins-output") == 50 ]] || fail "origin control count/$engine"
+    printf 'ok macro provider prelude authenticated origins: 50 controls (%s)\n' "$engine"
 done

@@ -535,7 +535,7 @@ fn macro_provider_replays_exact_source_and_capture() {
         "[..].to_vec()),
     ];
     let providers = vec![crate::ast::macros::MacroProviderInput {
-        name: "counters".to_string(), alias: "chosen".to_string(), path: "case/provider.lkj".to_string(),
+        name: "counters".to_string(), alias: "chosen".to_string(), path: "case/provider.lkj".to_string(), dependencies: Vec::new(),
     }];
     let program = source::load_report_with_providers("case/main.lkj", None, &providers, crate::ast::BuildConfiguration::default(), &mut |path: &str|
         -> Result<Option<Vec<u8>>, String> {

@@ -435,6 +435,61 @@ fn complete_recovery(program: &Program, texts: &[String], diagnostics: &[Diagnos
     }
 }
 
+/// Validate the complete selected graph before any source bytes are requested.
+/// Edges bind an owner's aliases to selected identities; they never discover files.
+pub(crate) fn validate_macro_provider_inputs(providers: &[crate::ast::macros::MacroProviderInput])
+    -> Result<(), String> {
+    for (index, provider) in providers.iter().enumerate() {
+        if provider.name == "std" || provider.alias == "std" {
+            return Err("macro providers cannot replace the implicit std crate or prelude".to_string());
+        }
+        if !syntax::macro_provider_name(&provider.name) || !syntax::macro_provider_name(&provider.alias)
+            || provider.path.is_empty() {
+            return Err("invalid macro provider name, alias or source root".to_string());
+        }
+        if providers[..index].iter().any(|prior| prior.name == provider.name
+            || prior.alias == provider.alias || prior.path == provider.path) {
+            return Err("duplicate macro provider name, alias or source root".to_string());
+        }
+        for (edge, dependency) in provider.dependencies.iter().enumerate() {
+            if dependency.name == "std" || dependency.alias == "std"
+                || !syntax::macro_provider_name(&dependency.name) || !syntax::macro_provider_name(&dependency.alias) {
+                return Err("invalid or reserved macro provider dependency name or alias".to_string());
+            }
+            if !providers.iter().any(|target| target.name == dependency.name) {
+                return Err("macro provider dependency names an unselected crate".to_string());
+            }
+            if provider.dependencies[..edge].iter().any(|prior| prior.alias == dependency.alias) {
+                return Err("duplicate macro provider dependency alias".to_string());
+            }
+        }
+    }
+    // Selected external crates have an acyclic dependency graph. Resolve all
+    // names first, then discharge leaves without recursively following source paths.
+    let mut remaining = Vec::new();
+    let mut ready = Vec::new();
+    for (index, provider) in providers.iter().enumerate() {
+        remaining.push(provider.dependencies.len());
+        if provider.dependencies.is_empty() { ready.push(index); }
+    }
+    let mut visited = 0usize;
+    while let Some(target) = ready.pop() {
+        visited += 1usize;
+        for (owner, provider) in providers.iter().enumerate() {
+            for dependency in &provider.dependencies {
+                if dependency.name == providers[target].name {
+                    remaining[owner] -= 1usize;
+                    if remaining[owner] == 0usize { ready.push(owner); }
+                }
+            }
+        }
+    }
+    if visited != providers.len() {
+        return Err("macro provider dependency graph must be acyclic".to_string());
+    }
+    Ok(())
+}
+
 pub(crate) fn load_report_with_providers<F: FnMut(&str) -> std::result::Result<Option<Vec<u8>>, String>>(
     root: &str,
     standard: Option<&str>,
@@ -448,9 +503,20 @@ pub(crate) fn load_report_with_providers<F: FnMut(&str) -> std::result::Result<O
     let mut texts = Vec::new();
     let mut program = Program::default();
     program.configuration = configuration;
+    if let Err(message) = validate_macro_provider_inputs(providers) {
+        let mut diagnostic = Diagnostic::new(Span::default(), "E_MACRO_PROVIDER", &message);
+        diagnostic.path = root.to_string();
+        return SourceReport { program, diagnostics: vec![diagnostic], blocked, recovery,
+            macro_expansion_attempts: 0usize, texts };
+    }
     for input in providers {
+        let mut dependency_declarations = Vec::new();
+        for _ in &input.dependencies {
+            dependency_declarations.push(crate::ast::macros::MacroProviderDeclaration::default());
+        }
         program.macro_providers.push(crate::ast::macros::MacroProvider {
-            input: input.clone(), declaration: None, declaration_failed: false, root: None,
+            input: input.clone(), declaration: None, macro_use: false, declaration_failed: false,
+            root: None, dependency_declarations,
         });
     }
     program.scopes.push(ModuleScope {
@@ -526,7 +592,7 @@ pub(crate) fn load_report_with_providers<F: FnMut(&str) -> std::result::Result<O
         let file = program.files.len();
         program.files.push(SourceFile {
             path: path.clone(),
-            crate_root: program.scopes[scope].crate_root,
+            crate_root: program.scopes[scope].crate_root, byte_len: text.len(),
         });
         program.loaded_modules.push(LoadedModule { scope, file, alternate });
         let base = if program.scopes[scope].parent.is_none() || stem(&path) == "mod" {
