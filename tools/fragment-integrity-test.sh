@@ -145,11 +145,17 @@ mkdir "$work/tree"
 cp -a src library "$work/tree/"
 sed '/^pub fn main(world: World)/,$d' src/main.lkj > "$work/tree/src/fragment_integrity_main.lkj"
 cat tests/fixtures/fragment_integrity_internal.lkj >> "$work/tree/src/fragment_integrity_main.lkj"
-for engine in native interpreter; do
+run_engines=(native)
+# The full compiler-in-interpreter replay takes about twenty minutes. Keep the
+# same 120 controls mandatory in witness/check.sh, alongside its Rust matrix.
+[[ -z $witness ]] || run_engines+=(interpreter)
+for engine in "${run_engines[@]}"; do
+    internal_started_ns=$(date +%s%N)
     "$compiler" run src/fragment_integrity_main.lkj --source-dir "$work/tree" --library-dir "$work/tree/library" \
         --no-store --engine "$engine" > "$work/internal-output" 2> "$work/internal-error" || fail "internal rollback/owner controls $engine"
     [[ $(<"$work/internal-output") == 120 ]] || fail 'internal control count'
-    printf 'ok fragment integrity internal: 120 exact rollback, owner, cause, capture and expression controls (%s)\n' "$engine"
+    printf 'ok fragment integrity internal: 120 exact rollback, owner, cause, capture and expression controls (%s; %s ms)\n' \
+        "$engine" "$((($(date +%s%N) - internal_started_ns) / 1000000))"
 done
 printf 'ok fragment integrity: %s exact inventories, %s source/IR values and %s execution/publication/edit refusals; both configurations\n' "$inventories" "$values" "$refusals"
 if [[ -n $baseline ]]; then printf 'ok fragment integrity baseline: catalog identities, primary diagnostics and accepted IR retained; unsafe unit suffix changes checked to blocked\n'; fi

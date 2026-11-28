@@ -2,7 +2,11 @@
 # Partial source diagnostics never authorize a source program or erase its refusals.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-[[ $# -le 3 ]] || { printf 'usage: %s [compiler [rustc [baseline-compiler]]]\n' "$0" >&2; exit 2; }
+# Handoff schedules the independent import and qualified suites separately;
+# ordinary gate callers keep the complete combined suite.
+include_parts=1
+if [[ ${1:-} == --core-only ]]; then include_parts=0; shift; fi
+[[ $# -le 3 ]] || { printf 'usage: %s [--core-only] [compiler [rustc [baseline-compiler]]]\n' "$0" >&2; exit 2; }
 compiler=$(realpath "${1:-target/lkjscript}")
 witness=${2:-}
 baseline=${3:-}
@@ -323,7 +327,8 @@ if [[ -n $witness ]]; then
     printf 'ok partial-check Rust: %s values and %s context/boundary verdicts; opt0/opt3 and both configurations\n' "$rust_values" "$rust_verdicts"
 fi
 
-bash tools/partial-import-test.sh "$compiler" "$witness" "$baseline"
-
-# Qualified declarations retain complete refusals and authored owner extents.
-bash tools/qualified-recovery-test.sh "$compiler" "$witness" "$baseline"
+if ((include_parts)); then
+    bash tools/partial-import-test.sh "$compiler" "$witness" "$baseline"
+    # Qualified declarations retain complete refusals and authored owner extents.
+    bash tools/qualified-recovery-test.sh "$compiler" "$witness" "$baseline"
+fi

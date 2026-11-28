@@ -34,6 +34,8 @@ bash tools/macro-provider-generated-test.sh target/lkjscript "$witness_rustc"
 bash tools/macro-provider-generated-origin-test.sh target/lkjscript
 bash tools/macro-pattern-parity.sh --rust-only "$witness_rustc"
 bash tools/qualified-recovery-test.sh target/lkjscript "$witness_rustc"
+# Passing rustc requires the complete 120-control internal interpreter replay,
+# as well as native controls and the opt0/opt3, debug off/on Rust matrix.
 bash tools/fragment-integrity-test.sh target/lkjscript "$witness_rustc"
 bash tools/match-footprint-test.sh target/lkjscript "$witness_rustc"
 bash tools/literal-statics-test.sh target/lkjscript "$witness_rustc"

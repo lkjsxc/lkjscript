@@ -3,11 +3,11 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 compiler=${1:-target/lkjscript}
 case "$compiler" in /*) ;; *) compiler="$PWD/$compiler";; esac
-mkdir -p target/gate
-"$compiler" build src/structure_refactor_cases.lkj -o target/gate/structure-refactor-cases
-target/gate/structure-refactor-cases
+mkdir -p target
 fixture=$(mktemp -d target/compiler-refactor-cli.XXXXXX)
 trap 'rm -rf "$fixture"' EXIT HUP INT TERM
+"$compiler" build src/structure_refactor_cases.lkj -o "$fixture/structure-refactor-cases"
+"$fixture/structure-refactor-cases"
 mkdir "$fixture/project"
 head -c 32 /dev/urandom > "$fixture/key"
 common=(main.lkj --source-dir "$fixture/project" --no-library --no-store --store-key "$fixture/key")
