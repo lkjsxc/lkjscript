@@ -95,8 +95,9 @@ apply() {
 }
 refuse() {
     local expected=$1 status=0
+    shift
     snapshot "$fixture/before"
-    edit || status=$?
+    edit "$@" || status=$?
     [[ $status == 1 ]] || fail "expected refusal $expected, got exit $status"
     [[ ! -s "$fixture/plan" ]] || fail 'refusal emitted a success plan'
     grep -Fq "$expected" "$fixture/error" || fail "missing refusal $expected"
@@ -366,4 +367,33 @@ printf '%s\n' 'fn main() -> i64 { std::unused() }' > "$project/probe.lkj"
 for engine in native interpreter; do
     [[ $("$compiler" run probe.lkj --source-dir "$project" --library-dir "$project/library" --no-store --engine "$engine") == 5 ]]
 done
+# Value-expression validation retains its first refusal before any candidate edit.
+qualified_refusals=0
+for configuration in off on; do
+    setup "qualified_fragments_$configuration"
+    common+=(--debug-assertions "$configuration")
+    printf '%s\n' 'fn step() -> i64 { 0i64 }' 'fn main() -> i64 { step() }' > "$project/main.lkj"
+    index
+    selected=$(call_id main 'step()')
+    while IFS='|' read -r fragment cause; do
+        request "$(operation "$selected" "$fragment")"
+        refuse E_EDIT_EXPRESSION --dry-run
+        grep -Fq "$cause" "$fixture/error" || fail 'qualified dry-run changed first cause'
+        refuse E_EDIT_EXPRESSION
+        grep -Fq "$cause" "$fixture/error" || fail 'qualified apply changed first cause'
+        qualified_refusals=$((qualified_refusals + 2))
+    done <<'QUALIFIED'
+{ unsafe fn denied() {} 1i64 }|unsupported construct: unsafe
+{ #[cfg(all())] unsafe fn denied() {} 1i64 }|unsupported construct: unsafe
+{ #[doc = "["] unsafe fn denied() {} 1i64 }|ordinary statements support only cfg or rustfmt::skip attributes
+{ pub static SLOT: fn() = sibling; fn sibling() {} 1i64 }|keyword cannot begin this expression
+{ unsafe impl Marker { fn denied() {} } 1i64 }|unsupported construct: unsafe
+{ unsafe trait Guard { fn denied() {} } 1i64 }|unsupported construct: unsafe
+{ unsafe fn malformed(value: ) {} fn sibling() {} 1i64 }|unsupported construct: unsafe
+QUALIFIED
+    request "$(operation "$selected" '{ let plain = |value: i64| value; plain(42i64) }')"
+    apply
+    value 42
+done
+printf 'ok qualified expression edits: %s exact-cause dry-run/apply refusals and accepted closure twins in both configurations\n' "$qualified_refusals"
 printf 'ok call transactions: exact checked meaning, source bytes, both engines, scopes, epochs, generated origins and atomic refusals\n'

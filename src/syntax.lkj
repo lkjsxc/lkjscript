@@ -1169,6 +1169,8 @@ impl Parser {
     // Recognize only a complete declaration prefix for extent retention. This
     // does not validate qualifiers or prove any narrower binding/coherence footprint.
     fn qualified_recovery_head(&self, start: usize) -> Option<usize> {
+        // Generated token spans can mix definition and capture provenance. Their
+        // parser diagnostics require invocation rollback, never an authored extent.
         if self.fragment { return None; }
         let mut at = start;
         while self.tokens.get(at).is_some_and(|token| token.kind == TokenKind::Symbol && token.text == "#")
@@ -1215,7 +1217,7 @@ impl Parser {
             declarations.insert((declaration.span.file, declaration.span.start), declaration.span.end);
         }
         for failure in &self.recovery {
-            if failure.kind == "item" {
+            if matches!(failure.kind.as_str(), "item" | "statement") {
                 let key = (failure.span.file, failure.span.start);
                 if !declarations.contains_key(&key) { declarations.insert(key, failure.span.end); }
             }
@@ -1273,7 +1275,9 @@ impl Parser {
             else if self.tokens.get(head).is_some_and(|token| token.text == "const")
                 && self.tokens.get(head + 1usize).is_some_and(|token| token.text == "fn") { head + 1usize }
             else { head };
-        let qualified = if kind == "item" { self.qualified_recovery_head(start) } else { None };
+        // Declarations also occur in authored blocks, including constant initializers
+        // with no enclosing function. Their refused qualifier must own every suffix.
+        let qualified = if matches!(kind, "item" | "statement") { self.qualified_recovery_head(start) } else { None };
         if qualified.is_some() {
             if let Some(leading) = self.documentation.get(&span.start) {
                 span.start = leading.start; span.line = leading.line; span.column = leading.column;

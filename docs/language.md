@@ -1250,11 +1250,28 @@ can begin at a leading doc comment; ordinary E_BLOCKED messages retain the
 original first-token anchor, and the primary refusal retains its original cause.
 The lexer records outer-doc attachment separately from semantic token spelling,
 macro matching and provenance. Other refused regions keep their existing starts.
-Macro fragment parsers and expression-only parsing retain their prior recovery
-rules; their qualified declarations are not claimed to have these complete
-source-file extents. Block-local qualified statements also retain statement
-recovery. Unsafe/static/type/trait, borrow, capability and coherence refusals
-remain authoritative, and control-flow footprint precision is unchanged.
+Authored block-local qualified declarations use the same complete extent rule,
+including constant initializers with no enclosing function. A refused unsafe
+unit-returning function cannot become an independently checked suffix merely
+because its signature performs no poisoned named-type lookup. Malformed
+signatures and static statements use their complete recovered declaration;
+synchronization still preserves the next adjacent sibling.
+
+Macro fragment parsers do not manufacture one authored interval from mixed
+definition and capture provenance. A recovered diagnostic makes item, statement,
+block and expression materialization fail. Diagnostic expansion restores the
+whole failed invocation checkpoint, including writes to existing captures and
+ancestor origin records, then retains the complete authored root invocation and
+its genuine first cause. Successful outer syntax can remain after an inner
+failure, but that root refusal prevents independent suffix admission. Matcher
+probes also roll back before a later arm can run.
+
+The expression-only checked-edit parser returns its first recovered diagnostic
+before publishing a Program. Complete candidate expansion checks invocations
+left unexpanded by that parser. Failed dry-run and apply operations retain the
+source bytes and leave no pending transaction. Unsafe/static/type/trait, borrow,
+capability and coherence refusals remain authoritative. Control-flow footprint
+precision is unchanged.
 
 The independent population covers scalar constants, primitive and view types,
 tuples, arrays, ordinary local control flow and direct calls to eligible source

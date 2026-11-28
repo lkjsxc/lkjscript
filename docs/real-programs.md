@@ -1070,10 +1070,9 @@ per mode. The first SIMD cause also owns 90 dependent-import tombstones.
 These populations do not predict checked admission. Complete owner retention
 precedes any later footprint relaxation; this change narrows no footprint.
 
-Macro fragments, expression-only parsing and block-local qualified statement
-recovery retain their previous boundaries. The fragment/alternate-entry contract
-needs a focused refusal-integrity check before later precision relies on it;
-existing invocation rollback is not a claim of complete per-declaration spans.
+The subsequent fragment-integrity slice below closes the block-local qualified
+statement gap and proves macro/alternate-entry refusal containment. Invocation
+rollback still does not claim contiguous per-declaration generated spans.
 The eventual control-flow slice must prove declaration/coherence effects over
 every branch and nested block of the print-containing match while retaining its
 original capability refusal and uncertainty for opaque or malformed producers.
@@ -1931,3 +1930,72 @@ Shared original sources, notices, locked archives, the authenticated source stor
 private issuer and trusted catalog remain once. The published commit is also
 checked by the independent gate and Rust-witness jobs of the
 [check workflow](../.github/workflows/check.yml); GitHub retains those run results.
+
+#### Qualified fragment and alternate-entry integrity
+
+The assigned complete-owner compiler still marked a unit-returning function as
+an independently checked item in this refused source:
+
+```rust
+const X: () = { unsafe fn denied() {} };
+fn probe() -> i64 { 42 }
+```
+
+Whole-source compilation and execution already refused. The incorrect fact came
+from statement recovery retaining only the unsafe prefix: the suffix had no
+enclosing function and its unit signature needed no poisoned type-name lookup.
+The scalar-result twin concealed the defect behind lookup poison. Authored
+statement recovery now completes the qualifier's owner across the declaration,
+including malformed-signature/static recovery when no declaration AST survives.
+The exact unqualified constant-initializer twin remains admitted, and adjacent
+siblings retain their original identities and eligibility. No accepted grammar
+or synchronization boundary changes.
+
+Generated fragments retain their provenance guard. Item, statement and
+expression/block parse failures restore the complete invocation checkpoint.
+Controls compare the complete restored Program, preserve successful outer
+syntax, and check restoration of existing captures and ancestor origin writes
+after an inner failure. Transparent tokens, opaque block/expression probes,
+failed matcher arms, attributes, malformed boundaries and adjacent siblings are
+covered. Expression-only checked edits retain the first parser cause and leave
+source bytes unchanged in both dry-run and apply modes.
+
+The paired census compares the assigned parent against the byte-identical
+fixed-point compiler with all source, library and selected-provider inputs
+unchanged. Every raw item report and ordinary diagnostic stream is byte-identical.
+All **54 complete checked objects**, **7,140 ordered identities** and **5,550
+tombstones** are preserved. **No first causes move, no row becomes newly
+checked, and no reason or dependency changes.** The table applies separately to
+debug off and on.
+
+| Root | Before checked / blocked / rejected | After checked / blocked / rejected | Changed causes |
+| --- | --- | --- | ---: |
+| Sōzu bin | 9 / 622 / 0 | 9 / 622 / 0 | 0 |
+| Sōzu lib | 10 / 1236 / 0 | 10 / 1236 / 0 | 0 |
+| nom | 8 / 652 / 0 | 8 / 652 / 0 | 0 |
+| DOM with selected generated providers | 0 / 685 / 0 | 0 / 685 / 0 | 0 |
+| selectors | 0 / 348 / 0 | 0 / 348 / 0 | 0 |
+
+The focused suite checks 40 exact CLI inventories, 40 accepted source/IR values
+and 240 execution/publication/edit refusals across both configurations. It
+contains 120 internal rollback, owner, cause and expression controls per engine;
+the call-edit suite adds 28 exact-cause dry-run/apply refusals and accepted closure
+twins. The optional Rust comparison separates 20 accepted values, 28 shared
+qualified/syntax refusals and 52 Rust-valid declaration boundaries. Ordinary
+local-function lowering remains an existing boundary; syntax-only acceptance is
+not counted as execution. The exact constant-initializer and item-function twins,
+ordinary statement bindings, blocks and discarded-capture fallback remain
+admitted with unchanged baseline IR.
+
+The next bounded slice is the separate compositional declaration/coherence
+footprint for the print-containing match at tree_builder/mod.lkj:300, preserving
+the print! capability refusal at 301:30. Its 376 first-cause rows per debug mode
+remain an observed population, not a prediction of new admission. It must cover
+every branch and nested block while retaining uncertainty for opaque producers,
+malformed delimiters and unproved attributes. No footprint code changes here.
+
+Commands, exact input inventories, raw reports and comparison results are under
+`/home/coder/.local/state/crew-m3/reports/lkjscript-fragment-integrity-pro/`.
+The report records final verification and the commit;
+`final/comparison/summary.json` and `differences.json` retain the complete paired
+accounting. Lead owns the full integration gate.
