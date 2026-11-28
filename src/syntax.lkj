@@ -8,7 +8,7 @@ pub(crate) mod higher_ranked;
 pub(crate) mod formatting;
 use crate::ast::*;
 use crate::diagnostics::{BlockedRegion, Recovery};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, PartialEq, Eq)]
 enum TokenKind {
@@ -144,6 +144,7 @@ fn trim_module_separators(path: &str) -> &str {
 
 struct Lexer<'a> {
     source: &'a str,
+    documentation: BTreeMap<usize, Span>,
     at: usize,
     line: usize,
     column: usize,
@@ -283,6 +284,7 @@ impl Lexer<'_> {
     }
     fn lex(&mut self) -> Result<Vec<Token>, Diagnostic> {
         let mut tokens = Vec::new();
+        let mut documentation = None;
         while self.at < self.source.len() {
             let b = self.byte(0);
             if b.is_ascii_whitespace() {
@@ -290,6 +292,10 @@ impl Lexer<'_> {
                 continue;
             }
             if b == b'/' && self.byte(1) == b'/' {
+                if self.byte(2) == b'!' { documentation = None; }
+                if self.byte(2) == b'/' && self.byte(3) != b'/' && documentation.is_none() {
+                    documentation = Some(self.here());
+                }
                 while self.at < self.source.len() && self.byte(0) != b'\n' {
                     self.advance();
                 }
@@ -297,6 +303,10 @@ impl Lexer<'_> {
             }
             if b == b'/' && self.byte(1) == b'*' {
                 let start = self.here();
+                if self.byte(2) == b'!' { documentation = None; }
+                if self.byte(2) == b'*' && self.byte(3) != b'*' && self.byte(3) != b'/' && documentation.is_none() {
+                    documentation = Some(start);
+                }
                 self.advance();
                 self.advance();
                 let mut depth = 1usize;
@@ -544,6 +554,7 @@ impl Lexer<'_> {
             let literal_spelling = if matches!(kind, TokenKind::Number | TokenKind::String | TokenKind::Char | TokenKind::Bytes) {
                 self.source[span.start..span.end].to_string()
             } else { String::new() };
+            if let Some(leading) = documentation.take() { self.documentation.insert(span.start, leading); }
             tokens.push(Token { kind, text, literal_spelling, span, origin: span, context: 0usize });
         }
         tokens.push(Token {
@@ -594,7 +605,7 @@ pub(crate) fn parse_expression_unexpanded(source: &str) -> Result<(Program, Expr
     parse_expression_unexpanded_configured(source, BuildConfiguration::default())
 }
 pub(crate) fn parse_expression_unexpanded_configured(source: &str, configuration: BuildConfiguration) -> Result<(Program, ExprId), Diagnostic> {
-    let mut lexer = Lexer { source, at: 0, line: 1, column: 1 };
+    let mut lexer = Lexer { source, documentation: BTreeMap::new(), at: 0, line: 1, column: 1 };
     let tokens = lexer.lex()?;
     let mut program = Program::default();
     program.configuration = configuration;
@@ -605,8 +616,8 @@ pub(crate) fn parse_expression_unexpanded_configured(source: &str, configuration
         path: "<source>".to_string(), crate_root: 0, byte_len: source.len(),
     });
     let mut parser = Parser {
-        tokens, at: 0, program, module: String::new(), scope: 0,
-        diagnostics: Vec::new(), blocked: Vec::new(), recovery: Vec::new(), diagnostic_keys: BTreeSet::new(),
+        tokens, documentation: lexer.documentation, at: 0, program, module: String::new(), scope: 0,
+        diagnostics: Vec::new(), blocked: Vec::new(), recovery: Vec::new(), qualified_recovery: Vec::new(), diagnostic_keys: BTreeSet::new(),
         self_context: None, expansion: None, probing: false, fragment: false,
         block: None, macro_scope: None, macro_carriers: Vec::new(),
     };
@@ -637,7 +648,7 @@ pub struct SemanticToken {
     pub span: Span,
 }
 pub fn semantic_tokens(source: &str) -> Result<Vec<SemanticToken>, Diagnostic> {
-    let mut lexer = Lexer { source, at: 0, line: 1, column: 1 };
+    let mut lexer = Lexer { source, documentation: BTreeMap::new(), at: 0, line: 1, column: 1 };
     let tokens = lexer.lex()?;
     let mut result = Vec::new();
     for token in tokens {
@@ -678,6 +689,7 @@ pub fn parse_file_report(
 ) -> ParseReport {
     let mut lexer = Lexer {
         source,
+        documentation: BTreeMap::new(),
         at: 0,
         line: 1,
         column: 1,
@@ -715,6 +727,7 @@ pub fn parse_file_report(
     }
     let mut parser = Parser {
         tokens,
+        documentation: lexer.documentation,
         at: 0,
         module: program.scopes[scope].path.clone(),
         scope,
@@ -722,6 +735,7 @@ pub fn parse_file_report(
         diagnostics: Vec::new(),
         blocked: Vec::new(),
         recovery: Vec::new(),
+        qualified_recovery: Vec::new(),
         diagnostic_keys: BTreeSet::new(),
         self_context: None,
         expansion: None,
@@ -747,6 +761,7 @@ pub fn parse_file_report(
             Vec::new()
         }
     };
+    parser.complete_qualified_recovery();
     *program = parser.program;
     ParseReport {
         items,
@@ -890,6 +905,8 @@ enum TypePathPosition {
 
 struct Parser {
     tokens: Vec<Token>,
+    // Sparse authored trivia extents never enter token or macro identity.
+    documentation: BTreeMap<usize, Span>,
     at: usize,
     program: Program,
     module: String,
@@ -900,6 +917,7 @@ struct Parser {
     diagnostics: Vec<Diagnostic>,
     blocked: Vec<BlockedRegion>,
     recovery: Vec<Recovery>,
+    qualified_recovery: Vec<(Span, usize, usize)>,
     diagnostic_keys: BTreeSet<(FileId, usize, usize, String, String)>,
     self_context: Option<usize>,
     expansion: Option<usize>,
@@ -921,6 +939,7 @@ struct ParserCheckpoint {
     diagnostics: usize,
     blocked: usize,
     recovery: usize,
+    qualified_recovery: usize,
     diagnostic_keys: BTreeSet<(FileId, usize, usize, String, String)>,
     self_context: Option<usize>,
     expansion: Option<usize>,
@@ -936,6 +955,7 @@ impl ParserCheckpoint {
             module: parser.module.clone(), scope: parser.scope, block: parser.block,
             macro_scope: parser.macro_scope, carriers: parser.macro_carriers.len(),
             diagnostics: parser.diagnostics.len(), blocked: parser.blocked.len(), recovery: parser.recovery.len(),
+            qualified_recovery: parser.qualified_recovery.len(),
             diagnostic_keys: parser.diagnostic_keys.clone(), self_context: parser.self_context,
             expansion: parser.expansion, probing: parser.probing, fragment: parser.fragment,
         }
@@ -965,6 +985,7 @@ impl ParserCheckpoint {
         parser.diagnostics.truncate(self.diagnostics);
         parser.blocked.truncate(self.blocked);
         parser.recovery.truncate(self.recovery);
+        parser.qualified_recovery.truncate(self.qualified_recovery);
         parser.diagnostic_keys = self.diagnostic_keys;
         parser.self_context = self.self_context;
         parser.expansion = self.expansion;
@@ -1043,10 +1064,18 @@ impl Parser {
     }
 
     fn recovery_visibility(&self, mut at: usize, end: usize) -> usize {
+        let start = at;
         if at < end && self.tokens[at].kind == TokenKind::Ident && self.tokens[at].text == "pub" {
             at += 1usize;
-            if at < end && self.tokens[at].text == "(" {
-                while at < end && self.tokens[at].text != ")" { at += 1usize; }
+            if at < end && self.tokens[at].kind == TokenKind::Symbol && self.tokens[at].text == "(" {
+                at += 1usize;
+                while at < end && (self.tokens[at].kind == TokenKind::Ident
+                    && (recovery_binding_name(&self.tokens[at].text)
+                        || matches!(self.tokens[at].text.as_str(), "crate" | "self" | "super" | "in"))
+                    || self.tokens[at].kind == TokenKind::Symbol && self.tokens[at].text == "::") { at += 1usize; }
+                if at >= end || self.tokens[at].kind != TokenKind::Symbol || self.tokens[at].text != ")" {
+                    return start;
+                }
                 at += 1usize;
             }
         }
@@ -1137,11 +1166,93 @@ impl Parser {
         else { (Vec::new(), true, true) }
     }
 
+    // Recognize only a complete declaration prefix for extent retention. This
+    // does not validate qualifiers or prove any narrower binding/coherence footprint.
+    fn qualified_recovery_head(&self, start: usize) -> Option<usize> {
+        if self.fragment { return None; }
+        let mut at = start;
+        while self.tokens.get(at).is_some_and(|token| token.kind == TokenKind::Symbol && token.text == "#")
+            && self.tokens.get(at + 1usize).is_some_and(|token| token.kind == TokenKind::Symbol && token.text == "[") {
+            let mut depth = 1usize;
+            at += 2usize;
+            while at < self.tokens.len() && self.tokens[at].kind != TokenKind::End && depth != 0usize {
+                if self.tokens[at].kind == TokenKind::Symbol {
+                    if self.tokens[at].text == "[" { depth += 1usize; }
+                    if self.tokens[at].text == "]" { depth -= 1usize; }
+                }
+                at += 1usize;
+            }
+            if depth != 0usize { return None; }
+        }
+        let before = at;
+        at = self.recovery_visibility(at, self.tokens.len());
+        while self.tokens.get(at).is_some_and(|token| token.kind == TokenKind::Ident
+            && matches!(token.text.as_str(), "default" | "const" | "async" | "unsafe" | "extern")) {
+            let external = self.tokens[at].text == "extern";
+            at += 1usize;
+            if external && self.tokens.get(at).is_some_and(|token| token.kind == TokenKind::String) {
+                at += 1usize;
+            }
+        }
+        if at == before || !self.tokens.get(at).is_some_and(|token| token.kind == TokenKind::Ident
+            && matches!(token.text.as_str(), "fn" | "impl" | "trait" | "static")) { return None; }
+        Some(at)
+    }
+
+    fn complete_qualified_recovery(&mut self) {
+        if self.qualified_recovery.is_empty() { return; }
+        // Reuse ordinary parser extents after the enclosing owner is complete.
+        // The historical suffix anchor/arena position remains diagnostic data;
+        // the encompassing refusal always intersects it before partial replay.
+        let mut declarations = BTreeMap::new();
+        for function in &self.program.functions {
+            declarations.insert((function.span.file, function.span.start), function.span.end);
+        }
+        for implementation in &self.program.impls {
+            declarations.insert((implementation.span.file, implementation.span.start), implementation.span.end);
+        }
+        for declaration in &self.program.traits {
+            declarations.insert((declaration.span.file, declaration.span.start), declaration.span.end);
+        }
+        for failure in &self.recovery {
+            if failure.kind == "item" {
+                let key = (failure.span.file, failure.span.start);
+                if !declarations.contains_key(&key) { declarations.insert(key, failure.span.end); }
+            }
+        }
+        for (head, recovery, blocked) in &self.qualified_recovery {
+            if let Some(end) = declarations.get(&(head.file, head.start)).copied() {
+                if end > self.recovery[*recovery].span.end {
+                    self.recovery[*recovery].span.end = end;
+                    self.blocked[*blocked].span.end = end;
+                    let extent = self.recovery[*recovery].span;
+                    for index in 0usize..self.program.impls.len() {
+                        let implementation = &mut self.program.impls[index];
+                        if let Some(authored) = &mut implementation.authored {
+                            for offset in 0usize..authored.methods.len() {
+                                let method = authored.methods[offset];
+                                if method.file == head.file && method.start == head.start && method.end == end {
+                                    authored.methods[offset] = extent;
+                                }
+                            }
+                            if implementation.span.file == head.file && implementation.span.start == head.start
+                                && extent.start < authored.header.start {
+                                let header_end = authored.header.end;
+                                authored.header = extent;
+                                authored.header.end = header_end;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     fn recover_region(&mut self, start: usize, kind: &str, error: Diagnostic) {
         self.recover_region_context(start, kind, error, false);
     }
     fn recover_region_context(&mut self, start: usize, kind: &str, mut error: Diagnostic, member: bool) {
-        let span = self.tokens[start].span;
+        let mut span = self.tokens[start].span;
         let code = error.code.clone();
         if error.path.is_empty() { error.path = self.program.files[error.file].path.clone(); }
         let diagnostic = error.clone();
@@ -1162,6 +1273,16 @@ impl Parser {
             else if self.tokens.get(head).is_some_and(|token| token.text == "const")
                 && self.tokens.get(head + 1usize).is_some_and(|token| token.text == "fn") { head + 1usize }
             else { head };
+        let qualified = if kind == "item" { self.qualified_recovery_head(start) } else { None };
+        if qualified.is_some() {
+            if let Some(leading) = self.documentation.get(&span.start) {
+                span.start = leading.start; span.line = leading.line; span.column = leading.column;
+            }
+        }
+        let qualified_static = qualified.is_some_and(|index| index > boundary && index == self.at
+            && self.tokens[index].text == "static");
+        let boundary = if qualified_static { qualified.unwrap() } else { boundary };
+        let static_item = self.tokens.get(head).is_some_and(|token| token.text == "static") || qualified_static;
         let block_statement = kind == "statement"
             && matches!(
                 self.tokens[start].kind,
@@ -1177,6 +1298,8 @@ impl Parser {
                 && at >= self.at
                 && delimiters.is_empty()
                 && token.kind == TokenKind::Ident
+                && !(static_item && token.text == "fn"
+                    && self.tokens.get(at + 1usize).is_some_and(|next| next.kind == TokenKind::Symbol && next.text == "("))
                 && matches!(
                     token.text.as_str(),
                     "let"
@@ -1210,7 +1333,7 @@ impl Parser {
                             delimiters.pop();
                             if expected == b'{'
                                 && delimiters.is_empty()
-                                && (kind == "item" && !import || block_statement)
+                                && (kind == "item" && !import && !static_item || block_statement)
                             {
                                 at += 1;
                                 if self.tokens[at].kind != TokenKind::Ident
@@ -1243,15 +1366,25 @@ impl Parser {
             extent.end = self.tokens[at - 1].span.end;
         }
         if !self.probing {
-            let (names, namespace, coherence) = self.recovery_shape(start, at, kind);
+            let (names, namespace, coherence) = if qualified_static { (Vec::new(), true, true) }
+                else { self.recovery_shape(start, at, kind) };
+            if let Some(head) = qualified {
+                if at <= head {
+                    self.qualified_recovery.push((self.tokens[head].span, self.recovery.len(), self.blocked.len()));
+                }
+            }
             self.recovery.push(Recovery {
                 span: extent, scope: self.scope, block: self.block, kind: kind.to_string(),
                 names, namespace, coherence: coherence || member, diagnostic,
             });
         }
+        // The recovery retains attached docs, but ordinary diagnostics retain
+        // their historical first-token anchor rather than pointing into trivia.
+        let mut blocked_extent = self.tokens[start].span;
+        blocked_extent.end = extent.end;
         self.blocked.push(BlockedRegion {
             path: self.program.files[span.file].path.clone(),
-            span: extent,
+            span: blocked_extent,
             kind: kind.to_string(),
             reason: format!("not analyzed after {code}"),
         });

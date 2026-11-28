@@ -1017,6 +1017,74 @@ control-flow summary must account for all branches, nested declarations,
 attributes and opaque macros while preserving the refused owner.
 
 
+#### Complete qualified refusal units
+
+Qualified source-file declarations now retain their attached docs/attributes,
+visibility/qualifiers, signature/body and authored owner in complete recovery
+extents. The catalog preserves the original function anchors and order; those
+anchors remain inside the refusal and cannot authorize an independent suffix.
+Public statics remain one refusal through the initializer's semicolon. Primary
+causes and ordinary diagnostic anchors remain unchanged. Reported owner metadata
+is additive and does not prove a narrower namespace or coherence footprint.
+
+The paired full-root census compares the assigned generated-provider compiler
+against the final byte-identical bootstrap compiler using exactly the same source,
+library, generated-file and provider-selection bytes. It retains all **54 complete
+raw checked observations** and all **7,140 exact original item identities in
+order**, including the preceding slice's twelve generated observations across
+both modes. No path, span, name or ordinal normalization is used, and no row
+becomes newly checked. Each row below applies independently to both debug modes.
+
+| Root | Before checked / blocked / rejected | After checked / blocked / rejected | Rows changing cause per mode |
+| --- | --- | --- | ---: |
+| Sōzu bin | 9 / 622 / 0 | 9 / 622 / 0 | 4 |
+| Sōzu lib | 10 / 1236 / 0 | 10 / 1236 / 0 | 4 |
+| nom | 8 / 652 / 0 | 8 / 652 / 0 | 0 |
+| DOM with selected generated providers | 0 / 685 / 0 | 0 / 685 / 0 | 1 |
+| selectors | 0 / 348 / 0 | 0 / 348 / 0 | 0 |
+
+Across both modes, **18 first causes** move among **22 changed blocked rows**;
+there are eight reason changes and no dependency changes. The four Sōzu
+`access_logs.lkj` duplicate methods at 29:12, 39:12, 45:12 and 51:12 now retain
+their own unsafe impl-member causes at columns 5. Previously three reached
+raw-pointer body refusals at 30:32, 46:49 and 52:46, and the fourth inherited the
+preceding unsafe trait-item cause at 24:5. These four changes occur in both bin
+and lib roots. DOM's SSE2 method at `tokenizer/mod.lkj:2003:12` moves from the
+raw-pointer body cause at 2031:56 to its own unsafe impl-member cause at 2003:5.
+Sōzu's `get_executable_path` and DOM's SIMD method retain their existing unsafe
+causes while their reasons become direct overlap with the complete refusal.
+
+All ordinary non-E_BLOCKED diagnostics remain byte-identical in every root/mode.
+The only removed ordinary lines are duplicate E_BLOCKED renderings for the
+consolidated public static: one in each Sōzu root, two in DOM and two in selectors
+per mode. No ordinary line is added or relocated. DOM diagnostics become
+279 → 277 and tombstones 368 → 366 per mode; all 219 primary diagnostics remain.
+Sōzu bin diagnostics become 831 → 830 off and 833 → 832 on, lib 1,159 → 1,158,
+nom stays 45, and selectors becomes 119 → 117 off and 121 → 119 on. Complete raw
+tombstone changes, including owner-only additions, are classified separately.
+
+The DOM first-cause populations remain 376 rows at the print-containing match
+(328 consumer / 48 provider), 141 provider rows at the first unsafe SIMD member,
+and 129 rows at the complete-context Ref refusal (87 consumer / 42 provider),
+per mode. The first SIMD cause also owns 90 dependent-import tombstones.
+These populations do not predict checked admission. Complete owner retention
+precedes any later footprint relaxation; this change narrows no footprint.
+
+Macro fragments, expression-only parsing and block-local qualified statement
+recovery retain their previous boundaries. The fragment/alternate-entry contract
+needs a focused refusal-integrity check before later precision relies on it;
+existing invocation rollback is not a claim of complete per-declaration spans.
+The eventual control-flow slice must prove declaration/coherence effects over
+every branch and nested block of the print-containing match while retaining its
+original capability refusal and uncertainty for opaque or malformed producers.
+
+Commands, exact input inventories, raw streams and the independent comparison
+are retained under
+`/home/coder/.local/state/crew-m3/reports/lkjscript-qualified-recovery-pro/`:
+`final/comparison/report.md` summarizes the census and `report.md` records
+verification and the bounded next work. Lead owns the full integration gate.
+
+
 #### Borrowed receiver and trait evidence
 
 The receiver fixture retains Sōzu's `Ready` tuple declaration and

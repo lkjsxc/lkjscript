@@ -1232,6 +1232,30 @@ names and conservative namespace/coherence effects. A surviving declaration
 inside a refused region is still blocked; recovery never supplies a substitute
 body or proves that an erased binding was absent.
 
+For source-file item recovery, a recognized qualified function, static, trait or
+implementation retains its complete refused extent. Leading outer documentation,
+attributes, visibility and qualifiers stay attached to the ordinary signature/body
+or static initializer through its semicolon. Balanced attribute scanning treats
+string contents as data; a static function-pointer type is not a new function.
+The original function anchor and arena position remain catalog identities, but
+an unconditional intersection with the full refusal blocks that function and
+its dependent replay even if namespace/coherence effects are separately narrowed.
+An authored implementation's member/header extent retains the complete prefix.
+This does not prove a scoped-coherence exemption or authorize a recovered suffix.
+
+A tombstone's additive owner object identifies the innermost containing authored
+implementation or trait by exact source span, otherwise its module scope or block.
+It is diagnostic metadata, not permission to omit an owner. The tombstone extent
+can begin at a leading doc comment; ordinary E_BLOCKED messages retain the
+original first-token anchor, and the primary refusal retains its original cause.
+The lexer records outer-doc attachment separately from semantic token spelling,
+macro matching and provenance. Other refused regions keep their existing starts.
+Macro fragment parsers and expression-only parsing retain their prior recovery
+rules; their qualified declarations are not claimed to have these complete
+source-file extents. Block-local qualified statements also retain statement
+recovery. Unsafe/static/type/trait, borrow, capability and coherence refusals
+remain authoritative, and control-flow footprint precision is unchanged.
+
 The independent population covers scalar constants, primitive and view types,
 tuples, arrays, ordinary local control flow and direct calls to eligible source
 or library functions. Plain generic parameters use ordinary rigid checking.

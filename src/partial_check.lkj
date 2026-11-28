@@ -1630,6 +1630,39 @@ fn diagnostic(out: &mut Vec<u8>, value: &a::Diagnostic) {
     out.extend_from_slice(format!(",\"line\":{},\"column\":{},\"code\":", value.line, value.column).as_bytes());
     string(out, &value.code); out.extend_from_slice(b",\"message\":"); string(out, &value.message); out.push(b'}');
 }
+// Ownership is display metadata recomputed from complete authored extents. It
+// grants no footprint precision: the unconditional overlap check remains first.
+fn recovery_owner_text(out: &mut Vec<u8>, program: &a::Program, failure: &Recovery) {
+    let mut selected: Option<(u8, a::Span)> = None;
+    if failure.kind == "item" {
+        for implementation in &program.impls {
+            let Some(authored) = &implementation.authored else { continue; };
+            if contains(implementation.span, failure.span) && authored.header.end <= failure.span.start
+                && failure.span.end <= authored.close.start
+                && selected.is_none_or(|(_, span)| implementation.span.end - implementation.span.start < span.end - span.start) {
+                selected = Some((0u8, implementation.span));
+            }
+        }
+        for declaration in &program.traits {
+            if contains(declaration.span, failure.span)
+                && selected.is_none_or(|(_, span)| declaration.span.end - declaration.span.start < span.end - span.start) {
+                selected = Some((1u8, declaration.span));
+            }
+        }
+    }
+    out.extend_from_slice(b"{\"kind\":");
+    if let Some((kind, span)) = selected {
+        string(out, if kind == 0u8 { "impl" } else { "trait" });
+        out.extend_from_slice(b",\"path\":"); string(out, &program.files[span.file].path);
+        out.extend_from_slice(format!(",\"line\":{},\"column\":{},\"start\":{},\"end\":{}",
+            span.line, span.column, span.start, span.end).as_bytes());
+    } else {
+        string(out, if failure.block.is_some() { "block" } else { "module" });
+        out.extend_from_slice(format!(",\"scope\":{}", failure.scope).as_bytes());
+        if let Some(block) = failure.block { out.extend_from_slice(format!(",\"block\":{block}").as_bytes()); }
+    }
+    out.push(b'}');
+}
 fn finish(program: &a::Program, records: Vec<Record>, failures: &[Recovery], problems: Vec<a::Diagnostic>) -> Report {
     let mut checked = 0usize; let mut blocked = 0usize; let mut rejected = 0usize;
     for row in &records {
@@ -1673,6 +1706,7 @@ fn finish(program: &a::Program, records: Vec<Record>, failures: &[Recovery], pro
             failure.span.start, failure.span.end, failure.namespace, failure.coherence).as_bytes());
         for (at, name) in failure.names.iter().enumerate() { if at != 0usize { out.push(b','); } string(&mut out, name); }
         out.extend_from_slice(b"],\"cause\":"); diagnostic(&mut out, &located(program, failure.diagnostic.clone()));
+        out.extend_from_slice(b",\"owner\":"); recovery_owner_text(&mut out, program, failure);
         out.push(b'}');
     }
     out.extend_from_slice(b"]}");

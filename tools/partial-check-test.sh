@@ -324,3 +324,6 @@ if [[ -n $witness ]]; then
 fi
 
 bash tools/partial-import-test.sh "$compiler" "$witness" "$baseline"
+
+# Qualified declarations retain complete refusals and authored owner extents.
+bash tools/qualified-recovery-test.sh "$compiler" "$witness" "$baseline"

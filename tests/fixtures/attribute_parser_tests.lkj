@@ -1,16 +1,16 @@
 use super::{Lexer, Parser, Token, TokenKind};
 use crate::ast::*;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 fn parser(text: &str) -> Parser {
-    let mut lexer = Lexer { source: text, at: 0usize, line: 1usize, column: 1usize };
+    let mut lexer = Lexer { source: text, documentation: BTreeMap::new(), at: 0usize, line: 1usize, column: 1usize };
     let mut program = Program::default();
     program.scopes.push(ModuleScope { path: String::new(), parent: None, crate_root: 0usize });
     program.files.push(SourceFile { path: "case.lkj".to_string(), crate_root: 0usize, byte_len: text.len() });
     let mut parser = Parser {
-        tokens: lexer.lex().unwrap(), at: 0usize, program, module: String::new(), scope: 0usize,
+        tokens: lexer.lex().unwrap(), documentation: lexer.documentation, at: 0usize, program, module: String::new(), scope: 0usize,
         block: None, macro_scope: None, macro_carriers: Vec::new(), diagnostics: Vec::new(),
-        blocked: Vec::new(), recovery: Vec::new(), diagnostic_keys: BTreeSet::new(),
+        blocked: Vec::new(), recovery: Vec::new(), qualified_recovery: Vec::new(), diagnostic_keys: BTreeSet::new(),
         self_context: None, expansion: None, probing: false, fragment: false,
     };
     parser.add_type(Type::Infer, Span::default());
@@ -43,6 +43,7 @@ fn unchanged(parser: &Parser, tokens: &[Token]) {
     assert!(parser.diagnostic_keys.is_empty());
     assert!(parser.blocked.is_empty());
     assert!(parser.recovery.is_empty());
+    assert!(parser.qualified_recovery.is_empty());
     assert!(parser.macro_carriers.is_empty());
     assert_eq!(parser.scope, 0usize);
     assert!(parser.module.is_empty());

@@ -11,6 +11,7 @@ use std::collections::BTreeSet;
 #[derive(Clone)]
 pub struct BlockedRegion {
     pub path: String,
+    // Ordinary diagnostic anchor; attached leading docs are not part of this start.
     pub span: Span,
     pub kind: String,
     pub reason: String,
@@ -21,6 +22,7 @@ pub struct BlockedRegion {
 /// names with namespace=true poison the whole indicated namespace conservatively.
 #[derive(Clone)]
 pub struct Recovery {
+    // Full refused extent, including attached docs for qualified declarations.
     pub span: Span,
     pub scope: usize,
     pub block: Option<usize>,

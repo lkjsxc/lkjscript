@@ -1,4 +1,5 @@
 // expect: value 42
+// attr-rust: accept
 // witness: {"root":true}
 fn probe() -> i64 {
     #[cfg(false)]

@@ -89,7 +89,7 @@ fn cases(name: &str) -> Vec<Expected> {
             expected(8, "probe", "blocked", 1, 1, "E_IMPORT", "*"),
         ],
         "trait_impl" => vec![
-            // Recovery stops at fn after the refused unsafe prefix, retaining its body.
+            // The historical fn anchor survives inside its complete unsafe-member refusal.
             at(expected(4, "measure", "blocked", 4, 5, "E_UNSUPPORTED", ""), 12),
             expected(6, "good", "blocked", 4, 5, "E_UNSUPPORTED", "*"),
             expected(7, "dependent", "blocked", 4, 5, "E_UNSUPPORTED", "*"),
