@@ -35,6 +35,7 @@ bash tools/macro-provider-generated-origin-test.sh target/lkjscript
 bash tools/macro-pattern-parity.sh --rust-only "$witness_rustc"
 bash tools/qualified-recovery-test.sh target/lkjscript "$witness_rustc"
 bash tools/fragment-integrity-test.sh target/lkjscript "$witness_rustc"
+bash tools/match-footprint-test.sh target/lkjscript "$witness_rustc"
 bash tools/module-path-test.sh target/lkjscript "$witness_rustc"
 bash tools/temporary-files-test.sh target/lkjscript --witness "$witness_rustc"
 bash tools/type-defaults-origins-test.sh target/lkjscript --witness "$witness_rustc"

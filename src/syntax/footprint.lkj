@@ -1,0 +1,308 @@
+//! A refused match can have a known empty declaration/coherence footprint.
+//! This is a syntax fact, never admission of its expressions or their effects.
+use super::*;
+
+fn plain(path: &Path) -> bool {
+    path.qualification.is_none() && path.args.is_empty() && path.bindings.is_empty()
+        && path.declaration.is_none()
+}
+fn contains(outer: Span, inner: Span) -> bool {
+    outer.file == inner.file && outer.start <= inner.start && inner.end <= outer.end
+}
+
+impl Parser {
+    // Wait until ordinary parsing has published enclosing blocks and parameters.
+    // Immediate recovery cannot distinguish a local from an unresolved arm path.
+    pub(super) fn complete_match_footprints(&mut self) {
+        for index in 0usize..self.recovery.len() {
+            let refusal = self.recovery[index].clone();
+            if refusal.kind != "statement" || !refusal.namespace || !refusal.coherence
+                || refusal.diagnostic.code != "E_CAPABILITY" { continue; }
+            let Some(block) = refusal.block else { continue; };
+            let mut selected = None;
+            for (at, token) in self.tokens.iter().enumerate() {
+                if token.span.file == refusal.span.file && token.span.start == refusal.span.start {
+                    selected = Some(at); break;
+                }
+            }
+            let Some(start) = selected else { continue; };
+            if self.tokens[start].kind != TokenKind::Ident || self.tokens[start].text != "match" { continue; }
+            let mut end = start;
+            while end < self.tokens.len() && self.tokens[end].span.end <= refusal.span.end
+                && self.tokens[end].kind != TokenKind::End { end += 1usize; }
+            if end == start || self.tokens[end - 1usize].span.end != refusal.span.end
+                || !self.footprint_tokens(start, end) { continue; }
+            let Some(locals) = self.footprint_context(block, refusal.span) else { continue; };
+            let saved = ParserCheckpoint::new(self);
+            self.tokens = { let selected = self.tokens[start..end].to_vec(); selected };
+            let mut boundary = refusal.span;
+            boundary.start = boundary.end;
+            self.tokens.push(Token { kind: TokenKind::End, text: String::new(),
+                literal_spelling: String::new(), span: boundary, origin: boundary, context: 0usize });
+            self.at = 0usize;
+            self.scope = refusal.scope;
+            self.module = self.program.scopes[refusal.scope].path.clone();
+            self.block = Some(block);
+            self.probing = true;
+            let expression = self.expr(true);
+            let complete = self.token().kind == TokenKind::End
+                && self.diagnostics.len() == saved.diagnostics && self.blocked.len() == saved.blocked
+                && self.recovery.len() == saved.recovery;
+            let empty = if let Ok(expression) = expression {
+                complete && matches!(self.program.exprs[expression].kind, Expr::Match { .. })
+                    && self.footprint_expression(expression, &locals)
+            } else { false };
+            saved.restore(self);
+            if empty {
+                self.recovery[index].namespace = false;
+                self.recovery[index].coherence = false;
+            }
+        }
+    }
+
+    // A probe may discard inactive syntax or accept unsupported qualifiers for
+    // fragment matching. Do not infer precision from either behavior. Inspect
+    // every authored token, including every intrinsic's argument token tree.
+    fn footprint_tokens(&self, start: usize, end: usize) -> bool {
+        self.tokens[start..end].iter().all(|token| match token.kind {
+            TokenKind::Ident => !matches!(token.text.as_str(),
+                "fn" | "impl" | "trait" | "struct" | "enum" | "union" | "type" | "mod"
+                | "use" | "extern" | "static" | "const" | "pub" | "macro" | "macro_rules"
+                | "unsafe" | "async" | "default"),
+            TokenKind::Symbol => !matches!(token.text.as_str(), "#" | "$"),
+            TokenKind::Number | TokenKind::String | TokenKind::Char | TokenKind::Bytes
+                | TokenKind::Lifetime => true,
+            TokenKind::Expression(_) | TokenKind::Type(_) | TokenKind::Block(_)
+                | TokenKind::Pattern(_) | TokenKind::Path(_) | TokenKind::Literal(_)
+                | TokenKind::End => false,
+        })
+    }
+
+    // Only lexical reads are needed here. Do not invent a second resolver for
+    // qualified/nonlocal names or hoisted imports. A failed prior producer also
+    // prevents using an apparent local as evidence for a narrower footprint.
+    fn footprint_context(&self, block: usize, span: Span) -> Option<BTreeSet<String>> {
+        let mut ancestry = Vec::new();
+        let mut current = Some(block);
+        let mut function = None;
+        while let Some(id) = current {
+            let node = self.program.blocks.get(id)?;
+            if !contains(node.span, span) { return None; }
+            ancestry.push(id);
+            if let Some(index) = self.program.functions.iter().position(|item| item.body == Some(id)) {
+                function = Some(index); break;
+            }
+            current = node.parent;
+        }
+        let function = self.program.functions.get(function?)?;
+        let mut locals = BTreeSet::new();
+        for parameter in &function.params { locals.insert(parameter.name.clone()); }
+        while let Some(id) = ancestry.pop() {
+            let node = &self.program.blocks[id];
+            if self.program.uses.iter().any(|item| item.block == Some(id))
+                || node.statements.iter().any(|statement| matches!(statement,
+                    Stmt::Item(_) | Stmt::MacroInvocation(_)))
+                || self.recovery.iter().any(|failure| failure.block == Some(id)
+                    && failure.span != span && failure.namespace) { return None; }
+            // The exact child block owns its loop/conditional binder. Names from
+            // another branch or from a failed let are never collected globally.
+            for expression in &self.program.exprs {
+                if expression.block != node.parent || !contains(expression.span, span) { continue; }
+                let pattern = match &expression.kind {
+                    Expr::For { pattern, body, .. } | Expr::WhileLet { pattern, body, .. }
+                        if *body == id => Some(*pattern),
+                    Expr::IfLet { pattern, then_block, .. } if *then_block == id => Some(*pattern),
+                    _ => None,
+                };
+                if let Some(pattern) = pattern {
+                    if !self.footprint_pattern(pattern, &mut locals) { return None; }
+                }
+            }
+            for statement in &node.statements {
+                if let Stmt::Let { pattern, span: extent, .. } = statement {
+                    if extent.end <= span.start && !self.footprint_pattern(*pattern, &mut locals) { return None; }
+                }
+            }
+        }
+        Some(locals)
+    }
+
+    // Patterns cannot declare items or implementations. An opaque pattern may
+    // bind unknown names: none of those names becomes a certified local here.
+    fn footprint_pattern(&self, id: usize, locals: &mut BTreeSet<String>) -> bool {
+        match &self.program.patterns[id].kind {
+            Pattern::Wild | Pattern::Rest | Pattern::MacroInvocation(_) => true,
+            Pattern::Bind { name, .. } => { locals.insert(name.clone()); true }
+            Pattern::Path(path) => plain(path),
+            Pattern::Literal(value) => matches!(self.program.exprs[*value].kind,
+                Expr::Int(_) | Expr::Float(_) | Expr::Bool(_) | Expr::String(_) | Expr::Char(_) | Expr::Bytes(_)),
+            Pattern::Range { start, end, .. } => {
+                for value in vec![*start, *end] {
+                    if let Some(value) = value {
+                        if !matches!(self.program.exprs[value].kind, Expr::Int(_) | Expr::Char(_)) { return false; }
+                    }
+                }
+                true
+            }
+            Pattern::Tuple(fields) | Pattern::Slice(fields) => {
+                for field in fields { if !self.footprint_pattern(*field, locals) { return false; } }
+                true
+            }
+            Pattern::Variant { path, fields } => {
+                if !plain(path) { return false; }
+                for field in fields { if !self.footprint_pattern(*field, locals) { return false; } }
+                true
+            }
+            Pattern::Struct { path, fields, .. } => {
+                if !plain(path) { return false; }
+                for (_, field) in fields { if !self.footprint_pattern(*field, locals) { return false; } }
+                true
+            }
+            Pattern::At { binding, inner } => self.footprint_pattern(*binding, locals)
+                && self.footprint_pattern(*inner, locals),
+            Pattern::Ref { inner, .. } => self.footprint_pattern(*inner, locals),
+            Pattern::Or(parts) => {
+                let mut combined = locals.clone();
+                let mut first = true;
+                for part in parts {
+                    let mut branch = locals.clone();
+                    if !self.footprint_pattern(*part, &mut branch) { return false; }
+                    if first { combined = branch; first = false; }
+                    else if combined != branch { return false; }
+                }
+                *locals = combined;
+                true
+            }
+        }
+    }
+
+    fn footprint_type(&self, id: usize) -> bool {
+        match &self.program.types[id].kind {
+            Type::Infer => true,
+            Type::Tuple(parts) => parts.iter().all(|part| self.footprint_type(*part)),
+            Type::Path(path) => plain(path) && matches!(path.name.as_str(),
+                "bool" | "char" | "str" | "f64" | "i8" | "u8" | "i16" | "u16"
+                | "i32" | "u32" | "i64" | "u64" | "isize" | "usize"),
+            _ => false,
+        }
+    }
+
+    fn footprint_block(&mut self, id: usize, inherited: &BTreeSet<String>) -> bool {
+        let block = self.program.blocks[id].clone();
+        let mut locals = inherited.clone();
+        for statement in block.statements {
+            match statement {
+                Stmt::Let { pattern, ty, value, .. } => {
+                    if ty.is_some_and(|ty| !self.footprint_type(ty)) { return false; }
+                    if let Some(value) = value {
+                        if !self.footprint_expression(value, &locals) { return false; }
+                    }
+                    if !self.footprint_pattern(pattern, &mut locals) { return false; }
+                }
+                Stmt::Expr { value, .. } => {
+                    if !self.footprint_expression(value, &locals) { return false; }
+                }
+                Stmt::MacroInvocation(call) => {
+                    if !self.footprint_intrinsic(call, &locals) { return false; }
+                }
+                Stmt::Item(_) => return false,
+            }
+        }
+        self.footprint_optional(block.tail, &locals)
+    }
+
+    fn footprint_optional(&mut self, value: Option<usize>, locals: &BTreeSet<String>) -> bool {
+        match value { Some(value) => self.footprint_expression(value, locals), None => true }
+    }
+    fn footprint_expressions(&mut self, values: &[usize], locals: &BTreeSet<String>) -> bool {
+        for value in values { if !self.footprint_expression(*value, locals) { return false; } }
+        true
+    }
+    fn footprint_expression(&mut self, id: usize, locals: &BTreeSet<String>) -> bool {
+        match self.program.exprs[id].kind.clone() {
+            Expr::Int(_) | Expr::Float(_) | Expr::Bool(_) | Expr::String(_) | Expr::FilePath
+                | Expr::Char(_) | Expr::Bytes(_) | Expr::Continue => true,
+            Expr::Path(path) => plain(&path) && locals.contains(&path.name),
+            Expr::Tuple(values) | Expr::Array(values) => self.footprint_expressions(&values, locals),
+            Expr::Repeat { value, count } => self.footprint_expression(value, locals)
+                && self.footprint_expression(count, locals),
+            Expr::Unary { value, .. } | Expr::Borrow { value, .. } | Expr::Field { value, .. }
+                | Expr::Try(value) | Expr::Diverge(value) => self.footprint_expression(value, locals),
+            Expr::Cast { value, ty } => self.footprint_type(ty) && self.footprint_expression(value, locals),
+            Expr::Binary { left, right, .. } => self.footprint_expression(left, locals)
+                && self.footprint_expression(right, locals),
+            Expr::Assign { place, value, .. } => self.footprint_expression(place, locals)
+                && self.footprint_expression(value, locals),
+            Expr::Index { value, index } => self.footprint_expression(value, locals)
+                && self.footprint_expression(index, locals),
+            Expr::Call { callee, args } => self.footprint_expression(callee, locals)
+                && self.footprint_expressions(&args, locals),
+            Expr::Method { receiver, types, args, .. } => types.is_empty()
+                && self.footprint_expression(receiver, locals) && self.footprint_expressions(&args, locals),
+            Expr::Block(block) | Expr::Loop { body: block } => self.footprint_block(block, locals),
+            Expr::If { condition, then_block, otherwise } => self.footprint_expression(condition, locals)
+                && self.footprint_block(then_block, locals)
+                && self.footprint_optional(otherwise, locals),
+            Expr::While { condition, body } => self.footprint_expression(condition, locals)
+                && self.footprint_block(body, locals),
+            Expr::IfLet { pattern, value, then_block, otherwise } => {
+                let mut inner = locals.clone();
+                self.footprint_expression(value, locals) && self.footprint_pattern(pattern, &mut inner)
+                    && self.footprint_block(then_block, &inner)
+                    && self.footprint_optional(otherwise, locals)
+            }
+            Expr::WhileLet { pattern, value, body } | Expr::For { pattern, iterator: value, body } => {
+                let mut inner = locals.clone();
+                self.footprint_expression(value, locals) && self.footprint_pattern(pattern, &mut inner)
+                    && self.footprint_block(body, &inner)
+            }
+            Expr::Match { value, arms } => {
+                if !self.footprint_expression(value, locals) { return false; }
+                for arm in arms {
+                    let mut inner = locals.clone();
+                    if !self.footprint_pattern(arm.pattern, &mut inner) { return false; }
+                    if let Some(guard) = arm.guard {
+                        if !self.footprint_expression(guard, &inner) { return false; }
+                    }
+                    if !self.footprint_expression(arm.value, &inner) { return false; }
+                }
+                true
+            }
+            Expr::Return(value) | Expr::Break(value) => self.footprint_optional(value, locals),
+            Expr::Range { start, end, .. } => self.footprint_optional(start, locals)
+                && self.footprint_optional(end, locals),
+            Expr::MacroInvocation(call) => self.footprint_intrinsic(call, locals),
+            Expr::Struct { .. } | Expr::Closure { .. } | Expr::Macro { .. } => false,
+        }
+    }
+
+    fn footprint_intrinsic(&mut self, call: usize, locals: &BTreeSet<String>) -> bool {
+        let invocation = self.program.macro_invocations[call].clone();
+        if !matches!(invocation.name.as_str(), "print" | "println" | "eprint" | "eprintln" | "panic") {
+            return false;
+        }
+        // These parser-owned intrinsics cannot produce declarations. Their input
+        // expressions still can contain blocks, so parse and compose every one.
+        let saved = ParserCheckpoint::new(self);
+        self.tokens = invocation.tokens.iter().map(|token: &MacroToken| macros::restore_token(token.clone())).collect();
+        let mut boundary = invocation.span;
+        boundary.start = boundary.end;
+        self.tokens.push(Token { kind: TokenKind::End, text: String::new(),
+            literal_spelling: String::new(), span: boundary, origin: boundary, context: 0usize });
+        self.at = 0usize;
+        self.scope = invocation.destination;
+        self.block = invocation.block;
+        self.probing = true;
+        let mut empty = true;
+        while self.token().kind != TokenKind::End {
+            let Ok(expression) = self.expr(true) else { empty = false; break; };
+            if !self.footprint_expression(expression, locals) { empty = false; break; }
+            if self.token().kind == TokenKind::End { break; }
+            if !self.take(",") { empty = false; break; }
+        }
+        empty = empty && self.diagnostics.len() == saved.diagnostics
+            && self.blocked.len() == saved.blocked && self.recovery.len() == saved.recovery;
+        saved.restore(self);
+        empty
+    }
+}

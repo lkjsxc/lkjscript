@@ -1,6 +1,7 @@
 //! Rust-compatible surface reader. The syntax tree is an arena, not a recursive tree.
 mod default;
 mod debug;
+mod footprint;
 pub(crate) mod integer_literals;
 pub(crate) mod macros;
 mod impl_trait;
@@ -762,6 +763,7 @@ pub fn parse_file_report(
         }
     };
     parser.complete_qualified_recovery();
+    parser.complete_match_footprints();
     *program = parser.program;
     ParseReport {
         items,

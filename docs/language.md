@@ -1270,8 +1270,30 @@ The expression-only checked-edit parser returns its first recovered diagnostic
 before publishing a Program. Complete candidate expansion checks invocations
 left unexpanded by that parser. Failed dry-run and apply operations retain the
 source bytes and leave no pending transaction. Unsafe/static/type/trait, borrow,
-capability and coherence refusals remain authoritative. Control-flow footprint
-precision is unchanged.
+capability and coherence refusals remain authoritative.
+
+A complete authored match whose first refusal is a capability error can have an
+empty declaration/coherence footprint. The compiler waits for ordinary parsing
+to publish its enclosing blocks and parameters, then probes the complete match
+transactionally. It composes every arm, guard, scrutinee and nested block; it
+recursively parses all arguments of the parser-owned print/println/eprint/eprintln
+and panic intrinsics. Pattern-position macros retain their existing no-item
+contract, but their unknown binders do not certify local value reads. Ordinary
+method names on lexical receivers are not resolved by this syntax proof.
+
+Every declaration/qualifier or attribute token is inspected before the probe,
+including tokens a syntax-only parser could otherwise skip. Opaque expression or
+statement producers, nonlocal/unproved value paths, unsupported type inputs,
+malformed delimiters and recovered probe errors preserve the original wildcard
+footprint. Imports and uncertain producers in the lexical context also retain
+conservative handling. Mutually refused matches in one block and desugared
+conditional binders can remain conservative; no broader recovery is promised.
+A successful proof changes only namespace/coherence flags. Exact source extents,
+owners, names, primary causes and unconditional overlap checks remain unchanged;
+the refused match and its containing function are still refused. Complete parser,
+arena and prior provenance state is restored before publishing that diagnostic
+fact. This does not grant static storage, unsafe code, ambient output, unchecked
+IR, execution or checked editing of the whole refused source.
 
 The independent population covers scalar constants, primitive and view types,
 tuples, arrays, ordinary local control flow and direct calls to eligible source

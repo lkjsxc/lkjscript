@@ -1999,3 +1999,73 @@ Commands, exact input inventories, raw reports and comparison results are under
 The report records final verification and the commit;
 `final/comparison/summary.json` and `differences.json` retain the complete paired
 accounting. Lead owns the full integration gate.
+
+#### Compositional match declaration footprints
+
+The next recovery slice proves only the declaration/coherence footprint of
+complete refused authored matches. It retains all accepted syntax and semantic
+rules. After enclosing blocks and parameters are complete, a transactional probe
+uses the ordinary parser and visits every arm, guard, scrutinee and nested block.
+Known parser-owned output/panic intrinsics contribute the footprints of every
+argument. Pattern macros cannot introduce surrounding declarations; their opaque
+binders do not establish local value names. A complete token veto covers
+attributes, qualifiers and declarations that syntax probing might otherwise
+skip. Opaque expression/statement macros, unproved nonlocal value paths, malformed
+syntax and uncertain lexical contexts keep their prior conservative footprint.
+
+The measured provider changes are exactly these two complete records in each
+configuration; only their namespace/coherence flags become false:
+
+| Refused match | Exact bytes | Owner scope/block | Retained primary cause |
+| --- | --- | --- | --- |
+| tree_builder/mod.lkj:300:13 | [10327, 10453) | 34 / 818 | E_CAPABILITY print! at 301:30 |
+| tree_builder/mod.lkj:308:13 | [10600, 10979) | 34 / 819 | E_CAPABILITY print! at 309:41 |
+
+The second proof includes the later arm's let binding and nested match at line
+312. Every record retains its original path, extent, declared names, owner and
+cause. Existing direct print/println refusals retain their complete bytes. The
+containing functions remain blocked by unconditional authored overlap.
+
+The paired census uses the same pinned roots, source mounts, explicit provider
+and dependency choices, generated files, selected environment values and library
+bytes. All ten commands still refuse with exit 1 and empty stdout. The complete
+ordinary diagnostic streams are unchanged. Before and after counts are identical:
+
+| Root | Configuration | Checked / blocked / rejected | Ordered rows |
+| --- | --- | --- | ---: |
+| Sōzu bin | off and on, each | 9 / 622 / 0 | 631 |
+| Sōzu lib | off and on, each | 10 / 1236 / 0 | 1246 |
+| nom | off and on, each | 8 / 652 / 0 | 660 |
+| DOM | off and on, each | 0 / 685 / 0 | 685 |
+| selectors | off and on, each | 0 / 348 / 0 | 348 |
+
+All 54 previously checked complete objects, all 7,140 ordered identities and all
+5,550 tombstone identities are preserved. In each DOM configuration, 376 first
+causes advance from print! at 301:30 to the existing unsupported-static refusal
+at tree_builder/data.lkj:15:1. No row becomes newly checked; the new footprint
+facts remove the match blocker but do not prove the later static owner harmless.
+The existing unsafe-member and Ref capability populations remain separate.
+
+The focused controls distinguish seven proved-empty matches from 22 conservative
+cases using exact authored identities, owner coordinates, whole extents and
+original causes in both configurations. Nested implementations, statics, types,
+traits, unsafe declarations, attribute-skipped content, opaque expression and
+statement producers, malformed delimiters, unresolved paths and cross-arm local
+names remain conservative. Disposable internal probes compare complete prior
+Program/parser state and show that restoring the conservative flags reblocks the
+otherwise newly checked sibling method. Execution, IR/native publication and
+actual checked-edit commands retain the original capability refusal. Slow
+compiler-in-interpreter replay and Rust context witnesses run in witness/check.sh;
+the serialized native gate adds only the bounded native suite.
+
+The next measured shape is five immutable borrowed-string-array statics in
+html5ever tree_builder/data.lkj at lines 15, 72, 78, 81 and 86. A later slice may
+prove only empty coherence from their complete types and initializers, retaining
+each exact name as namespace poison and the unsupported-static refusal. Unknown
+producers, mutable/qualified declarations, attributes and malformed extents need
+separate proof. No static storage or initializer execution is introduced here.
+
+Raw input inventories, exact commands, paired outputs, full changed rows and
+verification logs are in
+`/home/coder/.local/state/crew-m3/reports/lkjscript-match-footprint-pro/`.
+Lead owns tools/check.sh at integration; this slice does not run that full gate.
