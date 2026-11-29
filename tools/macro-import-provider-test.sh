@@ -4,10 +4,16 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 compiler=
 witness=
+engines=(native interpreter)
+engine_label=native/interpreter
+[[ $# -le 2 ]] || exit 2
 if [[ ${1:-} == --rust-only ]]; then witness=$(command -v "$2")
 else
     compiler=$(realpath "${1:-target/lkjscript}")
-    if [[ -n ${2:-} ]]; then witness=$(command -v "$2"); fi
+    if [[ ${2:-} == --native ]]; then
+        engines=(native)
+        engine_label=native
+    elif [[ -n ${2:-} ]]; then witness=$(command -v "$2"); fi
 fi
 root=$PWD
 parent=${LKJSCRIPT_MACRO_IMPORT_OUTPUT:-$root/target}
@@ -124,7 +130,7 @@ for mode in off on; do
     for inline in 0 64; do
         if [[ -n $compiler ]]; then
             while IFS=$'\t' read -r name expected class; do
-                for engine in native interpreter; do
+                for engine in "${engines[@]}"; do
                     status=0
                     "$compiler" run "$name.lkj" --source-dir "$work" --library-dir "$root/library" \
                         --macro-provider macro_imports:chosen=provider.lkj --entry probe --no-store \
@@ -167,5 +173,5 @@ for mode in off on; do
         fi
     done
 done
-printf 'ok macro-import providers: %s native/interpreter routes; Rust %s shared values, %s shared refusals, %s ordinary-provider boundaries\n' \
-    "$routes" "$values" "$refusals" "$boundaries"
+printf 'ok macro-import providers: %s %s routes; Rust %s shared values, %s shared refusals, %s ordinary-provider boundaries\n' \
+    "$routes" "$engine_label" "$values" "$refusals" "$boundaries"

@@ -28,6 +28,8 @@ bash tools/directory-identity-test.sh target/lkjscript --witness "$witness_rustc
 bash tools/connect-deadline-test.sh target/lkjscript --witness "$witness_rustc"
 bash tools/tcp-port-test.sh target/lkjscript --witness "$witness_rustc"
 bash tools/declarative-macro-test.sh target/lkjscript --witness "$witness_rustc"
+# Full provider and import interpreter replays (including 50 + 23 internal origins)
+# and Rust matrices supplement the native-only gate.
 bash tools/macro-provider-test.sh target/lkjscript "$witness_rustc"
 bash tools/macro-provider-dependency-test.sh target/lkjscript "$witness_rustc"
 bash tools/macro-provider-generated-test.sh target/lkjscript "$witness_rustc"

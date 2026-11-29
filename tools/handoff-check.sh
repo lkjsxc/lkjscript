@@ -84,7 +84,7 @@ handoff_baseline() {
 }
 handoff_macro_imports() {
     local compiler=$1 mode limit
-    # The complete provider/origin matrix remains in check.sh. These ordinary
+    # The complete provider/origin matrix is split between check.sh and the witness. These ordinary
     # import cases cover both engines, both configurations and inline limits.
     for mode in off on; do
         for limit in 0 64; do

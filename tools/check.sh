@@ -192,7 +192,9 @@ parallel_step 1 debug-format timeout --kill-after=10s 600s bash tools/debug-form
 parallel_step 1 format-args timeout --kill-after=10s 600s bash tools/format-args-test.sh "$check_binary"
 parallel_step 1 borrowed-callable timeout --kill-after=10s 600s bash tools/borrowed-callable-test.sh "$check_binary"
 parallel_step 1 declarative-macros timeout --kill-after=10s 600s bash tools/declarative-macro-test.sh "$check_binary"
-parallel_step 1 macro-providers timeout --kill-after=10s 900s bash tools/macro-provider-test.sh "$check_binary"
+# Retain every native route; the optional witness runs the interpreter and Rust
+# matrices. The four macro-import configurations use a two-worker test pool.
+parallel_step 2 macro-providers timeout --kill-after=10s 600s env LKJSCRIPT_MACRO_IMPORT_JOBS=2 bash tools/macro-provider-test.sh "$check_binary" --native
 parallel_step 1 macro-provider-dependencies timeout --kill-after=10s 600s bash tools/macro-provider-dependency-test.sh "$check_binary"
 parallel_step 1 macro-provider-generated timeout --kill-after=10s 600s bash tools/macro-provider-generated-test.sh "$check_binary"
 parallel_step 1 macro-provider-generated-origins timeout --kill-after=10s 600s bash tools/macro-provider-generated-origin-test.sh "$check_binary"

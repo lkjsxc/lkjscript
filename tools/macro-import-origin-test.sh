@@ -3,6 +3,11 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 compiler=$(realpath "${1:-target/lkjscript}")
+engines=(native interpreter)
+if [[ ${2:-} == --native ]]; then
+    [[ $# == 2 ]] || exit 2
+    engines=(native)
+elif (( $# > 1 )); then exit 2; fi
 root=$PWD
 parent=${LKJSCRIPT_MACRO_IMPORT_OUTPUT:-$root/target}
 mkdir -p "$parent"
@@ -21,7 +26,7 @@ trap 'exit 143' TERM
 for module in ast diagnostic names syntax resolve source; do cp "src/$module.lkj" "$work/"; done
 cp -R src/ast src/syntax src/resolve src/source "$work/"
 cp tests/fixtures/macro_import_origins.lkj "$work/main.lkj"
-for engine in native interpreter; do
+for engine in "${engines[@]}"; do
     "$compiler" run main.lkj --source-dir "$work" --library-dir "$root/library" --no-store \
         --engine "$engine" > "$work/output" 2> "$work/error"
     [[ $(<"$work/output") == 23 ]] || { cat "$work/output" >&2; exit 1; }

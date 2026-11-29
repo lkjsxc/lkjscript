@@ -22,7 +22,32 @@
 typedef struct { unsigned char *p; size_t n; } Bytes;
 static int input_fd, output_fd;
 static volatile sig_atomic_t interrupted;
+/* Published with INT/TERM blocked; cancellation confirms child ownership. */
+static volatile sig_atomic_t policy_child;
 static void signal_pending(int sig) { if (!interrupted) interrupted = sig; }
+static void cancel_policy(int sig) {
+    /* Linux closes the coordinator's descriptors before delivering the
+       child's PDEATHSIG. Without an explicit reap, the checked reader can
+       observe EOF and emit a spurious protocol error on cancellation.
+       Both cancellation signals are masked here; SA_RESETHAND restores
+       the default disposition of sig before this handler runs. */
+    pid_t child=(pid_t)policy_child;
+    if(child>0){
+        int status;
+        pid_t owned;
+        /* Confirm ownership before sending SIGKILL: a Git fork inherits this
+           handler briefly, and a signal can arrive just after the normal
+           final wait has reaped the policy PID. Neither may signal a
+           process that is not its unreaped child. */
+        do{owned=waitpid(child,&status,WNOHANG);}while(owned<0 && errno==EINTR);
+        if(owned==0){
+            kill(child,SIGKILL);
+            while(waitpid(child,&status,0)<0 && errno==EINTR){}
+        }
+        policy_child=0;
+    }
+    kill(getpid(),sig);
+}
 static void die(const char *s) { fprintf(stderr, "project host: %s\n", s); exit(255); }
 static void *allocate(size_t n) { void *p = malloc(n ? n : 1); if (!p) die("allocation failed"); return p; }
 static Bytes bytes(const void *p, size_t n) { Bytes b = {allocate(n + 1), n}; memcpy(b.p, p, n); b.p[n] = 0; return b; }
@@ -256,6 +281,9 @@ int main(int argc, char **argv) {
     signal(SIGPIPE,SIG_IGN);
     int request[2],response[2];
     if(pipe2(request,O_CLOEXEC)||pipe2(response,O_CLOEXEC))die("pipe failed");
+    sigset_t cancellation,old_mask;
+    sigemptyset(&cancellation);sigaddset(&cancellation,SIGINT);sigaddset(&cancellation,SIGTERM);
+    if(sigprocmask(SIG_BLOCK,&cancellation,&old_mask))die("signal mask failed");
     pid_t coordinator=getpid();
     pid_t child=fork(); if(child<0)die("fork failed");
     if(!child){
@@ -263,8 +291,16 @@ int main(int argc, char **argv) {
         setpgid(0,0); signal(SIGINT,SIG_DFL);signal(SIGTERM,SIG_DFL);signal(SIGPIPE,SIG_DFL);
         dup2(response[0],0);dup2(request[1],1);
         close(request[0]);close(request[1]);close(response[0]);close(response[1]);
+        if(sigprocmask(SIG_SETMASK,&old_mask,NULL))die("signal mask restore failed");
         fexecve(image,argv+1,environ);die("cannot execute checked program");
     }
+    policy_child=child;
+    struct sigaction cancellation_action={0};
+    cancellation_action.sa_handler=cancel_policy;
+    cancellation_action.sa_mask=cancellation;
+    cancellation_action.sa_flags=SA_RESETHAND;
+    if(sigaction(SIGINT,&cancellation_action,NULL)||sigaction(SIGTERM,&cancellation_action,NULL))die("signal setup failed");
+    if(sigprocmask(SIG_SETMASK,&old_mask,NULL))die("signal mask restore failed");
     close(image);close(request[1]);close(response[0]);input_fd=request[0];output_fd=response[1];
     Bytes op;
     while(frame(&op)==1){
@@ -281,5 +317,6 @@ int main(int argc, char **argv) {
     free(data_path);
     close(input_fd);close(output_fd);int status;
     while(waitpid(child,&status,0)<0)if(errno!=EINTR)die("wait failed");
+    policy_child=0;
     return WIFEXITED(status)?WEXITSTATUS(status):255;
 }

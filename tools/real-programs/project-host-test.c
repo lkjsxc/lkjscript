@@ -21,7 +21,12 @@ static void marker(const char *name) {
     const char *root=getenv("PROJECT_FAULT_ROOT"); if(!root)die("missing fixture root");
     char *p=NULL;if(asprintf(&p,"%s/%s",root,name)<0)die("allocation failed");
     int fd=open(p,O_WRONLY|O_CREAT|O_EXCL,0600);if(fd<0)die("fixture marker open failed");
-    write_all(fd,"keep\n",5);close(fd);free(p);
+    if(!strcmp(name,"ready")){
+        char child[32];int n=snprintf(child,sizeof child,"%d\n",(int)policy_child);
+        if(n<=0 || (size_t)n>=sizeof child)die("fixture child identity failed");
+        write_all(fd,child,(size_t)n);
+    }else write_all(fd,"keep\n",5);
+    close(fd);free(p);
 }
 int fixture_fstat(int fd,struct stat *s) {
     int rc=(int)syscall(SYS_fstat,fd,s);if(rc)return rc;stat_calls++;

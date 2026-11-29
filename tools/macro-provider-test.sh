@@ -3,6 +3,16 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 compiler=$(realpath "${1:-target/lkjscript}")
 witness=${2:-}
+engines=(native interpreter)
+child_args=("$witness")
+[[ $# -le 2 ]] || exit 2
+# Direct invocations and the Rust witness retain the full matrix. Only the
+# required gate explicitly selects the native half.
+if [[ $witness == --native ]]; then
+    witness=
+    engines=(native)
+    child_args=(--native)
+fi
 mkdir -p target
 work=$(mktemp -d "$PWD/target/macro-provider.XXXXXX")
 trap 'rm -rf -- "$work"' EXIT
@@ -119,7 +129,7 @@ LKJ
 
 args=(--source-dir "$work" --library-dir "$PWD/library" --entry probe)
 provider=(--macro-provider fixture_provider:metrics=provider.lkj)
-for engine in native interpreter; do
+for engine in "${engines[@]}"; do
     for name in exact precedence; do
         result=$("$compiler" run "$name.lkj" "${args[@]}" "${provider[@]}" --engine "$engine")
         [[ $result == 42 ]]
@@ -195,6 +205,6 @@ if [[ -n $witness ]]; then
 fi
 
 # Explicit external-prelude selection shares the same provider contract.
-bash tools/macro-provider-prelude-test.sh "$compiler" "$witness"
+bash tools/macro-provider-prelude-test.sh "$compiler" "${child_args[@]}"
 
-bash tools/macro-import-test.sh "$compiler" "$witness"
+bash tools/macro-import-test.sh "$compiler" "${child_args[@]}"

@@ -221,7 +221,7 @@ BAD
 }
 
 project_host_controls() {
-    local repo=$1 built=$2 tmp=$3 source=$4 mode expected rc pid signal end
+    local repo=$1 built=$2 tmp=$3 source=$4 mode expected rc pid signal end policy_pid
     cc -std=c11 -O2 -Wall -Wextra -Werror "$repo/tools/real-programs/project-host-test.c" -o "$tmp/host-faults"
     identity > "$tmp/fault-before"
     for mode in opened-inode opened-type read-size read-mtime read-ctime link-missing link-inode link-mtime link-ctime link-type; do
@@ -267,10 +267,26 @@ project_host_controls() {
             if ((SECONDS>=end)); then kill -KILL "$pid" 2>/dev/null || :; wait "$pid" || :; return 1; fi
             sleep 0.001
         done
-        [[ -f $tmp/ready ]]; kill -s "$signal" "$pid"
+        [[ -f $tmp/ready ]]
+        # The marker records the checked child after it has requested an
+        # operation. Wait for the complete PID before delivering cancellation.
+        while [[ ! -s $tmp/ready ]]; do
+            if ((SECONDS>=end)) || ! kill -0 "$pid" 2>/dev/null; then
+                kill -KILL "$pid" 2>/dev/null || :; wait "$pid" || :; return 1
+            fi
+            sleep 0.001
+        done
+        policy_pid=$(<"$tmp/ready")
+        [[ $policy_pid =~ ^[1-9][0-9]*$ ]]
+        kill -s "$signal" "$pid"
         rc=0; wait "$pid" || rc=$?
         if [[ $signal == INT ]]; then [[ $rc == 130 ]]; else [[ $rc == 143 ]]; fi
         [[ ! -s $tmp/stdout && ! -s $tmp/stderr && -f $tmp/signal-verify/projection.json ]]
+        # Waiting for the coordinator must imply the checked child is reaped,
+        # not merely that its parent-death signal will arrive eventually.
+        if kill -0 "$policy_pid" 2>/dev/null; then
+            printf 'verification cancellation left checked child %s\n' "$policy_pid" >&2; return 1
+        fi
         extra_checks=$((extra_checks+1))
     done
 

@@ -2,9 +2,13 @@
 # Macro imports retain definition identity and use ordinary lowering, with independently compiled Rust oracles.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-usage() { printf 'usage: %s [compiler [rustc]] | --rust-only rustc\n' "$0" >&2; exit 2; }
+usage() { printf 'usage: %s [compiler [rustc|--native]] | --rust-only rustc\n' "$0" >&2; exit 2; }
 compiler=
 witness=
+engine_label=native/interpreter
+engine_args=()
+child_args=()
+origin_args=()
 if [[ ${1:-} == --rust-only ]]; then
     [[ $# == 2 ]] || usage
     witness=$2
@@ -12,6 +16,14 @@ else
     [[ $# -le 2 ]] || usage
     compiler=$(realpath "${1:-target/lkjscript}")
     witness=${2:-}
+    child_args=("$witness")
+    if [[ $witness == --native ]]; then
+        witness=
+        engine_label=native
+        engine_args=(--engine native)
+        child_args=(--native)
+        origin_args=(--native)
+    fi
 fi
 if [[ -n $witness ]]; then witness=$(command -v "$witness"); fi
 root=$PWD
@@ -53,13 +65,13 @@ if [[ -n $compiler ]]; then
     for mode in off on; do
         for inline in 0 64; do
             "$compiler" test tests/conformance/macro_imports --library-dir "$root/library" \
-                --debug-assertions "$mode" --inline-limit "$inline" --jobs "$jobs" --no-store \
+                --debug-assertions "$mode" --inline-limit "$inline" --jobs "$jobs" --no-store "${engine_args[@]}" \
                 > "$work/compiler-$mode-$inline.output" 2> "$work/compiler-$mode-$inline.error" \
-                || fail "native/interpreter $mode inline=$inline"
+                || fail "$engine_label $mode inline=$inline"
             cat "$work/compiler-$mode-$inline.output"
         done
     done
-    printf 'ok macro-imports: %s value cases, %s refusal cases; native/interpreter in both debug configurations and inline limits 0/64\n' "$values" "$refusals"
+    printf 'ok macro-imports: %s value cases, %s refusal cases; %s in both debug configurations and inline limits 0/64\n' "$values" "$refusals" "$engine_label"
 fi
 if [[ -n $witness ]]; then
     rust_values=0
@@ -122,8 +134,8 @@ if [[ -n $witness ]]; then
     printf 'ok macro-imports Rust: %s agreed values, %s agreed refusals and %s explicit lkjscript boundaries at opt0/opt3 in both debug configurations\n' "$rust_values" "$rust_refusals" "$rust_boundaries"
 fi
 if [[ -n $compiler ]]; then
-    bash tools/macro-import-provider-test.sh "$compiler" "$witness"
-    bash tools/macro-import-origin-test.sh "$compiler"
+    bash tools/macro-import-provider-test.sh "$compiler" "${child_args[@]}"
+    bash tools/macro-import-origin-test.sh "$compiler" "${origin_args[@]}"
 elif [[ -n $witness ]]; then
     bash tools/macro-import-provider-test.sh --rust-only "$witness"
 fi

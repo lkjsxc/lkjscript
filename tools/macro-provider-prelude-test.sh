@@ -4,6 +4,14 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 compiler=$(realpath "${1:-target/lkjscript}")
 witness=${2:-}
+engines=(native interpreter)
+engine_label=native/interpreter
+[[ $# -le 2 ]] || exit 2
+if [[ $witness == --native ]]; then
+    witness=
+    engines=(native)
+    engine_label=native
+fi
 mkdir -p target
 work=$(mktemp -d "$PWD/target/macro-provider-prelude.XXXXXX")
 cleanup() {
@@ -172,7 +180,7 @@ selection=(--macro-provider counters:chosen=provider.lkj --macro-provider second
 routes=0
 for mode in off on; do
     for inline in 0 64; do
-        for engine in native interpreter; do
+        for engine in "${engines[@]}"; do
             for spec in "${cases[@]}"; do
                 IFS=: read -r name expected rust <<< "$spec"
                 picked=("${selection[@]}")
@@ -200,7 +208,7 @@ for mode in off on; do
         done
     done
 done
-printf 'ok macro provider prelude: %s cases, %s native/interpreter routes, debug off/on and inline0/64\n' "${#cases[@]}" "$routes"
+printf 'ok macro provider prelude: %s cases, %s %s routes, debug off/on and inline0/64\n' "${#cases[@]}" "$routes" "$engine_label"
 
 # A failed authored binding must suppress only that selected root. It stays failed
 # even if a later declaration matches, and includes syntax/attribute failures.
@@ -382,7 +390,7 @@ LKJ
 alias_routes=0; alias_values=0; alias_boundaries=0
 for mode in off on; do
     for inline in 0 64; do
-        for engine in native interpreter; do
+        for engine in "${engines[@]}"; do
             for spec in "${alias_cases[@]}"; do
                 IFS=: read -r name alias result <<< "$spec"
                 args=(run "alias_$name.lkj" "${base[@]}" --macro-provider "counters:$alias=collision_provider.lkj"
@@ -424,7 +432,7 @@ for mode in off on; do
         done
     fi
 done
-printf 'ok macro provider ordinary aliases: %s cases / %s native-interpreter routes\n' "${#alias_cases[@]}" "$alias_routes"
+printf 'ok macro provider ordinary aliases: %s cases / %s %s routes\n' "${#alias_cases[@]}" "$alias_routes" "$engine_label"
 if [[ -n $witness ]]; then
     printf 'ok macro provider alias Rust opt0/opt3 debug off/on: %s shared values / %s explicit boundary values\n' \
         "$alias_values" "$alias_boundaries"
@@ -436,7 +444,7 @@ mkdir "$work/origins"
 for module in ast diagnostic names syntax resolve source; do cp "src/$module.lkj" "$work/origins/"; done
 cp -R src/ast src/syntax src/resolve src/source "$work/origins/"
 cp tests/fixtures/macro_provider_origins.lkj "$work/origins/main.lkj"
-for engine in native interpreter; do
+for engine in "${engines[@]}"; do
     "$compiler" run main.lkj --source-dir "$work/origins" --library-dir "$PWD/library" \
         --no-store --engine "$engine" > "$work/origins-output" 2> "$work/origins-error" \
         || fail "authenticated origins/$engine"
