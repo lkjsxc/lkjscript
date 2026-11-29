@@ -2397,3 +2397,72 @@ ordinary library requirements before extending partial certificates. Missing
 inputs, borrowed library contracts, inert composite data and intentional effect
 refusals remain separate mechanisms; no whole-root admission forecast follows
 from this import reduction.
+
+#### Ordinary Cow and collection paths
+
+The ordinary source library supplies Cow/ToOwned/Borrow, Deref, the owning
+IntoIter path, Rev and VecDeque. Cow materializes a borrowed referent for to_mut
+or into_owned, preserves borrowed clones, and cleans up owned payloads through
+ordinary enum destruction. Its direct borrowed constructor carries the existing
+input/result loan; owned String/Vec conversions use From. The lifetime-bearing
+borrowed From trait boundary and heap-container view boundary remain explicit.
+[Contracts and limits](language.md#copy-on-write-and-double-ended-collections)
+include shared dereferencing, reverse enumeration, wraparound and cleanup order.
+
+The unchanged ten-root census removes only missing-library import records:
+
+| Root | Off: records before → after | On: records before → after | Checked per mode | Rows per mode |
+| --- | ---: | ---: | ---: | ---: |
+| Sōzu bin | 921 → 921 | 923 → 923 | 9 | 631 |
+| Sōzu lib | 1,218 → 1,213 | 1,218 → 1,213 | 10 | 1,246 |
+| nom | 45 → 45 | 45 → 45 | 8 | 660 |
+| DOM | 198 → 183 | 198 → 183 | 2 | 685 |
+| selectors | 117 → 115 | 119 → 117 | 0 | 348 |
+
+There are 44 fewer records overall (5,002 → 4,958), no added records, and every
+non-import diagnostic is unchanged. DOM loses all 15 targeted import records in
+each configuration; Sōzu lib loses five and selectors two. All roots still
+refuse. All 58 previously checked complete objects remain exact. No new row is
+checked, so the list of newly admitted rows and admitting facts is empty.
+
+All 7,140 authored anchors, row order and other object fields are unchanged.
+The raw numeric IDs have one recorded shift: 93 duplicate macro-generated nom
+rows in each configuration use a global function index as their #item suffix,
+and the 82 added library functions move all 186 suffixes by exactly 82.
+Consequently, 6,954 complete row objects are exact, and 186 differ only in that
+ID. Each root/mode has a mechanical old/new mapping: delta zero outside nom and
+uniform +82 for nom's duplicate IDs. All 58 checked full objects remain exact.
+The new raw lists are the baseline; the original exact-ID verifier and its
+mismatch are retained, without compatibility offsets or hidden normalization.
+Compiler owns the follow-up: use root-local item ordinals or source identities so
+library growth cannot change generated-definition IDs.
+
+The required Cow/collection suite passes 48 cases in both configurations,
+74 IR exports, 148 native/interpreter IR executions and 22 exact misuse refusals
+in 103.229 seconds. Its optional Rust matrix agrees on 148 values/output cases
+and 44 verdicts at optimization levels zero/three in both configurations. The
+bounds suite passes 37 cases per mode and 36 exact refusals in 45.54 seconds;
+independent Rust controls cover 38 values and 18 refusal/boundary verdicts.
+Eight previously accepted associated-call forms and 26 value routes remain;
+known typed-owned inputs can select the applicable From constructor while
+compatible, unknown and rigid inputs retain inherent priority.
+
+Selected inherited associated equations now require independent proof of every
+chosen implementation prerequisite, including implicit Sized, explicit bounds,
+where clauses and associated equalities. Parent-trait membership alone is not
+that proof. Existing implementation-result lifetime extensions retain their real
+input/receiver loans, and an escaping inherited result still refuses. Primitive
+str remains distinct from a user type with the same spelling. No IR, checker,
+backend, provider input or partial-certificate authority changes.
+
+Stored-seed bootstrap reaches the byte-identical current fixed point in
+281.91 seconds, including the existing handoff input-mutation controls. The seed
+checks compiler source with its embedded library; the compiler shares the one
+canonical SHA source through a declared file link, then current generations use
+and check the current library. Only that exact source link is admitted by the
+input manifest. Its spelling and read bytes are bound; 21 private controls cover
+retargeting, external/directory/tool aliases, newline impersonation and exact
+restoration. The required four-worker handoff passes all 19 suites in
+660.427 seconds. Its exact generated-owner catalog was refreshed for the same
+82 added function slots (IDs 1133/1134); the full catalog comparison remains
+strict. The full integration gate remains with lead.

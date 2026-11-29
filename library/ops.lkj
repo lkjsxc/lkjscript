@@ -4,6 +4,16 @@
 pub use crate::range::{Bound, Range, RangeFrom, RangeTo, RangeToInclusive,
     RangeFull, RangeInclusive, RangeBounds};
 
+/// Shared dereferencing is an ordinary checked call returning a shared view.
+pub trait Deref {
+    type Target: ?Sized;
+    fn deref(&self) -> &Self::Target;
+}
+
+pub fn __lkjscript_deref<T: ?Sized + Deref>(value: &T) -> &T::Target {
+    value.deref()
+}
+
 pub trait AddAssign: Sized {
     fn add_assign(&mut self, rhs: Self);
 }

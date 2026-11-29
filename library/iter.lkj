@@ -16,16 +16,17 @@ pub trait IntoIterator {
 pub struct Iter<'a, T> {
     items: &'a [T],
     index: usize,
+    end: usize,
 }
 
 pub fn shared<'a, T>(items: &'a [T]) -> Iter<'a, T> {
-    Iter { items, index: 0 }
+    Iter { items, index: 0, end: items.len() }
 }
 
 impl<'a, T> Iterator for Iter<'a, T> {
     type Item = &'a T;
     fn next(&mut self) -> Option<&'a T> {
-        if self.index == self.items.len() {
+        if self.index == self.end {
             return None;
         }
         let index = self.index;
@@ -476,25 +477,29 @@ pub fn all<I: Iterator, F: FnMut(I::Item) -> bool>(iterator: &mut I, mut predica
     true
 }
 
-/// Owned iteration reverses the storage once so every next is a constant-time pop.
+/// Owned iteration stores optional cells so either end can move out once.
 /// Remaining items are explicitly destroyed in source order when iteration ends.
 pub struct IntoIter<T> {
-    items: Vec<T>,
+    items: Vec<Option<T>>,
+    front: usize,
+    back: usize,
 }
 pub fn owned<T>(mut values: Vec<T>) -> IntoIter<T> {
-    let mut items: Vec<T> = Vec::new();
+    let mut items: Vec<Option<T>> = Vec::new();
     while values.len() > 0 {
-        items.push(values.pop().unwrap());
+        items.push(Some(values.pop().unwrap()));
     }
-    IntoIter { items }
+    let front = items.len();
+    IntoIter { items, front, back: 0 }
 }
 impl<T> Iterator for IntoIter<T> {
     type Item = T;
     fn next(&mut self) -> Option<T> {
-        if self.items.len() == 0 {
+        if self.front == self.back {
             None
         } else {
-            Some(self.items.pop().unwrap())
+            self.front -= 1;
+            self.items[self.front].take()
         }
     }
 }
@@ -512,8 +517,9 @@ impl<T> IntoIterator for Vec<T> {
 }
 impl<T> Drop for IntoIter<T> {
     fn drop(&mut self) {
-        while self.items.len() > 0 {
-            self.items.pop();
+        while self.front > self.back {
+            self.front -= 1;
+            self.items[self.front].take();
         }
     }
 }
@@ -603,4 +609,103 @@ impl<'a, T: Clone> Iterator for Cloned<Iter<'a, T>> {
 impl<'a, T: Clone> IntoIterator for Cloned<Iter<'a, T>> {
     type IntoIter = Self;
     fn into_iter(self) -> Self { self }
+}
+
+/// Both ends share the same remaining sequence; consumed positions never repeat.
+pub trait DoubleEndedIterator: Iterator {
+    fn next_back(&mut self) -> Option<<Self as Iterator>::Item>;
+}
+
+pub struct Rev<I> {
+    iterator: I,
+}
+pub fn rev<I: DoubleEndedIterator>(iterator: I) -> Rev<I> {
+    Rev { iterator }
+}
+impl<I: Iterator + DoubleEndedIterator> Iterator for Rev<I> {
+    type Item = I::Item;
+    fn next(&mut self) -> Option<I::Item> {
+        self.iterator.next_back()
+    }
+}
+impl<I: Iterator + DoubleEndedIterator> DoubleEndedIterator for Rev<I> {
+    fn next_back(&mut self) -> Option<I::Item> {
+        self.iterator.next()
+    }
+}
+impl<I: DoubleEndedIterator> IntoIterator for Rev<I> {
+    type IntoIter = Self;
+    fn into_iter(self) -> Self { self }
+}
+pub trait DoubleEndedIteratorExt<I: DoubleEndedIterator> {
+    fn rev(self) -> Rev<I>;
+}
+impl<I: DoubleEndedIterator> DoubleEndedIteratorExt<I> for I {
+    fn rev(self) -> Rev<I> { rev(self) }
+}
+impl<'a, T> DoubleEndedIterator for Iter<'a, T> {
+    fn next_back(&mut self) -> Option<&'a T> {
+        if self.index == self.end {
+            return None;
+        }
+        self.end -= 1;
+        Some(&self.items[self.end])
+    }
+}
+impl<T> DoubleEndedIterator for IntoIter<T> {
+    fn next_back(&mut self) -> Option<T> {
+        if self.front == self.back {
+            return None;
+        }
+        let index = self.back;
+        self.back += 1;
+        self.items[index].take()
+    }
+}
+impl<T> DoubleEndedIterator for OptionIter<T> {
+    fn next_back(&mut self) -> Option<T> { self.value.take() }
+}
+impl<'a, T: Copy> DoubleEndedIterator for Copied<Iter<'a, T>> {
+    fn next_back(&mut self) -> Option<T> {
+        match self.iterator.next_back() { Some(value) => Some(*value), None => None }
+    }
+}
+impl<'a, T: Clone> DoubleEndedIterator for Cloned<Iter<'a, T>> {
+    fn next_back(&mut self) -> Option<T> {
+        match self.iterator.next_back() { Some(value) => Some(value.clone()), None => None }
+    }
+}
+
+/// Exact remaining length lets enumerate retain the original index at either end.
+pub trait ExactSizeIterator: Iterator {
+    fn len(&self) -> usize;
+}
+impl<'a, T> ExactSizeIterator for Iter<'a, T> {
+    fn len(&self) -> usize { self.end - self.index }
+}
+impl<T> ExactSizeIterator for IntoIter<T> {
+    fn len(&self) -> usize { self.front - self.back }
+}
+impl<T> ExactSizeIterator for OptionIter<T> {
+    fn len(&self) -> usize { if self.value.is_some() { 1 } else { 0 } }
+}
+impl<'a, T: Copy> ExactSizeIterator for Copied<Iter<'a, T>> {
+    fn len(&self) -> usize { self.iterator.len() }
+}
+impl<'a, T: Clone> ExactSizeIterator for Cloned<Iter<'a, T>> {
+    fn len(&self) -> usize { self.iterator.len() }
+}
+impl<I: DoubleEndedIterator + ExactSizeIterator> ExactSizeIterator for Rev<I> {
+    fn len(&self) -> usize { self.iterator.len() }
+}
+impl<I: ExactSizeIterator> ExactSizeIterator for Enumerate<I> {
+    fn len(&self) -> usize { self.iterator.len() }
+}
+impl<I: Iterator + DoubleEndedIterator + ExactSizeIterator> DoubleEndedIterator for Enumerate<I> {
+    fn next_back(&mut self) -> Option<(usize, I::Item)> {
+        match self.iterator.next_back() {
+            Some(value) => Some((self.index + self.iterator.len(), value)),
+            None => None,
+        }
+    }
 }

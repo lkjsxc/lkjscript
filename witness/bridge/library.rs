@@ -22,6 +22,7 @@ pub fn standard_library() -> Vec<SourceInput> {
         ("$std/char.lkj", include_str!("../../library/char.lkj")),
         ("$std/fmt.lkj", include_str!("../../library/fmt.lkj")),
         ("$std/iter.lkj", include_str!("../../library/iter.lkj")),
+        ("$std/vec_deque.lkj", include_str!("../../library/vec_deque.lkj")),
         ("$std/integer.lkj", include_str!("../../library/integer.lkj")),
         ("$std/io.lkj", include_str!("../../library/io.lkj")),
         (

@@ -24,6 +24,7 @@ pub fn library(path: &str) -> Option<Vec<u8>> {
         "$std/char.lkj" => include_str!("../library/char.lkj"),
         "$std/fmt.lkj" => include_str!("../library/fmt.lkj"),
         "$std/iter.lkj" => include_str!("../library/iter.lkj"),
+        "$std/vec_deque.lkj" => include_str!("../library/vec_deque.lkj"),
         "$std/core.lkj" => include_str!("../library/core.lkj"),
         "$std/borrow.lkj" => include_str!("../library/borrow.lkj"),
         "$std/cmp.lkj" => include_str!("../library/cmp.lkj"),

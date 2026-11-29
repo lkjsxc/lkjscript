@@ -1169,6 +1169,28 @@ impl Compiler<'_> {
             false,
         ))
     }
+    // Custom dereferencing is a call to an ordinary source contract. The
+    // resulting shared reference retains the callee's checked return origins.
+    fn deref_instance(&mut self, receiver: usize, span: a::Span) -> Result<usize> {
+        let source = self.names.library_function("ops", "__lkjscript_deref", span)?;
+        let parameters: Vec<String> = self.source.functions[source].generics.iter()
+            .filter(|parameter| !parameter.lifetime).map(|parameter| parameter.name.clone()).collect();
+        if parameters.len() != 1usize {
+            return Err(err(span, "E_TYPE", "source dereference helper requires one receiver type"));
+        }
+        let mut substitutions = BTreeMap::new();
+        substitutions.insert(parameters[0usize].clone(), receiver);
+        let function = self.instantiate(source, substitutions)
+            .map_err(|problem| at_use_site(problem, span))?;
+        let input = self.reference(receiver, false);
+        let contract = &self.functions[function];
+        if contract.params != 1usize || contract.locals[0usize].ty != input
+            || !matches!(self.types[contract.result].kind, ir::TypeKind::Ref { mutable: false, .. }) {
+            return Err(err(span, "E_TYPE", "source dereference helper must return a shared view"));
+        }
+        Ok(function)
+    }
+
     fn instantiate(&mut self, index: usize, mut sub: BTreeMap<String, usize>) -> Result<usize> {
         if self
             .diagnostic_functions
@@ -2148,7 +2170,14 @@ impl Builder<'_, '_> {
                 let ty = self.hint(value)?;
                 match self.compiler.types[ty].kind {
                     ir::TypeKind::Ref { inner, .. } | ir::TypeKind::Box { inner } => Some(inner),
-                    _ => None,
+                    _ => {
+                        let span = self.compiler.source.exprs[id].span;
+                        let function = self.compiler.deref_instance(ty, span).ok()?;
+                        match self.compiler.types[self.compiler.functions[function].result].kind {
+                            ir::TypeKind::Ref { inner, mutable: false } => Some(inner),
+                            _ => None,
+                        }
+                    }
                 }
             }
             a::Expr::Field { value, name } => {
@@ -2210,6 +2239,19 @@ impl Builder<'_, '_> {
                     return Err(err(node.span, "E_TYPE", "expression is not a place"));
                 }
                 let mut place = self.addressable_with_mutability(value, mutable)?;
+                let receiver = match place_type(&self.compiler.types, self.function, &place) {
+                    Some(receiver) => receiver,
+                    None => return Err(err(node.span, "E_TYPE", "invalid dereference receiver")),
+                };
+                if !matches!(self.compiler.types[receiver].kind,
+                    ir::TypeKind::Ref { .. } | ir::TypeKind::Box { .. }) {
+                    let function = self.compiler.deref_instance(receiver, node.span)?;
+                    let input = self.borrow(place, false, node.span.line)?.0;
+                    let result = self.compiler.functions[function].result;
+                    let output = self.temp(result);
+                    self.emit(ir::Op::Call { dst: output, function, args: vec![input] }, node.span.line);
+                    place = ir::Place::local(output);
+                }
                 place.projections.push(ir::Projection::Deref);
                 Ok(place)
             }
@@ -4105,7 +4147,7 @@ impl Builder<'_, '_> {
             let instance = if qualification.trait_ty.is_some() {
                 self.compiler.qualified_method(receiver, qualification, &path.name, callee, span, &self.sub)?
             } else {
-                self.associated_receiver(receiver, &path.name, callee, true, span)?
+                self.associated_receiver(receiver, &path.name, callee, args, true, span)?
                     .ok_or_else(|| err(qualification.member_span, "E_TRAIT",
                         "associated function requires a receiver implementation or declared trait bound"))?
             };
@@ -4144,7 +4186,7 @@ impl Builder<'_, '_> {
                     .ok()
             };
             if let Some(t) = target_type {
-                if let Some(instance) = self.associated_receiver(t, method, callee, false, span)? {
+                if let Some(instance) = self.associated_receiver(t, method, callee, args, false, span)? {
                     associated = Some(instance.source);
                     initial_sub = instance.substitutions;
                 }

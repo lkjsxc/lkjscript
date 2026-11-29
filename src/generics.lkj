@@ -9,7 +9,7 @@ mod const_functions;
 pub(crate) use const_functions::const_data_constructor;
 pub(crate) mod const_arguments;
 mod sized_bounds;
-pub(crate) use sized_bounds::parameter_requires_sized;
+pub(crate) use sized_bounds::{parameter_requires_sized, associated_requires_sized};
 mod lifetime_predicates;
 pub(crate) mod type_outlives;
 pub(crate) mod phantom;
@@ -180,6 +180,9 @@ fn type_term(
                             vec![trait_term, member, values[p.args.len() + index]])));
                     }
                     Term::Named("$associated-bound".to_string(), constraints)
+                } else if source.resolved && p.declaration.is_none() && p.name == "str" && p.args.is_empty() {
+                    // A resolved primitive and a user nominal named str are distinct.
+                    Term::Named("$primitive:str".to_string(), values)
                 } else if p.name.starts_with('\'') {
                     Term::Named("lifetime".to_string(), values)
                 } else if let TraitIdentity::Declared(declaration) = bound_identity(source, p) {
@@ -336,7 +339,7 @@ fn occurs(terms: &[Term], bindings: &BTreeMap<usize, usize>, variable: usize, te
     }
     false
 }
-fn unify(terms: &[Term], pairs: Vec<(usize, usize)>) -> bool {
+fn unify(source: &Program, terms: &[Term], pairs: Vec<(usize, usize)>, sized: &[usize]) -> bool {
     let mut bindings = BTreeMap::new();
     let mut stack = pairs;
     while let Some((a, b)) = stack.pop() {
@@ -388,6 +391,13 @@ fn unify(terms: &[Term], pairs: Vec<(usize, usize)>) -> bool {
             _ => return false,
         }
     }
+    // An implicit Sized parameter cannot unify with an unsized primitive.
+    // Unknown projections and arbitrary trait prerequisites remain conservative.
+    // Resolved primitive identity distinguishes a shadowing source nominal.
+    for required in sized {
+        let actual = deref(terms, &bindings, *required);
+        if sized_bounds::definitely_unsized(source, terms, actual) { return false; }
+    }
     true
 }
 #[derive(Default)]
@@ -428,7 +438,7 @@ fn optional_name(value: &Option<String>) -> Option<&str> {
 }
 fn term_head(terms: &[Term], term: usize) -> Option<String> {
     match &terms[term] {
-        Term::Named(name, _) => Some(name.clone()),
+        Term::Named(name, _) => Some(if name == "$primitive:str" { "str".to_string() } else { name.clone() }),
         Term::DeclaredTrait(id, _) => Some(format!("trait#{id}")),
         Term::Variable(_) | Term::ConstantVariable(_) | Term::Constant(_) | Term::Unknown => None,
     }
@@ -465,6 +475,7 @@ fn coherence(source: &Program) -> Result<(), Diagnostic> {
     let mut terms = Vec::new();
     let mut next = 0;
     let mut normalized = Vec::<(usize, usize, usize)>::new();
+    let mut sized_parameters = Vec::<Vec<usize>>::new();
     for i in 0..source.impls.len() {
         let implementation = &source.impls[i];
         let trait_ty = match implementation.trait_ty {
@@ -478,6 +489,12 @@ fn coherence(source: &Program) -> Result<(), Diagnostic> {
         let environment = variables(source, &implementation.generics, &mut terms, &mut next);
         let a = signature_type(source, implementation.target, &environment, &mut terms)?;
         let at = signature_type(source, trait_ty, &environment, &mut terms)?;
+        let mut sized = Vec::new();
+        for parameter in &implementation.generics {
+            if parameter_requires_sized(source, parameter) {
+                sized.push(*environment.get(&parameter.name).unwrap());
+            }
+        }
         let head = term_head(&terms, a);
         if let Some(previous) = by_trait.get(&identity) {
             for j in previous.matching(optional_name(&head)) {
@@ -489,7 +506,9 @@ fn coherence(source: &Program) -> Result<(), Diagnostic> {
                         if left != right { continue; }
                     }
                 }
-                if unify(&terms, vec![(a, b), (at, bt)]) {
+                let mut required = sized.clone();
+                required.extend_from_slice(&sized_parameters[j]);
+                if unify(source, &terms, vec![(a, b), (at, bt)], &required) {
                     return Err(Diagnostic::new(
                         implementation.span,
                         "E_TRAIT",
@@ -500,6 +519,7 @@ fn coherence(source: &Program) -> Result<(), Diagnostic> {
         }
         let index = normalized.len();
         normalized.push((a, at, i));
+        sized_parameters.push(sized);
         if !by_trait.contains_key(&identity) {
             by_trait.insert(identity.clone(), Candidates::default());
         }
@@ -1476,6 +1496,10 @@ fn impl_arguments(
                     }
                     continue;
                 }
+                if source.resolved && path.declaration.is_none() && name == "str" {
+                    if !path.args.is_empty() || !matches!(actual_type.kind, TypeKind::Str) { return None; }
+                    continue;
+                }
                 let mut args = Vec::new();
                 for arg in &path.args {
                     let lifetime = match &source.types[*arg].kind {
@@ -1825,7 +1849,7 @@ impl ImplementationIndex {
                 if !matches!(name.as_str(), "&" | "&mut" | "[]" | "tuple" | "fn" | "!")
                     && name != "$array" =>
             {
-                Some(name.clone())
+                term_head(&terms, target)
             }
             _ => None,
         };
@@ -2013,6 +2037,20 @@ pub(crate) fn select_implementation(
         for index in 0..written.len() { pairs.push((written[index], arguments[index])); }
         if let Some(substitutions) = impl_arguments(source, types, applications, implementation, pairs)
         {
+            // Coherence admits disjoint Sized and unsized implementations.
+            // Filter that same impossible substitution before selecting a witness.
+            let mut impossible = false;
+            for parameter in &implementation.generics {
+                if parameter_requires_sized(source, parameter) {
+                    if let Some(actual) = substitutions.get(&parameter.name) {
+                        if matches!(types[*actual].kind, crate::ir::TypeKind::Str | crate::ir::TypeKind::Slice { .. }) {
+                            impossible = true;
+                            break;
+                        }
+                    }
+                }
+            }
+            if impossible { continue; }
             if selected.is_some() {
                 return None;
             }
@@ -2795,7 +2833,7 @@ fn symbolic_bound(
                     return false;
                 }
             }
-            "str" => {
+            "str" | "$primitive:str" => {
                 if !matches!(
                     name.as_str(),
                     "PartialEq" | "Eq" | "PartialOrd" | "Ord" | "Send" | "Sync"
@@ -3073,6 +3111,13 @@ fn signatures(source: &Program) -> Result<(), Diagnostic> {
                 return Err(Diagnostic::new(implementation.span, "E_TRAIT",
                     "implementation does not establish its declared supertrait bound"));
             }
+            for inherited in bound_closure(source, constraint, target, &mut terms)? {
+                for (key, value) in signature_bounds::inherited_projection_terms(
+                    source, &implementations, &mut terms, target, inherited, &known)? {
+                    actual_env.insert(key.clone(), value);
+                    expected_env.insert(key, value);
+                }
+            }
         }
         prove_where_bounds(source, &implementations, &declaration.predicates,
             &expected_env, &mut terms, &known,
@@ -3086,6 +3131,7 @@ fn signatures(source: &Program) -> Result<(), Diagnostic> {
             if !associated.generics.is_empty() { continue; }
             if let Some(concrete) = expected_env.get(&format!("Self::{}", associated.name)) {
                 for constraint in &associated.bounds {
+                    if source.relaxed_bounds.contains(constraint) { continue; }
                     let b = signature_type(source, *constraint, &expected_env, &mut terms)?;
                     if !signature_bounds::prove(
                         source,

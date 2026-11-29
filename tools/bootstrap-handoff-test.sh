@@ -19,6 +19,7 @@ restore() {
 }
 cleanup() {
     restore
+    if [[ -n ${alias_path:-} ]]; then ln -sfn -- "$alias_target" "$alias_path"; fi
     if [[ -n ${added:-} ]]; then rm -f -- "$added"; fi
     if [[ -n ${missing_directory:-} ]]; then rmdir -- "$missing_directory"; fi
     if [[ -n ${scratch:-} ]]; then rm -rf -- "$scratch"; fi
@@ -58,9 +59,9 @@ expect_check_refusal 'outside-target receipt' 'missing private receipt' env LKJS
 rmdir "$missing_directory"
 missing_directory=
 
-for file in src/main.lkj library/runtime.lkj seed/lkjscript.gz target/lkjscript; do
-    [[ $(stat -c %h "$file") == 1 ]] || { echo "refuse shared inode: $file" >&2; exit 1; }
-    size=$(stat -c %s "$file")
+for file in src/main.lkj library/runtime.lkj library/sha256.lkj seed/lkjscript.gz target/lkjscript; do
+    [[ $(stat -Lc %h "$file") == 1 ]] || { echo "refuse shared inode: $file" >&2; exit 1; }
+    size=$(stat -Lc %s "$file")
     mutated=$file
     printf '\n' >> "$file"
     expect_check_refusal "$file" 'changed inputs or compiler identity' env
@@ -70,7 +71,33 @@ added=$(mktemp src/.bootstrap-handoff-test.XXXXXX)
 expect_check_refusal 'untracked bootstrap input' 'changed inputs or compiler identity' env
 rm -- "$added"
 ln -s main.lkj "$added"
-expect_check_refusal 'symlink bootstrap input' 'non-regular bootstrap input' env
+expect_check_refusal 'new source alias' 'non-regular bootstrap input' env
+rm -- "$added"
+ln -s "$scratch/outside-receipt" "$added"
+expect_check_refusal 'external source alias' 'non-regular bootstrap input' env
+rm -- "$added"
+ln -s . "$added"
+expect_check_refusal 'directory source alias' 'non-regular bootstrap input' env
+rm -- "$added"
+ln -s missing-source-file "$added"
+expect_check_refusal 'dangling source alias' 'non-regular bootstrap input' env
+rm -- "$added"
+added=
+# Only the declared canonical link is admitted, even when other spellings read identical bytes.
+IFS= read -r -d '' alias_target < <(readlink -z -- src/sha256.lkj)
+alias_path=src/sha256.lkj
+ln -sfn ../library/./sha256.lkj "$alias_path"
+expect_check_refusal 'retargeted source alias with identical bytes' 'non-regular bootstrap input' env
+ln -sfn -- "$alias_target" "$alias_path"
+# readlink command substitution would strip LF and impersonate the canonical link.
+newline_target=$'library/sha256.lkj\n'
+[[ ! -e $newline_target && ! -L $newline_target ]] || { echo 'unexpected newline-named SHA fixture' >&2; exit 1; }
+added=$newline_target
+cp -- library/sha256.lkj "$added"
+ln -sfn $'../library/sha256.lkj\n' "$alias_path"
+expect_check_refusal 'newline source alias with identical bytes' 'non-regular bootstrap input' env
+ln -sfn -- "$alias_target" "$alias_path"
+alias_path=
 rm -- "$added"
 added=
 

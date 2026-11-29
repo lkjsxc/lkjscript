@@ -45,6 +45,8 @@ bash tools/match-footprint-test.sh target/lkjscript "$witness_rustc"
 bash tools/literal-statics-test.sh target/lkjscript "$witness_rustc"
 bash tools/unsafe-footprint-test.sh target/lkjscript "$witness_rustc"
 bash tools/trait-default-test.sh target/lkjscript "$witness_rustc"
+# Ordinary Cow/collection Rust opt0/opt3 values and refusals in both configurations.
+bash tools/std-cow-test.sh target/lkjscript "$witness_rustc"
 bash tools/module-path-test.sh target/lkjscript "$witness_rustc"
 bash tools/temporary-files-test.sh target/lkjscript --witness "$witness_rustc"
 bash tools/type-defaults-origins-test.sh target/lkjscript --witness "$witness_rustc"

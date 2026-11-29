@@ -826,6 +826,10 @@ impl Compiler<'_> {
         for item in &declaration.associated {
             if !item.generics.is_empty() { continue; }
             let ty = self.rigid_type(&format!("Self::{}", item.name));
+            if !crate::generics::associated_requires_sized(self.source, item) {
+                self.contracts.as_mut().unwrap().rigid.get_mut(&ty).unwrap()
+                    .remove(&TraitIdentity::Builtin("Sized".to_string()));
+            }
             associated.insert(item.name.clone(), ty);
             substitutions.insert(format!("Self::{}", item.name), ty);
         }
@@ -864,12 +868,16 @@ impl Compiler<'_> {
     ) -> Result<BTreeMap<String, usize>> {
         let implementation = self.source.impls[index].clone();
         let mut pending = implementation.associated.clone();
+        let mut relaxed = BTreeSet::<String>::new();
         if let Some(trait_type) = implementation.trait_ty {
             if let a::Type::Path(path) = &self.source.types[trait_type].kind {
                 if let TraitIdentity::Declared(trait_index) =
                     crate::generics::bound_identity(self.source, path)
                 {
                     for item in &self.source.traits[trait_index].associated {
+                        if !crate::generics::associated_requires_sized(self.source, item) {
+                            relaxed.insert(item.name.clone());
+                        }
                         let mut found = false;
                         for entry in &pending {
                             if entry.name == item.name {
@@ -889,7 +897,7 @@ impl Compiler<'_> {
             if !associated.generics.is_empty() { continue; }
             let ty = self.implementation_associated_member(index, environment.clone(), &associated.name)?;
             // Normalize first so a projection cycle keeps its own diagnostic.
-            if !self.source_sized(ty) {
+            if !relaxed.contains(&associated.name) && !self.source_sized(ty) {
                 return Err(err(associated.span, "E_TRAIT",
                     "associated type must establish its implicit Sized bound"));
             }
@@ -1045,6 +1053,10 @@ impl Compiler<'_> {
             return Err(err(declaration.span, "E_TRAIT", "generic associated type needs its type arguments"));
         }
         let ty = self.rigid_type(&format!("t{receiver}::trait{trait_index}::{name}"));
+        if !crate::generics::associated_requires_sized(self.source, &declaration) {
+            self.contracts.as_mut().unwrap().rigid.get_mut(&ty).unwrap()
+                .remove(&TraitIdentity::Builtin("Sized".to_string()));
+        }
         {
             let traits = &mut self.contracts.as_mut().unwrap().traits;
             let key = (receiver, identity.clone());

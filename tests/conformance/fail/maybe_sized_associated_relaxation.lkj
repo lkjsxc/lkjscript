@@ -1,4 +1,0 @@
-// expect: reject E_UNSUPPORTED
-// witness: {"rustAccept":true}
-trait Source { type Item: ?Sized; }
-pub fn probe() -> i64 { 42i64 }

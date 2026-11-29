@@ -36,6 +36,7 @@ pub mod mem;
 pub mod num;
 pub mod range;
 pub mod slice;
+mod vec_deque;
 mod ordered_map;
 mod ordered_set;
 pub mod sha256;
@@ -51,8 +52,16 @@ pub use sequence::{
 };
 pub use sequence::{SliceSplit, SliceSplitSource};
 
+pub mod vec {
+    pub use crate::iter::IntoIter;
+}
+
 pub mod collections {
     pub use crate::{BTreeMap, BTreeSet};
+    pub use crate::vec_deque::VecDeque;
+    pub mod vec_deque {
+        pub use crate::vec_deque::{IntoIter, Iter};
+    }
     pub mod btree_map {
         pub use crate::ordered_map::{IntoIter, Iter, Keys, Values};
     }

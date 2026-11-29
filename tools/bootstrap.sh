@@ -25,7 +25,10 @@ bootstrap() {
     if [ -n "$bootstrap_key" ]; then set -- --store "$bootstrap_store" --store-key "$bootstrap_key"; fi
     gzip -dc seed/lkjscript.gz > "$bootstrap_directory/lkjscript"
     chmod +x "$bootstrap_directory/lkjscript"
-    "$bootstrap_directory/lkjscript" build src/main.lkj --library-dir library --runtime-source library/runtime.lkj --inline-limit "$bootstrap_inline_limit" -o target/lkjscript "$@"
+    # The stored seed checks compiler source with its own pinned source library.
+    # The compiler embeds the current library text and checks it from generation two;
+    # new ordinary library syntax must not require an ungated seed refresh.
+    "$bootstrap_directory/lkjscript" build src/main.lkj --runtime-source library/runtime.lkj --inline-limit "$bootstrap_inline_limit" -o target/lkjscript "$@"
     target/lkjscript build src/main.lkj --library-dir library --runtime-source library/runtime.lkj --inline-limit "$bootstrap_inline_limit" -o "$bootstrap_directory/reproduced" "$@"
     # A stored seed may predate a sealed-runtime change while still accepting all
     # compiler source. Require two consecutive current-emitter generations to agree;

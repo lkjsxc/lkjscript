@@ -520,13 +520,20 @@ including emitting, discarding and error propagation through `?`.
 
 Send/Sync/Data derive structurally; Data excludes capabilities. Expanding generic-instantiation SCCs reject, including alias paths.
 Method calls lower to concrete function calls; trait spelling alone grants no builtin semantics.
+Associated constructor lookup retains compatible inherent declarations. A written
+reference parameter cannot accept a definitely owned argument, so that candidate
+does not hide an applicable ordinary trait constructor. Unknown argument types
+retain contextual inference. Different applications of one trait may use known
+argument types to disambiguate; different trait families remain ambiguous.
+These filters inspect types without evaluating arguments or adding reborrows.
 
 **Sized bounds and borrowed unsized values.** Named type parameters require the
 builtin `Sized` bound by default. `T: ?Sized` removes that default; the equivalent
 `where T: ?Sized` form and additional ordinary bounds are supported. A parameter
 can still establish sizedness through an explicit `Sized`, `Clone` or `Copy`
-bound. Trait `Self` does not have an implicit `Sized` requirement; associated
-types retain theirs.
+bound. Trait `Self` does not have an implicit `Sized` requirement. Plain associated
+types retain theirs unless declared with `type Target: ?Sized`; that declaration
+also permits a borrowed projection without inventing a sized result.
 
 Borrowed `str`, slices and generic `&T`/`&mut T` values can pass through relaxed
 parameters. Nominal view aggregates may contain references to such parameters:
@@ -545,7 +552,16 @@ value; an executable body must establish the storage requirement. Associated
 equalities retain their ordinary contract meaning: they do not fabricate a
 concrete implementation or grant a named relaxed right-hand parameter an
 additional `Sized` assumption. Concrete associated definitions must satisfy the
-associated declaration's implicit bound.
+associated declaration's implicit or explicit bounds. An explicitly relaxed
+associated type gains no implicit `Sized` premise. Implementations of inherited
+methods substitute associated definitions from the exact supertrait application
+only after independently proving the selected implementation's generic bounds
+and where predicates. A parent-trait membership assumption alone does not
+establish a particular implementation's associated equations.
+Normalization preserves the selected implementation's authored return lifetimes
+and ordinary IR origin checking. Full Rust equality of projected result lifetime
+signatures is not imposed: existing direct associated-result extensions remain,
+and inherited results still retain their actual receiver or input loans.
 
 A declaration may combine `T: ?Sized` with `const N: usize`. Const values carry
 no `Sized` obligation; `[T; N]` still requires a sized element even when a later
@@ -555,11 +571,15 @@ independent named counts.
 This support uses existing borrowed representations. Unsized tuple and nominal tails,
 owned unsized parameters/results/locals, and `Box<T>`/`Vec<T>` with an unproven
 sized element remain located refusals. Existing restrictions on heap-stored
-views still apply. Relaxation is limited to named type parameters; associated
-`type Item: ?Sized`, explicit `Self` or concrete-target relaxation, and relaxed
-anonymous `impl Trait` bounds remain unsupported. Only the resolved builtin
+views still apply. Relaxation is limited to named type parameters and plain
+trait associated types. Associated families, explicit `Self` or concrete-target
+relaxation, and relaxed anonymous `impl Trait` bounds remain unsupported. Only the resolved builtin
 `Sized` may be relaxed: a same-spelled user trait supplies no marker authority.
 Duplicate relaxations and explicit implementations of builtin `Sized` reject.
+Coherence may separate an implicitly sized blanket implementation from a
+definitely unsized primitive `str` or slice implementation. Arbitrary missing
+trait bounds do not prove disjointness, and a user type named `str` remains a
+separate nominal identity.
 
 Queries preserve written relaxed bounds and their ordinary trait references.
 Checked renames and bound replacements revalidate existing callers; rejected
@@ -957,6 +977,55 @@ Only borrowed_closure_escape remains pending; concurrency uses isolated processe
 | Slice/Vec helpers | starts_with borrows; copy_from_slice needs Copy and equal lengths, with array receivers written as array[..].copy_from_slice(source); predicate split retains empty groups at delimiters. clear/truncate destroy removed elements forward; stable sort/retain are source operations. | Further primitive conversions, Sum/FromIterator and exclusive iter_mut need their own contracts. |
 | Ordered maps/sets | BTreeMap uses an indexed AVL arena/free slots with logarithmic lookup/insertion/removal; BTreeSet reuses it. Sorted shared/owned iteration, map keys/values/first_key_value/pop_first/retain and set first/pop_first. Clear/drop and partially consumed iterators destroy in key order; Clone/Default/equality ignore arena shape. | Entirely source algorithms over existing storage, not new trusted primitives. |
 | Generational arenas | std::arena::Arena<T,Kind> owns graph nodes; Handle<Kind> stores owner namespace/index/generation. get/get_mut lend temporary checked views; remove moves the value and invalidates prior handles. Exhausted generations retire. | Caller assigns distinct same-Kind owner IDs while any handle survives. Handles are values, not authority; no heap views or new IR. [Million-node specimen](../examples/object_graph/README.md). |
+
+### Copy on write and double-ended collections
+
+`std::borrow::Cow<'a, B: ?Sized + ToOwned>` is an ordinary enum containing
+`Borrowed(&'a B)` or `Owned(B::Owned)`. `ToOwned::Owned: Borrow<Self>`
+connects the representations: sized `Clone` values own their own type, `str`
+owns `String`, and a cloneable slice owns `Vec<T>`. `clone_into` replaces
+the target using this contract; the sized blanket implementation uses
+`Clone::clone_from`.
+
+`to_mut` materializes a borrowed value once, then returns a mutable view of the
+owned payload. An already owned payload is reused. `into_owned` materializes
+a borrowed value and moves an owned value. Cloning a borrowed Cow preserves the
+view; cloning an owned Cow uses the referent's `ToOwned` implementation.
+Ordinary enum cleanup drops each owned payload exactly once. `Borrow`, `AsRef`,
+`PartialEq`, `Eq`, `Debug` and `Display` delegate to the declared referent
+contracts. Owned payloads that contain views retain those external origins.
+
+`std::ops::Deref` declares `type Target: ?Sized`. Unary `*` on a source
+implementer calls the ordinary checked `deref` helper, while references and
+Box keep their existing behavior. `&*cow` and explicit `deref()` borrow the
+referent. Mutating through this shared view refuses; use `to_mut` first.
+General method autodereferencing and `DerefMut` remain outside this surface.
+
+`Cow::from(&value)` uses the inherent borrowed constructor. Ordinary
+`From<String>` and `From<Vec<T>>` implementations support owned
+`Cow::from(value)`, qualified `From::from` and owned `into()`.
+A borrowed `From<&B>` trait implementation or borrowed `into()` still reaches
+the explicit lifetime-bearing trait-argument boundary: witness identities do
+not yet preserve those positional region relations. The inherent constructor
+carries its ordinary input/result loan instead. Cow values containing views
+still cannot be stored in heap containers, including `Vec<Cow<'a, str>>`;
+these declarations do not certify such a consumer's whole program.
+
+`std::vec::IntoIter` reexports the existing owning iterator. `std::iter::Rev`
+and `DoubleEndedIterator::next_back` reverse owning and shared slice iteration;
+`enumerate().rev()` retains original indices and underlying element origins.
+`ExactSizeIterator::len` reports remaining elements. Owning iteration uses
+front/back cursors over ordinary optional slots; partially consumed iterators
+drop the remaining payloads in forward order.
+
+`std::collections::VecDeque` is an ordinary ring over `Vec<Option<T>>` with
+front/back push and pop, checked access, reserve/capacity, clear, truncate,
+append, shared and owning iteration, Clone, Default and conversion from Vec.
+Growth and wraparound preserve logical order. Truncate and cleanup destroy
+removed elements in forward logical order. It shares the existing heap-element
+and view restrictions. The qualified intrinsic `std::vec::Vec<T>` path keeps
+its existing behavior; importing the intrinsic `Vec` with a use alias remains
+a located refusal.
 
 ### Borrowed formatting arguments
 

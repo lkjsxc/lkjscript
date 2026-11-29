@@ -1,5 +1,8 @@
 //! Source conversion contracts. The blanket Into implementation retains its
 //! exact From argument and proves it again at each ordinary source call.
+pub trait AsRef<T: ?Sized> {
+    fn as_ref(&self) -> &T;
+}
 pub trait From<T>: Sized {
     fn from(value: T) -> Self;
 }

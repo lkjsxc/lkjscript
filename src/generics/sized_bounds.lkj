@@ -5,6 +5,10 @@ pub(crate) fn parameter_requires_sized(source: &Program, parameter: &GenericPara
     !parameter.lifetime && !parameter.constant && !parameter.bounds.iter().any(|bound| source.relaxed_bounds.contains(bound))
 }
 
+pub(crate) fn associated_requires_sized(source: &Program, member: &AssociatedType) -> bool {
+    !member.bounds.iter().any(|bound| source.relaxed_bounds.contains(bound))
+}
+
 fn parameters(source: &Program, parameters: &[GenericParam], allowed: &mut BTreeSet<TypeId>) -> Result<(), Diagnostic> {
     for parameter in parameters {
         let mut count = 0usize;
@@ -34,6 +38,20 @@ pub(super) fn validate(source: &Program) -> Result<(), Diagnostic> {
     for item in &source.aliases { parameters(source, &item.generics, &mut allowed)?; }
     for item in &source.traits { for member in &item.associated { parameters(source, &member.generics, &mut allowed)?; } }
     for item in &source.impls { for member in &item.associated { parameters(source, &member.generics, &mut allowed)?; } }
+    for item in &source.traits {
+        for member in &item.associated {
+            if !member.generics.is_empty() { continue; }
+            let mut count = 0usize;
+            for bound in &member.bounds {
+                if !source.relaxed_bounds.contains(bound) { continue; }
+                count += 1usize;
+                if count > 1usize {
+                    return Err(Diagnostic::new(source.types[*bound].span, "E_TYPE", "duplicate ?Sized relaxation"));
+                }
+                allowed.insert(*bound);
+            }
+        }
+    }
     for bound in &source.relaxed_bounds {
         let node = &source.types[*bound];
         let valid = match &node.kind {
@@ -46,7 +64,7 @@ pub(super) fn validate(source: &Program) -> Result<(), Diagnostic> {
         }
         if !allowed.contains(bound) {
             return Err(Diagnostic::new(node.span, "E_UNSUPPORTED",
-                "?Sized is supported on named type parameters; associated, concrete and Self relaxations remain unsupported"));
+                "?Sized is supported on named type parameters and plain trait associated types; other relaxations remain unsupported"));
         }
     }
     for implementation in &source.impls {
@@ -61,6 +79,12 @@ pub(super) fn validate(source: &Program) -> Result<(), Diagnostic> {
     Ok(())
 }
 
+pub(super) fn definitely_unsized(_source: &Program, terms: &[Term], ty: usize) -> bool {
+    let Term::Named(name, _) = &terms[ty] else { return false; };
+    if name == "[]" { return true; }
+    name == "$primitive:str"
+}
+
 pub(super) fn symbolic_goal(source: &Program, terms: &[Term], ty: usize, bound: usize, known: &[(usize, usize)]) -> bool {
     if !matches!(&terms[bound], Term::Named(name, arguments) if name == "Sized" && arguments.is_empty()) { return false; }
     let mut pending = vec![ty];
@@ -68,7 +92,7 @@ pub(super) fn symbolic_goal(source: &Program, terms: &[Term], ty: usize, bound: 
         if known.iter().any(|(given, constraint)| equivalent(terms, ty, *given)
             && matches!(&terms[*constraint], Term::Named(name, arguments) if name == "Sized" && arguments.is_empty())) { continue; }
         let Term::Named(name, children) = &terms[ty] else { return false; };
-        if name == "str" || name == "[]" { return false; }
+        if name == "str" || name == "$primitive:str" || name == "[]" { return false; }
         if name == "$array" {
             if children.len() != 2usize { return false; }
             pending.push(children[0]);
@@ -88,7 +112,7 @@ pub(super) fn symbolic_goal(source: &Program, terms: &[Term], ty: usize, bound: 
             if children.len() == 2usize {
                 if let Term::DeclaredTrait(owner, arguments) = &terms[children[1]] {
                     let declared = &source.traits[*owner];
-                    if arguments.is_empty() && declared.associated.iter().any(|item| item.name.as_str() == member)
+                    if arguments.is_empty() && declared.associated.iter().any(|item| item.name.as_str() == member && associated_requires_sized(source, item))
                         && known.iter().any(|(receiver, constraint)| equivalent(terms, children[0], *receiver)
                             && equivalent(terms, children[1], *constraint)) { continue; }
                 }

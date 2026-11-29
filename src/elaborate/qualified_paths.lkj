@@ -311,6 +311,7 @@ impl super::Builder<'_, '_> {
         receiver: usize,
         name: &str,
         expression: a::ExprId,
+        arguments: &[a::ExprId],
         explicit_receiver: bool,
         span: a::Span,
     ) -> Result<Option<Instance>> {
@@ -371,7 +372,29 @@ impl super::Builder<'_, '_> {
                 continue;
             }
             for candidate in methods {
-                if implementation.trait_ty.is_none() { inherent.push((index, candidate, substitutions.clone())); }
+                if implementation.trait_ty.is_none() {
+                    // Keep inherent priority for every compatible or unknown
+                    // input. An owned argument cannot satisfy a written &T
+                    // parameter without an explicit borrow, so that proven
+                    // mismatch may proceed to an ordinary trait constructor.
+                    let parameters = self.compiler.source.functions[candidate].params.clone();
+                    let mut incompatible = false;
+                    if parameters.len() == arguments.len() {
+                        for position in 0usize..arguments.len() {
+                            if !matches!(self.compiler.source.types[parameters[position].ty].kind, a::Type::Ref { .. }) { continue; }
+                            let argument = arguments[position];
+                            let actual = self.hint(argument).or_else(|| self.inferred.expressions.get(&argument).copied());
+                            if let Some(actual) = actual {
+                                let rigid = self.compiler.contracts.as_ref().is_some_and(|contracts|
+                                    contracts.rigid.contains_key(&actual));
+                                if !rigid && !matches!(self.compiler.types[actual].kind, super::ir::TypeKind::Ref { .. }) {
+                                    incompatible = true;
+                                }
+                            }
+                        }
+                    }
+                    if !incompatible { inherent.push((index, candidate, substitutions.clone())); }
+                }
                 else if canonical { provided.push((index, candidate, substitutions.clone())); }
                 else { candidates.push((index, candidate, substitutions.clone())); }
             }
@@ -386,6 +409,50 @@ impl super::Builder<'_, '_> {
             }
         }
 
+        // Different applications of one declared trait are resolved by the
+        // ordinary argument equations (for example From<String> versus the
+        // identity From<Self>). Distinct traits remain ambiguous, and this
+        // probe never evaluates an argument or creates an extra reborrow site.
+        if candidates.len() > 1usize {
+            let mut family: Option<usize> = None;
+            let mut same_family = true;
+            for (implementation, _, _) in &candidates {
+                let declared = self.compiler.source.impls[*implementation].trait_ty.and_then(|ty| {
+                    match &self.compiler.source.types[ty].kind {
+                        a::Type::Path(path) => crate::generics::bound_identity(self.compiler.source, path).declaration(),
+                        _ => None,
+                    }
+                });
+                if declared.is_none() || family.is_some_and(|owner: usize| Some(owner) != declared) {
+                    same_family = false;
+                }
+                family = declared;
+            }
+            if same_family {
+                let mut matching = Vec::new();
+                for (implementation, source, mut substitutions) in candidates {
+                    let parameters = self.compiler.source.functions[source].params.clone();
+                    let mut compatible = parameters.len() == arguments.len();
+                    if compatible {
+                        for index in 0usize..arguments.len() {
+                            let argument = arguments[index];
+                            let actual = self.hint(argument).or_else(|| {
+                                if matches!(self.compiler.source.exprs[argument].kind, a::Expr::Int(_)) { None }
+                                else { self.inferred.expressions.get(&argument).copied() }
+                            });
+                            if let Some(actual) = actual {
+                                if !self.compiler.infer_argument_bindings(parameters[index].ty, actual, &mut substitutions)? {
+                                    compatible = false;
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                    if compatible { matching.push((implementation, source, substitutions)); }
+                }
+                candidates = matching;
+            }
+        }
         if candidates.len() > 1 { return Err(err(span, "E_TRAIT", "ambiguous associated function")); }
         if let Some((implementation, source, substitutions)) = candidates.pop() {
             if matches!(self.compiler.source.function_owner(a::FunctionId { index: source }), a::FunctionOwner::Trait(_)) {
