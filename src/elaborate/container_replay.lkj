@@ -270,6 +270,21 @@ fn expression_type(
         .ok_or_else(|| refusal(span, "container operation has no complete ordinary type evidence"))
 }
 
+fn literal_text_path(source: &a::Program, evidence: &Evidence, owner: usize, expression: usize) -> bool {
+    let Some(Some(path)) = evidence.paths.get(&(owner, expression)) else { return false; };
+    if path.qualification.is_some() || !path.args.is_empty() || !path.bindings.is_empty() { return false; }
+    let Some(declaration) = path.declaration else { return false; };
+    let declaration = &source.declarations[declaration];
+    let a::Item::Constant(index) = declaration.item else { return false; };
+    let constant = &source.constants[index];
+    path.name == declaration.name && constant.owner.is_none()
+        && matches!(source.exprs[constant.value].kind, a::Expr::String(_))
+        && matches!(source.types[constant.ty].kind, a::Type::Ref { inner, mutable: false, .. }
+            if matches!(&source.types[inner].kind, a::Type::Path(path)
+                if path.name == "str" && path.declaration.is_none() && path.args.is_empty()
+                    && path.qualification.is_none() && path.bindings.is_empty()))
+}
+
 fn primitive_type(program: &ir::Program, evidence: &Evidence, ty: usize) -> bool {
     !evidence.nominals.contains_key(&ty) && matches!(program.types[ty].kind,
         ir::TypeKind::Bool | ir::TypeKind::Char | ir::TypeKind::Int { .. } | ir::TypeKind::F64)
@@ -372,6 +387,22 @@ fn source_calls(
                 if !types.is_empty() {
                     return Err(refusal(span, "container method has generic arguments"));
                 }
+                if name == "to_string" {
+                    // Only ordinary direct str lowering records a call under
+                    // the method expression itself. It checks the concrete
+                    // receiver and result against this constructor contract.
+                    if let Some(Some(target)) = evidence.calls.get(&(facts.source, expression)) {
+                        let owner = source_owner(source, *target)?
+                            .ok_or_else(|| refusal(span, "text conversion lacks a direct nominal constructor"))?;
+                        if source.declarations[owner].name != "$std::string::String"
+                            || source.functions[*target].module != "$std::string"
+                            || source.functions[*target].name != "from_str" {
+                            return Err(refusal(span, "text conversion does not select the canonical String constructor"));
+                        }
+                        calls.insert(*target);
+                        continue;
+                    }
+                }
                 let base = base_type(program, expression_type(facts, *receiver, span)?);
                 match semantic.methods.get(&expression) {
                     Some(semantic::MethodTarget::Source(target)) => {
@@ -403,7 +434,8 @@ fn source_calls(
             a::Expr::Path(_) if callees.contains(&expression) => {}
             a::Expr::Path(_) => {
                 if !matches!(semantic.locals.get(&expression),
-                    Some(semantic::LocalTarget::Parameter(_)) | Some(semantic::LocalTarget::Pattern(_))) {
+                    Some(semantic::LocalTarget::Parameter(_)) | Some(semantic::LocalTarget::Pattern(_)))
+                    && !literal_text_path(source, evidence, facts.source, expression) {
                     return Err(refusal(span, "container dependency has a nonlocal value or constant lookup"));
                 }
             }

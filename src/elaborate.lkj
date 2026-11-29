@@ -3147,6 +3147,7 @@ impl Builder<'_, '_> {
                             "constant initializer requires its complete dependency checks",
                         ));
                     }
+                    container_replay::path(&mut self.compiler.container_evidence, self.source_function, id, &path);
                     let constant = self.compiler.source.constants[index].clone();
                     if constant.owner.is_some() { return self.associated_constant(index); }
                     let t = self.compiler.resolve(constant.ty, &self.sub)?;
@@ -4488,6 +4489,7 @@ impl Builder<'_, '_> {
 
     fn text_method(
         &mut self,
+        expression: Option<a::ExprId>,
         target: ir::Place,
         name: &str,
         args: &[usize],
@@ -4562,6 +4564,9 @@ impl Builder<'_, '_> {
                 ));
             }
             let dst = self.temp(string);
+            if let Some(expression) = expression {
+                container_replay::call(&mut self.compiler.container_evidence, self.source_function, expression, index);
+            }
             self.emit(
                 ir::Op::Call {
                     dst,
@@ -4769,7 +4774,7 @@ impl Builder<'_, '_> {
                     "text methods take no generic arguments",
                 ));
             }
-            return self.text_method(target, name, args, span);
+            return self.text_method(Some(expression), target, name, args, span);
         }
         if direct == Some(methods::Direct::Output) {
             if !_types.is_empty() {

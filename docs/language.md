@@ -1743,6 +1743,17 @@ closures, both execution engines, publication/edit refusals and independent
 report mutations. Its required route has a five-minute watchdog; the optional
 Rust comparison remains in `witness/check.sh`.
 
+The container footprint can also replay a direct primitive `str::to_string`
+call selected by ordinary lowering. It records the actual source constructor
+at the method expression and checks the complete `String::from_str` call graph.
+A module constant used in that closure needs its actual ordinary value path,
+an exact unassociated declaration, a canonical shared `str` type and a string
+literal initializer. Known competing constructors and unresolved implementation
+targets retain their existing boundaries. Every owned cleanup in the reachable
+IR still has to pass the container audit, including cleanup in the caller of a
+text conversion. The replay establishes a diagnostic item fact. Whole-source
+execution, publication and editing still require complete checking.
+
 ##### Compiler-owned derives
 
 An authored struct or enum can retain the derives already implemented by the

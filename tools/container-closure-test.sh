@@ -520,6 +520,23 @@ cmp "$work/named-generic-off.check" "$work/named-generic-on.check" || fail 'name
 [[ $named_generic_inventories == 2 ]] || fail 'named generic control totals changed'
 printf 'ok named generic owner: %s independent String inventories\n' "$named_generic_inventories"
 
+for mode in off on; do
+    for name in text_receiver text_receiver_competing text_receiver_drop; do
+        source="$work/cases/$name.lkj"
+        cp "tests/fixtures/container_closure_controls/$name.lkj" "$source"
+        status=0
+        "$compiler" check "$source" --library-dir "$library" --debug-assertions "$mode" --no-store \
+            > "$work/output" 2> "$work/error" || status=$?
+        [[ $status == 1 && ! -s $work/output ]] || fail "$name/$mode text receiver supplied whole source"
+        cat "tests/fixtures/container_closure_controls/$name.expect" "$work/error" | \
+            "$work/verify" "$source" "$name" "$library" > "$work/catalog" 2> "$work/verifier-error" \
+            || fail "$name/$mode text receiver inventory"
+        cp "$work/error" "$work/$name-$mode.check"
+        if [[ $mode == on ]]; then cmp "$work/$name-off.check" "$work/$name-on.check" || fail "$name text receiver catalog drift"; fi
+    done
+done
+printf 'ok text receiver: six inventories of fixed conversion, competing constructor and owned cleanup\n'
+
 if [[ -n $witness ]]; then
     for mode in off on; do
         for opt in 0 3; do

@@ -133,6 +133,7 @@ impl Builder<'_, '_> {
                 // implicit coercion for Result constructors or assignments.
                 let arguments: Vec<usize> = Vec::new();
                 self.text_method(
+                    None,
                     ir::Place {
                         local: value,
                         projections: vec![ir::Projection::Deref],

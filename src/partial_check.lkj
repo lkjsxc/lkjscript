@@ -721,6 +721,16 @@ impl<'a> Inspector<'a> {
                         plan.structural = true;
                         return Ok(());
                     }
+                    if name == "to_string" && types.is_empty() && args.is_empty() {
+                        // Source selection retains the receiver's explicit
+                        // dependencies. Only ordinary lowering can establish
+                        // direct text dispatch and its fixed callee.
+                        plan.nominal_attempt = true;
+                        self.expression(*receiver, locals, plan)?;
+                        self.container_library(plan)?;
+                        plan.provider_audit = true;
+                        return Ok(());
+                    }
                 }
                 let node = &self.program.exprs[*receiver];
                 let a::Expr::Path(path) = &node.kind else {

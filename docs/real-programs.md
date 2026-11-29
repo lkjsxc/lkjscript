@@ -3061,7 +3061,7 @@ library field and helper bodies must remain refused. A type-valid library helper
 with scalar method dispatch must fail the opaque-provider audit while remaining
 ordinary executable. Accepted before/after provider controls pin inherent
 precedence, reference-receiver ranking and destruction behavior. The required
-suite has a 300-second watchdog; its Rust matrix is optional in
+suite has a 900-second watchdog in the integration gate. Its Rust matrix is optional in
 `witness/check.sh`. A paired unchanged-input census measures actual newly checked
 rows separately from refined blocker reasons.
 
@@ -3108,3 +3108,28 @@ nominal-argument observations expose more precise remaining boundaries. All
 7,220 remaining blocked observations are open, so their counts are not promised
 admissions. Exact anchors, changed incidences, final verification and ranked
 follow-ups are recorded in the [slice report](/home/coder/.local/state/crew-m3/reports/lkjscript-container-closure/report.md).
+
+### Text receiver closure
+
+The Sōzu `default_sticky_name` body converts its module constant through the
+ordinary direct text operation. Replay authenticates the constant's actual
+ordinary lexical selection and literal initializer, then matches the emitted
+call to the exact loaded `String::from_str` source constructor. It checks the
+constructor and its reachable helpers through the same call-graph and cleanup
+audit. The returned String moves out. An independently checked caller that
+destroys a String still needs a complete destruction footprint.
+
+The `concatenate_vector` reduction reaches an ordinary missing-provider refusal
+for slice `join`. The `prepare_user_agent` reduction executes chained `replace`
+through ordinary Pattern and String helpers. Its intermediate owned strings
+make omitted destruction observable: an authored String destructor can trap
+while an intermediate is destroyed. Both cases retain their partial receiver
+boundaries on the pinned roots.
+
+The paired census against `c700dacde` checks four new observations of
+`default_sticky_name` at `command/src/config.lkj:278:5`. Sōzu binary and library
+roots each gain the row in both configurations, for 88 checked of 7,304 rows.
+All 84 previous checked objects, 4,740 ordinary diagnostic records, 5,445
+tombstones and every ordered source identity are byte-identical. The other
+eight receiver observations retain open frontiers. The paired captures use the
+same 736 source and 47 library files.
