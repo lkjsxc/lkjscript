@@ -352,6 +352,12 @@ pub(super) fn inherited_projection_terms(source: &Program, index: &Implementatio
     for candidate in candidates.matching(optional_name(&head)) {
         let implementation = &source.impls[candidate];
         let Some(trait_type) = implementation.trait_ty else { continue; };
+        // Signature terms erase regions, so matching these terms cannot prove
+        // inline lifetime premises of the selected implementation. Do not
+        // publish its associated equations until that proof is available.
+        if implementation.generics.iter().any(|parameter| parameter.lifetime && !parameter.bounds.is_empty()) {
+            continue;
+        }
         let mut next = terms.len();
         let environment = variables(source, &implementation.generics, terms, &mut next);
         let mut flexible = BTreeSet::<usize>::new();

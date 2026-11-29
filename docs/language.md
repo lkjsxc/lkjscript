@@ -450,6 +450,9 @@ associated values constrain `O` or `E`. Callable and equality constraints reach
 a fixed point; every completed implementation still checks all prerequisites,
 equalities and where predicates. These equations neither choose between
 ambiguous implementations nor invert an associated family to guess its inputs.
+Inherited associated signature normalization does not publish equations from an
+implementation with inline lifetime bounds: region-erased signature terms cannot
+prove those premises.
 Declared method signatures on rigid parameters also propagate their result
 types into subsequent closure captures. A concrete specialization cannot supply
 a missing declaration-time method contract.
@@ -522,8 +525,9 @@ Send/Sync/Data derive structurally; Data excludes capabilities. Expanding generi
 Method calls lower to concrete function calls; trait spelling alone grants no builtin semantics.
 Associated constructor lookup retains compatible inherent declarations. A written
 reference parameter cannot accept a definitely owned argument, so that candidate
-does not hide an applicable ordinary trait constructor. Unknown argument types
-retain contextual inference. Different applications of one trait may use known
+does not hide an applicable ordinary trait constructor. If no alternative survives,
+the inherent candidate remains available to report the ordinary argument mismatch.
+Unknown argument types retain contextual inference. Different applications of one trait may use known
 argument types to disambiguate; different trait families remain ambiguous.
 These filters inspect types without evaluating arguments or adding reborrows.
 

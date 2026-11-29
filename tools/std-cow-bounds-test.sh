@@ -15,6 +15,15 @@ count=0
 for mode in off on; do
     "$compiler" test "$suite" --library-dir "$library" --debug-assertions "$mode" \
         --inline-limit 0 --jobs 1 --no-store
+    for name in inherited-lifetime-unbounded constructor-explicit-borrow; do
+        ir=$work/$name.$mode.lkjir
+        "$compiler" ir "$suite/$name.lkj" --library-dir "$library" --debug-assertions "$mode" \
+            --inline-limit 0 --no-store --entry probe -o "$ir"
+        for engine in native interpreter; do
+            "$compiler" run "$ir" --engine "$engine" --no-store --entry probe > "$work/output"
+            printf '42\n' | cmp - "$work/output"
+        done
+    done
     while IFS='|' read -r name expected; do
         [[ -n $name ]] || continue
         source=$suite/$name.lkj
@@ -40,17 +49,19 @@ associated-retain-default-sized|5:22: E_TRAIT associated type must establish its
 associated-self-boundary|3:13: E_UNSUPPORTED ?Sized is supported on named type parameters and plain trait associated types; other relaxations remain unsupported
 constructor-reference-impl-boundary|5:15: E_UNSUPPORTED lifetime-bearing positional trait arguments require region-aware witness identity
 constructor-reference-bound-only|4:24: E_UNSUPPORTED lifetime-bearing positional trait arguments require region-aware witness identity
+constructor-missing-borrow|5:40: E_TYPE type mismatch: expected &i64, found i64; help: make the expression and its declared context use the same type
 inherited-associated-mismatch|7:25: E_TRAIT implementation method type differs from trait signature
 inherited-associated-wrong-application|8:25: E_TRAIT implementation method type differs from trait signature
 inherited-sized-premise|8:5: E_TRAIT implementation method type differs from trait signature
 inherited-trait-premise|7:5: E_TRAIT implementation method type differs from trait signature
 inherited-where-premise|7:5: E_TRAIT implementation method type differs from trait signature
 inherited-equality-premise|8:5: E_TRAIT implementation method type differs from trait signature
+inherited-lifetime-premise|7:39: E_TRAIT implementation method type differs from trait signature
 overlap-relaxed|5:1: E_TRAIT overlapping trait implementations
 overlap-shadow-str|6:1: E_TRAIT overlapping trait implementations
 overlap-sized|5:1: E_TRAIT overlapping trait implementations
 CASES
 done
-[[ $count == 36 ]]
-printf 'ok standard library bounds: 36 exact refusal owners and causes across both configurations\n'
+[[ $count == 40 ]]
+printf 'ok standard library bounds: 40 exact refusal owners and causes, 8 additional native/interpreter IR values across both configurations\n'
 rm -rf -- "$work"

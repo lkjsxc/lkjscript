@@ -413,14 +413,27 @@ impl Infer<'_, '_> {
         }
         let (implementation, method) = candidates[0];
         // An explicit reference parameter cannot accept an owned expression
-        // without an authored borrow. Do not commit its header equations when
-        // an ordinary trait constructor can supply that distinct input form.
+        // without an authored borrow. Defer its equations only if an ordinary
+        // trait constructor could supply that distinct input form. Otherwise
+        // the inherent header must retain the ordinary mismatch diagnostic.
         let function = self.source.functions[method].clone();
         for index in 0usize..arguments.len() {
             if matches!(self.source.types[function.params[index].ty].kind, a::Type::Ref { .. })
                 && matches!(self.shape(arguments[index]), Some(Shape::Atom(_) | Shape::Vec(_)
                     | Shape::Box(_) | Shape::Array(_, _) | Shape::Tuple(_) | Shape::Nominal(_, _))) {
-                return Ok(None);
+                for candidate in self.implementations.associated_method_candidates_by_head(self.source, Some(owner), name) {
+                    // This is a potential candidate, not a selection. Bounds
+                    // and trait visibility (including implied visibility from
+                    // the current impl) remain the ordinary selector's job.
+                    if self.source.impls[candidate].trait_ty.is_none() { continue; }
+                    let Some(method) = crate::generics::implementation_method(self.source, candidate, name) else { continue; };
+                    let alternative = &self.source.functions[method];
+                    if alternative.params.len() == arguments.len()
+                        && alternative.params.first().is_none_or(|parameter| parameter.name != "self") {
+                        return Ok(None);
+                    }
+                }
+                break;
             }
         }
         let implementation = self.source.impls[implementation].clone();

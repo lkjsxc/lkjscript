@@ -340,6 +340,7 @@ impl super::Builder<'_, '_> {
             self.compiler.source, &self.compiler.types, &self.compiler.applications, receiver, name);
         let mut candidates: Vec<(usize, usize, BTreeMap<String, usize>)> = Vec::new();
         let mut inherent: Vec<(usize, usize, BTreeMap<String, usize>)> = Vec::new();
+        let mut incompatible_inherent: Vec<(usize, usize, BTreeMap<String, usize>)> = Vec::new();
         let mut provided: Vec<(usize, usize, BTreeMap<String, usize>)> = Vec::new();
         let mut prerequisite_problem = None;
         for index in implementations {
@@ -393,7 +394,8 @@ impl super::Builder<'_, '_> {
                             }
                         }
                     }
-                    if !incompatible { inherent.push((index, candidate, substitutions.clone())); }
+                    if incompatible { incompatible_inherent.push((index, candidate, substitutions.clone())); }
+                    else { inherent.push((index, candidate, substitutions.clone())); }
                 }
                 else if canonical { provided.push((index, candidate, substitutions.clone())); }
                 else { candidates.push((index, candidate, substitutions.clone())); }
@@ -401,7 +403,7 @@ impl super::Builder<'_, '_> {
         }
         if !inherent.is_empty() { candidates = inherent; }
         else if !provided.is_empty() { candidates = provided; }
-        else if fixed.is_none() {
+        else if fixed.is_none() && (!candidates.is_empty() || incompatible_inherent.is_empty()) {
             if let Some(primitive) = self.compiler.primitive_name(receiver) {
                 if super::primitive_methods::member(primitive, name).is_some() {
                     return Err(super::primitive_methods::unsupported(primitive, name, span));
@@ -453,6 +455,9 @@ impl super::Builder<'_, '_> {
                 candidates = matching;
             }
         }
+        // If no alternative survived, let the ordinary argument checker
+        // explain the incompatible inherent call rather than losing its name.
+        if candidates.is_empty() { candidates = incompatible_inherent; }
         if candidates.len() > 1 { return Err(err(span, "E_TRAIT", "ambiguous associated function")); }
         if let Some((implementation, source, substitutions)) = candidates.pop() {
             if matches!(self.compiler.source.function_owner(a::FunctionId { index: source }), a::FunctionOwner::Trait(_)) {
