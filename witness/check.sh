@@ -50,6 +50,8 @@ bash tools/trait-contract-test.sh target/lkjscript "$witness_rustc"
 bash tools/std-cow-test.sh target/lkjscript "$witness_rustc"
 # HashMap source/IR values and exact refusals, with Rust opt0/opt3 in both modes.
 bash tools/std-hashmap-test.sh target/lkjscript "$witness_rustc"
+# Inert time/address/error values, with independent Rust opt0/opt3 comparisons.
+bash tools/std-values-test.sh target/lkjscript "$witness_rustc"
 bash tools/derive-hash-test.sh target/lkjscript "$witness_rustc"
 bash tools/self-item-test.sh target/lkjscript "$witness_rustc"
 bash tools/derive-hash-origins-test.sh target/lkjscript --interpreter

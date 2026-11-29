@@ -321,6 +321,14 @@ impl super::Builder<'_, '_> {
         if let Some(instance) = contract {
             return Ok(Some(instance));
         }
+        // Type aliases preserve Error identity. They cannot turn an ambient
+        // errno observation into an ordinary source-associated call.
+        if name == "last_os_error" && self.compiler.applications.get(&receiver)
+            .is_some_and(|(owner, _)| owner == "$std::io_values::Error") {
+            if let Some(error) = crate::syntax::capability_error("std::io::Error::last_os_error", span) {
+                return Err(error);
+            }
+        }
         let fixed: Option<usize> = if explicit_receiver && self.compiler.contracts.is_none() {
             match self.compiler.method_selections.get(&expression) {
                 Some(MethodSelection { target: MethodTarget::Source(source), .. }) => Some(*source),

@@ -909,7 +909,11 @@ impl<'a> Resolver<'a> {
                     };
                     binding = match self.path_read(current, parts[at].as_str(), ns, reads) {
                         Some(b) => b,
-                        None => return Ok(None),
+                        None => {
+                            let qualified = format!("{}::{}", self.program.scopes[current].path, join_parts(&parts[at..]));
+                            if let Some(error) = crate::syntax::capability_error(&qualified, span) { return Err(error); }
+                            return Ok(None);
+                        },
                     };
                     self.access(&binding, scope, span)?;
                     at += 1;
@@ -921,6 +925,9 @@ impl<'a> Resolver<'a> {
                         }
                     }
                     binding.target = format!("{}::{}", binding.target, join_parts(&parts[at..]));
+                    if binding.target == "$std::io_values::Error::last_os_error" {
+                        if let Some(error) = crate::syntax::capability_error(&binding.target, span) { return Err(error); }
+                    }
                     // The suffix has its own spelling; an alias of its owner
                     // does not make a variant or associated member an alias.
                     binding.semantic_alias = false;

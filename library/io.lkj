@@ -1,6 +1,7 @@
 //! Capability convenience methods are source code. Raw operations require a
 //! checked authority value and return Linux errors as negative i64 values.
-use crate::Result;
+use crate::Result as CoreResult;
+pub use crate::io_values::{Error, ErrorKind, IoSlice, Result};
 use crate::bytes::append_bytes;
 
 pub fn __lkjscript_args(world: &mut World) -> Vec<Vec<u8>> {
@@ -18,32 +19,32 @@ pub fn __lkjscript_args(world: &mut World) -> Vec<Vec<u8>> {
     values
 }
 
-fn path_bytes(path: &str) -> Result<Vec<u8>, i64> {
+fn path_bytes(path: &str) -> CoreResult<Vec<u8>, i64> {
     let input = path.as_bytes();
     let mut bytes = Vec::new();
     let mut index = 0usize;
     while index < input.len() {
         if input[index] == 0u8 {
-            return Result::Err(22);
+            return CoreResult::Err(22);
         }
         bytes.push(input[index]);
         index = index + 1;
     }
     bytes.push(0u8);
-    Result::Ok(bytes)
+    CoreResult::Ok(bytes)
 }
 
-pub fn __lkjscript_directory(world: &mut World, path: &str) -> Result<Directory, i64> {
+pub fn __lkjscript_directory(world: &mut World, path: &str) -> CoreResult<Directory, i64> {
     let bytes = path_bytes(path)?;
     world.__lkjscript_directory(&bytes)
 }
 
-pub fn __lkjscript_open(directory: &mut Directory, path: &str) -> Result<File, i64> {
+pub fn __lkjscript_open(directory: &mut Directory, path: &str) -> CoreResult<File, i64> {
     let bytes = path_bytes(path)?;
     directory.__lkjscript_open(&bytes, false)
 }
 
-pub fn __lkjscript_create(directory: &mut Directory, path: &str) -> Result<File, i64> {
+pub fn __lkjscript_create(directory: &mut Directory, path: &str) -> CoreResult<File, i64> {
     let bytes = path_bytes(path)?;
     directory.__lkjscript_open(&bytes, true)
 }
@@ -53,32 +54,32 @@ pub fn __lkjscript_create(directory: &mut Directory, path: &str) -> Result<File,
 // An invalid embedded NUL becomes the raw operation's invalid empty path.
 pub fn __lkjscript_storage_path(path: &str) -> Vec<u8> {
     match path_bytes(path) {
-        Result::Ok(bytes) => bytes,
-        Result::Err(_) => Vec::new(),
+        CoreResult::Ok(bytes) => bytes,
+        CoreResult::Err(_) => Vec::new(),
     }
 }
 
-fn count_result(count: i64) -> Result<usize, i64> {
+fn count_result(count: i64) -> CoreResult<usize, i64> {
     if count < 0 {
-        Result::Err(-count)
+        CoreResult::Err(-count)
     } else {
-        Result::Ok(count as usize)
+        CoreResult::Ok(count as usize)
     }
 }
 
-pub fn __lkjscript_stdin_read(input: &mut Stdin, bytes: &mut [u8]) -> Result<usize, i64> {
+pub fn __lkjscript_stdin_read(input: &mut Stdin, bytes: &mut [u8]) -> CoreResult<usize, i64> {
     count_result(input.__lkjscript_read(bytes))
 }
 
-pub fn __lkjscript_file_read(file: &mut File, bytes: &mut [u8]) -> Result<usize, i64> {
+pub fn __lkjscript_file_read(file: &mut File, bytes: &mut [u8]) -> CoreResult<usize, i64> {
     count_result(file.__lkjscript_read(bytes))
 }
 
-pub fn __lkjscript_file_write(file: &mut File, bytes: &[u8]) -> Result<usize, i64> {
+pub fn __lkjscript_file_write(file: &mut File, bytes: &[u8]) -> CoreResult<usize, i64> {
     count_result(file.__lkjscript_write(bytes))
 }
 
-pub fn __lkjscript_stdin_read_to_end(input: &mut Stdin) -> Result<Vec<u8>, i64> {
+pub fn __lkjscript_stdin_read_to_end(input: &mut Stdin) -> CoreResult<Vec<u8>, i64> {
     let mut bytes = Vec::new();
     let mut buffer = [0u8; 8192];
     loop {
@@ -88,10 +89,10 @@ pub fn __lkjscript_stdin_read_to_end(input: &mut Stdin) -> Result<Vec<u8>, i64> 
         }
         append_bytes(&mut bytes, &buffer[..count]);
     }
-    Result::Ok(bytes)
+    CoreResult::Ok(bytes)
 }
 
-pub fn __lkjscript_file_read_to_end(file: &mut File) -> Result<Vec<u8>, i64> {
+pub fn __lkjscript_file_read_to_end(file: &mut File) -> CoreResult<Vec<u8>, i64> {
     let mut bytes = Vec::new();
     let mut buffer = [0u8; 8192];
     loop {
@@ -101,55 +102,55 @@ pub fn __lkjscript_file_read_to_end(file: &mut File) -> Result<Vec<u8>, i64> {
         }
         append_bytes(&mut bytes, &buffer[..count]);
     }
-    Result::Ok(bytes)
+    CoreResult::Ok(bytes)
 }
 
-pub fn __lkjscript_file_write_all(file: &mut File, bytes: &[u8]) -> Result<(), i64> {
+pub fn __lkjscript_file_write_all(file: &mut File, bytes: &[u8]) -> CoreResult<(), i64> {
     let mut position = 0usize;
     while position < bytes.len() {
         let count = __lkjscript_file_write(file, &bytes[position..])?;
         if count == 0 {
-            return Result::Err(5);
+            return CoreResult::Err(5);
         }
         position = position + count;
     }
-    Result::Ok(())
+    CoreResult::Ok(())
 }
 
-fn unit_result(value: i64) -> Result<(), i64> {
+fn unit_result(value: i64) -> CoreResult<(), i64> {
     if value < 0 {
-        Result::Err(-value)
+        CoreResult::Err(-value)
     } else {
-        Result::Ok(())
+        CoreResult::Ok(())
     }
 }
 
-pub fn __lkjscript_temporary_file(world: &mut World) -> Result<File, i64> {
+pub fn __lkjscript_temporary_file(world: &mut World) -> CoreResult<File, i64> {
     world.__lkjscript_file(0u8)
 }
-pub fn __lkjscript_stdin_file(world: &mut World) -> Result<File, i64> {
+pub fn __lkjscript_stdin_file(world: &mut World) -> CoreResult<File, i64> {
     world.__lkjscript_file(1u8)
 }
-pub fn __lkjscript_stdout_file(world: &mut World) -> Result<File, i64> {
+pub fn __lkjscript_stdout_file(world: &mut World) -> CoreResult<File, i64> {
     world.__lkjscript_file(2u8)
 }
-pub fn __lkjscript_stderr_file(world: &mut World) -> Result<File, i64> {
+pub fn __lkjscript_stderr_file(world: &mut World) -> CoreResult<File, i64> {
     world.__lkjscript_file(3u8)
 }
-pub fn __lkjscript_executable(world: &mut World) -> Result<File, i64> {
+pub fn __lkjscript_executable(world: &mut World) -> CoreResult<File, i64> {
     world.__lkjscript_file(4u8)
 }
-pub fn __lkjscript_file_readonly(file: &mut File) -> Result<File, i64> {
+pub fn __lkjscript_file_readonly(file: &mut File) -> CoreResult<File, i64> {
     file.__lkjscript_readonly()
 }
-pub fn __lkjscript_file_rewind(file: &mut File) -> Result<(), i64> {
+pub fn __lkjscript_file_rewind(file: &mut File) -> CoreResult<(), i64> {
     unit_result(file.__lkjscript_rewind())
 }
 /// Permanently prevent writes, growth and shrinking on this same sealable file.
-pub fn __lkjscript_file_seal(file: &mut File) -> Result<(), i64> {
+pub fn __lkjscript_file_seal(file: &mut File) -> CoreResult<(), i64> {
     unit_result(file.__lkjscript_seal())
 }
-pub fn __lkjscript_file_executable(file: &mut File) -> Result<(), i64> {
+pub fn __lkjscript_file_executable(file: &mut File) -> CoreResult<(), i64> {
     unit_result(file.__lkjscript_executable())
 }
 
@@ -162,10 +163,10 @@ fn word(bytes: &[u8], offset: usize) -> usize {
     }
     value
 }
-pub fn __lkjscript_clock_nanoseconds(clock: &mut Clock) -> Result<usize, i64> {
+pub fn __lkjscript_clock_nanoseconds(clock: &mut Clock) -> CoreResult<usize, i64> {
     let mut time = [0u8; 16];
     unit_result(clock.__lkjscript_read(&mut time))?;
-    Result::Ok(word(&time, 0) * 1_000_000_000 + word(&time, 8))
+    CoreResult::Ok(word(&time, 0) * 1_000_000_000 + word(&time, 8))
 }
 
 pub fn __lkjscript_process_spawn(
@@ -176,13 +177,13 @@ pub fn __lkjscript_process_spawn(
     output: &File,
     errors: &File,
     result: &File,
-) -> Result<Child, i64> {
+) -> CoreResult<Child, i64> {
     let mut bytes = Vec::new();
     append_bytes(&mut bytes, b"lkjscript\0");
     for argument in arguments {
         for byte in argument {
             if *byte == 0u8 {
-                return Result::Err(22);
+                return CoreResult::Err(22);
             }
             bytes.push(*byte);
         }
@@ -199,32 +200,32 @@ fn process_status(status: i64) -> i64 {
         128 + signal
     }
 }
-pub fn __lkjscript_child_wait(child: &mut Child) -> Result<i64, i64> {
+pub fn __lkjscript_child_wait(child: &mut Child) -> CoreResult<i64, i64> {
     let status = child.__lkjscript_wait(false);
     if status < 0 {
-        Result::Err(-status)
+        CoreResult::Err(-status)
     } else {
-        Result::Ok(process_status(status - 1))
+        CoreResult::Ok(process_status(status - 1))
     }
 }
-pub fn __lkjscript_child_try_wait(child: &mut Child) -> Result<crate::Option<i64>, i64> {
+pub fn __lkjscript_child_try_wait(child: &mut Child) -> CoreResult<crate::Option<i64>, i64> {
     let status = child.__lkjscript_wait(true);
     if status < 0 {
-        Result::Err(-status)
+        CoreResult::Err(-status)
     } else if status == 0 {
-        Result::Ok(crate::Option::None)
+        CoreResult::Ok(crate::Option::None)
     } else {
-        Result::Ok(crate::Option::Some(process_status(status - 1)))
+        CoreResult::Ok(crate::Option::Some(process_status(status - 1)))
     }
 }
-pub fn __lkjscript_child_terminate(child: &mut Child) -> Result<(), i64> {
+pub fn __lkjscript_child_terminate(child: &mut Child) -> CoreResult<(), i64> {
     unit_result(child.__lkjscript_terminate())
 }
 
-pub fn __lkjscript_open_directory(directory: &mut Directory, path: &str) -> Result<Directory, i64> {
+pub fn __lkjscript_open_directory(directory: &mut Directory, path: &str) -> CoreResult<Directory, i64> {
     directory.__lkjscript_open_directory(&path_bytes(path)?)
 }
-fn parent(directory: &mut Directory, path: &str) -> Result<(Directory, Vec<u8>), i64> {
+fn parent(directory: &mut Directory, path: &str) -> CoreResult<(Directory, Vec<u8>), i64> {
     let mut split = 0usize;
     let mut index = 0usize;
     let bytes = path.as_bytes();
@@ -232,10 +233,10 @@ fn parent(directory: &mut Directory, path: &str) -> Result<(Directory, Vec<u8>),
         if bytes[index] == b'/' {
             let component = &path[split..index];
             if index == 0 || component == ".." {
-                return Result::Err(18);
+                return CoreResult::Err(18);
             }
             if component.is_empty() {
-                return Result::Err(22);
+                return CoreResult::Err(22);
             }
             split = index + 1;
         }
@@ -244,23 +245,23 @@ fn parent(directory: &mut Directory, path: &str) -> Result<(Directory, Vec<u8>),
     let parent = if split == 0 { "." } else { &path[..split - 1] };
     let name = &path[split..];
     if name.is_empty() || name == "." || name == ".." {
-        return Result::Err(22);
+        return CoreResult::Err(22);
     }
     let owner = __lkjscript_open_directory(directory, parent)?;
-    Result::Ok((owner, path_bytes(name)?))
+    CoreResult::Ok((owner, path_bytes(name)?))
 }
-pub fn __lkjscript_create_directory(directory: &mut Directory, path: &str) -> Result<(), i64> {
+pub fn __lkjscript_create_directory(directory: &mut Directory, path: &str) -> CoreResult<(), i64> {
     let (mut owner, name) = parent(directory, path)?;
     unit_result(owner.__lkjscript_create_directory(&name))
 }
-pub fn __lkjscript_directory_remove(directory: &mut Directory, path: &str) -> Result<(), i64> {
+pub fn __lkjscript_directory_remove(directory: &mut Directory, path: &str) -> CoreResult<(), i64> {
     let (mut owner, name) = parent(directory, path)?;
     unit_result(owner.__lkjscript_remove(&name, false))
 }
 pub fn __lkjscript_directory_remove_directory(
     directory: &mut Directory,
     path: &str,
-) -> Result<(), i64> {
+) -> CoreResult<(), i64> {
     let (mut owner, name) = parent(directory, path)?;
     unit_result(owner.__lkjscript_remove(&name, true))
 }
@@ -268,12 +269,12 @@ pub fn __lkjscript_directory_rename(
     directory: &mut Directory,
     old: &str,
     new: &str,
-) -> Result<(), i64> {
+) -> CoreResult<(), i64> {
     let (mut from, old_name) = parent(directory, old)?;
     let (mut to, new_name) = parent(directory, new)?;
     unit_result(from.__lkjscript_rename(&old_name, &mut to, &new_name))
 }
-pub fn __lkjscript_directory_list(directory: &mut Directory) -> Result<Vec<Vec<u8>>, i64> {
+pub fn __lkjscript_directory_list(directory: &mut Directory) -> CoreResult<Vec<Vec<u8>>, i64> {
     let mut opened = __lkjscript_open_directory(directory, ".")?;
     let mut names = Vec::new();
     let mut buffer = [0u8; 8192];
@@ -285,11 +286,11 @@ pub fn __lkjscript_directory_list(directory: &mut Directory) -> Result<Vec<Vec<u
         let mut at = 0usize;
         while at < count {
             if count - at < 20 {
-                return Result::Err(5);
+                return CoreResult::Err(5);
             }
             let record = buffer[at + 16] as usize | ((buffer[at + 17] as usize) << 8u64);
             if record < 20 || record > count - at {
-                return Result::Err(5);
+                return CoreResult::Err(5);
             }
             let mut end = at + 19;
             while end < at + record && buffer[end] != 0u8 {
@@ -302,7 +303,7 @@ pub fn __lkjscript_directory_list(directory: &mut Directory) -> Result<Vec<Vec<u
             at += record;
         }
     }
-    Result::Ok(names)
+    CoreResult::Ok(names)
 }
 
 pub fn __lkjscript_ipv4_host(address: &str) -> Vec<u8> {
@@ -355,18 +356,18 @@ pub fn __lkjscript_listen(
     world: &mut World,
     address: &str,
     port: u16,
-) -> Result<Listener, i64> {
+) -> CoreResult<Listener, i64> {
     let bytes = __lkjscript_ipv4_address(address, port);
     world.__lkjscript_listen(&bytes)
 }
 
-pub fn __lkjscript_listener_port(listener: &mut Listener) -> Result<u16, i64> {
+pub fn __lkjscript_listener_port(listener: &mut Listener) -> CoreResult<u16, i64> {
     let mut address = [0u8; 16];
     unit_result(listener.__lkjscript_address(&mut address))?;
     if address[0] != 2 || address[1] != 0 {
-        return Result::Err(22);
+        return CoreResult::Err(22);
     }
-    Result::Ok(((address[2] as u16) << 8u64) | address[3] as u16)
+    CoreResult::Ok(((address[2] as u16) << 8u64) | address[3] as u16)
 }
 
 /// Linux x86-64 errno names; unknown positive values retain their decimal code.
@@ -511,27 +512,27 @@ pub fn __lkjscript_directory_rename_new(
     directory: &mut Directory,
     old: &str,
     new: &str,
-) -> Result<(), i64> {
+) -> CoreResult<(), i64> {
     let old = path_bytes(old)?;
     let new = path_bytes(new)?;
     unit_result(directory.__lkjscript_rename_new(&old, &new))
 }
 
-pub fn __lkjscript_directory_open_regular(directory: &mut Directory, name: &str) -> Result<File, i64> {
+pub fn __lkjscript_directory_open_regular(directory: &mut Directory, name: &str) -> CoreResult<File, i64> {
     directory.__lkjscript_open_regular(&path_bytes(name)?)
 }
 
-pub fn directory_identity(directory: &mut Directory) -> Result<[u8; 16], i64> {
+pub fn directory_identity(directory: &mut Directory) -> CoreResult<[u8; 16], i64> {
     let mut bytes = [0u8; 16];
     unit_result(directory.__lkjscript_identity(&mut bytes))?;
-    Result::Ok(bytes)
+    CoreResult::Ok(bytes)
 }
 
 /// Connect only the explicit absolute Unix path; the result is an ordinary owned File.
-pub fn __lkjscript_unix_connect(world: &mut World, path: &str) -> Result<File, i64> {
+pub fn __lkjscript_unix_connect(world: &mut World, path: &str) -> CoreResult<File, i64> {
     let bytes = path_bytes(path)?; world.__lkjscript_unix_connect(&bytes)
 }
 /// Resolve beneath the held Directory, retain the socket inode, then connect to that inode.
-pub fn __lkjscript_directory_unix_connect(directory: &mut Directory, path: &str) -> Result<File, i64> {
+pub fn __lkjscript_directory_unix_connect(directory: &mut Directory, path: &str) -> CoreResult<File, i64> {
     let bytes = path_bytes(path)?; directory.__lkjscript_unix_connect(&bytes)
 }

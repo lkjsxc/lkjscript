@@ -2470,56 +2470,7 @@ impl Parser {
     }
     fn capability_path(&self, name: &str) -> Result<(), Diagnostic> {
         if self.probing { return Ok(()); }
-        if name == "std::thread::scope" || name == "std::time" || name == "std::time::http_date"
-            || name == "std::time::local_minute" || name == "std::time::timezone_offset" || name == "std::io::errno_name"
-            || name == "std::io::directory_identity" {
-            return Ok(());
-        }
-        let mut i = 0;
-        while i < 10 {
-            let denied = match i {
-                0 => "std::fs",
-                1 => "std::env",
-                2 => "std::time",
-                3 => "std::net",
-                4 => "std::process",
-                5 => "std::thread",
-                6 => "std::io",
-                7 => "std::sync",
-                8 => "std::cell",
-                _ => "core::cell",
-            };
-            if name == denied || name.starts_with(&format!("{}::", denied)) {
-                let help = match denied {
-                    "std::fs" => {
-                        "use world.directory(path), then directory.open(name) or directory.create(name)"
-                    }
-                    "std::env" => {
-                        "accept granted Arguments for .args() bytes or Environment for .get() of its one explicitly named variable; no ambient environment lookup or enumeration"
-                    }
-                    "std::io" => {
-                        "use world.stdin(), world.stdout(), or world.stderr() and pass that capability explicitly"
-                    }
-                    "std::process" if name == "std::process::Command" || name.starts_with("std::process::Command::") => {
-                        "an exact executable path does not prove a child capability subset; a narrow child needs an immutable authenticated admitted image, checked entry grants and explicit transferred handles; World.process() instead declares broader host execution authority (docs/language.md, World and capabilities)"
-                    }
-                    "std::process" => {
-                        "accept granted ExitStatus, call .set_status(code), and return for cleanup; World.process() is broad host execution authority and does not prove a child capability subset"
-                    }
-                    "std::cell" | "core::cell" | "std::sync" => {
-                        "use owned values and indices; shared interior mutation is not supported"
-                    }
-                    _ => "this capability is not implemented; pass required values explicitly",
-                };
-                return Err(Diagnostic::new(
-                    self.token().span,
-                    "E_CAPABILITY",
-                    &format!("`{name}` is unavailable; help: {help}"),
-                ));
-            }
-            i += 1;
-        }
-        Ok(())
+        match capability_error(name, self.token().span) { Some(error) => Err(error), None => Ok(()) }
     }
 
     fn callable_type(
@@ -5223,4 +5174,79 @@ impl Parser {
         }
         Ok(id)
     }
+}
+
+pub(crate) fn capability_error(path: &str, span: Span) -> Option<Diagnostic> {
+    let owned = if path.starts_with("$std::io_values::") { format!("std::io::{}", &path[17..]) }
+        else if path.starts_with("$std::") { format!("std::{}", &path[6..]) }
+        else if path.starts_with("::std::") { path[2..].to_string() }
+        else { path.to_string() };
+    let name = owned.as_str();
+    // A namespace has no authority. Inert types are ordinary checked source.
+    let value = name == "std::io" || name == "std::net"
+        || name == "std::time::Duration" || name.starts_with("std::time::Duration::")
+        || name == "std::time::TryFromFloatSecsError" || name.starts_with("std::time::TryFromFloatSecsError::")
+        || name == "std::net::Ipv4Addr" || name.starts_with("std::net::Ipv4Addr::")
+        || name == "std::net::Ipv6Addr" || name.starts_with("std::net::Ipv6Addr::")
+        || name == "std::net::IpAddr" || name.starts_with("std::net::IpAddr::")
+        || name == "std::net::SocketAddr" || name.starts_with("std::net::SocketAddr::")
+        || name == "std::net::SocketAddrV4" || name.starts_with("std::net::SocketAddrV4::")
+        || name == "std::net::SocketAddrV6" || name.starts_with("std::net::SocketAddrV6::")
+        || name == "std::net::AddrParseError" || name.starts_with("std::net::AddrParseError::")
+        || name == "std::io::ErrorKind" || name.starts_with("std::io::ErrorKind::")
+        || name == "std::io::IoSlice" || name.starts_with("std::io::IoSlice::")
+        || name == "std::io::Result" || name.starts_with("std::io::Result::")
+        || name == "std::io::Error"
+        || (name.starts_with("std::io::Error::") && name != "std::io::Error::last_os_error");
+    if value { return None; }
+    if name == "std::thread::scope" || name == "std::time" || name == "std::time::http_date"
+        || name == "std::time::local_minute" || name == "std::time::timezone_offset" || name == "std::io::errno_name"
+        || name == "std::io::directory_identity" {
+        return None;
+    }
+    let mut i = 0;
+    while i < 10 {
+        let denied = match i {
+            0 => "std::fs",
+            1 => "std::env",
+            2 => "std::time",
+            3 => "std::net",
+            4 => "std::process",
+            5 => "std::thread",
+            6 => "std::io",
+            7 => "std::sync",
+            8 => "std::cell",
+            _ => "core::cell",
+        };
+        if name == denied || name.starts_with(&format!("{}::", denied)) {
+            let help = match denied {
+                "std::fs" => {
+                    "use world.directory(path), then directory.open(name) or directory.create(name)"
+                }
+                "std::env" => {
+                    "accept granted Arguments for .args() bytes or Environment for .get() of its one explicitly named variable; no ambient environment lookup or enumeration"
+                }
+                "std::io" => {
+                    "use world.stdin(), world.stdout(), or world.stderr() and pass that capability explicitly"
+                }
+                "std::process" if name == "std::process::Command" || name.starts_with("std::process::Command::") => {
+                    "an exact executable path does not prove a child capability subset; a narrow child needs an immutable authenticated admitted image, checked entry grants and explicit transferred handles; World.process() instead declares broader host execution authority (docs/language.md, World and capabilities)"
+                }
+                "std::process" => {
+                    "accept granted ExitStatus, call .set_status(code), and return for cleanup; World.process() is broad host execution authority and does not prove a child capability subset"
+                }
+                "std::cell" | "core::cell" | "std::sync" => {
+                    "use owned values and indices; shared interior mutation is not supported"
+                }
+                _ => "this capability is not implemented; pass required values explicitly",
+            };
+            return Some(Diagnostic::new(
+                span,
+                "E_CAPABILITY",
+                &format!("`{name}` is unavailable; help: {help}"),
+            ));
+        }
+        i += 1;
+    }
+    None
 }

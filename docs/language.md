@@ -1747,6 +1747,55 @@ and checked-edit transactions retain their complete-source admission boundary.
 
 ## World and capabilities
 
+### Standard values beside capabilities
+
+Authority follows an operation and its owned capability, not the spelling of a
+module. Importing `std::time`, `std::net` or `std::io` grants nothing. The following
+types are ordinary checked library source: their constructors and methods use
+only supplied values, normal checked allocation and borrowed views. They add no
+runtime operation, host import or IR privilege.
+
+| Ordinary values | Checked surface | Ambient surface still refused |
+| --- | --- | --- |
+| `std::time::Duration` | Normalized `u64` seconds and `u32` subsecond nanoseconds; `new`, `from_secs/millis/micros/nanos/mins/hours`, `as_secs`, `subsec_*`, `is_zero`, checked/saturating arithmetic, `abs_diff`, `Default`, ordering, `Hash`, `Debug`, `+=` and division by `u32`. The supported `f64` constructors/conversions and arithmetic preserve Rust rounding, including ties to even when converting seconds. | `Instant`, `SystemTime` and clock reads. Pass a `Clock` or already obtained numeric time explicitly. |
+| `std::net::{Ipv4Addr, Ipv6Addr, IpAddr, SocketAddrV4, SocketAddrV6, SocketAddr}` | Numeric constructors, octets/segments, IP/port accessors and setters, ordinary conversions, `FromStr`, `Display`, `Debug`, ordering and `Hash`. Parsing never performs name resolution. | `TcpStream`, `TcpListener`, `UdpSocket` and `ToSocketAddrs`. An address does not authorize connecting or listening. |
+| `std::io::{Error, ErrorKind, Result}` | All 39 stable ErrorKind variants, including `WouldBlock`; matching, equality, hashing and formatting. `Error::new/other` own text from `&str` or `String`; `Error::from(ErrorKind)` stores a kind. `kind()`, `Display` and `Debug` do no I/O. `io::Result<T>` is the ordinary `Result<T, Error>` alias. | `Read`, `Write`, inherited `stdin/stdout/stderr`, and `Error::last_os_error`. Existing explicitly granted I/O helpers continue returning their original errno results. |
+| `std::io::IoSlice<'a>` | A Copy/Clone borrowed byte view with `new`, `advance`, `len/is_empty`, shared dereferencing, `AsRef<[u8]>`, byte indexing and slice Debug. Advancing past the end traps. Ordinary loan and view-container rules apply. | No vectored I/O operation, descriptor, foreign `iovec` layout or authority is implied. |
+
+The effectful paths retain `E_CAPABILITY` and their existing help text.
+Resolution also checks genuine imported namespace aliases; aliases of `Error`
+retain its ambient-errno refusal. Unrelated user types with the same member
+spelling retain their own ordinary meaning.
+
+Pure methods outside the represented surface remain ordinary unsupported-method
+refusals, not capability claims. In particular, `Duration::as_millis/as_micros/
+as_nanos` require Rust's `u128` result and are refused until that scalar is
+represented; they never narrow to `u64`. The same representation boundary
+excludes `f32` methods and IPv6 `u128` conversions. Duration `+`, `-` and
+`*` await the corresponding general source operator contracts. Its checked
+methods already express these operations without extending trusted semantics.
+
+Error text is a deliberately closed constructor contract in the private source
+module. Arbitrary boxed error objects, error chains/downcasts and explicit raw-OS
+error construction are not implemented. `raw_os_error()` returns `None` for
+the implemented kind/text values; `last_os_error()` remains effectful and refused.
+There is no eager formatting of arbitrary `Display` objects into an error.
+
+IPv4 parsing rejects leading zeroes and signs. IPv6 parsing admits at most one
+`::`, requires it to replace at least one segment, and permits a dotted IPv4
+tail only at the end. Formatting uses the first longest zero run of length at
+least two and dotted IPv4 for mapped addresses. Socket IPv6 parsing requires
+brackets and permits a numeric `u32` scope; ports and scopes permit leading
+zeroes but no signs. Flowinfo participates in equality, ordering and hashing,
+but Rust's display format omits it: a format/parse round trip resets nonzero
+flowinfo to zero. Zero-flowinfo values round trip exactly.
+
+[Value and refusal controls](../tests/conformance/std_values) run through source
+and serialized IR on both engines. `tools/std-values-test.sh` pins exact located
+refusals; its optional Rust opt0/opt3 comparison is run from
+`witness/check.sh`. The stored seed compiles compiler source against its own
+embedded library, and the candidate checks these new library bodies normally.
+
 Entries take owned Arguments, Environment, ExitStatus, Stdout/Stdin/Stderr, Directory/ReadDirectory, Unix-connected File, Image, ForeignCommand, NullDevice, Listener, Connector, TcpPort, TemporaryFiles, Readiness, Process, Clock, Entropy or Stop; no parameters; or a sole World declaring implicit full authority.
 build/run require --grant NAME for each parameter: Directory/ReadDirectory take NAME=PATH or NAME=env:VARIABLE, ForeignCommand NAME=/absolute/executable, Image NAME=CHILD_ELF authenticated with --image-key, Environment NAME=VARIABLE, Listener/Connector NAME=IPv4:PORT, and File NAME=unix:/absolute/socket or NAME=unix:env:VARIABLE; TcpPort NAME=PORT (1..65535); others have no payload. Only Listener permits port zero. build embeds descriptors; handles are acquired at startup.
 Directory/ReadDirectory's env:VARIABLE selector resolves only that named variable at invocation/startup; absent or empty fails with errno 2, without a default or directory creation. Reading its path bytes separately requires an Environment grant.

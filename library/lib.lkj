@@ -15,6 +15,8 @@ pub mod http_server;
 pub mod json;
 pub mod hmac;
 pub mod time;
+mod duration;
+pub mod net;
 pub mod text;
 mod text_lower;
 mod text_debug;
@@ -25,6 +27,7 @@ pub mod integer;
 pub mod convert;
 pub mod ops;
 pub mod io;
+mod io_values;
 // command.lkj is an optional typed capability module mounted by the current loader;
 // the stored seed reads this root without resolving the newer capability types.
 pub mod iter;
