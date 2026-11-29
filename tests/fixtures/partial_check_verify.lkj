@@ -315,6 +315,17 @@ fn main(mut world: World) {
     assert_eq!(number(&report, "schema"), 1usize);
     let tombstones = report.get("tombstones").unwrap().as_array().unwrap();
     if name.starts_with("macro_footprint") { verify_footprint(tombstones, &name); }
+    if name == "unsafe_binding" {
+        assert_eq!(tombstones.len(), 1usize);
+        let failure = &tombstones[0usize];
+        assert!(matches!(failure.get("namespace").unwrap(), Value::Bool(true)));
+        assert!(matches!(failure.get("coherence").unwrap(), Value::Bool(false)));
+        assert!(failure.get("names").unwrap().as_array().unwrap().is_empty());
+        assert_eq!(number(failure, "scope"), 0usize); assert_eq!(number(failure, "block"), 0usize);
+        assert_eq!(number(failure, "line"), 3usize); assert_eq!(number(failure, "column"), 5usize);
+        let owner = failure.get("owner").unwrap(); assert_eq!(text(owner, "kind"), "block");
+        assert_eq!(number(owner, "scope"), 0usize); assert_eq!(number(owner, "block"), 0usize);
+    }
     let rows = report.get("items").unwrap().as_array().unwrap();
     let expected = cases(&name);
     assert_eq!(rows.len(), expected.len());

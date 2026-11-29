@@ -1309,6 +1309,31 @@ Block-local tables retain lexical poison and unconditional containing-function
 overlap; trait/implementation members remain conservative. This proves absence
 of competing implementations, not type validity or static storage.
 
+Unsafe blocks remain unsupported. A complete authored `unsafe { ... }` block or
+`let [mut] NAME = unsafe { ... };` statement can prove only an empty declaration
+coherence footprint. Namespace poison, names, lexical owner, exact extent and
+original unsafe diagnostic remain unchanged. An unrelated method may then be
+checked independently; the unsafe owner and its dependents remain blocked.
+
+Before probing, the compiler inspects every token for declaration/qualifier
+keywords, attributes, macro bangs and opaque captures, including tokens inside
+nested blocks, arguments and type inputs. The exact unsafe wrapper is excluded
+from this scan; nested unsafe/async forms are not. A complete ordinary block
+parse then verifies the guarded body syntax under a full parser checkpoint.
+All token, arena, prior provenance and recovery state is restored before the
+coherence fact is used. Ordinary paths and calls need no independent name lookup
+for this fact, because their namespace uncertainty is retained.
+
+Typed/destructured bindings, let-else, unclosed prefixes, attached outer docs,
+generated/fragment contexts, declaration-producing syntax, malformed bodies and
+forms the ordinary block parser refuses stay conservative. Every bang token is
+excluded, including unary logical negation; this is a precision boundary for
+refused source, not a change to accepted expressions. Recovery after a bare
+block still retains any subsequent unproved postfix/operator producer. Existing
+member-coherence overrides and whole-item overlap remain authoritative. This
+proof never enables unsafe calls, raw memory operations, target-feature code,
+whole-source IR/native publication, execution or checked edits.
+
 The independent population covers scalar constants, primitive and view types,
 tuples, arrays, ordinary local control flow and direct calls to eligible source
 or library functions. Plain generic parameters use ordinary rigid checking.

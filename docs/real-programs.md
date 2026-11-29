@@ -2138,3 +2138,86 @@ transitions and focused verification results are retained in
 `/home/coder/.local/state/crew-m3/reports/lkjscript-literal-statics-pro/`.
 Real immutable static storage is a separate candidate for the 2026-12-01 language
 council; this slice does not start that implementation.
+
+#### Unsafe block declaration footprints
+
+The tokenizer blocker is the complete statement
+`let result = unsafe { self.data_state_simd_fast_path(&mut front_buffer) };`
+at `providers/html5ever-0.39.0/src/tokenizer/mod.lkj:766:38`. Its recovery extent
+is [29032, 29106), scope 33/block 1444, inside the original `Tokenizer::step`
+item [27335, 67917). The existing extent already contains the complete statement.
+Its wildcard coherence fact, rather than an incomplete owner, prevents unrelated
+methods from checking independently.
+
+The SIMD path requires runtime feature-detection macros, unsafe target-feature
+methods, raw pointer/vector loads and unchecked tendril operations. The selected
+x86-64 architecture is genuine source configuration; choosing a false architecture
+would not establish any checked safety fact. The apparent safe fallback calls
+`BufferQueue::pop_except_from`, which itself contains an unsafe tendril block.
+No provider source, configuration fact or unsafe execution rule is changed.
+
+The language-level change proves only absence of declarations in complete
+authored unsafe blocks and simple unsafe let initializers. An exhaustive token
+guard rejects declarations, attributes, macro bangs, nested unsupported qualifiers
+and opaque captures before the ordinary block parser checks syntax transactionally.
+Namespace poison is retained, so ordinary value paths and calls need no new
+resolver. The complete parser and prior provenance state are restored. All exact
+causes, owner spans, names and unconditional overlap checks survive; no unsafe
+source is admitted, executed, emitted as IR or published by a checked edit.
+
+The paired five-root/two-configuration census preserves all 54 checked complete
+objects, all 7,140 ordered identities and every ordinary diagnostic byte. All
+ten complete roots still refuse. Counts remain:
+
+| Root | Configuration | Checked / blocked / rejected | Ordered rows | Changed first causes | Changed coherence flags |
+| --- | --- | --- | ---: | ---: | ---: |
+| Sōzu bin | off and on, each | 9 / 622 / 0 | 631 | 47 | 27 |
+| Sōzu lib | off and on, each | 10 / 1236 / 0 | 1246 | 55 | 25 |
+| nom | off and on, each | 8 / 652 / 0 | 660 | 0 | 0 |
+| DOM | off and on, each | 0 / 685 / 0 | 685 | 385 | 2 |
+| selectors | off and on, each | 0 / 348 / 0 | 348 | 0 | 0 |
+
+Exactly 108 of 5,550 tombstones change only coherence=true to false. They describe
+37 distinct authored statements: 35 Sōzu statements, with shared provider
+statements appearing in both Sōzu roots, and two DOM provider statements. The
+other 5,442 complete tombstones are identical. No row becomes newly checked;
+the exhaustive new-admission list is empty.
+
+The 974 changed rows retain status, ordered identity and dependencies. Of these,
+872 change only their first cause; 102 also change their explanatory reason from
+an implementation member-boundary refusal to a remaining global coherence
+refusal. The original unsafe-containing functions retain their direct overlap
+cause. Per configuration, first causes move as follows:
+
+| Root | Previous cause | Subsequent cause | Rows |
+| --- | --- | --- | ---: |
+| DOM | tokenizer/mod:766:38 unsafe | tokenizer/mod:1947:5 unsafe impl member | 376 |
+| DOM | buffer_queue:145:21 unsafe | tokenizer/mod:1947:5 unsafe impl member | 9 |
+| Sōzu bin | command/server:251:13 unsafe | bin/main:27:1 extern | 2 |
+| Sōzu lib | lib/pool:181:13 unsafe | lib/lib:391:45 dyn | 10 |
+| Both Sōzu roots | scm_socket:53:9 unsafe | scm_socket:77:9 unsafe with an opaque macro | 2 each |
+| Both Sōzu roots | scm_socket:249:13 unsafe | root extern or dyn above | 3 each |
+| Both Sōzu roots | channel:132:9 unsafe | channel:321:42 Instant::now capability | 18 each |
+| Both Sōzu roots | buffer/growable:99:13 unsafe | root extern or dyn above | 12 each |
+| Both Sōzu roots | buffer/fixed:106:13 unsafe | buffer/fixed:50:9 opaque unimplemented! | 10 each |
+
+The new normal-gate stage takes 105.40 seconds and checks 38 exact inventories,
+228 native/interpreter execution, IR/native publication and checked-edit refusals,
+16 existing-safe source/IR value routes, six discriminating oracle mutants and
+304 internal token/rollback/causal controls. It has a 300-second watchdog.
+Compiler-in-interpreter replay and the Rust matrix run only in the optional
+witness. The existing unsafe-shadowing fixture now also checks retained lexical
+namespace poison and the narrowed coherence flag. Existing qualified unsafe
+members, generated fragments, nested unsafe declarations and static initializers
+retain their refusal contracts.
+
+The next measured DOM frontier is the complete unsafe method declaration
+`data_state_simd_fast_path` at 1947:5, retained with attributes/documentation,
+body and implementation owner. A subsequent slice should measure exact member
+identity and implementation dependencies before considering narrower recovery;
+the raw-pointer cast at 2031:56 and opaque logging/feature-detection macros remain
+independent blockers. No unchecked SIMD support follows from this result.
+
+Raw source inventories, all paired outputs, exact changed rows and source ranges,
+independent raw-output audit and verification logs are retained in
+`/home/coder/.local/state/crew-m3/reports/lkjscript-unsafe-block-pro/`.

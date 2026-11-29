@@ -1084,6 +1084,9 @@ impl Parser {
         at
     }
     fn recovery_shape(&mut self, start: usize, end: usize, kind: &str) -> (Vec<String>, bool, bool) {
+        if kind == "statement" && self.unsafe_statement_footprint(start, end) {
+            return (Vec::new(), true, false);
+        }
         let mut at = self.recovery_visibility(self.recovery_header(start), end);
         if at >= end { return (Vec::new(), true, true); }
         // A recovery cut before the next declaration does not prove that an

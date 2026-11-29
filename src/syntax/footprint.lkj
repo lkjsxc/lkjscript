@@ -1,4 +1,4 @@
-//! Refused literal tables and matches can have a known declaration footprint.
+//! Refused unsafe blocks, literal tables and matches can have known declaration footprints.
 //! These are syntax facts, never admission of static storage or expressions.
 use super::*;
 
@@ -15,6 +15,65 @@ fn literal_symbol(token: &Token, spelling: &str) -> bool {
 }
 
 impl Parser {
+    // This is only a declaration-coherence proof. Unsafe source stays refused,
+    // with the entire owner and namespace poison intact. Inspect every authored
+    // token before using a transactional ordinary block parse for completeness:
+    // probing alone may erase qualifiers or skip disabled declaration producers.
+    pub(super) fn unsafe_statement_footprint(&mut self, start: usize, end: usize) -> bool {
+        if start >= end || end > self.tokens.len() || self.fragment || self.expansion.is_some()
+            || self.tokens[start..end].iter().any(|token|
+                self.documentation.contains_key(&token.span.start)) { return false; }
+        if start > 0usize {
+            let previous = &self.tokens[start - 1usize];
+            if !literal_symbol(previous, ";") && !literal_symbol(previous, "}")
+                && self.recovery.iter().any(|failure| failure.scope == self.scope
+                    && failure.block == self.block && failure.span.file == previous.span.file
+                    && failure.span.end == previous.span.end) { return false; }
+        }
+        let mut at = start;
+        let binding = self.tokens[at].kind == TokenKind::Ident && self.tokens[at].text == "let";
+        if binding {
+            at += 1usize;
+            if at < end && self.tokens[at].kind == TokenKind::Ident && self.tokens[at].text == "mut" {
+                at += 1usize;
+            }
+            if at + 1usize >= end || self.tokens[at].kind != TokenKind::Ident
+                || !recovery_binding_name(&self.tokens[at].text)
+                || !literal_symbol(&self.tokens[at + 1usize], "=") { return false; }
+            at += 2usize;
+        }
+        if at + 2usize >= end || self.tokens[at].kind != TokenKind::Ident
+            || self.tokens[at].text != "unsafe" || !literal_symbol(&self.tokens[at + 1usize], "{") {
+            return false;
+        }
+        let mut finish = end;
+        if literal_symbol(&self.tokens[finish - 1usize], ";") { finish -= 1usize; }
+        else if binding { return false; }
+        if finish <= at + 2usize || !literal_symbol(&self.tokens[finish - 1usize], "}") { return false; }
+        // Bangs remain conservative even when they might be unary operators.
+        // No macro, attribute, item, nested unsafe/async or opaque token can be
+        // discarded by the probe. Paths/calls cannot declare implementations;
+        // their binding uncertainty is retained by the namespace poison.
+        if !self.footprint_tokens(at + 1usize, finish)
+            || self.tokens[at + 1usize..finish].iter().any(|token| literal_symbol(token, "!")) {
+            return false;
+        }
+        let saved = ParserCheckpoint::new(self);
+        self.tokens = { let selected = self.tokens[at + 1usize..finish].to_vec(); selected };
+        let mut boundary = self.tokens.last().unwrap().span;
+        boundary.start = boundary.end;
+        self.tokens.push(Token { kind: TokenKind::End, text: String::new(),
+            literal_spelling: String::new(), span: boundary, origin: boundary, context: 0usize });
+        self.at = 0usize;
+        self.probing = true;
+        let parsed = self.block().is_ok();
+        let complete = parsed && self.token().kind == TokenKind::End
+            && self.diagnostics.len() == saved.diagnostics && self.blocked.len() == saved.blocked
+            && self.recovery.len() == saved.recovery;
+        saved.restore(self);
+        complete
+    }
+
     // The pinned tables need a declaration-footprint fact, not static storage.
     // Recognize their complete authored token grammar without parsing, expanding
     // or resolving anything. The refused binding and all original causes remain.
