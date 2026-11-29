@@ -70,6 +70,9 @@ fn complete_library(files: &mut Vec<source::SourceInput>) {
         "$std/http_protocol.lkj".to_string(),
         "$std/http_policy.lkj".to_string(),
         "$std/http_server.lkj".to_string(),
+        "$std/duration.lkj".to_string(),
+        "$std/net.lkj".to_string(),
+        "$std/io_values.lkj".to_string(),
     ];
     for path in additions {
         let mut present = false;

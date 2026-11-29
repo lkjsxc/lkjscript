@@ -2269,7 +2269,10 @@ enter name resolution, checked lowering or an accepted semantic index.
 
 The frontend delta-checkpoint format does not yet encode expansion dependency
 and hygiene identities. Programs with actual macro expansions therefore receive
-fresh frontend admission. Authenticated checked artifacts and source-unit
+fresh frontend admission. Compiler-generated derive bodies use declaration
+anchors and have no editable body slots. The checkpoint binds the complete
+derive attributes and declaration bytes in the topology, including when several
+derives share an anchor. Authenticated checked artifacts and source-unit
 linkage retain their normal checks. Exact source replay binds destination and
 textual scopes, structural block owners, statement positions and splice coordinates,
 selected matcher rules, identifier roles, split-token origins and every fragment
