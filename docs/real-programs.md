@@ -2221,3 +2221,99 @@ independent blockers. No unchecked SIMD support follows from this result.
 Raw source inventories, all paired outputs, exact changed rows and source ranges,
 independent raw-output audit and verification logs are retained in
 `/home/coder/.local/state/crew-m3/reports/lkjscript-unsafe-block-pro/`.
+
+#### DOM blocker inventory and first default-body admissions
+
+The previous unsafe-block slice changed 385 DOM first causes per mode without
+checking a DOM row. The next measurement joins those exact 385 identities, rather
+than filtering all 526 rows currently reporting tokenizer/mod:1947:5. A private
+non-authorizing traversal inventories all 685 parsed DOM functions and all 366
+tombstones in both configurations. It follows every retained candidate function
+edge, visits expression/type/pattern and nominal declaration inputs, and records
+open dependencies instead of calling the ordinary checker or authorizing code.
+
+The 385 roots reach 402 distinct user functions, including 17 other catalog rows.
+Of those 402, 395 contain 5,021 explicitly unproved edge occurrences. These include
+trait-sibling candidates and unresolved methods, macros, generic contracts and
+library bodies. This is a lower bound on known obligations, not a claim to know
+the contents of opaque future expansions. Both raw mode inventories are identical.
+
+Every requested row encounters all 21 of these unscoped coherence barriers:
+
+| Simultaneous class | Refusals | Requested rows per mode |
+| --- | ---: | ---: |
+| Retained unsafe implementation members, including the target-feature helper | 2 | 385 |
+| Raw-pointer cast inside the SIMD helper | 1 | 385 |
+| Composite immutable and function-local static declarations | 5 | 385 |
+| Opaque logging macro invocations | 12 | 385 |
+| Opaque SIMD feature detection | 1 | 385 |
+
+The first two members are tokenizer/mod:1947:5 and 2003:5; the raw cast is at
+2031:56. Static shapes include C1_REPLACEMENTS, NAMED_ENTITIES and three
+PhfStrSet records. Two further named/scoped coherence tombstones remain distinct.
+Removing one class alone admits none of the 385. Further overlapping gates include
+nominal/generic signatures on 376 rows, unsupported authored Hash derives on 333,
+receiver field/destructor closure on 319, method selection on 317, and unresolved
+nominal declarations on 345. These counts overlap and must not be summed.
+Complete-context placeholder causes are excluded from factual capability counts.
+
+The shortest measured admission comes from two rows outside those 385. The compiler
+now proves the ordinary body of an authored trait default whose receiver is an
+unused borrowed Self. The owner has no parameters, supertraits, where predicates
+or constants, and its associated types have no bounds, defaults or generic
+parameters. Exact member extents, owner/name identity, configuration and all
+associated contracts are retained. Whole-owner recovery, macro provenance,
+ambiguous members, receiver use and associated projections remain boundaries.
+
+Replay removes only complete unselected method extents from the original trait
+text. Ordinary rigid generic checking and the independent IR checker then prove
+the selected body. The subset is not a complete trait declaration fact; omitted
+required signatures remain obligations of full trait and implementation checking.
+A newly checked default cannot enter another partial call or pattern dependency
+closure, including a recursive edge. Failed attempts retain their original
+blocked metadata and causes.
+
+The exhaustive new-admission list is:
+
+| Original DOM identity, in each mode | Method fact |
+| --- | --- |
+| providers/html5ever-0.39.0/src/tokenizer/interface.lkj@131:5 | TokenSink::end has an empty body under its original borrowed Self contract |
+| providers/html5ever-0.39.0/src/tokenizer/interface.lkj@138:5 | TokenSink::adjusted_current_node_present_but_not_in_html_namespace returns false without reading Self |
+
+The exact source declarations and provider inputs are unchanged. Each row checks
+in debug off and on: two distinct functions, four new observations. The paired
+census preserves every ordered identity, all 5,550 complete tombstones, all 54
+previously checked complete objects, all remaining blocked objects and every
+ordinary diagnostic byte. The exact 385 requested objects are unchanged.
+
+| Root | Per-mode checked before / after | Per-mode blocked after | Ordered rows per mode |
+| --- | ---: | ---: | ---: |
+| Sōzu bin | 9 / 9 | 622 | 631 |
+| Sōzu lib | 10 / 10 | 1236 | 1246 |
+| nom | 8 / 8 | 652 | 660 |
+| DOM | 0 / 2 | 683 | 685 |
+| selectors | 0 / 0 | 348 | 348 |
+| Both configurations combined | 54 / 58 | 7082 | 7140 |
+
+All ten root invocations still refuse with empty stdout. Partial facts do not
+publish IR or executables, execute a refused source, or enable checked edits.
+The test suite keeps those boundaries and restores exact blocked records for
+every failed new profile. Value witnesses use ordinary explicit trait selection
+to exercise inherited defaults; this slice does not change method dispatch.
+
+The measured alternatives explain why no global refusal was weakened. Exact
+NodeId and SmallCharSet excerpts still refuse ordinary Hash derive; private
+Hash-removed controls run but do not admit original rows. ElementFlags::default
+passes ordinary checking in isolation but needs nominal derived-return replay,
+attribute evidence and the applicable implementation closure. The free
+normalized_char_count helper needs iterator and method dependency closure;
+lower_ascii_letter needs Option constructors and generic derive/destructor
+obligations; contains_class also lacks split_ascii_whitespace. TreeSink defaults
+retain associated bounds and a GAT beyond this first trait certificate.
+
+The next slice should name an original admission target and close all its actual
+dependencies. Expanding the declaration/implementation proof alone can report
+progress but currently guarantees zero admissions among the 385. Shared interior
+mutation, tendril, ordinary provider paths and SIMD safety remain separate
+semantic decisions; no false target configuration or provider rewrite substitutes
+for their proofs.

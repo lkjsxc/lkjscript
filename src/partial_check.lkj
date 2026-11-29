@@ -41,6 +41,7 @@ struct Plan {
     parameters: Vec<String>,
     expansions: Vec<usize>,
     implementation: Option<usize>,
+    trait_owner: Option<usize>,
     receiver: Option<usize>,
     structural: bool,
 }
@@ -428,6 +429,13 @@ impl<'a> Inspector<'a> {
     }
     fn expression(&self, id: usize, locals: &BTreeSet<String>, plan: &mut Plan) -> Result<(), Failure> {
         let node = &self.program.exprs[id];
+        if plan.trait_owner.is_some() {
+            if let a::Expr::Path(path) = &node.kind {
+                if path.name == "self" || path.name == "Self" || path.name.starts_with("Self::") {
+                    return Err(self.boundary("trait default uses its abstract receiver"));
+                }
+            }
+        }
         match &node.kind {
             a::Expr::Int(_) | a::Expr::Float(_) | a::Expr::Bool(_) | a::Expr::Char(_)
             | a::Expr::Continue => Ok(()),
@@ -503,6 +511,9 @@ impl<'a> Inspector<'a> {
                     return Err(self.boundary("indirect callable selection"));
                 };
                 if locals.contains(&path.name) { return Err(self.boundary("local callable selection")); }
+                if plan.trait_owner.is_some() && (path.name == "Self" || path.name.starts_with("Self::")) {
+                    return Err(self.boundary("trait default selects an abstract receiver member"));
+                }
                 for argument in &path.args { self.ty(*argument, plan)?; }
                 match self.binding(target.scope, path, target.span, Namespace::Value, plan)? {
                     Some(a::Item::Function(function)) => {
@@ -942,24 +953,156 @@ impl<'a> Inspector<'a> {
         }
         Ok(())
     }
+    // This certifies one universal default body, not the whole trait declaration.
+    // An unused borrowed Self needs no concrete implementation or destructor.
+    // Retain every owner contract; only unrelated method declarations are omitted.
+    fn trait_default(&self, owner: usize, index: usize, plan: &mut Plan) -> Result<(), Failure> {
+        let declaration = &self.program.traits[owner];
+        let function = &self.program.functions[index];
+        if !declaration.generics.is_empty() || !declaration.predicates.is_empty()
+            || !declaration.bounds.is_empty() || !declaration.constants.is_empty()
+            || function.const_qualified || !function.generics.is_empty()
+            || !function.predicates.is_empty() || !function.outlives.is_empty()
+            || function.body.is_none() {
+            return Err(self.boundary("method ownership and coherence"));
+        }
+        if self.overlap(declaration.span).is_some() {
+            return Err(self.boundary("method ownership and coherence"));
+        }
+        let scope = self.declaration_scope(&declaration.module)?;
+        if let Some(failure) = poisoned(self.program, self.failures, scope, &declaration.name) {
+            return Err(failure);
+        }
+        for invocation in &self.program.macro_invocations {
+            if intersects(declaration.span, invocation.span) {
+                return Err(self.boundary("method ownership and coherence"));
+            }
+        }
+        for definition in &self.program.macro_definitions {
+            if intersects(declaration.span, definition.span) {
+                return Err(self.boundary("method ownership and coherence"));
+            }
+        }
+        for origin in &self.program.macro_expansions {
+            if origin.items.contains(&a::Item::Trait(owner)) {
+                return Err(self.boundary("method ownership and coherence"));
+            }
+            for method in &declaration.methods {
+                if origin.functions.contains(method) {
+                    return Err(self.boundary("method ownership and coherence"));
+                }
+            }
+        }
+        let mut names: BTreeSet<String> = BTreeSet::new();
+        let mut members: BTreeSet<usize> = BTreeSet::new();
+        let mut previous = declaration.span.start;
+        for method in &declaration.methods {
+            let member = &self.program.functions[*method];
+            let span = attributed_span(member.span, &member.attrs);
+            if !members.insert(*method) || !names.insert(member.name.clone())
+                || member.module != declaration.module || !contains(declaration.span, span)
+                || span.start < previous || span.start >= span.end {
+                return Err(self.boundary("method ownership and coherence"));
+            }
+            previous = span.end;
+            let mut owners = 0usize;
+            for candidate in &self.program.traits {
+                if candidate.methods.contains(method) { owners += 1usize; }
+            }
+            for candidate in &self.program.impls {
+                if candidate.methods.contains(method) { owners += 1usize; }
+            }
+            if owners != 1usize { return Err(self.boundary("method ownership and coherence")); }
+        }
+        if !members.contains(&index) { return Err(self.boundary("method ownership and coherence")); }
+        for (other, member) in self.program.functions.iter().enumerate() {
+            if contains(declaration.span, member.span) && !members.contains(&other) {
+                return Err(self.boundary("method ownership and coherence"));
+            }
+        }
+        let mut associated_end = declaration.span.start;
+        for associated in &declaration.associated {
+            if !names.insert(associated.name.clone()) || !associated.generics.is_empty()
+                || !associated.predicates.is_empty() || !associated.bounds.is_empty()
+                || associated.value.is_some() || !contains(declaration.span, associated.span)
+                || associated.span.start < associated_end || associated.span.start >= associated.span.end {
+                return Err(self.boundary("method ownership and coherence"));
+            }
+            associated_end = associated.span.end;
+            for method in &declaration.methods {
+                let member = &self.program.functions[*method];
+                if intersects(associated.span, attributed_span(member.span, &member.attrs)) {
+                    return Err(self.boundary("method ownership and coherence"));
+                }
+            }
+        }
+        let Some(receiver) = function.params.first() else {
+            return Err(self.boundary("method ownership and coherence"));
+        };
+        if !(receiver.name == "self"
+            && matches!(&self.program.types[receiver.ty].kind, a::Type::Ref { inner, .. }
+                if matches!(&self.program.types[*inner].kind, a::Type::Path(path)
+                    if plain_path(path) && path.args.is_empty() && path.name == "Self"))) {
+            return Err(self.boundary("method ownership and coherence"));
+        }
+        if let Some(patterns) = self.program.function_patterns.get(&index) {
+            for (position, _) in patterns {
+                if *position == 0usize { return Err(self.boundary("method ownership and coherence")); }
+            }
+        }
+        // Authenticate the exact owner binding independently of its method body.
+        let trace = self.observe(scope, &declaration.name, declaration.span, Namespace::Type, false)?;
+        if !matches!(&trace.result, Some((_, Some(a::Item::Trait(found)))) if *found == owner) {
+            return Err(self.boundary("method ownership and coherence"));
+        }
+        self.record_imports(&trace.reads, plan)?;
+        plan.lookups.push(Lookup { span: declaration.span, namespace: Namespace::Type,
+            written: declaration.name.clone(), result: trace.result, reads: trace.reads,
+            import_site: None, pattern_site: false, block_site: None });
+        // Authenticate the ordinary Self binding only at the borrowed receiver.
+        // Removing it immediately keeps Self out of every other type input.
+        plan.parameters.push("Self".to_string());
+        self.ty(receiver.ty, plan)?;
+        plan.parameters.pop();
+        plan.trait_owner = Some(owner);
+        plan.structural = true;
+        Ok(())
+    }
     fn function(&self, index: usize) -> Result<Plan, Failure> {
         let f = &self.program.functions[index];
         if let Some(refusal) = self.overlap(attributed_span(f.span, &f.attrs)) { return Err(refusal); }
         let scope = self.declaration_scope(&f.module)?;
         if let Some(failure) = poisoned(self.program, self.failures, scope, &f.name) { return Err(failure); }
-        if self.program.traits.iter().any(|owner| owner.methods.contains(&index)) {
-            return Err(self.boundary("method ownership and coherence"));
+        let trait_owner = self.program.traits.iter().position(|owner| owner.methods.contains(&index));
+        // A failed new default-body attempt keeps the existing owner refusal.
+        // Located selected-function overlap and name failures above stay intact.
+        match self.function_plan(index, trait_owner) {
+            Ok(plan) => Ok(plan),
+            Err(failure) => {
+                if trait_owner.is_some() { Err(self.boundary("method ownership and coherence")) }
+                else { Err(failure) }
+            }
         }
+    }
+    fn function_plan(&self, index: usize, trait_owner: Option<usize>) -> Result<Plan, Failure> {
+        let f = &self.program.functions[index];
         for (other, owner) in self.program.functions.iter().enumerate() {
             if other != index && contains(owner.span, f.span) {
-                return Err(self.boundary("nested function declaration context"));
+                let detail = if trait_owner.is_some() { "method ownership and coherence" }
+                    else { "nested function declaration context" };
+                return Err(self.boundary(detail));
             }
         }
         if self.program.macro_expansions.iter().any(|origin| origin.functions.contains(&index))
             || self.program.macro_invocations.iter().any(|call| contains(call.span, f.span)) {
-            return Err(self.boundary("generated function ownership"));
+            let detail = if trait_owner.is_some() { "method ownership and coherence" }
+                else { "generated function ownership" };
+            return Err(self.boundary(detail));
         }
         let mut plan = Plan::default();
+        if let Some(owner) = trait_owner {
+            self.trait_default(owner, index, &mut plan)?;
+        }
         self.parameters(f, &mut plan)?;
         self.expansions(f, &mut plan)?;
         if let Some(owner) = self.program.impls.iter().position(|owner| owner.methods.contains(&index)) {
@@ -984,8 +1127,9 @@ impl<'a> Inspector<'a> {
             plan.parameters.pop();
         }
         let mut locals = BTreeSet::new();
+        let borrowed_receiver = nominal || plan.trait_owner.is_some();
         for (offset, parameter) in f.params.iter().enumerate() {
-            if !nominal || offset != 0usize { self.ty(parameter.ty, &mut plan)?; }
+            if !borrowed_receiver || offset != 0usize { self.ty(parameter.ty, &mut plan)?; }
             let patterns = self.program.function_patterns.get(&index).cloned().unwrap_or(Vec::new());
             let mut pattern = None;
             for (position, candidate) in patterns { if position == offset { pattern = Some(candidate); } }
@@ -1062,15 +1206,20 @@ fn propagate_import_poison(program: &a::Program, resolver: &Resolver<'_>,
 }
 fn closure(root: usize, plans: &[Option<Plan>], failures: &[Option<Failure>],
     first: &a::Diagnostic) -> Result<Vec<usize>, Failure> {
-    let mut pending = vec![root];
+    let mut pending = vec![(root, false)];
     let mut seen = BTreeSet::new();
     let mut result = Vec::new();
-    while let Some(index) = pending.pop() {
+    while let Some((index, dependency)) = pending.pop() {
+        // A universal default-body fact supplies no concrete trait call contract.
+        // Test edges before deduplication so recursive calls cannot reuse a root.
+        if dependency && plans[index].as_ref().is_some_and(|plan| plan.trait_owner.is_some()) {
+            return Err(complete_context(first, "method ownership and coherence"));
+        }
         if !seen.insert(index) { continue; }
         if let Some(failure) = &failures[index] { return Err(failure.clone()); }
         let Some(plan) = &plans[index] else { return Err(complete_context(first, "callee contract outside the independent population")); };
         result.push(index);
-        for dependency in &plan.dependencies { pending.push(*dependency); }
+        for dependency in &plan.dependencies { pending.push((*dependency, true)); }
     }
     result.sort(); Ok(result)
 }
@@ -1406,6 +1555,51 @@ fn replay_implementation(source: &SourceReport, projected: &mut a::Program,
     projected.items.push(a::Item::Impl(id));
     Ok(members)
 }
+// Keep the authored trait header, every associated contract and closing token.
+// Blank only complete unselected methods, preserving byte positions and config.
+// The result is a selected-body check, never a whole-trait declaration fact.
+fn replay_trait_default(source: &SourceReport, original: &a::Program,
+    projected: &mut a::Program, owner: usize, selected: &[usize]) -> Result<Vec<usize>, String> {
+    let declaration = &original.traits[owner];
+    let mut spans: Vec<a::Span> = Vec::new();
+    let mut members: Vec<usize> = Vec::new();
+    let mut start = declaration.span.start;
+    for method in &declaration.methods {
+        if selected.contains(method) { members.push(*method); continue; }
+        let function = &original.functions[*method];
+        let omitted = attributed_span(function.span, &function.attrs);
+        if omitted.file != declaration.span.file || omitted.start < start
+            || omitted.end > declaration.span.end || omitted.start >= omitted.end {
+            return Err("trait member extent is outside its authored owner".to_string());
+        }
+        if start < omitted.start {
+            let mut span = declaration.span;
+            span.start = start; span.end = omitted.start;
+            spans.push(span);
+        }
+        start = omitted.end;
+    }
+    if start < declaration.span.end {
+        let mut span = declaration.span;
+        span.start = start;
+        spans.push(span);
+    }
+    if members.is_empty() { return Err("trait replay has no selected default".to_string()); }
+    let id = projected.traits.len();
+    if parse_extents(source, projected, &spans, &declaration.module)? != vec![a::Item::Trait(id)] {
+        return Err("authored trait replay did not yield one complete owner".to_string());
+    }
+    let next = &mut projected.traits[id];
+    if next.name != declaration.name || next.module != declaration.module || next.span != declaration.span
+        || next.generics != declaration.generics || next.predicates != declaration.predicates
+        || next.bounds != declaration.bounds || next.associated != declaration.associated
+        || next.constants != declaration.constants || next.methods.len() != members.len() {
+        return Err("authored trait header or associated contracts changed during replay".to_string());
+    }
+    next.public = declaration.public;
+    projected.items.push(a::Item::Trait(id));
+    Ok(members)
+}
 fn replay(source: &SourceReport, original: &a::Program, selected: &[usize],
     plans: &[Option<Plan>]) -> Result<a::Program, String> {
     let mut projected = a::Program::default();
@@ -1458,11 +1652,16 @@ fn replay(source: &SourceReport, original: &a::Program, selected: &[usize],
     replay_imports(source, original, &mut projected, &imports)?;
     replay_expansion_inputs(source, original, &mut projected, &expansions)?;
     let mut implementations = BTreeSet::new();
+    let mut trait_owners: BTreeSet<usize> = BTreeSet::new();
     for index in selected {
         let f = &original.functions[*index];
         let before = projected.functions.len();
         let owner = plans[*index].as_ref().unwrap().implementation;
-        let members = if let Some(owner) = owner {
+        let trait_owner = plans[*index].as_ref().unwrap().trait_owner;
+        let members = if let Some(trait_owner) = trait_owner {
+            if !trait_owners.insert(trait_owner) { continue; }
+            replay_trait_default(source, original, &mut projected, trait_owner, selected)?
+        } else if let Some(owner) = owner {
             if !implementations.insert(owner) { continue; }
             replay_implementation(source, &mut projected, &original.impls[owner], selected)?
         } else {
@@ -1472,7 +1671,8 @@ fn replay(source: &SourceReport, original: &a::Program, selected: &[usize],
             projected.items.push(a::Item::Function(before));
             vec![*index]
         };
-        replay_members(original, &mut projected, before, &members, &mut source_indices, owner.is_some())?;
+        replay_members(original, &mut projected, before, &members, &mut source_indices,
+            owner.is_some() || trait_owner.is_some())?;
     }
     crate::syntax::macros::expand(&mut projected).map_err(|_| -> String { "isolated source expansion refused".to_string() })?;
     // Exact authored extents may carry documentation includes outside function
@@ -1508,6 +1708,20 @@ fn replay(source: &SourceReport, original: &a::Program, selected: &[usize],
     for index in selected {
         let plan = plans[*index].as_ref().unwrap();
         for lookup in &plan.lookups {
+            if let Some(owner) = plan.trait_owner {
+                let declaration = &original.traits[owner];
+                if lookup.namespace == Namespace::Type && lookup.span == declaration.span
+                    && lookup.written == declaration.name && lookup.import_site.is_none()
+                    && !lookup.pattern_site && lookup.block_site.is_none() {
+                    let scope = crate::resolve::module(&resolved, &declaration.module);
+                    let actual = names.diagnostic_trace(scope, &lookup.written, Namespace::Type, lookup.span, false)
+                        .map_err(|_| -> String { "replayed trait owner lookup refused".to_string() })?;
+                    if !same_binding(lookup, actual, original, &resolved, &source_indices) {
+                        return Err("authored trait owner binding changed during replay".to_string());
+                    }
+                    continue;
+                }
+            }
             if let Some(block) = lookup.block_site {
                 let mut owner = None;
                 for id in 0usize..resolved.blocks.len() {
@@ -1814,6 +2028,14 @@ pub fn analyze(source: &SourceReport) -> Report {
                     }
                 }
             }
+        }
+        // Only a completed universal default-body check adds a new fact.
+        // Failed attempts retain the original owner refusal and dependency list;
+        // they provide neither a trait declaration nor a concrete call contract.
+        if record.status != "checked" && plans[index].as_ref().is_some_and(|plan| plan.trait_owner.is_some()) {
+            record.status = "blocked".to_string();
+            record.failure = Some(complete_context(&first, "method ownership and coherence"));
+            record.dependencies.clear();
         }
         records.push(record);
     }

@@ -1353,6 +1353,26 @@ the exact scalar trait application, and an applicable source destructor.
 Other nominal operations and method calls still require complete source
 checking.
 
+A separate certificate checks an authored trait default with an unused borrowed
+`Self` receiver. The trait must have no generic parameters, supertraits, where
+predicates or associated constants. Associated types must be plain opaque
+declarations, with no bounds, defaults or generic parameters. The complete owner
+must have unambiguous, nonoverlapping member extents and no recovery, generated
+ownership or macro producers. Other signature and body inputs use the existing
+independent subset; receiver values, associated projections and dispatch remain
+outside this certificate.
+
+Replay retains the exact trait header, all associated declarations, the selected
+method and the closing token. It removes only whole unselected method extents,
+preserves source positions and configuration, and authenticates the original
+trait-name binding again. The ordinary generic checker proves the body for rigid
+`Self`, followed by the ordinary IR checker. This proves only that individual
+default body; omitted sibling signatures are still required for whole-trait or
+implementation checking. The resulting method fact cannot enter another
+function's call or pattern dependency closure, including recursive edges.
+Unsuccessful attempts retain the previous blocked record and cause. Ordinary
+whole-source diagnostics, execution and publication refusals remain unchanged.
+
 Unloaded modules occupy their written names and poison dependent imports with
 their loader causes. A failed import with a complete tree contributes its
 ordinary aliases, including grouped and terminal `self` imports. A complete

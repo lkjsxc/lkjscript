@@ -213,6 +213,7 @@ parallel_step 1 fragment-integrity timeout --kill-after=10s 300s bash tools/frag
 parallel_step 1 match-footprint timeout --kill-after=10s 300s bash tools/match-footprint-test.sh "$check_binary"
 parallel_step 1 literal-statics timeout --kill-after=10s 300s bash tools/literal-statics-test.sh "$check_binary"
 parallel_step 1 unsafe-footprint timeout --kill-after=10s 300s bash tools/unsafe-footprint-test.sh "$check_binary"
+parallel_step 1 trait-default timeout --kill-after=10s 300s bash tools/trait-default-test.sh "$check_binary"
 parallel_step 1 query-store timeout --kill-after=10s 600s bash tools/query-store-test.sh "$check_binary"
 parallel_step 1 semantic-index-page timeout --kill-after=10s 600s bash tools/semantic-index-page-test.sh "$check_binary"
 parallel_step 1 query-publication timeout --kill-after=10s 600s bash tools/query-publication-test.sh "$check_binary"
