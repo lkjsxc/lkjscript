@@ -196,17 +196,17 @@ specimen inner_module E_UNSUPPORTED_MACRO refuse <<'LKJ'
 mod child { mod front {} pub fn value() -> i32 { front::number!() } }
 fn probe() -> i32 { child::value() }
 LKJ
-specimen outer_ordinary E_MACRO_PROVIDER boundary <<'LKJ'
+specimen outer_ordinary 42 value <<'LKJ'
 mod front {}
 mod child { pub fn value() -> i32 { front::value() } }
 fn probe() -> i32 { child::value() }
 LKJ
-specimen rooted_twin E_MACRO_PROVIDER boundary <<'LKJ'
+specimen rooted_twin 42 value <<'LKJ'
 extern crate leaf as atoms;
 use crate::atoms::twin as drop;
 fn probe() -> i32 { drop!() + drop() - 7 }
 LKJ
-specimen self_twin E_MACRO_PROVIDER boundary <<'LKJ'
+specimen self_twin 42 value <<'LKJ'
 #[macro_use] extern crate leaf as atoms;
 use self::atoms::twin as drop;
 fn probe() -> i32 { drop!() + drop() - 7 }

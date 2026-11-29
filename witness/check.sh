@@ -32,6 +32,8 @@ bash tools/declarative-macro-test.sh target/lkjscript --witness "$witness_rustc"
 # and Rust matrices supplement the native-only gate.
 bash tools/macro-provider-test.sh target/lkjscript "$witness_rustc"
 bash tools/macro-provider-dependency-test.sh target/lkjscript "$witness_rustc"
+# Complete ordinary-provider source/IR interpreter and Rust matrix stays outside the native gate.
+bash tools/provider-path-test.sh target/lkjscript "$witness_rustc"
 bash tools/macro-provider-generated-test.sh target/lkjscript "$witness_rustc"
 bash tools/macro-provider-generated-origin-test.sh target/lkjscript
 bash tools/macro-pattern-parity.sh --rust-only "$witness_rustc"

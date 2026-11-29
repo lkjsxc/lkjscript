@@ -2317,3 +2317,83 @@ progress but currently guarantees zero admissions among the 385. Shared interior
 mutation, tendril, ordinary provider paths and SIMD safety remain separate
 semantic decisions; no false target configuration or provider rewrite substitutes
 for their proofs.
+
+#### Ordinary selected-provider paths in refused roots
+
+The preceding DOM checkpoint checks two trait-default bodies per configuration,
+with 58 checked observations across all ten reports. Its 277 DOM diagnostic
+records include 219 non-`E_BLOCKED` records. The 160 import/provider records are
+not 160 independent language defects:
+
+| Root cause | Records per DOM mode | Result of ordinary provider mapping |
+| --- | ---: | --- |
+| Selected-provider ordinary paths explicitly refused | 35 | All blanket guards removed; two refused static declarations become exact unresolved imports |
+| Re-export fallout from those provider guards | 46 | All removed through existing imports and globs |
+| Unselected external dependencies | 58 | Unchanged: tendril 26, selectors 15, log eight, cssparser five, and four other single imports |
+| Unavailable ordinary standard-library declarations | 15 | Unchanged: Cow/Borrowed 11; IntoIter, Deref, VecDeque and Rev one each |
+| Unavailable SIMD imports | 6 | Unchanged |
+
+The general mechanism is ordinary traversal into already mounted selected crate
+roots. The defining input graph supplies each caller's external aliases; existing
+module, type/value, visibility and import rules supply the declarations. In the
+DOM stack, html5ever's `pub use markup5ever::*` and markup5ever's web-atoms exports
+now participate in that traversal. No provider source or partial-check certificate
+changes. The two still-refused names are `web_atoms::C1_REPLACEMENTS` and
+`web_atoms::NAMED_ENTITIES`, not fabricated immutable values.
+
+| Root | Mode | Ordinary diagnostic records before → after | Checked rows before → after | Ordered rows |
+| --- | --- | ---: | ---: | ---: |
+| Sōzu bin | off | 830 → 921 | 9 → 9 | 631 |
+| Sōzu bin | on | 832 → 923 | 9 → 9 | 631 |
+| Sōzu lib | off/on | 1,158 → 1,218 | 10 → 10 | 1,246 |
+| nom | off/on | 45 → 45 | 8 → 8 | 660 |
+| DOM | off/on | 277 → 198 | 2 → 2 | 685 |
+| selectors | off | 117 → 117 | 0 → 0 | 348 |
+| selectors | on | 119 → 119 | 0 → 0 | 348 |
+
+All 58 prior complete checked objects and 7,140 ordered identities are preserved.
+There are no newly checked rows. DOM retains all 685 item statuses per mode;
+681 complete objects are unchanged and four blocked objects carry a different
+retained refusal cause, with unchanged reasons and dependency lists. Its tombstones fall from 366 to 338. All non-import diagnostic
+records retain their exact bytes, including unsafe, shared-interior-mutation,
+ambient-I/O and opaque-producer refusals. nom and selectors retain their complete
+catalogs and ordinary diagnostics. The full roots still return failure without
+executing or publishing an image.
+
+Sōzu's larger diagnostic counts expose declaration-level detail: bin replaces 12
+blanket guards with 103 unresolved leaf imports; lib removes 18 blanket guards
+and 15 downstream imports while exposing 93 unresolved leaves. Most newly named
+members lie behind refused/generated command-provider declarations and the
+missing generated protocol module. These are emitted records, not unique missing
+features; different leaves of one grouped use have distinct messages where the
+old blanket guard had one identical record.
+
+Compiler lesson: imports are hoisted, so external fallback must wait for a strong
+ordinary alias even when that alias appears later in source order. An initial
+candidate accepted an external-only name left behind by an earlier glob and
+falsely rejected its explicit-import twin. The baseline and Rust controls exposed
+both errors. The source-level shadow probe now only defers selection; the ordinary
+resolver remains the binding authority. Both import orders, block scopes and
+absolute-path twins are covered. Private extern visibility, macro/value twins,
+generic/local shadows and the existing weak-binding boundary remain distinct.
+
+The focused native source/IR suite is part of `tools/check.sh` with a five-minute
+watchdog; its full interpreter and Rust matrix is in `witness/check.sh`. Exact
+partial-report controls retain a checked independent function while refusing a
+provider-dependent replay and a poisoned local alias. Refused source cannot
+publish IR or an executable, or execute even an independent requested entry. A
+promoted blocked row and a swapped report fail the independent catalog verifier.
+
+The native suite passes 55 cases / 186 source-IR routes in 127.069 seconds.
+The full matrix passes 372 native/interpreter routes, 152 Rust values, 52 shared
+Rust refusals and 16 separately classified boundary values in 211.208 seconds.
+All 20 focused handoff suites pass in 950.573 seconds with two workers; the
+current-source bootstrap reaches two byte-identical generations, and the census
+compiler is identical to generation two. The full integration gate remains with
+the lead.
+
+The next unchanged-source work should measure explicit dependency selections and
+ordinary library requirements before extending partial certificates. Missing
+inputs, borrowed library contracts, inert composite data and intentional effect
+refusals remain separate mechanisms; no whole-root admission forecast follows
+from this import reduction.

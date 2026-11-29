@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Selected providers expose macro imports while ordinary namespace twins remain explicit.
+# Selected providers expose macro imports with independently resolved ordinary twins.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 compiler=
@@ -76,7 +76,7 @@ LKJ
 specimen private_module_reexport 42 value <<'LKJ'
 use chosen::through_private; fn probe() -> i32 { through_private!() }
 LKJ
-specimen provider_glob E_MACRO_PROVIDER boundary <<'LKJ'
+specimen provider_glob 42 value <<'LKJ'
 use chosen::*;
 fn probe() -> i32 { number!() }
 LKJ
@@ -84,13 +84,13 @@ specimen provider_module_alias E_MACRO_PROVIDER boundary <<'LKJ'
 use chosen as renamed;
 fn probe() -> i32 { renamed::number!() }
 LKJ
-specimen public_twin E_MACRO_PROVIDER boundary <<'LKJ'
+specimen public_twin 42 value <<'LKJ'
 use chosen::twin; fn probe() -> i32 { twin() + twin!() }
 LKJ
-specimen public_twin_prelude_alias E_MACRO_PROVIDER boundary <<'LKJ'
+specimen public_twin_prelude_alias 42 value <<'LKJ'
 use chosen::twin as drop; fn probe() -> i32 { drop() + drop!() }
 LKJ
-specimen unused_public_twin E_MACRO_PROVIDER boundary <<'LKJ'
+specimen unused_public_twin 42 value <<'LKJ'
 use chosen::twin; fn probe() -> i32 { twin!() + 40 }
 LKJ
 specimen private_twin 42 value <<'LKJ'

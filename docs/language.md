@@ -1745,15 +1745,38 @@ explicit absolute or `crate::` paths disambiguate those cases. Built-in macro
 names remain reserved.
 
 Provider selection, expansion, checked admission and execution are separate.
-Direct external globs, module-alias imports, and accessible ordinary type/value
-twins of an external macro import remain ordinary-provider refusals. Same-crate
-ordinary imports remain available. Ordinary external aliases refuse before
-primitive or standard-prelude fallback, including aliases such as `core`,
-`alloc` or `u8`, inside consumers and providers alike. Generated `$crate`
-paths can reach checked ordinary items in their defining crate. The crate name
-and alias `std` are reserved on every selected root and dependency edge because
-this interface does not replace the implicit standard crate or prelude.
-Source selection never runs build scripts or reads an ambient `OUT_DIR`.
+Ordinary qualified paths traverse the selected root's existing declarations with
+the same type/value namespaces, visibility, generic rules and checked IR as local
+modules. Direct-root globs, public re-export chains, aliases of real submodules,
+and accessible ordinary twins of imported macros use that same traversal.
+Private ordinary twins remain absent when an exported macro alone is visible.
+Provider-owned paths use only that owner's selected dependency aliases; a
+consumer alias cannot supply an unselected dependency. Authored private extern
+bindings also support ordinary `crate::ALIAS`, root `self::ALIAS` and
+`super::ALIAS` reaching the root, with their usual crate-local visibility.
+
+Imports are hoisted: a later strong type/module alias is resolved before an
+external fallback can populate dependent imports or globs. Otherwise an early
+glob could retain names from the wrong module. Explicit absolute paths select the
+external input even when a local alias has the same spelling. Failed authored
+extern bindings remain unavailable. A selected alias never falls through to a
+primitive or standard-library member when that provider member is missing,
+including aliases such as `core`, `alloc` or `u8`.
+
+An entire selected root has no authored Module declaration to import under a new
+ordinary alias; `use ALIAS as other` and grouped `self` variants remain located
+refusals. Renaming a provider submodule onto that same external alias also remains
+an unresolved-import boundary; choose a different alias. Weak/glob/generated
+alias collisions retain the preceding explicit boundary. Partial-item replay
+still requires exact selected inputs and lookup reads; mounted scope names alone
+do not supply a provider selection or admit a provider-dependent item.
+
+Generated `$crate` paths can reach checked ordinary items in their defining
+crate. The crate name and alias `std` remain reserved on every selected root and
+dependency edge because this interface does not replace the implicit standard
+crate or prelude. Source selection never runs build scripts or reads an ambient
+`OUT_DIR`; unsafe operations, shared interior mutation and ambient effects keep
+their existing refusals.
 
 Use these selectors with source `check`, `build` without `--index`, `run`,
 `ir`, `authority` or `residual`. Every selected source and expanded call still

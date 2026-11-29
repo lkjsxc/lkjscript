@@ -602,26 +602,86 @@ impl<'a> Resolver<'a> {
             owner = self.import_scopes.parent(owner)?;
         }
     }
+    fn provider_root(&self, module: ModuleId, name: &str, declared: bool, span: Span)
+        -> Result<Option<ModuleId>> {
+        let Some(index) = crate::syntax::macros::imports::selected_provider(self.program, module, name)
+            else { return Ok(None); };
+        let provider = &self.program.macro_providers[index];
+        let owner = self.program.scopes[module].crate_root;
+        let (authored, failed) = if owner == 0usize {
+            (provider.declaration.is_some(), provider.declaration_failed)
+        } else {
+            let caller = self.program.macro_providers.iter().position(|entry| entry.root == Some(owner)).unwrap();
+            let edge = self.program.macro_providers[caller].input.dependencies.iter()
+                .position(|edge| edge.alias == name).unwrap();
+            let declaration = &self.program.macro_providers[caller].dependency_declarations[edge];
+            (declaration.span.is_some(), declaration.failed)
+        };
+        if declared && !authored { return Ok(None); }
+        if failed || provider.root.is_none() {
+            return Err(Diagnostic::new(span, "E_MACRO_PROVIDER",
+                "selected macro provider binding is unavailable"));
+        }
+        Ok(provider.root)
+    }
+    /// External roots are selected by the caller's explicit input graph. They
+    /// reuse ordinary module traversal, but are not synthetic source modules.
     fn provider_ordinary_path(&self, scope: ModuleId, path: &str, parts: &[String],
-        namespace: Namespace, span: Span, reads: &mut Option<Vec<LookupRead>>) -> Result<()> {
-        if self.program.macro_providers.is_empty() { return Ok(()); }
+        namespace: Namespace, span: Span, reads: &mut Option<Vec<LookupRead>>)
+        -> Result<Option<(ModuleId, usize)>> {
+        if self.program.macro_providers.is_empty() || parts.is_empty() { return Ok(None); }
+        let from = module_scope(self.program, scope);
+        let mut current = from;
         let absolute = path.starts_with("::");
-        let first = if absolute { 1usize } else { 0usize };
-        let Some(name) = parts.get(first) else { return Ok(()); };
+        let mut first = if absolute { 1usize } else { 0usize };
+        let mut declared = false;
+        if !absolute {
+            if parts[0] == "crate" {
+                current = self.program.scopes[from].crate_root; first = 1usize; declared = true;
+            } else if parts[0] == "self" {
+                first = 1usize; declared = true;
+            } else if parts[0] == "super" {
+                while first < parts.len() && parts[first] == "super" {
+                    current = self.program.scopes[current].parent
+                        .ok_or_else(|| Diagnostic::new(span, "E_NAME", "super has no parent module"))?;
+                    first += 1usize;
+                }
+                declared = true;
+            } else if parts[0].starts_with("$macro_provider") {
+                if let Some(root) = self.modules.get(&parts[0]).copied().filter(|root|
+                    self.program.macro_providers.iter().any(|provider| provider.root == Some(*root))) {
+                    current = root; first = 1usize; declared = true;
+                }
+            }
+        }
+        let Some(name) = parts.get(first) else { return Ok(None); };
         if (parts.len() == first + 1usize && namespace == Namespace::Value)
-            || crate::syntax::macros::imports::selected_provider(self.program,
-                module_scope(self.program, scope), name).is_none() { return Ok(()); }
-        if !absolute && self.lexical_path_reads(scope, name, Namespace::Type, span, reads).is_some() {
-            if crate::syntax::macros::imports::weak_external_shadow(self.program, scope, name, span)? {
+            || (declared && current != self.program.scopes[current].crate_root)
+            || crate::syntax::macros::imports::selected_provider(self.program, current, name).is_none() {
+            return Ok(None);
+        }
+        if declared {
+            if self.path_read(current, name, Namespace::Type, reads).is_some() { return Ok(None); }
+        } else if !absolute {
+            let ordinary = self.lexical_path_reads(scope, name, Namespace::Type, span, reads);
+            let shadow = crate::syntax::macros::imports::external_shadow(self.program, scope, name, span)?;
+            if shadow == Some(true) {
                 return Err(Diagnostic::new(span, "E_MACRO_PROVIDER",
                     "relative external alias with a glob or generated binding is not implemented; use an explicit crate or absolute path"));
             }
-            return Ok(());
+            if ordinary.is_some() { return Ok(None); }
+            if shadow.is_some() {
+                // Imports are hoisted. Wait for the ordinary alias rather than
+                // leaving external members behind when a later pass selects it.
+                return Err(Diagnostic::new(span, "E_MACRO_PROVIDER",
+                    "external alias depends on an unresolved ordinary import"));
+            }
         }
-        // These inputs currently expose only macros. Falling through to a
-        // primitive/prelude name would silently select a different source crate.
-        Err(Diagnostic::new(span, "E_MACRO_PROVIDER",
-            "ordinary paths through a selected macro provider are not implemented"))
+        let Some(root) = self.provider_root(current, name, declared, span)? else { return Ok(None); };
+        if declared && !visible(self.program, current, Visibility::Private, from) {
+            return Err(Diagnostic::new(span, "E_PRIVACY", "external crate binding is private"));
+        }
+        Ok(Some((root, first + 1usize)))
     }
     fn path(
         &self,
@@ -655,16 +715,18 @@ impl<'a> Resolver<'a> {
             if reads.is_some() { self.lexical_path_reads(scope, parts[0].as_str(), first_namespace, span, reads); }
             return Ok(Some(Resolved::intrinsic(path.to_string())));
         }
-        self.provider_ordinary_path(scope, path, &parts, namespace, span, reads)?;
-        if let Some(limit) = self.primitive_limit(scope, path, &parts, namespace, span)? {
-            return Ok(Some(limit));
+        let provider = self.provider_ordinary_path(scope, path, &parts, namespace, span, reads)?;
+        if provider.is_none() {
+            if let Some(limit) = self.primitive_limit(scope, path, &parts, namespace, span)? {
+                return Ok(Some(limit));
+            }
         }
-        if namespace == Namespace::Value && scalar_size_path(path)
+        if provider.is_none() && namespace == Namespace::Value && scalar_size_path(path)
             && (path.starts_with("::")
                 || self.lexical_path_reads(scope, parts[0].as_str(), Namespace::Type, span, reads).is_none()) {
             return Ok(Some(Resolved::intrinsic(SCALAR_SIZE_OF.to_string())));
         }
-        if matches!(
+        if provider.is_none() && matches!(
             path,
             "std::mem::replace"
                 | "std::fmt::__lkjscript_invoke"
@@ -682,7 +744,13 @@ impl<'a> Resolver<'a> {
         let mut at = 0;
         let mut current = module_scope(self.program, scope);
         let mut rooted = false;
-        if parts[0].as_str() == "crate" {
+        if let Some((root, consumed)) = provider {
+            current = root; at = consumed; rooted = true;
+            if at == parts.len() {
+                return Err(Diagnostic::new(span, "E_MACRO_PROVIDER",
+                    "importing a selected provider root as an ordinary module is not implemented"));
+            }
+        } else if parts[0].as_str() == "crate" {
             current = self.program.scopes[current].crate_root;
             at = 1;
             rooted = true;
@@ -1088,8 +1156,10 @@ impl<'a> Resolver<'a> {
         entries
     }
     fn module_anchor(&self, scope: ModuleId, path: &str, span: Span) -> Result<Option<ModuleId>> {
-        if !self.program.macro_providers.is_empty() {
-            self.provider_ordinary_path(scope, path, &path_parts(path), Namespace::Type, span, &mut None)?;
+        let parts = path_parts(path);
+        if let Some((root, consumed)) = self.provider_ordinary_path(scope, path, &parts,
+            Namespace::Type, span, &mut None)? {
+            if consumed == parts.len() { return Ok(Some(root)); }
         }
         let module = module_scope(self.program, scope);
         if path == "crate" {
@@ -1126,22 +1196,6 @@ impl<'a> Resolver<'a> {
         let scope = self.import_scopes.import_owner(&import, module);
         let mut changed = false;
         let macro_found = crate::syntax::macros::imports::imported(self.program, index)?;
-        if macro_found {
-            if let Some(path) = crate::syntax::macros::imports::provider_path(self.program, index)? {
-                // Macro-only imports may use the selected external namespace.
-                // Accessible ordinary twins still need the ordinary provider contract.
-                for slot in 0usize..2usize {
-                    let ns = if slot == 0usize { Namespace::Type } else { Namespace::Value };
-                    match self.path(scope, &path, ns, import.span, false) {
-                        Ok(Some(_)) => return Err(Diagnostic::new(import.span, "E_MACRO_PROVIDER",
-                            "ordinary paths through a selected macro provider are not implemented")),
-                        Err(problem) if problem.code != "E_PRIVACY" => return Err(problem),
-                        _ => (),
-                    }
-                }
-                return Ok((false, true));
-            }
-        }
         if import.glob {
             let mut target = self.module_anchor(scope, &import.path, import.span)?;
             let mut enum_target: Option<(usize, Binding)> = None;

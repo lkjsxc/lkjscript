@@ -196,6 +196,7 @@ parallel_step 1 declarative-macros timeout --kill-after=10s 600s bash tools/decl
 # matrices. The four macro-import configurations use a two-worker test pool.
 parallel_step 2 macro-providers timeout --kill-after=10s 600s env LKJSCRIPT_MACRO_IMPORT_JOBS=2 bash tools/macro-provider-test.sh "$check_binary" --native
 parallel_step 1 macro-provider-dependencies timeout --kill-after=10s 600s bash tools/macro-provider-dependency-test.sh "$check_binary"
+parallel_step 1 provider-paths timeout --kill-after=10s 300s bash tools/provider-path-test.sh "$check_binary"
 parallel_step 1 macro-provider-generated timeout --kill-after=10s 600s bash tools/macro-provider-generated-test.sh "$check_binary"
 parallel_step 1 macro-provider-generated-origins timeout --kill-after=10s 600s bash tools/macro-provider-generated-origin-test.sh "$check_binary"
 parallel_step 1 module-path timeout --kill-after=10s 600s bash tools/module-path-test.sh "$check_binary"
