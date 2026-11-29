@@ -1,6 +1,7 @@
 //! Non-authorizing item facts for a source closure which already refused.
 //! A recovered arena is never admitted. Independently complete item closures
 //! are replayed from the exact loaded text and checked normally.
+mod blockers;
 use crate::ast as a;
 use crate::diagnostics::Recovery;
 use crate::generics::TraitIdentity;
@@ -1238,37 +1239,40 @@ impl<'a> Inspector<'a> {
         plan.structural = true;
         Ok(())
     }
-    fn expansions(&self, function: &a::Function, plan: &mut Plan) -> Result<(), Failure> {
+    fn expansion(&self, function: &a::Function, call: usize, plan: &mut Plan) -> Result<(), Failure> {
         let scope = crate::resolve::module(self.program, &function.module);
         let crate_root = self.program.scopes[scope].crate_root;
-        for (call, invocation) in self.program.macro_invocations.iter().enumerate() {
-            if invocation.parent.is_some() || !contains(function.span, invocation.span) { continue; }
-            if !matches!(invocation.position, a::macros::MacroPosition::Expression | a::macros::MacroPosition::Pattern)
-                || invocation.name.contains("::") || invocation.scope != scope
-                || !self.program.macro_providers.is_empty() {
-                return Err(self.boundary("macro selection has nonlocal or item dependencies"));
-            }
-            for failure in self.failures {
-                if global(failure) || (failure.scope < self.program.scopes.len()
-                    && self.program.scopes[failure.scope].crate_root == crate_root
-                    && (failure.namespace && failure.block.is_none()
-                        || failure.kind == "macro definition" && failure.names.contains(&invocation.name))) {
-                    return Err(Failure { cause: located(self.program, failure.diagnostic.clone()),
-                        reason: "macro selection depends on refused source".to_string() });
-                }
-            }
-            let Some(index) = self.program.macro_expansions.iter().position(|origin| origin.invocation == call) else {
-                return Err(self.boundary("macro invocation has no complete expansion"));
-            };
-            let origin = &self.program.macro_expansions[index];
-            let definition = &self.program.macro_definitions[origin.definition];
-            if definition.exported || definition.scope != scope || definition.span.file != function.span.file
-                || self.program.macro_expansions.iter().any(|nested| nested.parent == Some(index)) {
-                return Err(self.boundary("macro expansion has external or nested producer dependencies"));
-            }
-            if let Some(refusal) = self.overlap(definition.span) { return Err(refusal); }
-            plan.expansions.push(index);
+        let invocation = &self.program.macro_invocations[call];
+        if invocation.parent.is_some() || !contains(function.span, invocation.span) { return Ok(()); }
+        if !matches!(invocation.position, a::macros::MacroPosition::Expression | a::macros::MacroPosition::Pattern)
+            || invocation.name.contains("::") || invocation.scope != scope
+            || !self.program.macro_providers.is_empty() {
+            return Err(self.boundary("macro selection has nonlocal or item dependencies"));
         }
+        for failure in self.failures {
+            if global(failure) || (failure.scope < self.program.scopes.len()
+                && self.program.scopes[failure.scope].crate_root == crate_root
+                && (failure.namespace && failure.block.is_none()
+                    || failure.kind == "macro definition" && failure.names.contains(&invocation.name))) {
+                return Err(Failure { cause: located(self.program, failure.diagnostic.clone()),
+                    reason: "macro selection depends on refused source".to_string() });
+            }
+        }
+        let Some(index) = self.program.macro_expansions.iter().position(|origin| origin.invocation == call) else {
+            return Err(self.boundary("macro invocation has no complete expansion"));
+        };
+        let origin = &self.program.macro_expansions[index];
+        let definition = &self.program.macro_definitions[origin.definition];
+        if definition.exported || definition.scope != scope || definition.span.file != function.span.file
+            || self.program.macro_expansions.iter().any(|nested| nested.parent == Some(index)) {
+            return Err(self.boundary("macro expansion has external or nested producer dependencies"));
+        }
+        if let Some(refusal) = self.overlap(definition.span) { return Err(refusal); }
+        plan.expansions.push(index);
+        Ok(())
+    }
+    fn expansions(&self, function: &a::Function, plan: &mut Plan) -> Result<(), Failure> {
+        for call in 0usize..self.program.macro_invocations.len() { self.expansion(function, call, plan)?; }
         Ok(())
     }
     // This certifies one universal default body, not the whole trait declaration.
@@ -2256,7 +2260,7 @@ fn finish(program: &a::Program, records: Vec<Record>, failures: &[Recovery], pro
     out.extend_from_slice(b"]}");
     Report { text: String::from_utf8(out).unwrap(), checked, blocked, rejected, problems }
 }
-fn blocked_declarations(program: &a::Program, problem: a::Diagnostic, failures: &[Recovery]) -> Report {
+fn blocked_declarations(program: &a::Program, problem: a::Diagnostic, failures: &[Recovery], measurement: bool) -> Report {
     let problem = located(program, problem);
     let mut records = Vec::new();
     for index in 0usize..program.functions.len() {
@@ -2266,9 +2270,14 @@ fn blocked_declarations(program: &a::Program, problem: a::Diagnostic, failures: 
                 dependencies: Vec::new() });
         }
     }
-    finish(program, records, failures, vec![problem])
+    let observed = if measurement { blockers::unavailable(program, &records) } else { String::new() };
+    let mut report = finish(program, records, failures, vec![problem]);
+    if measurement { report.text.push('\n'); report.text.push_str(&observed); }
+    report
 }
-pub fn analyze(source: &SourceReport) -> Report {
+pub fn analyze(source: &SourceReport) -> Report { analyze_mode(source, false) }
+pub fn measure(source: &SourceReport) -> Report { analyze_mode(source, true) }
+fn analyze_mode(source: &SourceReport, measurement: bool) -> Report {
     if source.diagnostics.is_empty() { return finish(&source.program, Vec::new(), &source.recovery, Vec::new()); }
     let mut program = source.program.clone();
     crate::resolve::bind_lexical_scopes(&mut program);
@@ -2278,7 +2287,7 @@ pub fn analyze(source: &SourceReport) -> Report {
     let (resolver, imported) = match Resolver::partial_catalog(&program) {
         Ok(value) => value,
         Err(problem) => {
-            return blocked_declarations(&program, problem, &failures);
+            return blocked_declarations(&program, problem, &failures, measurement);
         }
     };
     for (_, problem) in &imported { append_problem(&mut problems, located(&program, problem.clone())); }
@@ -2376,5 +2385,8 @@ pub fn analyze(source: &SourceReport) -> Report {
             if !source.diagnostics.contains(&failure.cause) { append_problem(&mut problems, failure.cause.clone()); }
         }
     }
-    finish(&program, records, &failures, problems)
+    let observed = if measurement { blockers::measure(&inspector, &records) } else { String::new() };
+    let mut report = finish(&program, records, &failures, problems);
+    if measurement { report.text.push('\n'); report.text.push_str(&observed); }
+    report
 }

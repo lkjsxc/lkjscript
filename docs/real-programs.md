@@ -2696,3 +2696,89 @@ provenance checks pass in **56.45** and **119.02 seconds**, and the touched
 including the alternate frozen baseline producer, passes **all 20 suites in
 584.874 seconds**. Broad conformance passes **2,612 cases / 5,222 route checks**,
 with **two pending**, in **343.845 seconds**. Lead owns the full integration gate.
+
+## Independent blocker-set measurement
+
+`check --blocker-sets` appends a non-authorizing `LKJSCRIPT_BLOCKER_SETS`
+JSON envelope after a refused source check's ordinary `LKJSCRIPT_ITEMS` report.
+The ordinary analysis finishes first. Its statuses, first causes/reasons,
+dependencies, diagnostic streams and tombstones are unchanged. The flag is
+accepted only by source `check`; it grants no IR, execution, publication or edit
+authority. Successful ordinary source checks stay silent.
+
+The observer uses fresh probe contexts and visits independent signature inputs,
+generic bounds, where predicates, statement/expression siblings, authenticated
+nominal/trait declarations, exact macro invocation sites and transitive function
+calls. Coherence observations retain every applicable refused producer at the
+selected trait/receiver boundary. It never follows a binding guessed through a
+poisoned namespace. Every unsupported or opaque path has a located unknown
+frontier; failed body-only and whole-trait certificates remain alternatives,
+not jointly required language changes. A failed probe's temporary parameters,
+receiver facts and declaration-visitation state never enter a later probe or
+ordinary replay.
+
+First-cause provenance and semantic cause normalization are separate. An
+inspector's `complete context required` refusal can carry the unrelated root
+first diagnostic; its actual detail determines the normalized category. This
+prevents where-clause or type boundaries from being mislabeled `extern`,
+`unsafe`, `RefCell` or `no_std` merely because the root first refused there.
+
+Regenerate the ten-report table and machine-readable sets in one command:
+
+```sh
+node tools/blocker-sets.mjs target/lkjscript \
+  /home/coder/.local/state/crew-m3/reports/lkjscript-trait-contract/census/accepted-after \
+  /home/coder/.local/state/crew-m3/reports/lkjscript-blocker-sets/NEW_CAPTURE \
+  --input-root /home/coder/workspace/lkjscript-blocker-sets-20261129/target/blocker-census-inputs
+```
+
+The explicit input root contains the unchanged sozu, nom, dom and selectors
+trees restored after cleanup of their older worktree. Every relative path and
+SHA-256 still has to match the historical baseline. Original command bytes and
+logical root identities remain fixed; input manifests record the physical
+working-directory mapping separately. Duplicate root names are refused.
+Authenticated backup trees survive under
+/home/coder/.local/state/crew-m3/reports/lkjscript-derive-hash/census/accepted-after/input-files.
+The recovery proof is beside the report in input-recovery.json.
+
+For a later language slice, append `--current` to the same command. It still
+requires exact flag-off/on parity and identical pinned inputs, but records
+historical output changes instead of rejecting them. Omit it for this slice's
+strict accepted-baseline control.
+
+The output directory must be new. The baseline's exact command selectors,
+working directories and historical library path are reused; all source,
+provider, generated and library bytes are checked against its input manifest
+before and after capture. Both flag-off and flag-on raw item catalogs and
+ordinary diagnostic bytes must equal the baseline. Timing/resource stats are
+separate observations, not compared bytes. Every mode-on row must keep its exact
+first cause, reason and verdict. The command fails on an altered input, changed
+ordinary report, missing measurement or reordered row.
+
+Saved witnesses can be re-aggregated with `node tools/blocker-sets.mjs --rerank CAPTURE_DIRECTORY`; this changes neither raw capture nor verification evidence. The aggregation tool digest is recorded.
+
+The output contains `report.md`, `blocker-sets.json`, `ranking.json`, `incidence.json`, full paired
+captures, controls and input manifests. JSON witnesses retain located details,
+contract owners and actual diagnostics; row objects reference deduplicated
+witnesses and include every normalized blocker and unknown frontier. Rankings
+include all single causes and all pairs with additional observed payoff. A
+pair's combined count includes its two singleton cohorts; its exact-pair count
+counts only rows requiring both observed causes. Report root/mode/anchor rows
+behind the top five entries rather than treating configuration duplicates as
+unique authored functions.
+
+Only a singleton/pair inventory with **no unknown frontier** is a closed
+inspection candidate. Open singleton/pair cohorts are listed separately and
+bound possible payoff within those cohorts only; they do not promise admission.
+Actual admission requires a later ordinary compiler run on unchanged source.
+The measurement mode itself admits zero new rows. Cause incidence is separately
+ranked across all blocked sets, once per root/mode/row; it identifies inspection
+and source frontiers without treating their overlapping counts as admissions.
+An open pair cohort alone does not select a language slice.
+
+`node tools/blocker-sets-test.mjs COMPILER BASELINE_COMPILER` exercises raw
+baseline/off/on parity in both source configurations, independent siblings,
+transitive callees, multiple coherence producers, exact trait attribution and
+negative overcount controls. Node is an optional capture/aggregation host,
+not a compiler/bootstrap dependency. The census stays outside `tools/check.sh`;
+its runtime and observation volume depend on the selected refused program.
