@@ -2782,3 +2782,97 @@ transitive callees, multiple coherence producers, exact trait attribution and
 negative overcount controls. Node is an optional capture/aggregation host,
 not a compiler/bootstrap dependency. The census stays outside `tools/check.sh`;
 its runtime and observation volume depend on the selected refused program.
+
+## Pure standard values and capabilities
+
+[Ordinary standard values](language.md#standard-values-beside-capabilities) now
+separate Duration, numeric IP/socket addresses, Error/ErrorKind/Result and the
+borrowed IoSlice view from clocks, socket handles, files and inherited I/O.
+These are checked library declarations, with no new IR privilege or runtime
+operation. The operation and its owned capability determine authority; importing
+a namespace grants nothing. Genuine namespace and Error type aliases preserve
+the specific ambient refusal, while unrelated user types retain their meaning.
+
+The paired reference is the trait-contract accepted-after census. It contains
+**60 checked complete objects**, including the two selectors/on hash methods;
+the earlier 58-object derive-hash baseline is not substituted. The final frozen
+producer gives the following counts; capture takes 40.577 seconds.
+
+| Root/mode | Ordinary records before → after | Exact removed / added | Checked before → after | Rows before → after |
+| --- | ---: | ---: | ---: | ---: |
+| Sōzu bin/off | 911 → 867 | 53 / 9 | 9 → 9 | 649 → 657 |
+| Sōzu bin/on | 913 → 869 | 53 / 9 | 9 → 9 | 649 → 657 |
+| Sōzu lib/off | 1,198 → 1,123 | 88 / 13 | 10 → 12 | 1,267 → 1,283 |
+| Sōzu lib/on | 1,198 → 1,123 | 88 / 13 | 10 → 12 | 1,267 → 1,283 |
+| nom/off | 45 → 45 | 0 / 0 | 8 → 8 | 661 → 661 |
+| nom/on | 45 → 45 | 0 / 0 | 8 → 8 | 661 → 661 |
+| DOM/off | 183 → 183 | 5 / 5 | 2 → 2 | 696 → 696 |
+| DOM/on | 183 → 183 | 5 / 5 | 2 → 2 | 696 → 696 |
+| selectors/off | 111 → 111 | 0 / 0 | 0 → 0 | 355 → 355 |
+| selectors/on | 113 → 113 | 0 / 0 | 2 → 2 | 355 → 355 |
+| **Total** | **4,900 → 4,662** | **292 / 54** | **60 → 64** | **7,256 → 7,304** |
+
+This is a **net reduction of 238 records**. The exact multiset comparison removes
+292 old records and adds 54 as checking reaches later boundaries. No diagnostic
+normalization is used. All 60 prior checked raw objects are byte-identical.
+All 7,256 previous identities, anchors, extents and relative order survive:
+7,100 complete raw objects are unchanged, 152 remain blocked with changed records,
+and four become checked. The 48 new rows are all blocked inventory; all ten
+rejected-body counts remain zero. Tombstones change from 5,471 to 5,406.
+
+The new checked observations are the unchanged Sōzu library trait defaults
+socket::socket_wants_write (lib/src/socket.lkj:52, returns false) and
+socket::socket_close (line 55, empty body), each in both debug modes. These do
+not establish complete socket contracts or authorize I/O. No whole root is
+admitted. Other rows reach their existing extern, dyn, unsafe, generated-macro,
+thread_local or clock dependencies after the value refusal disappears.
+DOM's equal record count does not imply equal bytes: its namespace io refusals
+move to the specific Write member, and canonical Instant::now calls receive
+located capability refusals. nom and selectors keep exact ordinary streams.
+
+The ten frozen command records, argument order, provider bindings and generated
+inputs are unchanged. Ambient OUT_DIR is absent. After shared target cleanup
+removed the original census cwd directories, the lead directed a relocation
+inside the assigned worktree. All 736 source/provider/generated entries were
+restored from retained authenticated snapshots and checked against the original
+manifest before execution. The actual cwd map is explicit; the saved frozen
+commands retain the original paths. The unchanged DOM benchmark-only test-pages
+symlink has a removed external referent, is not consumed by the selected library
+root, and makes no benchmark-byte claim. The ordinary root test-pages files
+remain hashed regular inputs. Private reports/lkjscript-std-values/census holds
+the complete streams, raw object comparisons, source snapshots, execution map,
+compiler/source/library identities and reproduction scripts.
+
+The [48 focused controls](../tests/conformance/std_values) pass 192 source
+native/interpreter routes in both debug configurations, 42 IR exports, 72
+ordinary IR values, 12 located traps, 54 exact refusal observations and four
+empty-authority closures. The required suite takes **125.954 seconds**, within
+its 300-second watchdog. Four Rust opt0/opt3 suites agree on 72 ordinary values,
+12 traps, eight shared borrow refusals, four ordinary namespace-collision
+refusals and 96 explicitly classified Rust-accepted lkjscript boundaries.
+The complete optional matrix takes **131.337 seconds**. Default embedded-library
+execution also passes the ErrorKind/Simple/Custom padding control on both engines.
+Optional Rust comparisons remain in witness/check.sh.
+
+The final stored-seed bootstrap reaches byte identity in **229.63 seconds**.
+The complete handoff attempt passed 20 of 22 suites, including alternate-producer
+byte identity. Two fixtures needed updates: normalized-self refusal coverage now
+uses fs, while the former io collision is an exact ordinary E_NAME/Rust control;
+independent debug doc histories now use separate disposable stores so library
+growth cannot evict another scenario's pinned locator. Assertions and production
+retention semantics are unchanged. On the final frozen producer, partial-check
+passes 36 source/IR routes and 116 refusals in **85.57 seconds**; attributes-cfg
+passes all four 140-case matrices, 98 parser controls and its documentation,
+history, reuse and checked-edit controls in **475.87 seconds**. The lead accepted
+these affected-suite replays instead of another full handoff run and owns the
+full integration gate.
+
+Duration totals requiring u128, f32 methods, IPv6 u128 conversions and general
+source arithmetic operators remain explicit representation/contracts work.
+Error constructors accept closed text inputs, not arbitrary boxed errors.
+Borrowed IoSlice carries ordinary loan rules and supplies no descriptor or
+foreign layout. The first next pure-value addition is
+Error::from_raw_os_error(i32), for which this census has no ordinary diagnostic
+record. Later value work can investigate IoSliceMut and ToString contracts after
+refreshing complete blocker sets. Clock, socket and I/O-trait support remains
+explicit authority design rather than a module-name exception.

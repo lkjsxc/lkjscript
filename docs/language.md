@@ -1780,6 +1780,8 @@ module. Arbitrary boxed error objects, error chains/downcasts and explicit raw-O
 error construction are not implemented. `raw_os_error()` returns `None` for
 the implemented kind/text values; `last_os_error()` remains effectful and refused.
 There is no eager formatting of arbitrary `Display` objects into an error.
+ErrorKind and kind-only Error messages display without padding; custom text uses
+String formatting.
 
 IPv4 parsing rejects leading zeroes and signs. IPv6 parsing admits at most one
 `::`, requires it to replace at least one segment, and permits a dotted IPv4
