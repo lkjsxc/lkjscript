@@ -4930,6 +4930,7 @@ impl Builder<'_, '_> {
             _ => {
                 let mut candidates: Vec<(usize, BTreeMap<String, usize>, BTreeMap<String, usize>)> = Vec::new();
                 let mut inherent_candidates: Vec<(usize, BTreeMap<String, usize>, BTreeMap<String, usize>)> = Vec::new();
+                let mut library_fallback = Vec::new();
                 let mut unavailable_trait = false;
                 let mut private_trait = false;
                 let mut prerequisite_problem = None;
@@ -4980,7 +4981,9 @@ impl Builder<'_, '_> {
                                         prerequisite_problem.get_or_insert(problem);
                                         continue;
                                     }
-                                    if im.trait_ty.is_none() {
+                                    if methods::library_fallback(self.compiler.source, index, name) {
+                                        library_fallback.push((*method, inputs, application));
+                                    } else if im.trait_ty.is_none() {
                                         inherent_candidates.push((*method, inputs, application));
                                     } else {
                                         candidates.push((*method, inputs, application));
@@ -4992,6 +4995,8 @@ impl Builder<'_, '_> {
                 }
                 if !inherent_candidates.is_empty() {
                     candidates = inherent_candidates;
+                } else if candidates.is_empty() {
+                    candidates = library_fallback;
                 }
                 if candidates.is_empty() {
                     if let Some(problem) = prerequisite_problem {

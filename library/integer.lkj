@@ -380,13 +380,23 @@ impl CheckedArithmetic for i128 {
     }
 }
 
-/// Total-order selection consumes one operand and returns the selected value.
+/// Compare borrowed values or consume two values and keep the selected one.
 /// Ties follow Rust: min returns the first value; max returns the second.
 pub trait ScalarOrder: Ord {
+    fn cmp(&self, other: &Self) -> crate::cmp::Ordering;
     fn min(self, other: Self) -> Self;
     fn max(self, other: Self) -> Self;
 }
 impl<T: Ord> ScalarOrder for T {
+    fn cmp(&self, other: &T) -> crate::cmp::Ordering {
+        if *self < *other {
+            crate::cmp::Ordering::Less
+        } else if *self > *other {
+            crate::cmp::Ordering::Greater
+        } else {
+            crate::cmp::Ordering::Equal
+        }
+    }
     fn min(self, other: T) -> T {
         if self <= other { self } else { other }
     }

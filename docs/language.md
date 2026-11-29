@@ -1348,7 +1348,23 @@ module exposes the admitted range contracts. This namespace is a source graph
 over the same library declarations used by `std`.
 
 `Borrow<T>` and `BorrowMut<T>` provide same-value borrowed projections.
-`cmp::min/max` use the ordinary `Ord` contract. `mem::drop/replace/take`
+`cmp::min/max` and the prelude's `ScalarOrder::cmp` use the ordinary `Ord`
+contract. Dot calls to `cmp` compare borrowed values and return
+`cmp::Ordering`. The address values use their existing derived ordering.
+`Ordering::then` uses its second value on equality. `Ordering::then_with`
+calls its callback once on equality. The qualified builtin `Ord::cmp` path
+remains unsupported.
+
+`slice::Join<str>` borrows a separator and builds a `String` from slice or
+array elements implementing `Borrow<str>`. It preserves UTF-8 and inserts
+the separator between adjacent pieces, including empty pieces. The source
+prelude supplies the join method. Ordinary dot calls keep an existing source
+method when one applies. The heap-view rules still govern the construction of
+any sequence containing references. The source trait uses an unsized
+separator parameter with a borrowed argument because lifetime-bearing
+positional trait arguments require region-aware witness identities.
+
+`mem::drop/replace/take`
 compose the existing ownership operations, with `take` requiring `Default`.
 The facade does not introduce a public layout-inspection or raw-memory API.
 `NonZeroUsize::new` rejects zero and `get` returns its stored value; its field

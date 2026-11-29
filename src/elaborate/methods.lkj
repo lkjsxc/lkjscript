@@ -1,6 +1,27 @@
 //! One inventory of methods implemented directly by the front end. Candidate
 //! discovery can use this inventory without manufacturing a IR receiver layout.
-use super::ir;
+use super::{a, ir};
+
+/// Existing source providers retain their selection when a library extension
+/// adds the same method spelling. Match the loaded declaration and its owner.
+pub(super) fn library_fallback(source: &a::Program, implementation: usize, name: &str) -> bool {
+    let owner = &source.impls[implementation];
+    if matches!(name, "then" | "then_with") && owner.module == "$std::cmp" {
+        return owner.trait_ty.is_none() && matches!(&source.types[owner.target].kind,
+            a::Type::Path(path) if path.declaration.is_some_and(|id|
+                source.declarations[id].name == "$std::cmp::Ordering"));
+    }
+    let expected: &str = if name == "cmp" && owner.module == "$std::integer" {
+        "$std::integer::ScalarOrder"
+    } else if name == "join" && owner.module == "$std::slice" {
+        "$std::slice::Join"
+    } else {
+        return false;
+    };
+    owner.trait_ty.is_some_and(|ty| matches!(&source.types[ty].kind,
+        a::Type::Path(path) if path.declaration.is_some_and(|id|
+            source.declarations[id].name == expected)))
+}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Receiver {

@@ -119,7 +119,8 @@ impl Infer<'_, '_> {
             .implementations
             .method_candidates_by_head(Some(head), name)
         {
-            if self.source.impls[index].trait_ty.is_none() {
+            if self.source.impls[index].trait_ty.is_none()
+                && !super::super::methods::library_fallback(self.source, index, name) {
                 candidates.push(index);
             }
         }
@@ -244,6 +245,7 @@ impl Infer<'_, '_> {
             .implementations
             .method_candidates_by_head(head_view, name);
         let mut selected: Option<(usize, usize, BTreeMap<String, Variable>)> = None;
+        let mut fallback = None;
         for candidate in candidates {
             let implementation = self.source.impls[candidate].clone();
             if abstract_receiver && !self.universal_trait_receiver(candidate) { continue; }
@@ -289,13 +291,18 @@ impl Infer<'_, '_> {
                 {
                     return Ok(false);
                 }
-                if selected.is_some() {
+                let slot = if super::super::methods::library_fallback(self.source, candidate, name) {
+                    &mut fallback
+                } else {
+                    &mut selected
+                };
+                if slot.is_some() {
                     return Ok(false);
                 }
-                selected = Some((candidate, *method, environment.clone()));
+                *slot = Some((candidate, *method, environment.clone()));
             }
         }
-        let Some((candidate, method, mut environment)) = selected else {
+        let Some((candidate, method, mut environment)) = selected.or(fallback) else {
             return Ok(false);
         };
         let generics = self.source.impls[candidate].generics.clone();

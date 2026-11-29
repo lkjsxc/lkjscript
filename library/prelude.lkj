@@ -8,6 +8,7 @@ pub use crate::sequence::{
     VecContains, VecExtend, VecMutate, VecSort,
 };
 pub use crate::str::{ParseInteger, TextView};
+pub use crate::slice::Join;
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Option<T> {
     None,

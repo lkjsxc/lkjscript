@@ -3178,3 +3178,25 @@ tombstones. Only the reason field changes on 68 blocked records. The observer
 now lists 16 targets as open `no_std` singletons and both `permutation` targets
 as the open applied-bound pair. Newly checked rows remain zero across the
 whole pair.
+
+## Slice join and socket ordering in the pinned census
+
+The unchanged Sōzu `concatenate_vector` and `socketaddr_cmp` bodies check in
+complete reductions with the [source library providers](language.md#core-facade-and-integer-contracts).
+Native, interpreter and Rust results agree for the shared cases. The join
+reduction preserves empty pieces and UTF-8. The socket helper compares IP
+first and port on equality, independently of the full socket's flow and
+scope fields.
+
+The ten unchanged-source captures against `b00aa0692` retain all 7,304 item
+identities, all 88 prior checked objects and all 4,658 ordinary diagnostic
+records byte for byte. All eight target observations stay blocked. Selectors
+with debug assertions off records three additional library import tombstones
+under its existing opaque `*` refusal.
+
+A missing-module control for each helper checks the same body with and
+without a competing inherent implementation. Both implementations are
+accepted by ordinary lkjscript and change the result on both engines. With
+the module missing, item checking preserves the receiver boundary and whole
+source execution and artifact publication refuse. Certifying either call in
+an open root requires exact evidence that excludes such a competing provider.

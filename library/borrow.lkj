@@ -113,3 +113,7 @@ impl<'a, B: ?Sized + ToOwned + crate::fmt::Display> crate::fmt::Display for Cow<
         <B as crate::fmt::Display>::fmt(<Self as crate::ops::Deref>::deref(self), formatter)
     }
 }
+
+impl Borrow<str> for &str {
+    fn borrow(&self) -> &str { *self }
+}

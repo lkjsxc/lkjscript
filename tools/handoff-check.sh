@@ -93,7 +93,14 @@ handoff_macro_imports() {
         done
     done
 }
-export -f handoff_build handoff_bootstrap handoff_baseline handoff_macro_imports
+handoff_join_order() {
+    local compiler=$1 mode
+    for mode in off on; do
+        "$compiler" test tests/conformance/join_order --library-dir library \
+            --debug-assertions "$mode" --jobs 1 --no-store
+    done
+}
+export -f handoff_build handoff_bootstrap handoff_baseline handoff_macro_imports handoff_join_order
 
 wait_finished() {
     local finished= status=0 label begin end recorded elapsed_ns weight
@@ -177,6 +184,7 @@ launch 1 partial-nominal timeout --kill-after=10s 300s bash tools/partial-nomina
 launch 1 nominal-derive timeout --kill-after=10s 300s bash tools/nominal-derive-test.sh "$compiler"
 launch 1 census-identity bash tools/census-identity-test.sh "$compiler"
 launch 1 f32 bash tools/f32-test.sh "$compiler"
+launch 1 join-order bash -euc 'handoff_join_order "$@"' -- "$compiler"
 launch 1 container-closure timeout --kill-after=10s 900s bash tools/container-closure-test.sh "$compiler"
 launch 1 structure-refactor bash tools/structure-refactor-test.sh "$compiler"
 launch 1 semantic-query bash tools/semantic-query-test.sh "$compiler"
