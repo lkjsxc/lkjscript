@@ -44,7 +44,7 @@ for suite in "${suites[@]}"; do
     [[ -f ${found[0]} ]] || fail "missing cases in $suite"
     sources+=("${found[@]}")
 done
-exports=0 ir_values=0 ir_traps=0 refusals=0 rust_suites=0
+exports=0 ir_values=0 ir_traps=0 refusals=0 rust_suites=0 authority_checks=0
 
 expected_output() {
     local expectation=$1 hex index
@@ -100,6 +100,24 @@ for mode in off on; do
         "$compiler" test "$suite" --library-dir "$library" --debug-assertions "$mode" \
             --jobs 1 --no-store > "$work/output" 2> "$work/error" || fail "$suite/$mode source suite"
         cat "$work/output"
+    done
+    for source in tests/conformance/std_values/namespaces.lkj tests/conformance/std_values/io_slice.lkj; do
+        "$compiler" authority "$source" --library-dir "$library" --debug-assertions "$mode" \
+            --no-store --entry probe > "$work/authority" 2> "$work/error" \
+            || fail "$source/$mode authority query"
+        [[ ! -s $work/error ]] || fail "$source/$mode authority stderr"
+        awk '
+            /^declared authority:$/ {
+                if (getline <= 0 || $0 != "  none") exit 1
+                declared++
+            }
+            /^reachable operations .*:$/ {
+                if (getline <= 0 || $0 != "  none") exit 1
+                operations++
+            }
+            END { if (declared != 1 || operations != 1) exit 1 }
+        ' "$work/authority" || fail "$source/$mode unexpected authority"
+        authority_checks=$((authority_checks + 1))
     done
     for source in "${sources[@]}"; do
         expectation=$(sed -n 's|^// expect: ||p' "$source")
@@ -165,5 +183,5 @@ for mode in off on; do
 done
 elapsed_ns=$(( $(date +%s%N) - started_ns ))
 elapsed=$(awk -v ns="$elapsed_ns" 'BEGIN { printf "%.3f", ns / 1000000000 }')
-printf 'ok std-values: %d source cases in both debug modes; %d IR exports, %d native/interpreter IR values, %d located IR traps; %d exact refusals; %d optional Rust suites (%s s)\n' \
-    "${#sources[@]}" "$exports" "$ir_values" "$ir_traps" "$refusals" "$rust_suites" "$elapsed"
+printf 'ok std-values: %d source cases in both debug modes; %d IR exports, %d native/interpreter IR values, %d located IR traps; %d exact refusals; %d authority-free closures; %d optional Rust suites (%s s)\n' \
+    "${#sources[@]}" "$exports" "$ir_values" "$ir_traps" "$refusals" "$authority_checks" "$rust_suites" "$elapsed"

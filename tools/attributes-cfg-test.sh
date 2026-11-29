@@ -175,9 +175,12 @@ for setting in on off; do
 done
 
 # A doc-only equal-length byte change must invalidate input identity and image reuse.
-cache_args=(main.lkj --source-dir "$work/source" --library-dir "$library" --entry probe
-    --store "$work/store" --store-key "$work/key")
+# Keep each old/new history pair together; independent debug scenarios must
+# not share the disposable store eviction budget with each other or macro docs.
 for setting in on off; do
+    mkdir "$work/history-$setting"
+    cache_args=(main.lkj --source-dir "$work/source" --library-dir "$library" --entry probe
+        --store "$work/history-$setting" --store-key "$work/key")
     printf 'Alpha\n' > "$work/source/guide.txt"
     "$compiler" build "${cache_args[@]}" --debug-assertions "$setting" --index --stats \
         -o "$work/image" > "$work/cold.index" 2> "$work/error"

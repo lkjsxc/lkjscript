@@ -103,7 +103,7 @@ impl ErrorKind {
 }
 impl crate::fmt::Display for ErrorKind {
     fn fmt(&self, f: &mut crate::fmt::Formatter) -> crate::fmt::Result {
-        f.pad(self.description())
+        f.write_str(self.description())
     }
 }
 enum ErrorRepr {

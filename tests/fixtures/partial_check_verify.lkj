@@ -110,8 +110,9 @@ fn cases(name: &str) -> Vec<Expected> {
             expected(7, "probe", "blocked", 5, 37, "E_CAPABILITY", "*"),
             expected(8, "good", "checked", 0, 0, "", ""),
         ],
+        // Keep the normalized-self control on a refused module; io is a pure namespace.
         "normalized_self" => vec![
-            at(expected(1, "io::pick", "checked", 0, 0, "", ""), 14),
+            at(expected(1, "fs::pick", "checked", 0, 0, "", ""), 14),
             expected(3, "probe", "blocked", 2, 18, "E_CAPABILITY", ""),
         ],
         "import_chain" => vec![
