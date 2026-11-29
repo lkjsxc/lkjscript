@@ -84,6 +84,16 @@ pub fn main(mut world: World) {
             assert_eq!(dependencies.len(), 2usize);
             assert_eq!(dependencies[0usize].as_str().unwrap(), format!("{path}@2:1#item={first}").as_str());
             assert_eq!(dependencies[1usize].as_str().unwrap(), format!("{path}@2:1#item={}", first + 1usize).as_str());
+        } else if (canonical == "shared::default" || canonical == "shared::fmt") && !dependencies.is_empty() {
+            // Compiler-owned derives on one declaration replay as one complete
+            // nominal closure: a checked derived member names exactly the
+            // derived pair of its own mount.
+            let at = id.as_str().find("#item=").unwrap() + 6usize;
+            let item = id[at..].parse::<usize>().unwrap();
+            let first = item - item % 2usize;
+            assert_eq!(dependencies.len(), 2usize);
+            assert_eq!(dependencies[0usize].as_str().unwrap(), format!("{path}@7:5#item={first}").as_str());
+            assert_eq!(dependencies[1usize].as_str().unwrap(), format!("{path}@7:5#item={}", first + 1usize).as_str());
         } else { assert!(dependencies.is_empty()); }
         output.push_str(&id); output.push('\t'); output.push_str(&name); output.push('\t');
         output.push_str(&json::stringify(row.get("dependencies").unwrap()).unwrap()); output.push('\n');
