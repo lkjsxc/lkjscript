@@ -6,6 +6,7 @@ mod borrow_order;
 mod capabilities;
 mod closures;
 mod constructors;
+pub(crate) mod container_replay;
 mod const_functions;
 mod definition_types;
 mod derive_check;
@@ -140,6 +141,7 @@ struct Compiler<'a> {
     definition_types: BTreeMap<usize, definition_types::DefinitionTypes>,
     capture_references: bool,
     semantic_evidence: Option<semantic::Evidence>,
+    container_evidence: Option<container_replay::Evidence>,
     closures: closures::Catalog,
     formats: format_args::Catalog,
     opaque: opaque::Catalog,
@@ -415,7 +417,30 @@ pub fn lower_definitions_recorded_semantic(
     definitions: TypedDefinitions<'_>, catalog: &mut Option<Vec<u8>>,
     structural: &mut Option<semantic::Evidence>,
 ) -> std::result::Result<ir::Program, Vec<a::Diagnostic>> {
+    lower_definitions_with_evidence(definitions, catalog, structural, &mut None)
+}
 
+/// The extra records are diagnostic metadata from ordinary lowering. The caller
+/// must independently check the returned IR before consulting the footprint.
+pub(crate) fn lower_container_definitions(
+    definitions: TypedDefinitions<'_>,
+) -> std::result::Result<(ir::Program, container_replay::Evidence, semantic::Evidence), Vec<a::Diagnostic>> {
+    let mut footprint = Some(container_replay::Evidence::default());
+    let mut structural = Some(semantic::Evidence::default());
+    let meaning = match lower_definitions_with_evidence(
+        definitions, &mut None, &mut structural, &mut footprint,
+    ) {
+        std::result::Result::Ok(meaning) => meaning,
+        std::result::Result::Err(problems) => return std::result::Result::Err(problems),
+    };
+    std::result::Result::Ok((meaning, footprint.unwrap(), structural.unwrap()))
+}
+
+fn lower_definitions_with_evidence(
+    definitions: TypedDefinitions<'_>, catalog: &mut Option<Vec<u8>>,
+    structural: &mut Option<semantic::Evidence>,
+    footprint: &mut Option<container_replay::Evidence>,
+) -> std::result::Result<ir::Program, Vec<a::Diagnostic>> {
     let source = definitions.compiler.source;
     if definitions.compiler.capture_references != definitions.verifier.capture_references
         || (structural.is_some() && !definitions.compiler.capture_references)
@@ -436,7 +461,7 @@ pub fn lower_definitions_recorded_semantic(
         definitions.verifier,
         definitions.evidence,
         definitions.all_library,
-        &mut problems, catalog, structural,
+        &mut problems, catalog, structural, footprint,
     ) {
         std::result::Result::Ok(meaning) => meaning,
         std::result::Result::Err(error) => {
@@ -577,8 +602,10 @@ fn elaborate_definitions(
     problems: &mut Vec<a::Diagnostic>,
     catalog: &mut Option<Vec<u8>>,
     structural: &mut Option<semantic::Evidence>,
+    footprint: &mut Option<container_replay::Evidence>,
 ) -> Result<ir::Program> {
     c.semantic_evidence = structural.take();
+    c.container_evidence = footprint.take();
     c.method_selections = evidence.methods;
     c.definition_types = evidence.types;
     c.closures.evidence = evidence.closures;
@@ -668,6 +695,7 @@ fn elaborate_definitions(
         problems.push(problem);
     }
     if catalog.is_some() { *catalog = Some(incremental::catalog(&c)); }
+    *footprint = container_replay::finish(&mut c);
     *structural = semantic::finish(&mut c);
     let mut program = ir::Program {
         sources: source_paths(source), types: c.types,
@@ -750,6 +778,7 @@ impl<'a> Compiler<'a> {
             definition_types: BTreeMap::new(),
             capture_references: true,
             semantic_evidence: None,
+            container_evidence: None,
             closures: closures::Catalog::default(),
             formats: format_args::Catalog::default(),
             opaque: opaque::Catalog::default(),
@@ -1489,6 +1518,7 @@ impl Compiler<'_> {
         let inferred = definition.instantiate(self, &instance.substitutions);
         self.definition_types.insert(instance.source, definition);
         let inferred = inferred?;
+        container_replay::record(&mut self.container_evidence, index, instance, &inferred);
         let source = self.source.functions[instance.source].clone();
         let mut function = self.functions[index].clone();
         let bindings = Bindings::from_locals(&function.locals, 0);
@@ -3966,6 +3996,7 @@ impl Builder<'_, '_> {
             )?,
             _ => return self.callable_call(callee, args, expected, span),
         };
+        container_replay::path(&mut self.compiler.container_evidence, self.source_function, callee, &path);
         let line = span.line;
         if path.declaration.is_none() && (path.name == "scope" || path.name == "std::thread::scope")
         {
@@ -4381,6 +4412,7 @@ impl Builder<'_, '_> {
                 ));
             }
         }
+        container_replay::call(&mut self.compiler.container_evidence, self.source_function, callee, index);
         if associated.is_some() && self.compiler.semantic_evidence.is_some()
             && self.source_function.is_some_and(|index| semantic::closed_source_owner(self.compiler.source, index)) {
             if let Some(evidence) = self.compiler.semantic_evidence.as_mut() { evidence.method(callee, index); }

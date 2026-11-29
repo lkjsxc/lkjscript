@@ -1,0 +1,2 @@
+impl Vec<u8> { pub fn push(&mut self, _x: u16) {} }
+fn probe() -> i64 { let mut v: Vec<u8> = Vec::new(); v.push(1); v.len() as i64 }

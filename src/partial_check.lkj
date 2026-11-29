@@ -78,6 +78,12 @@ struct Plan {
     nominals: Vec<a::Item>,
     complete_impls: BTreeSet<usize>,
     derived_impls: BTreeSet<usize>,
+    // Exact loaded library source is replayed, never treated as a semantic proof.
+    library_support: bool,
+    // An open provider population requires ordinary fixed-call/cleanup evidence.
+    provider_audit: bool,
+    // Original implicit trait availability at concrete library member sites.
+    library_traits: Vec<(usize, a::Span, usize, bool)>,
     nominal_self: Option<a::Item>,
 }
 struct Record {
@@ -379,7 +385,19 @@ impl<'a> Inspector<'a> {
             }
             a::Type::Path(path) if plan.nominal_mode => {
                 let item = self.binding(node.scope, path, node.span, Namespace::Type, plan)?;
-                let Some(item) = item else { return Err(self.boundary("nominal type needs a complete source declaration")); };
+                let Some(item) = item else {
+                    if plain_path(path) && matches!(&plan.lookups.last().unwrap().result,
+                        Some((target, None)) if target == "Vec" || target == "Box") {
+                        plan.nominal_attempt = true;
+                        if path.args.len() != 1usize || self.nominal_argument_count(&path.args) != 1usize {
+                            return Err(self.boundary("container application needs one explicit element type"));
+                        }
+                        self.ty(path.args[0usize], plan)?;
+                        self.container_library(plan)?;
+                        return Ok(());
+                    }
+                    return Err(self.boundary("nominal type needs a complete source declaration"));
+                };
                 let (module, name, _, generics, _, _) = self.nominal_parts(item)?;
                 if !matches!(&plan.lookups.last().unwrap().result,
                     Some((target, _)) if target == &crate::names::qualified(&module, &name)) {
@@ -675,6 +693,11 @@ impl<'a> Inspector<'a> {
                         if !plan.dependencies.contains(&function) { plan.dependencies.push(function); }
                         self.call_implementations(function, &path.args, plan)?;
                     }
+                    None if plan.nominal_mode && plain_path(path) && matches!(&plan.lookups.last().unwrap().result,
+                        Some((target, None)) if matches!(target.as_str(), "Vec::new" | "Vec::with_capacity" | "Box::new")) => {
+                        plan.nominal_attempt = true;
+                        self.container_library(plan)?;
+                    }
                     None if matches!(&plan.lookups.last().unwrap().result,
                         Some((target, _)) if target == crate::resolve::SCALAR_SIZE_OF) => {
                         plan.structural = true;
@@ -692,7 +715,7 @@ impl<'a> Inspector<'a> {
                     if let Some(item) = self.nominal_value(*receiver, locals, plan) {
                         self.expression(*receiver, locals, plan)?;
                         self.nominal(item, plan)?;
-                        self.nominal_method(item, name, plan)?;
+                        self.nominal_method(item, name, node.scope, node.span, plan)?;
                         for ty in types { self.ty(*ty, plan)?; }
                         for argument in args { self.expression(*argument, locals, plan)?; }
                         plan.structural = true;
@@ -1234,6 +1257,13 @@ impl<'a> Inspector<'a> {
             result: trace.result, reads: trace.reads, import_site: None, pattern_site: false,
             block_site: None, declaration_site: Some(item) });
         plan.nominals.push(item);
+        if derives::library_item(self.program, item) {
+            // Every declaration, field, implementation and helper in the loaded
+            // library is replayed from its original text and checked ordinarily.
+            // Inspecting only a subset of its bodies would lose that closure.
+            self.container_library(plan)?;
+            return Ok(());
+        }
         if !derived.is_empty() {
             self.derive_bindings(item, plan)?;
             for entry in &derived {
@@ -1403,7 +1433,16 @@ impl<'a> Inspector<'a> {
         }
         result
     }
-    fn nominal_method(&self, item: a::Item, name: &str, plan: &mut Plan) -> Result<(), Failure> {
+    fn nominal_method(&self, item: a::Item, name: &str, scope: usize, span: a::Span, plan: &mut Plan) -> Result<(), Failure> {
+        // This only selects a possible complete inherent source member. If the
+        // provider population is open, ordinary checked call and cleanup facts
+        // must prove that omitted implementations cannot change its meaning.
+        if plan.library_support && derives::library_item(self.program, item)
+            && self.container_inherent_member(item, name, plan)
+            && self.derive_support_coherence(plan).is_err() {
+            plan.provider_audit = true;
+            return Ok(());
+        }
         let mut selected = false;
         for (owner, implementation) in self.program.impls.iter().enumerate() {
             if self.nominal_disjoint(implementation.target, item) { continue; }
@@ -1423,6 +1462,13 @@ impl<'a> Inspector<'a> {
                 }
             }
             if !supplies { continue; }
+            if plan.library_support && library_scope(self.program, implementation.span.file) {
+                if let Some(TraitIdentity::Declared(owner)) = implementation.trait_ty.and_then(|ty| self.trait_head(ty)) {
+                    self.container_trait_scope(owner, scope, span, plan)?;
+                }
+                selected = true;
+                continue;
+            }
             // Method syntax does not name its available trait import. Until
             // those implicit lexical slots are replayed, retaining an impl
             // alone can change ordinary ambiguity or precedence.
@@ -1466,7 +1512,7 @@ impl<'a> Inspector<'a> {
             && implementation.constants.iter().any(|constant| self.program.constants[*constant].name == member)) {
             return Err(self.boundary("nominal associated constant needs original member binding evidence"));
         }
-        self.nominal_method(item, member, plan)?;
+        self.nominal_method(item, member, scope, span, plan)?;
         Ok(item)
     }
     fn nominal_field_type(&self, id: usize, plan: &mut Plan) -> Result<(), Failure> {
@@ -2035,6 +2081,10 @@ impl<'a> Inspector<'a> {
         self.ty(f.result, plan)?;
         let Some(body) = f.body else { return Err(self.boundary("function body is absent")); };
         self.block(body, &locals, plan)?;
+        if plan.library_support {
+            plan.provider_audit |= self.container_known_providers(plan)?;
+            if self.derive_support_coherence(plan).is_err() { plan.provider_audit = true; }
+        }
         Ok(())
     }
 }
@@ -2529,7 +2579,8 @@ fn replay_trait_default(source: &SourceReport, original: &a::Program,
 }
 fn replay(source: &SourceReport, original: &a::Program, selected: &[usize],
     plans: &[Option<Plan>], library: Option<&Result<derives::Support, String>>) -> Result<a::Program, String> {
-    let derived = selected.iter().any(|index| !plans[*index].as_ref().unwrap().derived_impls.is_empty());
+    let derived = selected.iter().any(|index| { let plan = plans[*index].as_ref().unwrap();
+        plan.library_support || !plan.derived_impls.is_empty() });
     let support = if derived {
         match library {
             Some(Ok(value)) => Some(value),
@@ -2662,6 +2713,28 @@ fn replay(source: &SourceReport, original: &a::Program, selected: &[usize],
     let names = Resolver::new(&resolved).map_err(|_| -> String { "isolated declaration catalog refused".to_string() })?;
     for index in selected {
         let plan = plans[*index].as_ref().unwrap();
+        for (scope, span, owner, available) in &plan.library_traits {
+            let old = &original.traits[*owner];
+            let mut found = None;
+            for (index, declaration) in resolved.traits.iter().enumerate() {
+                if declaration.module == old.module && declaration.name == old.name && declaration.span == old.span {
+                    if found.is_some() { return Err("container trait scope has ambiguous declaration identity".to_string()); }
+                    found = Some(index);
+                }
+            }
+            let owner = found.ok_or_else(|| -> String { "container trait scope lost its declaration".to_string() })?;
+            let mut found = None;
+            for candidate in 0usize..resolved.scopes.len() + resolved.blocks.len() {
+                if same_lexical_scope(original, *scope, &resolved, candidate) {
+                    if found.is_some() { return Err("container trait scope has ambiguous lexical identity".to_string()); }
+                    found = Some(candidate);
+                }
+            }
+            let scope = found.ok_or_else(|| -> String { "container trait scope lost its lexical owner".to_string() })?;
+            if names.diagnostic_trait_in_scope(scope, owner, *span) != Some(*available) {
+                return Err("container member trait availability changed during replay".to_string());
+            }
+        }
         for lookup in &plan.lookups {
             if let Some(owner) = lookup.declaration_site {
                 let (module, name, span) = match owner {
@@ -3050,7 +3123,7 @@ fn analyze_mode(source: &SourceReport, measurement: bool) -> Report {
             Err(failure) => nominal_refused[index] = Some(failure),
         }
     }
-    let derive_library = if nominal_plans.iter().any(|plan| plan.as_ref().is_some_and(|plan| !plan.derived_impls.is_empty())) {
+    let derive_library = if nominal_plans.iter().any(|plan| plan.as_ref().is_some_and(|plan| plan.library_support || !plan.derived_impls.is_empty())) {
         Some(derives::library(source, &program))
     } else { None };
     for record_index in 0usize..records.len() {
@@ -3061,13 +3134,29 @@ fn analyze_mode(source: &SourceReport, measurement: bool) -> Report {
             Err(failure) => Err((failure.reason, failure.nominal
                 || nominal_plans[index].as_ref().is_some_and(|plan| plan.nominal_attempt))),
             Ok(selected) if !selected.iter().any(|selected| nominal_plans[*selected].as_ref()
-                .is_some_and(|plan| !plan.nominals.is_empty() || !plan.complete_impls.is_empty())) =>
+                .is_some_and(|plan| plan.library_support || !plan.nominals.is_empty() || !plan.complete_impls.is_empty())) =>
                 Err((record.failure.as_ref().map(|failure: &Failure| -> String { failure.reason.clone() })
                     .unwrap_or("complete context required: no complete nominal closure".to_string()), false)),
-            Ok(selected) => match replay(source, &program, &selected, &nominal_plans, derive_library.as_ref()) {
-                Err(reason) => Err((format!("complete context required: {reason}"), true)),
-                Ok(projected) => crate::frontend::check_item_replay(&projected)
-                    .map_err(|problem: a::Diagnostic| -> (String, bool) { (format!("complete context required: nominal replay validation refused: {} {}", problem.code, problem.message), true) }),
+            Ok(selected) => match inspector.container_closure_audit(&selected, &nominal_plans) {
+                Err(failure) => Err((failure.reason, true)),
+                Ok(audit) => match replay(source, &program, &selected, &nominal_plans, derive_library.as_ref()) {
+                    Err(reason) => Err((format!("complete context required: {reason}"), true)),
+                    Ok(projected) => {
+                        let checked = if audit {
+                            let original = &program.functions[index];
+                            let mut roots = Vec::new();
+                            for (candidate, function) in projected.functions.iter().enumerate() {
+                                if function.span == original.span && function.module == original.module && function.name == original.name {
+                                    roots.push(candidate);
+                                }
+                            }
+                            crate::frontend::check_container_item_replay(&projected, &roots)
+                        } else { crate::frontend::check_item_replay(&projected) };
+                        checked.map_err(|problem: a::Diagnostic| -> (String, bool) {
+                            (format!("complete context required: nominal replay validation refused: {} {}", problem.code, problem.message), true)
+                        })
+                    }
+                },
             },
         };
         match attempt {
@@ -3075,7 +3164,7 @@ fn analyze_mode(source: &SourceReport, measurement: bool) -> Report {
                 record.status = "checked".to_string(); record.failure = None; record.dependencies.clear();
                 if let Some(plan) = &nominal_plans[index] {
                     for dependency in &plan.dependencies {
-                        if user_function(&program, *dependency) { record.dependencies.push(*dependency); }
+                        if *dependency != index && user_function(&program, *dependency) { record.dependencies.push(*dependency); }
                     }
                 }
             }

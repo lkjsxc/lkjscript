@@ -1,0 +1,2 @@
+impl<T> T { pub fn generic_marker() -> i64 { 7 } }
+fn probe() -> i64 { String::generic_marker() }

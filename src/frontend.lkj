@@ -30,6 +30,18 @@ pub(crate) fn check_item_replay(program: &Program) -> Result<(), Diagnostic> {
     Ok(())
 }
 
+/// An opaque competing producer requires a further diagnostic construction
+/// footprint. Complete ordinary definition and IR checks always run first.
+pub(crate) fn check_container_item_replay(program: &Program, roots: &[usize]) -> Result<(), Diagnostic> {
+    let inferred = elaborate::infer_resolved_report_all_library(program)
+        .map_err(|problems| locate(program, elaborate::first_problem(problems)))?;
+    let (meaning, footprint, selections) = elaborate::lower_container_definitions(inferred)
+        .map_err(|problems| locate(program, elaborate::first_problem(problems)))?;
+    let checked = check::check(meaning).map_err(|problem| locate(program, problem))?;
+    elaborate::container_replay::check(program, &checked, &footprint, &selections, roots)
+        .map_err(|problem| locate(program, problem))
+}
+
 /// A bundle is closed over its source and library inputs; missing inputs are errors.
 pub fn check_bundle(bundle: &SourceBundle) -> Result<CheckedProgram, Diagnostic> {
     let program = source::parse_bundle(bundle)?;

@@ -3004,3 +3004,107 @@ report linked below. The required
 `witness/check.sh`. Lead owns the full integration gate. Exact results, per-root
 census wall times, required-suite time and measured next-step rankings belong to the
 [local nominal-derive report](/home/coder/.local/state/crew-m3/reports/lkjscript-nominal-derive/report.md).
+
+## Complete container closures in refused roots
+
+Container replay selects canonical owned storage from resolver identity. An
+intrinsic `Vec<T>` or `Box<T>` has no source declaration item; the selector accepts
+that identity only after proving its recorded canonical lookup and selecting its
+complete element type. A same-spelled authored `Vec`, a poisoned alias, and a
+missing field type retain their own declaration and refusal boundaries. Source
+structs, enums and aliases retain exact authored extents and lexical lookup
+observations. The complete loaded library is reparsed from its authenticated
+source extents, and ordinary definition checking visits all included bodies before
+the independent IR checker validates their lowering. Library provenance never
+substitutes for type checking, ownership checking or a valid helper body.
+
+A complete library replay can still omit user implementations. The ordinary
+language permits foreign inherent implementations, so replay does not assume a
+Rust orphan rule or add a locality restriction. Its first choice is the existing
+complete-provider proof. When opaque producers prevent that proof, a second,
+diagnostic-only route requires a bounded construction footprint obtained from
+ordinary lowering. Each concrete IR function has its exact source-function
+origin, substitutions and ordinary expression type identities. The audit follows
+the checked call graph and checks source operation origins against ordinary
+member-selection evidence; it does not reconstruct typing, borrow checking,
+method resolution or ownership from source spelling.
+
+The bounded route accepts existing nongeneric direct-nominal inherent members,
+authenticated nongeneric free calls, canonical byte-vector construction, byte
+vector push/length, byte-slice length, string byte views, and the required
+primitive arithmetic/index/cast operations. It rejects trait and generic
+contracts, associated type projections, unproved aliases, callable or dynamic
+invocations, scalar dot-method ranking, and operations outside that footprint.
+Every transitive `Drop` and `DropIf` uses its independently checked place type;
+owned nominal destruction, including anonymous temporaries and aggregates, blocks
+the fact. References stop the destruction traversal. Moving a constructed value
+to the result can therefore establish a constructor fact while a caller that
+destroys that value remains blocked. Known refused matching implementations and
+poisoned lexical bindings remain hard boundaries. Implicit library trait
+availability is recorded in the original resolver and compared after replay.
+
+The distinctions matter in the ordinary language. Adding an inherent
+`String::default` changes a trait-selected call from an empty string to a nonempty
+one. Adding `impl &i64` can change an already accepted reference-receiver
+`wrapping_add` call from a builtin to a source method. Adding `Drop for String`
+can change a caller's cleanup into a runtime trap. None is evidence that a fixed
+String constructor requires those providers: existing nongeneric `String::from`,
+`from_str`, `new`, `push_str` and `bytes::append_bytes` have the narrower direct
+footprint, and their constructed ownership is moved outward. This is a fact about
+one selected closure, not whole-source coherence or execution authority.
+
+`tools/container-closure-test.sh` checks authored row inventories, exact source
+anchors and causes, canonical versus shadowed identities, positive ordinary
+source/IR values in both engines and configurations, refused whole-source run,
+IR/build and edit routes, and deliberate report-oracle mutations. Corrupted
+library field and helper bodies must remain refused. A type-valid library helper
+with scalar method dispatch must fail the opaque-provider audit while remaining
+ordinary executable. Accepted before/after provider controls pin inherent
+precedence, reference-receiver ranking and destruction behavior. The required
+suite has a 300-second watchdog; its Rust matrix is optional in
+`witness/check.sh`. A paired unchanged-input census measures actual newly checked
+rows separately from refined blocker reasons.
+
+Known helper ownership includes plain nominal types reached only inside library
+bodies. A generic library nominal is excluded only by the same predicate used by
+the ordinary graph audit, and omitting any known provider for such a type forces
+that audit even without a coherence-poisoned tombstone. An implementation whose
+authored alias target remains unresolved is a hard boundary: declaration
+selection never reconstructs generic alias substitution. The accepted alias
+member and duplicate String constructor controls preserve ordinary behavior and
+prevent a known competitor from disappearing during replay.
+
+The by-value trait controls distinguish actual compiler behavior from a proposed
+Rust analogy. Added byte-vector, byte-slice and String by-value traits do not
+preempt the existing operations; related scalar-reference trait controls do. A
+Vec byte push with an added u16 overload retains its byte literal context, while
+a source nominal trait fallback can change to an inherent u16 overload. Hidden
+own-module and glob-source producers retain namespace poison. A refused Drop
+implementation in another module blocks the constructed source type through its
+complete implementation extent even when its tombstone has no coherence poison.
+
+Known dependent inherent targets also remain present: a bare `impl<T> T` can
+contribute a String member in the ordinary language. When its nominal owner is
+unresolved, an inherent implementation with a resolver-confirmed generic receiver
+root (including Self and an implicit associated path) or an explicit qualified
+receiver is a hard replay boundary. The generic-member control remains executable
+and its duplicate String constructor remains ordinarily ambiguous, while the
+partial caller stays blocked.
+
+A named generic application remains distinct from a generic receiver root: a
+namespace-poisoned module containing `impl<T> Named<T>` keeps its own member
+blocked while an independent String constructor can be checked. The positive
+regression rejects the earlier overbroad implementation-generics guard.
+
+The paired container census uses the same 736 authenticated corpus files and 47
+pinned library files on the required `2ba81dc48` baseline and this candidate. It
+checks all ten Sōzu HTTP response defaults in both library modes, including
+`default_301` at `answers.lkj:345:1`: 20 newly checked observations, for 84 checked
+of 7,304 rows. All 64 previous checked raw objects, 4,740 ordinary diagnostic
+records, 5,445 tombstones and ordered source identities remain byte-identical.
+The other eight root/mode catalogs gain no checked rows. Incomplete nominal
+declaration incidence falls from 3,437 to 555; 594 competing-trait and 214 explicit
+nominal-argument observations expose more precise remaining boundaries. All
+7,220 remaining blocked observations are open, so their counts are not promised
+admissions. Exact anchors, changed incidences, final verification and ranked
+follow-ups are recorded in the [slice report](/home/coder/.local/state/crew-m3/reports/lkjscript-container-closure/report.md).

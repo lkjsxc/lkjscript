@@ -1692,6 +1692,18 @@ impl Resolver<'_> {
     pub fn sequence_function(&self, name: &str, span: Span) -> Result<usize> {
         self.library_function("sequence", name, span)
     }
+    // Partial source replay uses the same trait-availability rule as ordinary
+    // method selection, with an authored item identity instead of an arena ID.
+    pub(crate) fn diagnostic_trait_in_scope(&self, scope: ModuleId, owner: usize, span: Span) -> Option<bool> {
+        let mut found = None;
+        for (index, declaration) in self.declarations.iter().enumerate() {
+            if declaration.item == Item::Trait(owner) {
+                if found.is_some() { return None; }
+                found = Some(index);
+            }
+        }
+        Some(self.trait_in_scope(scope, found?, span))
+    }
     pub fn trait_in_scope(&self, scope: ModuleId, declaration: DeclarationId, span: Span) -> bool {
         let mut owner = scope;
         loop {

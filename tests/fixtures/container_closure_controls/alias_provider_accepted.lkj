@@ -1,0 +1,3 @@
+type A<T> = T;
+impl A<String> { pub fn alias_marker() -> i64 { 7 } }
+fn probe() -> i64 { String::alias_marker() }

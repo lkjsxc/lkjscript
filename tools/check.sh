@@ -227,6 +227,7 @@ parallel_step 1 trait-default timeout --kill-after=10s 300s bash tools/trait-def
 parallel_step 1 trait-contract timeout --kill-after=10s 300s bash tools/trait-contract-test.sh "$check_binary"
 parallel_step 1 partial-nominal timeout --kill-after=10s 300s bash tools/partial-nominal-test.sh "$check_binary"
 parallel_step 1 nominal-derive timeout --kill-after=10s 300s bash tools/nominal-derive-test.sh "$check_binary"
+parallel_step 1 container-closure timeout --kill-after=10s 300s bash tools/container-closure-test.sh "$check_binary"
 parallel_step 1 query-store timeout --kill-after=10s 600s bash tools/query-store-test.sh "$check_binary"
 parallel_step 1 semantic-index-page timeout --kill-after=10s 600s bash tools/semantic-index-page-test.sh "$check_binary"
 parallel_step 1 query-publication timeout --kill-after=10s 600s bash tools/query-publication-test.sh "$check_binary"
