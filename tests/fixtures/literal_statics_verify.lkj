@@ -128,7 +128,7 @@ pub fn main(mut world: World) {
             let reason = if wildcard { format!("blocked name lookup {}; refused source may change its binding", names[index]) }
                 else if index == 0usize { "implementation coherence depends on refused source".to_string() }
                 else if name == "block" { "the authored item overlaps a refused source region".to_string() }
-                else if name == "five_tables" { "complete context required: macro, trait, iterator, closure or generated-helper inputs".to_string() }
+                else if name == "five_tables" { "complete context required: method receiver is not an unchanged bounded parameter".to_string() }
                 else { "blocked name lookup TABLE; refused source may change its binding".to_string() };
             assert_eq!(text(row, "reason"), reason);
         }
