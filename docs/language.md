@@ -1372,6 +1372,27 @@ valid inputs retain their existing checking and output behavior.
 
 The report inventories retained non-library function definitions with bodies.
 Definitions outside the supported population remain visible as blocked items.
+An item ID is the exact loaded source path followed by `@LINE:COLUMN`. When
+multiple retained function definitions share that anchor, each receives
+`#item=N`, where N is its zero-based ordinal among definitions at that anchor
+in retained function order (expansion order for generated siblings at that
+anchor). Bodyless declarations participate in that order, although they do not
+produce report rows. Macro-generated siblings use their
+invocation anchor; derive methods use their declaration anchor. Different
+non-library mounts of one path share the same ordinal space, keeping every
+reported ID distinct. Standard-library definitions occupy a separate namespace,
+even when the library and a user root mount the same path; library definitions
+and library dependency IDs are not emitted in this report.
+
+Adding or removing functions at other anchors, including ordinary library
+growth, cannot change an item's ID or a dependency's reference to it. Moving an
+anchor or changing retained siblings at that anchor can change its ID. These
+are diagnostic identities within the selected source closure, not semantic
+catalog keys or checked-edit handles. Internal arena indices, ordinary
+diagnostic locations, tombstone scope/block metadata and IR names are separate
+and retain their existing rules. Both `items[].id` and `dependencies[]` use
+this same spelling.
+
 Refused source regions appear separately as
 tombstones carrying their exact diagnostic, source extent, scope, recognizable
 names and conservative namespace/coherence effects. A surviving declaration
@@ -1383,9 +1404,10 @@ implementation retains its complete refused extent. Leading outer documentation,
 attributes, visibility and qualifiers stay attached to the ordinary signature/body
 or static initializer through its semicolon. Balanced attribute scanning treats
 string contents as data; a static function-pointer type is not a new function.
-The original function anchor and arena position remain catalog identities, but
-an unconditional intersection with the full refusal blocks that function and
-its dependent replay even if namespace/coherence effects are separately narrowed.
+The original function anchor and its local disambiguator remain catalog
+identities, but an unconditional intersection with the full refusal blocks that
+function and its dependent replay even if namespace/coherence effects are
+separately narrowed.
 An authored implementation's member/header extent retains the complete prefix.
 This does not prove a scoped-coherence exemption or authorize a recovered suffix.
 

@@ -60,12 +60,21 @@ fn located(program: &a::Program, mut problem: a::Diagnostic) -> a::Diagnostic {
 fn id(program: &a::Program, index: usize) -> String {
     let f = &program.functions[index];
     let path = &program.files[f.span.file].path;
+    let library = library_scope(program, f.span.file);
     let mut same = 0usize;
-    for other in &program.functions {
+    let mut ordinal = 0usize;
+    // Only definitions at this exact source anchor share an ordinal. Library
+    // loads are a separate namespace even when they mount the same file path.
+    // Keep arena indices internal: unrelated functions cannot rename a fact.
+    for (other_index, other) in program.functions.iter().enumerate() {
         if other.span.line == f.span.line && other.span.column == f.span.column
-            && program.files[other.span.file].path == *path { same += 1usize; }
+            && program.files[other.span.file].path == *path
+            && library_scope(program, other.span.file) == library {
+            same += 1usize;
+            if other_index < index { ordinal += 1usize; }
+        }
     }
-    if same > 1usize { format!("{path}@{}:{}#item={index}", f.span.line, f.span.column) }
+    if same > 1usize { format!("{path}@{}:{}#item={ordinal}", f.span.line, f.span.column) }
     else { format!("{path}@{}:{}", f.span.line, f.span.column) }
 }
 fn name(program: &a::Program, index: usize) -> String {

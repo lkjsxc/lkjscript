@@ -167,8 +167,9 @@ pub fn main(mut world: World) {
         let end = if generated_row { start + 8usize } else { body_end(&source, start) };
         let (line, column) = coordinates(&source, start);
         let mut id = format!("{path}@{line}:{column}");
-        // Exact current-library arena IDs; hashing adds 210 slots after the Cow baseline.
-        if generated_row { id.push_str(&format!("#item={}", 1341usize + index)); }
+        // The two generated methods share one invocation anchor, independently
+        // of the library and the ordinary functions preceding their expansion.
+        if generated_row { id.push_str(&format!("#item={}", index - 2usize)); }
         assert_eq!(row.as_object().unwrap().len(), 11usize);
         assert_eq!(text(row, "id"), id); assert_eq!(text(row, "path"), path);
         assert_eq!(number(row, "line"), line); assert_eq!(number(row, "column"), column);

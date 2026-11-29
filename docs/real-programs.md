@@ -2553,3 +2553,59 @@ with two consecutive current-emitter generations identical.
 Full conformance in the standard debug-enabled configuration passes 2,588 cases /
 5,174 route checks with two pending in **345.414 seconds**. The required four-worker
 handoff passes all **19 suites in 563.196 seconds**. Lead owns the full integration gate.
+
+## Stable diagnostic census identities
+
+Generated and duplicate diagnostic item IDs now use the
+[source-anchor rule](language.md#item-diagnostics-after-a-source-refusal):
+`path@line:column`, with a zero-based `#item=N` only among retained functions
+at that exact anchor. Generated siblings follow expansion order. Bodyless
+functions count even though they have no report row. Library loads have their
+own ordinal space, including when a root mounts the same source path. All
+non-library mounts share one space so duplicate anchors remain distinct.
+Only the report's item IDs and dependency references use this spelling;
+checking, recovery, refusal ownership and internal arena indices are unchanged.
+
+The ten unchanged-input commands from the deterministic-hash-collections
+checkpoint preserve **all 7,140 ordered rows, all 58 complete checked objects,
+all 4,900 ordinary diagnostic records and all 5,471 tombstones**. The mechanical
+mapping retains every old/new pair, including unchanged pairs, and is bijective
+within each root/mode report. **250 ID literals change; all other catalog bytes
+remain exact.** No new row is admitted and every whole root still refuses.
+
+| Root | Rows per mode | Checked per mode | Changed IDs per mode |
+| --- | ---: | ---: | ---: |
+| Sōzu bin | 631 | 9 | 10 |
+| Sōzu lib | 1,246 | 10 | 16 |
+| nom | 660 | 8 | 93 |
+| DOM | 685 | 2 | 4 |
+| selectors | 348 | 0 | 2 |
+
+Appending one unused library function in a scratch copy, then removing it,
+preserves **every item and dependency ID in all ten reports**. Complete source
+row bytes and ordinary diagnostics also remain exact. The existing `block` and
+`owner.block` fields in 45 Sōzu-lib and three DOM tombstones per mode advance
+by one during growth: 96 tombstones in total, with all other fields unchanged.
+Restoration reproduces the complete catalogs byte for byte. Scope/block fields,
+positional provider names and synthetic names in other diagnostic messages
+remain outside the item-ID guarantee. Changing siblings at the same anchor,
+adding another mount of that anchor, or moving its source position can change
+its local IDs; unrelated anchors cannot.
+
+The refreshed baseline and complete raw captures, inputs, commands, mappings and
+verifiers are retained in the private crew report
+`reports/lkjscript-census-identity/census/accepted-after`. Its input/source copies
+and compiler are hash-verified before making the baseline read-only. Six verifier
+mutants reject reordered rows, changed non-ID bytes, collisions, changed ordinary
+diagnostics, a wrong report envelope and an unmapped catalog field.
+
+The new required `tools/census-identity-test.sh` suite passes **24 inventories in
+6.85 seconds** across both debug configurations. Its independent expected IDs
+cover two roots, unrelated functions in the same source file, library growth and
+restoration, macro/derive siblings, a bodyless predecessor, repeated mounts,
+distinct provider bindings, cross-file dependencies and shared user/library
+paths. The prior compiler builds the oracle and fails both global-ID and
+namespace-collision controls. Two corrupted-ID controls also refuse.
+Stored-seed bootstrap reaches a byte-identical fixed point in **233.40 seconds**.
+The required four-worker handoff, including the alternate baseline producer,
+passes **all 20 suites in 685.967 seconds**. The full gate belongs to lead.
