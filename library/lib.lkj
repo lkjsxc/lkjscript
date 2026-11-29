@@ -36,6 +36,9 @@ pub mod mem;
 pub mod num;
 pub mod range;
 pub mod slice;
+pub mod hash;
+mod hash_map;
+mod hash_set;
 mod vec_deque;
 mod ordered_map;
 mod ordered_set;
@@ -58,6 +61,15 @@ pub mod vec {
 
 pub mod collections {
     pub use crate::{BTreeMap, BTreeSet};
+    pub use crate::hash_map::HashMap;
+    pub use crate::hash_set::HashSet;
+    pub mod hash_set {
+        pub use crate::hash_set::{HashSet, Iter, IntoIter, Drain, Difference, Intersection, Union, SymmetricDifference};
+    }
+    pub mod hash_map {
+        pub use crate::hash_map::{HashMap, Entry, OccupiedEntry, VacantEntry, Iter, Keys, Values, IntoIter, Drain, IterMut, ValuesMut, ValueMut};
+        pub use crate::hash::{DefaultHasher, RandomState};
+    }
     pub use crate::vec_deque::VecDeque;
     pub mod vec_deque {
         pub use crate::vec_deque::{IntoIter, Iter};

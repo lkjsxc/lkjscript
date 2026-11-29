@@ -972,7 +972,7 @@ Only borrowed_closure_escape remains pending; concurrency uses isolated processe
 | Text methods | Prefix/suffix, contains/find/rfind, ASCII case/comparison, repeat/replace, bytes/chars, LF/CRLF lines, strip_prefix, split_once and split (including empty patterns). Pattern shares text/char needles; integer decimal parse covers ten types with validity/range checks. | General Unicode case conversion and str.trim are unsupported; std::str::trim_ascii(value) strips only bytes 9..13 and 32, preserving Unicode spaces. Only proved ASCII literals receive an automatic trim edit. Borrowed iterators retain owners. |
 | Character helpers | UTF-8/UTF-16 lengths, ASCII predicates/case, Unicode whitespace/control, to_digit and to_string. | Operate on Unicode scalars, never arbitrary code points. |
 | Formatting | Arguments evaluate once in order; macros call source String/Formatter traits. Display, Debug ?/#?, x/X/b/o, positional/named/captured arguments, escaped braces, fixed width, Unicode fill, alignment, sign/prefix/zero padding. Explicit zero width remains distinguishable. | write!/writeln! target String (Write in scope) or Formatter; arbitrary Write sinks, float formatting, x?/X? debug modes and dynamic width/precision remain unsupported. Errors stop later formatting; format! traps on failure. |
-| Debug | The declared std::fmt::Debug trait formats integers, bool, char, str/String, references, Box, slices/arrays/Vec, BTreeMap/BTreeSet, Option/Result, unit and tuples of one through twelve fields. Source DebugStruct/DebugTuple/DebugList/DebugMap/DebugSet builders preserve field order, child options, lazy alternate indentation and partial output on errors; all support finish_non_exhaustive. Map key/value sequencing is checked, and an error suppresses later child formatting. Collection Debug requires Debug bounds without Ord. derive(Debug) generates ordinary checked struct/enum implementations, including generic field obligations before use. | Unicode escaping follows the library's Unicode 17.0.0 table. Builders retain the formatter's exclusive loan, not their entry arguments. No byte inspection, reflection intrinsic or opaque formatting authority is added. Iterator-based entries and float Debug remain absent. |
+| Debug | The declared std::fmt::Debug trait formats integers, bool, char, str/String, references, Box, slices/arrays/Vec, BTreeMap/BTreeSet, HashMap/HashSet, Option/Result, unit and tuples of one through twelve fields. Source DebugStruct/DebugTuple/DebugList/DebugMap/DebugSet builders preserve field order, child options, lazy alternate indentation and partial output on errors; all support finish_non_exhaustive. Map key/value sequencing is checked, and an error suppresses later child formatting. Collection Debug requires Debug bounds without Ord. derive(Debug) generates ordinary checked struct/enum implementations, including generic field obligations before use. | Unicode escaping follows the library's Unicode 17.0.0 table. Builders retain the formatter's exclusive loan, not their entry arguments. No byte inspection, reflection intrinsic or opaque formatting authority is added. Iterator-based entries and float Debug remain absent. |
 | Option/Result | Canonical source declarations and re-exports; conditional derives, views, owned and/or/transpose and selected map/default combinators. Eager arguments evaluate before call, lazy callbacks only on selected variants; unused captures/payloads still clean up normally. | Some nested receiver expressions need annotations. Option::expect evaluates its message but retains fixed trap text. Result::unwrap omits its dynamic error payload and reports the callee site; all sites retain their source path and line. To retain errno and the operation site, use an already granted output writer: `match operation() { Ok(value) => value, Err(errno) => { output.write(format!("operation: errno {errno}\n").as_bytes()); panic!("operation failed") } }`. |
 | Option extras | xor, zip/unzip, flatten, replace/insert/get_or_insert, is_some_and/is_none_or, ok_or/ok_or_else. None predicates yield false/true respectively. filter borrows the payload then keeps/drops the owner. | Returned views preserve selected input/factory origins. |
 | Option<&T>/Option<&mut T> | copied uses Copy without Clone; cloned invokes Clone once for Some, never None. | Owned clones may be independent, but nested views retain external origins. |
@@ -1030,6 +1030,79 @@ removed elements in forward logical order. It shares the existing heap-element
 and view restrictions. The qualified intrinsic `std::vec::Vec<T>` path keeps
 its existing behavior; importing the intrinsic `Vec` with a use alias remains
 a located refusal.
+
+### Deterministic hashing and hash collections
+
+`std::hash` provides ordinary source `Hash`, `Hasher` and `BuildHasher`
+contracts, `DefaultHasher`, `RandomState` and `BuildHasherDefault<H>`.
+The default hasher is 64-bit FNV-1a followed by a fixed fmix64 avalanche,
+which mixes high input bits into the low bucket bits. Integer helpers write little-endian bytes;
+`RandomState` always constructs the same default state and reads no entropy.
+This deterministic behavior is an lkjscript extension. FNV-1a is neither a
+cryptographic hash nor protection against deliberately colliding keys.
+Custom builders use `with_hasher` or `with_capacity_and_hasher`.
+
+`Hash` covers the ten integer types, bool, char, unit, tuples through twelve
+fields, str/String, slices/arrays/Vec, Option, references and Box. References
+hash their referents. String and Vec delegate to their borrowed representations;
+strings terminate their byte sequence, sequences include their length, and
+Option includes its variant. Equal keys must hash equally. Custom `Borrow<Q>`
+implementations must preserve the key's equality and hashing meaning.
+`#[derive(Hash)]` remains unsupported; write an ordinary `Hash` implementation
+for a nominal key.
+
+`std::collections::{HashMap<K, V, S = RandomState>, HashSet<T, S = RandomState>}`
+own entries in checked source storage. Buckets contain indices, and ordinary
+loans govern returned views. Hash implementations for references do not permit
+views in heap containers. Construction, length and iteration need no key
+comparison bounds; key operations require `Eq + Hash` and a `BuildHasher`.
+`Default` constructs the chosen builder through `S::default()`.
+
+| Surface | Operations and behavior |
+| --- | --- |
+| Construction and capacity | `new`, `with_capacity`, custom-builder constructors, `default`, `len`, `is_empty`, `capacity`, `reserve`, `hasher`, `clear`. Capacity and reservation describe the bucket load threshold; entry storage grows separately. |
+| Map lookup and mutation | `insert`, `get`, `get_mut`, `get_key_value`, `contains_key`, `remove`, `remove_entry`, `retain`. Insertion returns the replaced value and preserves an equal stored key. |
+| Borrowed lookup | `K: Borrow<Q>` with `Q: ?Sized + Hash + Eq` permits str lookup in a String-keyed map and slice lookup in a Vec-keyed map. |
+| Entry | `entry`, `key`, `or_insert`, `or_insert_with`, `or_default`, `and_modify`, and occupied/vacant access, insertion and removal. Vacant insertion moves the key once; lazy defaults run only for a vacant entry. |
+| Shared and owned iteration | Map `iter`, `keys`, `values`, owned `into_iter`, shared `IntoIterator`, and `drain`; sets provide corresponding key iterators. Shared, owned and drain iterators expose their remaining length through `ExactSizeIterator`. Dropping a drain or owning iterator drops its remaining entries. |
+| Collection traits | `FromIterator`, `Extend`, `Clone`, `PartialEq`, `Eq`, and `Debug`. Equality compares membership and values independently of insertion order. Existing Vec-returning `collect` remains unchanged. |
+| Set operations | `insert`, `contains`, `get`, `remove`, `take`, `retain`, `union`, `intersection`, `difference`, `symmetric_difference`, `is_disjoint`, `is_subset`, and `is_superset`. |
+
+Iteration follows insertion order, including after growth and compaction.
+Replacing a value leaves its position unchanged; removing and reinserting a
+key places it last. Set difference and intersection follow the left set.
+Union visits the left set, then right-only elements; symmetric difference
+visits left-only elements, then right-only elements. Debug uses this same order.
+
+Bucket chains give constant lookup work when collision chains remain bounded;
+the worst case is linear in the number of entries. Insertion and removal
+include amortized growth and compaction costs. Stable compaction bounds the
+retained entry slots by the live population, so a complete iteration is linear
+in that population, independently of reserved bucket capacity. Growth initializes
+the new bucket array; clear and drain setup also visit the retained bucket array.
+
+`iter_mut` and `values_mut` are lending cursors. `IterMut::next` returns one
+`ValueMut` with `key`, `get` and `get_mut`; `ValuesMut::next` returns one
+mutable value view. A result cannot remain live across the next mutable cursor
+call. These cursors do not implement `Iterator` or `IntoIterator`, so use
+`while let` or their consuming `for_each` methods. Map mutable `for_each`
+takes separate key and value arguments. Rust-style escaping mutable iterator
+pairs and `for` iteration over a mutable map remain unsupported. Explicit
+entry, drain and mutable-cursor type annotations include the builder parameter;
+the existing lifetime-bearing default-type-parameter boundary remains.
+
+Shared `map[&key]` indexing selects the canonical ordinary `std::ops::Index`
+implementation and traps when the key is absent. The returned view borrows the
+map; mutating the map while that view is live refuses. The receiver is evaluated
+and borrowed before the key expression, each once. Primitive array, Vec and slice
+indexing retain their existing paths. An untyped index whose receiver contract
+remains unresolved retains the existing `usize` context for those built-in
+sequences. If lowering instead finds a nominal receiver at that defaulted site,
+it requires a receiver or key annotation rather than choosing an implementation
+from the sequence default. Range syntax keeps the existing built-in view rules;
+nominal range indexing remains unsupported.
+`IndexMut` is not provided; use `get_mut` or an entry method. No hash-table
+operation adds checker authority.
 
 ### Borrowed formatting arguments
 
@@ -1090,7 +1163,7 @@ enumerate/skip/take/zip are source adapters; chain currently needs identical
 iterator types to prove Item equality. map/filter/filter_map/inspect store the
 iterator/callable. filter/inspect borrow fresh items; map/filter_map transfer them.
 Adapters follow next even after a previous None and do not silently fuse.
-fold/for_each/count stop at first None and consume in order; fold owns its accumulator. collect returns Vec<I::Item>, preserving ownership and order; general FromIterator destinations remain unsupported. Range values call ordinary source constructors in std::range, with each written endpoint evaluated once. Range, RangeFrom and RangeInclusive implement source Iterator/IntoIterator for all ten integer types; each advances with checked arithmetic, and an inclusive maximum is returned once before exhaustion. Range indexing keeps its existing borrowed-view rules, and directly bounded numeric for ranges keep their endpoint semantics. [Consumer cases](../tests/reference/iterator_consumers.lkj).
+fold/for_each/count stop at first None and consume in order; fold owns its accumulator. collect returns Vec<I::Item>, preserving ownership and order; use HashMap::from_iter or HashSet::from_iter for the new ordinary FromIterator implementations. Range values call ordinary source constructors in std::range, with each written endpoint evaluated once. Range, RangeFrom and RangeInclusive implement source Iterator/IntoIterator for all ten integer types; each advances with checked arithmetic, and an inclusive maximum is returned once before exhaustion. Range indexing keeps its existing borrowed-view rules, and directly bounded numeric for ranges keep their endpoint semantics. [Consumer cases](../tests/reference/iterator_consumers.lkj).
 any/all borrow the iterator mutably, pass items by value to FnMut and stop at a
 decisive result/None; empty answers are false/true. Iteration resumes after that
 consumed item; callbacks/captures drop on return and remaining items stay owned.

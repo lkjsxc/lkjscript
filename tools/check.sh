@@ -189,6 +189,7 @@ parallel_step 1 const-generics timeout --kill-after=10s 600s bash tools/const-ge
 parallel_step 1 maybe-sized timeout --kill-after=10s 600s bash tools/maybe-sized-test.sh "$check_binary"
 parallel_step 1 std-cow-bounds timeout --kill-after=10s 300s bash tools/std-cow-bounds-test.sh "$check_binary"
 parallel_step 1 std-cow timeout --kill-after=10s 300s bash tools/std-cow-test.sh "$check_binary"
+parallel_step 1 std-hashmap timeout --kill-after=10s 300s bash tools/std-hashmap-test.sh "$check_binary"
 parallel_step 1 outlives-where timeout --kill-after=10s 600s bash tools/outlives-where-test.sh "$check_binary"
 parallel_step 1 debug-format timeout --kill-after=10s 600s bash tools/debug-format-test.sh "$check_binary"
 parallel_step 1 format-args timeout --kill-after=10s 600s bash tools/format-args-test.sh "$check_binary"

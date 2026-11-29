@@ -5,17 +5,17 @@ use super::generic_check::{MethodSelection, MethodTarget};
 use crate::generics::TraitIdentity;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Operator { Shl, Shr, Div, AddAssign }
+pub(crate) enum Operator { Shl, Shr, Div, AddAssign, Index }
 impl Operator {
     pub(crate) fn parse(operation: &str) -> Option<Self> {
         match operation { "<<" => Some(Self::Shl), ">>" => Some(Self::Shr),
             "/" => Some(Self::Div), "+=" => Some(Self::AddAssign), _ => None }
     }
     pub(super) fn trait_name(&self) -> &str {
-        match self { Self::Shl => "Shl", Self::Shr => "Shr", Self::Div => "Div", Self::AddAssign => "AddAssign" }
+        match self { Self::Shl => "Shl", Self::Shr => "Shr", Self::Div => "Div", Self::AddAssign => "AddAssign", Self::Index => "Index" }
     }
     pub(crate) fn method_name(&self) -> &str {
-        match self { Self::Shl => "shl", Self::Shr => "shr", Self::Div => "div", Self::AddAssign => "add_assign" }
+        match self { Self::Shl => "shl", Self::Shr => "shr", Self::Div => "div", Self::AddAssign => "add_assign", Self::Index => "index" }
     }
     pub(super) fn compound(&self) -> bool { *self == Self::AddAssign }
 }

@@ -50,6 +50,9 @@ fn complete_library(files: &mut Vec<source::SourceInput>) {
         return;
     }
     let additions: Vec<String> = vec![
+        "$std/hash.lkj".to_string(),
+        "$std/hash_map.lkj".to_string(),
+        "$std/hash_set.lkj".to_string(),
         "$std/vec_deque.lkj".to_string(),
         "$std/core.lkj".to_string(),
         "$std/borrow.lkj".to_string(),

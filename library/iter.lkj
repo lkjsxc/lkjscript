@@ -709,3 +709,11 @@ impl<I: Iterator + DoubleEndedIterator + ExactSizeIterator> DoubleEndedIterator 
         }
     }
 }
+
+/// Construct an owned collection through ordinary item equality.
+pub trait FromIterator<A> {
+    fn from_iter<I: IntoIterator>(values: I) -> Self where I::IntoIter: Iterator<Item = A>;
+}
+pub trait Extend<A> {
+    fn extend<I: IntoIterator>(&mut self, values: I) where I::IntoIter: Iterator<Item = A>;
+}

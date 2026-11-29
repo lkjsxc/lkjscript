@@ -27,7 +27,7 @@ Blocked line counts below overlap: each algorithm barrier blocks the same
 | --- | --- | ---: | ---: | --- |
 | 1 | Open-ended range as a value: original E_UNSUPPORTED at library line 32 after iterator support | 1 | 65 | Language; usize value ranges now lower through the ordinary library, and the gate executes the exact original algorithm |
 | 2 | Iterator count: located E_UNSUPPORTED at line 17 in the initial byte-identical check | 2 | 65 | Library; ordinary-source count now implemented |
-| 3 | Vec collection: absent IteratorExt method in the baseline library, inventoried rather than independently exposed as the first refusal | 1 | 65 | Library; Vec-only collect now implemented; general FromIterator remains absent |
+| 3 | Vec collection: absent IteratorExt method in the baseline library, inventoried rather than independently exposed as the first refusal | 1 | 65 | Library; Vec-only collect remains; HashMap/HashSet now have explicit source FromIterator implementations |
 | 4 | Rust-2015 integration-crate header and crate binding | 2 header lines | 60 | Package/test adapter; both original test bodies and attributes stay exact |
 | 5 | Rust source suffix | 2 source paths | 125 | Intentional .lkj ecosystem naming; path projection only |
 
@@ -2466,3 +2466,90 @@ restoration. The required four-worker handoff passes all 19 suites in
 660.427 seconds. Its exact generated-owner catalog was refreshed for the same
 82 added function slots (IDs 1133/1134); the full catalog comparison remains
 strict. The full integration gate remains with lead.
+
+#### Deterministic hashing and hash collections
+
+The ordinary source library now provides `std::hash`, `HashMap` and `HashSet`.
+Owned entry slots and bucket-chain indices use existing storage and loans.
+The specified order is first insertion among present keys: replacement keeps the
+stored key and position, removal followed by reinsertion appends, and stable
+compaction preserves order. Set union visits the left set followed by right-only
+keys; intersection and difference follow the left set. Default hashing uses
+FNV-1a followed by a fixed fmix64 avalanche, with no entropy. The small-bucket
+control spreads 32 aligned integer keys across all eight buckets; the unfinalized
+FNV state put those keys in one bucket. [Contracts and boundaries](language.md#deterministic-hashing-and-hash-collections)
+cover borrowed lookup, entry ownership, iteration, collection traits and hashing.
+
+The paired census uses the accepted Cow baseline and the same ten commands,
+provider selections, configuration values and exact source bytes:
+
+| Root | Off: records before → after | On: records before → after | Checked per mode | Rows per mode |
+| --- | ---: | ---: | ---: | ---: |
+| Sōzu bin | 921 → 911 | 923 → 913 | 9 | 631 |
+| Sōzu lib | 1,213 → 1,198 | 1,213 → 1,198 | 10 | 1,246 |
+| nom | 45 → 45 | 45 → 45 | 8 | 660 |
+| DOM | 183 → 183 | 183 → 183 | 2 | 685 |
+| selectors | 115 → 111 | 117 → 113 | 0 | 348 |
+
+The total is **4,958 → 4,900: 58 import records removed, none added**.
+Per mode, Sōzu bin loses ten HashMap/HashSet/DefaultHasher imports, Sōzu lib
+loses fifteen including Entry, and selectors loses four Hash/Hasher imports.
+Every ordered non-import diagnostic sequence is byte-identical. DOM retains
+its external foldhash and precomputed_hash dependencies. All ten roots still
+refuse as whole programs; the checked-row total stays **58**, so the newly
+admitted row list and its admitting-fact list are empty.
+
+All **58 checked complete raw objects** and **7,140 ordered source anchors**
+are preserved. The 6,954 nonshifted complete objects are byte-identical; the
+remaining 186 differ only in their numeric ID. Those are the same 93 generated
+nom rows per mode, each shifted by **+210**, independently explained by the
+library's named-function count growing from **1,147 to 1,357**. No other field
+of any source row changes. The verifier binds raw captures to completed commands,
+exit status, hashes and recounted catalogs, requires the entire shifted cohort,
+and rejects reordered rows, changed checked objects, inconsistent or missing
+shifts, and identity collisions. The existing generated-owner test oracle now
+expects IDs 1343/1344; its complete-object comparison remains strict. Root-local
+generated IDs remain a compiler follow-up.
+
+Tombstone totals change **5,475 → 5,471**. Sōzu bin removes ten per mode,
+Sōzu lib fourteen per mode, and selectors-on two. Selectors-off adds 46 library
+dependent-import bindings: 24 in lib, ten each in hash_map and hash_set, and two
+prelude imports. All retain the existing `parser.lkj:413:53` unsupported `*`
+cause. Existing library bindings have recorded position/scope relocations;
+45 Sōzu-lib and three DOM block-owned tombstones per mode also have an observed
++274 block-ordinal shift. Raw changes are retained and source-object comparison
+is unchanged. The fresh baseline differs from the earlier accepted capture only
+in 187 selectors-off tombstone library-directory spellings; normalization is
+limited to that declared path prefix when validating the baseline itself.
+
+Shared Index syntax calls the canonical ordinary source helper, evaluates and
+borrows the receiver before the key, and retains the map's loan in its result.
+Existing sequence indices keep their usize context. An unresolved sequence
+default is recorded and refuses an eventual nominal receiver unless the source
+supplies a receiver/key annotation, preventing an observed dual-Index selection
+mismatch with Rust. Explicitly typed and known nominal cases agree with Rust;
+previous clone, equality, reference-method and primitive behavior remains.
+No IR, checker, interpreter, backend or partial-certificate authority changes.
+
+Mutable traversal uses lending cursors and callbacks. Escaping mutable Iterator
+items, mutable-map for loops and derive(Hash) remain separate work. The pinned
+source contains **five confirmed HashMap mutable loops**, all original Sōzu
+source: two values_mut loops and three iter_mut loops in three already-blocked
+owners. There are **eight directly derived key types** (four standard collection
+keys and four external FxHashMap keys), plus two derived field dependencies:
+ten distinct key-related declarations, seven original-root and three provider.
+The broader selected non-test source has 40 Hash derives. These demand counts
+make no prediction about whole-row admissions; their exact sites and unresolved
+receiver classifications are retained in the crew report.
+
+The focused suite passes **50 cases in both configurations**, 76 serialized-IR
+exports, 144 native/interpreter IR value executions, eight located IR traps and
+24 exact misuse refusals. Its optional Rust opt0/opt3 matrix passes four suites,
+each with 31 values/output cases and 12 verdicts. The entire matrix, including
+the required native subset, takes **115.426 seconds**, below the 300-second
+required-suite watchdog. Rust remains optional in witness/check.sh. Stored-seed
+bootstrap reaches the byte-identical current fixed point in **200.79 seconds**
+with two consecutive current-emitter generations identical.
+Full conformance in the standard debug-enabled configuration passes 2,588 cases /
+5,174 route checks with two pending in **345.414 seconds**. The required four-worker
+handoff passes all **19 suites in 563.196 seconds**. Lead owns the full integration gate.

@@ -188,3 +188,12 @@ impl Div<f64> for f64 {
     type Output = f64;
     fn div(self, rhs: f64) -> f64 { self / rhs }
 }
+
+/// Shared indexing selects this ordinary source contract after builtin indexing.
+pub trait Index<Idx> {
+    type Output: ?Sized;
+    fn index(&self, index: Idx) -> &Self::Output;
+}
+pub fn __lkjscript_index<'a, T: ?Sized + Index<I>, I>(value: &'a T, index: I) -> &'a T::Output {
+    value.index(index)
+}

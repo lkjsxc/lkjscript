@@ -1191,6 +1191,30 @@ impl Compiler<'_> {
         Ok(function)
     }
 
+    // Index is an ordinary shared source call; its result loan belongs to the
+    // receiver, and the existing checker validates all returned origins.
+    fn index_instance(&mut self, receiver: usize, index: usize, span: a::Span) -> Result<usize> {
+        let source = self.names.library_function("ops", "__lkjscript_index", span)?;
+        let parameters: Vec<String> = self.source.functions[source].generics.iter()
+            .filter(|parameter| !parameter.lifetime).map(|parameter| parameter.name.clone()).collect();
+        if parameters.len() != 2usize {
+            return Err(err(span, "E_TYPE", "source index helper requires receiver and index types"));
+        }
+        let mut substitutions = BTreeMap::new();
+        substitutions.insert(parameters[0usize].clone(), receiver);
+        substitutions.insert(parameters[1usize].clone(), index);
+        let function = self.instantiate(source, substitutions)
+            .map_err(|problem| at_use_site(problem, span))?;
+        let input = self.reference(receiver, false);
+        let contract = &self.functions[function];
+        if contract.params != 2usize || contract.locals[0usize].ty != input
+            || contract.locals[1usize].ty != index
+            || !matches!(self.types[contract.result].kind, ir::TypeKind::Ref { mutable: false, .. }) {
+            return Err(err(span, "E_TYPE", "source index helper must return a shared view"));
+        }
+        Ok(function)
+    }
+
     fn instantiate(&mut self, index: usize, mut sub: BTreeMap<String, usize>) -> Result<usize> {
         if self
             .diagnostic_functions
@@ -2293,8 +2317,23 @@ impl Builder<'_, '_> {
                     place.projections.push(ir::Projection::Deref);
                     ty = inner;
                 }
-                if self.compiler.applications.contains_key(&ty) {
-                    return Err(err(node.span, "E_TYPE", "nominal value is not an indexable array"));
+                if self.compiler.applications.contains_key(&ty)
+                    || !matches!(self.compiler.types[ty].kind, ir::TypeKind::Vec { .. }
+                        | ir::TypeKind::Slice { .. } | ir::TypeKind::Array { .. }) {
+                    if self.inferred.defaulted_indices.contains(&id) {
+                        return Err(err(node.span, "E_TYPE", "nominal index type needs an annotation; help: annotate the receiver or key"));
+                    }
+                    // Reserve the shared receiver before evaluating the key, just
+                    // as for an ordinary call. IndexMut is not implied by Index.
+                    let input = self.borrow(place, false, node.span.line)?.0;
+                    let (argument, argument_type) = self.expr(index, None)?;
+                    let function = self.compiler.index_instance(ty, argument_type, node.span)?;
+                    let result = self.compiler.functions[function].result;
+                    let output = self.temp(result);
+                    self.emit(ir::Op::Call { dst: output, function, args: vec![input, argument] }, node.span.line);
+                    let mut place = ir::Place::local(output);
+                    place.projections.push(ir::Projection::Deref);
+                    return Ok(place);
                 }
                 let (index, _) = self.expr(index, Some(ir::U64))?;
                 place.projections.push(ir::Projection::Index(index));

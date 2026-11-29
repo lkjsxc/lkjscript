@@ -47,7 +47,7 @@ impl Infer<'_, '_> {
     pub(super) fn solve_operator(&mut self, id: usize, operation: Operator,
         left: Variable, right: Variable, left_value: Variable, right_value: Variable,
         result: Variable, span: a::Span) -> Result<bool> {
-        if self.numeric_scalar(left_value) && self.numeric_scalar(right_value) {
+        if operation != Operator::Index && self.numeric_scalar(left_value) && self.numeric_scalar(right_value) {
             if operation == Operator::Div || operation.compound() {
                 self.unify(left_value, right_value, span)?;
             }
