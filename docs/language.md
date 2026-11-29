@@ -1759,9 +1759,12 @@ Imports are hoisted: a later strong type/module alias is resolved before an
 external fallback can populate dependent imports or globs. Otherwise an early
 glob could retain names from the wrong module. Explicit absolute paths select the
 external input even when a local alias has the same spelling. Failed authored
-extern bindings remain unavailable. A selected alias never falls through to a
-primitive or standard-library member when that provider member is missing,
-including aliases such as `core`, `alloc` or `u8`.
+extern bindings remain unavailable. After ordinary local/generic shadowing,
+an ordinary path selecting a provider alias that collides with an intrinsic
+or implicit prelude type or crate (such as `core`, `u8`, `Vec`, or `Option`)
+is refused with E_MACRO_PROVIDER, including root and nested globs. Macro
+selection remains separate. Other selected aliases never fall through to a
+primitive or standard-library member when that provider member is missing.
 
 An entire selected root has no authored Module declaration to import under a new
 ordinary alias; `use ALIAS as other` and grouped `self` variants remain located

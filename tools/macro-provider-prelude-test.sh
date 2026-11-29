@@ -359,10 +359,10 @@ alias_specimen nested_glob core refuse <<'LKJ'
 use core::mem::*;
 fn probe() -> usize { size_of::<u8>() }
 LKJ
-alias_specimen ordinary chosen refuse <<'LKJ'
+alias_specimen ordinary chosen value <<'LKJ'
 fn probe() -> i32 { chosen::value() }
 LKJ
-alias_specimen absolute_local chosen refuse <<'LKJ'
+alias_specimen absolute_local chosen value <<'LKJ'
 mod chosen { pub fn value() -> i32 { 1 } }
 fn probe() -> i32 { ::chosen::value() }
 LKJ
@@ -381,6 +381,19 @@ LKJ
 alias_specimen generic core value <<'LKJ'
 fn identity<core>(value: core) -> core { value }
 fn probe() -> i32 { identity(42) }
+LKJ
+alias_specimen option Option refuse <<'LKJ'
+fn probe() -> i32 { Option::value() }
+LKJ
+alias_specimen string String refuse <<'LKJ'
+fn probe() -> i32 { String::value() }
+LKJ
+alias_specimen prelude_import From refuse <<'LKJ'
+use From::value;
+fn probe() -> i32 { value() }
+LKJ
+alias_specimen core_macro core value <<'LKJ'
+fn probe() -> i32 { core::count!(40) }
 LKJ
 alias_specimen imported_local core value <<'LKJ'
 mod local { pub mod core { pub fn value() -> i32 { 7 } } }

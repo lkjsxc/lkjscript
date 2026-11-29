@@ -153,7 +153,7 @@ LKJ
 specimen alternate_edge 7 value alternate <<'LKJ'
 fn probe() -> i32 { front::via_dependency() }
 LKJ
-specimen selected_core 42 value core <<'LKJ'
+specimen selected_core '1:44: E_MACRO_PROVIDER ordinary macro provider alias collides with an intrinsic or prelude name' boundary core <<'LKJ'
 fn probe() -> usize { core::mem::size_of::<u8>() }
 LKJ
 specimen missing_member '1:21: E_NAME unresolved name atoms::missing' refuse <<'LKJ'

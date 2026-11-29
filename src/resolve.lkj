@@ -618,6 +618,17 @@ impl<'a> Resolver<'a> {
             (declaration.span.is_some(), declaration.failed)
         };
         if declared && !authored { return Ok(None); }
+        // Macro aliases do not replace intrinsic or source-prelude types.
+        // Check authored prelude import slots as well as resolved bindings:
+        // imports are hoisted and must not temporarily expose provider members.
+        if builtin(name) || matches!(name, "std" | "core" | "String")
+            || self.lookup_prelude(name, Namespace::Type).is_some()
+            || self.program.uses.iter().any(|import|
+                import.module == "$std::prelude" && import.block.is_none()
+                    && !import.glob && import.alias == name) {
+            return Err(Diagnostic::new(span, "E_MACRO_PROVIDER",
+                "ordinary macro provider alias collides with an intrinsic or prelude name"));
+        }
         if failed || provider.root.is_none() {
             return Err(Diagnostic::new(span, "E_MACRO_PROVIDER",
                 "selected macro provider binding is unavailable"));
