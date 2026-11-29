@@ -37,6 +37,8 @@ const specimens={
  applied_impl:`extern crate absent;\ntrait Value<T> { fn get(&self, value: T) -> i64; }\nstruct Holder { value: i64 }\nimpl Value<i32> for Holder { fn get(&self, value: i32) -> i64 { self.value } }\n`,
  bound_owners:`extern crate absent;\ntrait A { fn a(&self) -> i64; }\ntrait B { fn b(&self) -> i64; }\nfn both<T: A + B>(value: T) -> i64 { value.a() }\n`,
  siblings:`extern crate absent;\nstruct A { value: i64 }\nstruct B { value: i64 }\nfn siblings(a: A, b: B) -> i64 where A: Clone { let c = || 1; 7 }\nfn independent() -> i64 { 42 }\n`,
+ callables:`extern crate absent;\nfn siblings(a: fn() -> i64, b: fn() -> i64) -> i64 { 7 }\nfn independent() -> i64 { 42 }\n`,
+ nominal_where:`extern crate absent;\ntrait Read { fn read(&self) -> i64; }\nstruct Holder<T> where T: Read { value: T }\nfn probe<T>(value: &Holder<T>) -> i64 where T: Read { let c = || 1; 7 }\nfn independent() -> i64 { 42 }\n`,
  callees:`extern crate absent;\nfn first() -> i64 where i64: Clone { 1 }\nfn second() -> i64 { let f = || 2; 2 }\nfn root() -> i64 { first() + second() }\n`,
  producers:`extern crate absent;\nmod hidden { unsafe fn opaque() {} }\ntrait Measure { fn value(&self) -> i64; }\nfn measured<T: Measure>(value: T) -> i64 { value.value() }\n`,
  poison:`unknown!();\nfn values() -> i64 { missing() + 1 }\n`,
@@ -53,10 +55,15 @@ for(const [name,text]of Object.entries(specimens)){
   for(let i=0;i<before.catalog.items.length;i++){const a=before.catalog.items[i],b=on.measurement.items[i];assert.equal(b.id,a.id);assert.equal(b.status,a.status);assert.deepEqual(b.first_cause,a.cause);assert.equal(b.first_reason,a.reason);}
   const find=n=>{const row=before.catalog.items.find(r=>r.name===n);assert(row,`${name}: ${n}`);return on.measurement.items.find(r=>r.id===row.id);};
   if(name==='siblings'){
-   const r=find('siblings'),categories=r.blockers.map(normalize);assert(categories.includes('where clause'));assert(categories.includes('nominal/generic/callable type'));assert(categories.includes('closure inputs'));assert(r.unknown.length>0);assert.equal(find('independent').blockers.length,0);
-   const nominal=r.blockers.filter(o=>normalize(o)==='nominal/generic/callable type');assert(nominal.some(o=>o.column===16));assert(nominal.some(o=>o.column===22));
+   const r=find('siblings'),categories=r.blockers.map(normalize);assert(categories.includes('nominal where predicate needs a declared type parameter'));assert(!categories.includes('nominal/generic/callable type'));assert(categories.includes('closure inputs'));assert(r.unknown.length>0);assert.equal(find('independent').blockers.length,0);
   }
-  if(name==='callees'){const r=find('root'),categories=r.blockers.map(normalize);assert(categories.includes('where clause'));assert(categories.includes('closure inputs'));assert(r.dependencies.length>=2);}
+  if(name==='callables'){
+   const r=find('siblings'),callable=r.blockers.filter(o=>normalize(o)==='nominal/generic/callable type');assert(callable.some(o=>o.line===2&&o.column===16));assert(callable.some(o=>o.line===2&&o.column===32));assert(r.unknown.length>0);assert.equal(find('independent').blockers.length,0);
+  }
+  if(name==='nominal_where'){
+   const r=find('probe'),categories=r.blockers.map(normalize);assert(categories.includes('closure inputs'));assert(!categories.some(c=>c.includes('where')));assert(!categories.includes('nominal/generic/callable type'));assert(r.unknown.length>0);assert.equal(find('independent').blockers.length,0);
+  }
+  if(name==='callees'){const r=find('root'),categories=r.blockers.map(normalize);assert(categories.includes('nominal where predicate needs a declared type parameter'));assert(categories.includes('closure inputs'));assert(r.dependencies.length>=2);}
   if(name==='producers'){const r=find('measured'),messages=r.blockers.filter(o=>o.kind==='coherence').map(o=>o.cause.message);assert(messages.some(x=>x.includes('extern')));assert(messages.some(x=>x.includes('unsafe')));}
   if(name==='fields')assert(!on.measurement.items.flatMap(r=>r.blockers).some(o=>o.reason.includes('receiver use outside a direct field')));
   if(name==='applied_impl')assert(!on.measurement.items.flatMap(r=>r.blockers).some(o=>normalize(o)==='applied bound'));

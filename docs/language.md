@@ -1623,6 +1623,61 @@ function's call or pattern dependency closure, including recursive edges.
 Unsuccessful attempts retain the previous blocked record and cause. Ordinary
 whole-source diagnostics, execution and publication refusals remain unchanged.
 
+#### Complete nominal declarations
+
+When an existing partial check remains blocked, a separate selection attempt can
+replay a complete authored struct, enum or type alias and its declaration closure.
+The earlier successful item facts retain their original dependency records.
+Named, tuple and unit layouts include every field and variant type, literal
+array length, supported generic bound and plain parameter where predicate.
+Each declaration is inspected in its own generic and Self context, independently
+of same-spelled parameters in the caller. Explicit lifetime arguments remain
+subject to ordinary region checking. Defaulted, const and implicit generic
+parameters, callable types and unproved applications remain explicit boundaries.
+
+A selected nominal family includes all complete inherent implementation blocks,
+their constants and every method body, plus applicable builtin implementations
+which can affect copying, comparisons or destruction. Distinct inherent member
+blocks can coexist. Same-name members require direct exact nominal targets with
+provably distinct closed scalar argument vectors; aliases cannot establish this
+disjointness. Unknown receiver identities, overlapping names, refused members,
+poisoned types and opaque declaration producers keep the family blocked.
+A selected declared-trait implementation also retains its complete supported
+trait contract and refuses unproved overlapping implementation headers.
+Declaration visitation only deduplicates source; ordinary generic and independent
+IR validation still decide recursive layouts, method bodies and trait premises.
+
+Concrete field and method syntax uses scoped source identity from parameters,
+annotated locals, exact constructors and unambiguous function or inherent-method
+results. A shadowing binding or hoisted import clears that identity; exiting a
+nested block restores the outer scope. Result identity is retained only when all
+potential inherent providers agree. This is source selection, not an additional
+type inference engine: the ordinary compiler decides argument substitution,
+reference adjustments, field validity and method ranking.
+
+Known unrelated declared traits do not affect structural field access. A
+potentially applicable declared trait that supplies the requested method name,
+including a default or blanket/reference implementation, blocks a concrete call
+until its implicit lexical trait-import dependencies can be authenticated.
+Nominal division, shifts, `+=` and indexing remain blocked pending selection
+of their declared contracts.
+Associated constant value references remain blocked until the original member
+binding can be authenticated; complete unused literal constants still replay.
+Generated nominal owners and derives which introduce additional functions remain
+boundaries; existing non-generating derives are replayed with their exact source.
+
+Replay authenticates declaration owners, enum and alias identities, constructors,
+variant/struct patterns, selected imports and complete implementation extents
+against the original catalog. Every member enters the ordinary dependency graph.
+A failed attempt can refine a nominal inspection reason while retaining its
+original source-linked cause; it cannot append a new ordinary diagnostic or
+promote an incomplete replay to a local type verdict. Whole-source execution,
+IR/native publication and checked edits keep their complete-source boundary.
+The focused `tools/partial-nominal-test.sh` suite exercises admitted and poisoned
+closures, both execution engines, publication/edit refusals and independent
+report mutations. Its required route has a five-minute watchdog; the optional
+Rust comparison remains in `witness/check.sh`.
+
 #### Complete plain trait contracts
 
 A plain declared bound can replay its complete authored trait: every required

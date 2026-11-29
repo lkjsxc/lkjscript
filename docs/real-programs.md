@@ -2743,7 +2743,7 @@ The recovery proof is beside the report in input-recovery.json.
 
 For a later language slice, append `--current` to the same command. It still
 requires exact flag-off/on parity and identical pinned inputs, but records
-historical output changes instead of rejecting them. Omit it for this slice's
+historical output changes instead of rejecting them. Omit it when reproducing the original observer's
 strict accepted-baseline control.
 
 The output directory must be new. The baseline's exact command selectors,
@@ -2876,3 +2876,91 @@ Error::from_raw_os_error(i32), for which this census has no ordinary diagnostic
 record. Later value work can investigate IoSliceMut and ToString contracts after
 refreshing complete blocker sets. Clock, socket and I/O-trait support remains
 explicit authority design rather than a module-name exception.
+
+## Complete nominal replay in refused roots
+
+Complete authored structs, enums and aliases, their supported generic and lifetime inputs, and complete inherent members now replay through the ordinary compiler. Scoped source identity selects fields and concrete calls; ordinary generic, coherence and independent IR validation remain the semantic authority. Existing checked and rejected records keep the earlier path.
+
+The paired ten-report census against the accepted trait-contract baseline admits **zero additional rows**. All 7,256 ordered identities, all 60 prior checked raw objects, all ten ordinary diagnostic streams (4,900 records), and all 5,471 raw tombstones remain exact. The result stays 60 checked, 7,196 blocked and zero rejected. Exactly 1,328 blocked objects change only their reason text; no cause or dependency array changes. The other 5,868 blocked objects remain byte-identical.
+
+| Root | Debug | Rows | Checked before | Checked after | Newly checked | Ordinary records |
+| --- | --- | --- | --- | --- | --- | --- |
+| Sōzu bin | off | 649 | 9 | 9 | 0 | 911 |
+| Sōzu bin | on | 649 | 9 | 9 | 0 | 913 |
+| Sōzu lib | off | 1,267 | 10 | 10 | 0 | 1,198 |
+| Sōzu lib | on | 1,267 | 10 | 10 | 0 | 1,198 |
+| nom | off | 661 | 8 | 8 | 0 | 45 |
+| nom | on | 661 | 8 | 8 | 0 | 45 |
+| DOM | off | 696 | 2 | 2 | 0 | 183 |
+| DOM | on | 696 | 2 | 2 | 0 | 183 |
+| selectors | off | 355 | 0 | 0 | 0 | 111 |
+| selectors | on | 355 | 2 | 2 | 0 | 113 |
+
+The three targeted inspector incidences move as follows; these causes overlap within rows.
+
+| Inspector cause | Before | After | Rows losing cause | Rows gaining cause |
+| --- | --- | --- | --- | --- |
+| nominal/generic/callable type | 6,501 | 12 | 6,489 | 0 |
+| method receiver is not an unchanged bounded parameter | 5,494 | 5,479 | 15 | 0 |
+| nominal field selection | 3,682 | 3,365 | 317 | 0 |
+
+The broad nominal-type label disappears from 6,489 rows, but this is not 6,489 solved type inputs. Of those rows, 3,233 carry the more specific complete-source-declaration boundary and 2,846 carry the nested/generated-owner boundary; those populations overlap. Every blocked row still has an explicit unknown frontier. Counts below are report rows, so debug off/on observations are separate.
+
+| More specific remaining boundary | Rows |
+| --- | --- |
+| nominal type needs a complete source declaration | 3,245 |
+| nominal declaration has a nested or generated owner | 2,895 |
+| complete nominal implementation needs an exact source receiver | 994 |
+| complete nominal implementation has no authored header | 722 |
+| nominal implementation has incomplete or generated members | 593 |
+| nominal generic declaration has an unproved default, const or implicit parameter | 332 |
+
+### Smaller observed blocker sets
+
+| Observed causes per blocked row | Before | After |
+| --- | --- | --- |
+| 1 | 8 | 54 |
+| 2 | 61 | 73 |
+| 3+ | 7,127 | 7,069 |
+
+Observed sets become smaller in 5,202 rows, keep the same size in 1,391, and become larger in 603 as broad boundaries split into more precise observations. Fifty-eight rows newly reach at most two causes: 18 move from three or more to one and 40 move to two. Another 28 move from two to one, yielding 46 new singleton observations. All of these inspections remain open; none is a promised admission.
+
+Transitions are identical in debug off and on; each entry below is per mode.
+
+| Root, each debug mode | 3+ → 1 | 3+ → 2 | 2 → 1 | Newly at most two |
+| --- | --- | --- | --- | --- |
+| Sōzu bin | 2 | 0 | 0 | 2 |
+| Sōzu lib | 6 | 5 | 10 | 11 |
+| nom | 0 | 9 | 3 | 9 |
+| DOM | 1 | 5 | 1 | 6 |
+| selectors | 0 | 1 | 0 | 1 |
+
+| Remaining cause among the 58 newly small sets | Rows |
+| --- | --- |
+| applied bound | 18 |
+| no_std | 18 |
+| method receiver is not an unchanged bounded parameter | 11 |
+| E_IMPORT: unresolved or cyclic import tendril::StrTendril | 6 |
+| macro definitions | 6 |
+| E_MODULE_MISSING: module command needs command/src/proto/command.lkj or command/src/proto/command/mod.lkj | 4 |
+| generic or qualified selection | 4 |
+| nested function declaration context | 4 |
+| unresolved input tendril::StrTendril | 4 |
+
+The 18 applied-bound observations are the same nine nom functions per mode that retain `no_std`; for example `bytes::tag` at `./src/bytes/mod.lkj@45:5`. Among the 46 new singletons, 20 still need a complete source declaration and six retain coherence poison. Exact row witnesses and all remaining causes are in the accepted capture.
+
+### Verification and next steps
+
+The 29-specimen nominal suite passes 58 exact inventories, 232 execution/publication refusals, eight refused edits, 72 native/interpreter source/IR values and seven independent oracle mutations. Optional Rust opt0/opt3 across both debug modes agrees on 36 values and 16 type/coherence refusals (99.88 s for the combined suite). Negative controls include poisoned fields, refused producers, unknown/callable/default/const inputs, duplicate and alias-overlapping implementations, ambiguous chained results, same-name trait candidates, poisoned Deref and a refused Drop on a field type. Unused literal inherent constants replay; associated constant references remain explicit binding-evidence boundaries.
+
+The blocker observer passes 22 raw ordinary/flag-off/flag-on controls with the verified producer in 18.87 s, including supported where clauses and independent callable inputs. Stored-seed bootstrap reaches byte identity in 245.40 s, and the captured producer matches it. The paired capture takes 453.68 s: 66.186 s ordinary and 382.995 s measured. The required nominal suite has a 300-second watchdog in the native and handoff gates; the optional Rust matrix is in `witness/check.sh`. The four-worker handoff passes all 23 suites in 682.359 s; its nominal stage takes 87.261 s. Lead owns the full integration gate.
+
+1. **Authenticate compiler-known container dependencies.** Twenty new singleton observations are ten Sōzu HTTP response helpers across both modes. `sozu-lib-off::./lib/src/protocol/kawa_h1/answers.lkj@345:1` (`default_301`) returns `String::from(...)`; its witness reaches the frozen source `String` declaration and the `Vec<u8>` field. Establish that exact container/library closure before claiming an admission, coordinating any library work with its owner.
+
+2. **Carry derive provenance through nominal replay.** `nom-off::./src/error.lkj@319:5` (`error::error_to_u32`) reaches the nested/generated-owner boundary on the authored `ErrorKind` enum with Debug/PartialEq/Eq/Hash/Clone/Copy derives. Preserve complete generated members and original declaration identities.
+
+3. **Inspect one applied associated-binding contract.** `$macro_provider0::state::diff_map` at `sozu-bin-off::./command/src/state.lkj@1405:1` now has the generic-or-qualified-selection boundary. Its `Iterator<Item = (K, &'a V)>` bounds and `DiffMap` result give a concrete follow-up. The function appears in both Sōzu roots and modes, producing four observations.
+
+4. **Prove a narrow coherence footprint before reducing poison.** `dom-off::./providers/html5ever-0.39.0/src/util/str.lkj@20:12` (`lower_ascii_letter`) is a character match returning `Option<char>`, with a sole observed coherence refusal carrying `std::cell::Ref` provenance. Inspect the exact selected operations and retained producer before changing that boundary.
+
+Accepted evidence: `/home/coder/.local/state/crew-m3/reports/lkjscript-partial-nominal/census/accepted-after/acceptance.json`. It authenticates identical before/after source, input, provider and library manifests; raw flag-off/on parity; preserved ordinary records; and exact row-level cause movement. The early `trial-1` capture failed its source-stability guard and is excluded from acceptance.

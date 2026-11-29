@@ -46,6 +46,7 @@ bash tools/literal-statics-test.sh target/lkjscript "$witness_rustc"
 bash tools/unsafe-footprint-test.sh target/lkjscript "$witness_rustc"
 bash tools/trait-default-test.sh target/lkjscript "$witness_rustc"
 bash tools/trait-contract-test.sh target/lkjscript "$witness_rustc"
+bash tools/partial-nominal-test.sh target/lkjscript "$witness_rustc"
 # Ordinary Cow/collection Rust opt0/opt3 values and refusals in both configurations.
 bash tools/std-cow-test.sh target/lkjscript "$witness_rustc"
 # HashMap source/IR values and exact refusals, with Rust opt0/opt3 in both modes.

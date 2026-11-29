@@ -3,6 +3,12 @@
 //! inspector's temporarily changed generic, receiver or trait-contract state.
 use super::*;
 
+fn nominal_probe() -> Plan {
+    let mut plan = Plan::default();
+    plan.nominal_mode = true;
+    plan
+}
+
 #[derive(Clone)]
 struct Observation {
     kind: String,
@@ -70,7 +76,7 @@ fn survey_overlaps(inspector: &Inspector<'_>, facts: &mut Facts, span: a::Span, 
     for failure in inspector.failures {
         if intersects(span, failure.span) {
             survey_failure(inspector, facts, failure.span, contract, Failure {
-                cause: located(inspector.program, failure.diagnostic.clone()),
+                nominal: false, cause: located(inspector.program, failure.diagnostic.clone()),
                 reason: "the authored item overlaps a refused source region".to_string() });
         }
     }
@@ -138,31 +144,80 @@ fn survey_ty(inspector: &Inspector<'_>, facts: &mut Facts, index: usize, plan: &
     }
 }
 fn survey_generics(inspector: &Inspector<'_>, facts: &mut Facts, generics: &[a::GenericParam], plan: &mut Plan, contract: &str) {
-    for parameter in generics { if !parameter.lifetime { plan.parameters.push(parameter.name.clone()); } }
+    let empty_predicates: Vec<a::WherePredicate> = Vec::new();
+    // Keep all syntactic binders visible while surveying independent inputs.
+    // Only a successful inspector probe supplies complete bound context.
     for parameter in generics {
-        if parameter.default.is_some() || parameter.constant || parameter.implicit {
-            survey_boundary(inspector, facts, parameter.span, contract, "defaulted, constant or implicit generic parameter");
+        if !parameter.lifetime && !plan.parameters.contains(&parameter.name) { plan.parameters.push(parameter.name.clone()); }
+    }
+    for parameter in generics {
+        let mut probe = plan.clone();
+        let result = inspector.nominal_generics(&[parameter.clone()], &empty_predicates, &mut probe);
+        let complete = survey_result(inspector, facts, parameter.span, contract, result);
+        if complete {
+            for dependency in &probe.dependencies { facts.dependency(*dependency); }
+            *plan = probe;
         }
         if let Some(default) = parameter.default { survey_ty(inspector, facts, default, plan, contract); }
-        for bound in &parameter.bounds { survey_bound(inspector, facts, *bound, &parameter.name, plan, contract); }
+        for bound in &parameter.bounds {
+            survey_bound(inspector, facts, *bound, &parameter.name, plan, contract);
+            if !complete {
+                let mut independent = parameter.clone();
+                independent.bounds = vec![*bound];
+                let mut probe = plan.clone();
+                if inspector.nominal_generics(&[independent], &empty_predicates, &mut probe).is_ok() {
+                    for dependency in &probe.dependencies { facts.dependency(*dependency); }
+                    *plan = probe;
+                }
+            }
+        }
     }
 }
-fn survey_predicates(inspector: &Inspector<'_>, facts: &mut Facts, predicates: &[a::WherePredicate], plan: &Plan, contract: &str) {
+fn survey_predicates(inspector: &Inspector<'_>, facts: &mut Facts, predicates: &[a::WherePredicate], plan: &mut Plan, contract: &str) {
+    let empty_generics: Vec<a::GenericParam> = Vec::new();
     for predicate in predicates {
-        survey_boundary(inspector, facts, predicate.span, contract, "where-clause or outlives context");
+        let mut probe = plan.clone();
+        let result = inspector.nominal_generics(&empty_generics, &[predicate.clone()], &mut probe);
+        let complete = survey_result(inspector, facts, predicate.span, contract, result);
+        if complete {
+            for dependency in &probe.dependencies { facts.dependency(*dependency); }
+            *plan = probe;
+        }
         survey_ty(inspector, facts, predicate.target, plan, contract);
-        for bound in &predicate.bounds { survey_bound(inspector, facts, *bound, "", plan, contract); }
+        for bound in &predicate.bounds {
+            survey_bound(inspector, facts, *bound, "", plan, contract);
+            if !complete {
+                let mut independent = predicate.clone();
+                independent.bounds = vec![*bound];
+                let mut probe = plan.clone();
+                if inspector.nominal_generics(&empty_generics, &[independent], &mut probe).is_ok() {
+                    for dependency in &probe.dependencies { facts.dependency(*dependency); }
+                    *plan = probe;
+                }
+            }
+        }
     }
 }
 fn survey_nominal(inspector: &Inspector<'_>, facts: &mut Facts, item: a::Item, contract: &str) {
-    let mut plan = Plan::default();
+    let mut plan = nominal_probe();
+    plan.nominal_self = Some(item);
+    let mut probe = plan.clone();
+    if let Err(failure) = inspector.nominal(item, &mut probe) {
+        let span = match item {
+            a::Item::Struct(index) => inspector.program.structs[index].span,
+            a::Item::Enum(index) => inspector.program.enums[index].span,
+            a::Item::Alias(index) => inspector.program.aliases[index].span,
+            _ => return,
+        };
+        survey_failure(inspector, facts, span, contract, failure);
+    } else { for dependency in probe.dependencies { facts.dependency(dependency); } }
     match item {
         a::Item::Struct(index) => {
             if !facts.declarations.insert((0u8, index)) { return; }
             let value = &inspector.program.structs[index];
             survey_overlaps(inspector, facts, attributed_span(value.span, &value.attrs), contract);
             survey_generics(inspector, facts, &value.generics, &mut plan, contract);
-            survey_predicates(inspector, facts, &value.predicates, &plan, contract);
+            survey_predicates(inspector, facts, &value.predicates, &mut plan, contract);
             for field in &value.fields { survey_ty(inspector, facts, field.ty, &plan, contract); }
         }
         a::Item::Enum(index) => {
@@ -170,7 +225,7 @@ fn survey_nominal(inspector: &Inspector<'_>, facts: &mut Facts, item: a::Item, c
             let value = &inspector.program.enums[index];
             survey_overlaps(inspector, facts, attributed_span(value.span, &value.attrs), contract);
             survey_generics(inspector, facts, &value.generics, &mut plan, contract);
-            survey_predicates(inspector, facts, &value.predicates, &plan, contract);
+            survey_predicates(inspector, facts, &value.predicates, &mut plan, contract);
             for variant in &value.variants {
                 for field in &variant.fields { survey_ty(inspector, facts, field.ty, &plan, contract); }
                 if let Some(value) = variant.discriminant { survey_expression(inspector, facts, value, &Locals::default(), &plan, contract); }
@@ -181,7 +236,7 @@ fn survey_nominal(inspector: &Inspector<'_>, facts: &mut Facts, item: a::Item, c
             let value = &inspector.program.aliases[index];
             survey_overlaps(inspector, facts, value.span, contract);
             survey_generics(inspector, facts, &value.generics, &mut plan, contract);
-            survey_predicates(inspector, facts, &value.predicates, &plan, contract);
+            survey_predicates(inspector, facts, &value.predicates, &mut plan, contract);
             survey_ty(inspector, facts, value.ty, &plan, contract);
         }
         _ => (),
@@ -200,28 +255,19 @@ fn survey_bound(inspector: &Inspector<'_>, facts: &mut Facts, index: usize, para
     } else { survey_ty(inspector, facts, index, plan, contract); }
 }
 fn survey_parameters(inspector: &Inspector<'_>, facts: &mut Facts, function: &a::Function, plan: &mut Plan, contract: &str) {
-    if !function.predicates.is_empty() || !function.outlives.is_empty() {
-        survey_boundary(inspector, facts, function.span, contract, "where-clause or outlives context");
-    }
-    for parameter in &function.generics {
-        if !parameter.lifetime && !plan.parameters.contains(&parameter.name) { plan.parameters.push(parameter.name.clone()); }
-    }
-    for parameter in &function.generics {
-        if parameter.default.is_some() || parameter.constant || parameter.implicit {
-            survey_boundary(inspector, facts, parameter.span, contract, "defaulted, constant or implicit generic parameter");
+    let mut probe = plan.clone();
+    match inspector.parameters(function, &mut probe) {
+        Ok(()) => {
+            for dependency in &probe.dependencies { facts.dependency(*dependency); }
+            *plan = probe;
+            return;
         }
-        if let Some(default) = parameter.default { survey_ty(inspector, facts, default, plan, contract); }
-        for bound in &parameter.bounds {
-            survey_bound(inspector, facts, *bound, &parameter.name, plan, contract);
-            // Only a successful complete bound can supply receiver facts.
-            let mut probe = plan.clone();
-            if inspector.bound(*bound, &parameter.name, &mut probe).is_ok() { *plan = probe; }
+        Err(failure) => {
+            if !function.outlives.is_empty() { survey_failure(inspector, facts, function.span, contract, failure); }
         }
     }
-    for predicate in &function.predicates {
-        survey_ty(inspector, facts, predicate.target, plan, contract);
-        for bound in &predicate.bounds { survey_bound(inspector, facts, *bound, "", plan, contract); }
-    }
+    survey_generics(inspector, facts, &function.generics, plan, contract);
+    survey_predicates(inspector, facts, &function.predicates, plan, contract);
 }
 fn survey_signature_body(inspector: &Inspector<'_>, facts: &mut Facts, index: usize, plan: &mut Plan, contract: &str) {
     let function = &inspector.program.functions[index];
@@ -245,7 +291,7 @@ fn survey_trait_contract(inspector: &Inspector<'_>, facts: &mut Facts, owner: us
     if !facts.traits.insert(owner) { return; }
     let declaration = &inspector.program.traits[owner];
     let contract = crate::names::qualified(&declaration.module, &declaration.name);
-    let mut probe = Plan::default();
+    let mut probe = nominal_probe();
     if inspector.trait_contract(owner, &mut probe).is_ok() {
         for dependency in probe.dependencies { facts.dependency(dependency); }
         return;
@@ -254,11 +300,11 @@ fn survey_trait_contract(inspector: &Inspector<'_>, facts: &mut Facts, owner: us
     if !declaration.generics.is_empty() || !declaration.predicates.is_empty() || !declaration.constants.is_empty() {
         survey_boundary(inspector, facts, declaration.span, &contract, "trait declaration needs additional contracts");
     }
-    let mut plan = Plan::default();
+    let mut plan = nominal_probe();
     plan.parameters.push("Self".to_string());
     plan.bound_traits.insert("Self".to_string(), vec![owner]);
     survey_generics(inspector, facts, &declaration.generics, &mut plan, &contract);
-    survey_predicates(inspector, facts, &declaration.predicates, &plan, &contract);
+    survey_predicates(inspector, facts, &declaration.predicates, &mut plan, &contract);
     for bound in &declaration.bounds { survey_bound(inspector, facts, *bound, "Self", &plan, &contract); }
     for associated in &declaration.associated {
         if !associated.generics.is_empty() || !associated.predicates.is_empty() || associated.value.is_some() {
@@ -266,7 +312,7 @@ fn survey_trait_contract(inspector: &Inspector<'_>, facts: &mut Facts, owner: us
         }
         let mut associated_plan = plan.clone();
         survey_generics(inspector, facts, &associated.generics, &mut associated_plan, &contract);
-        survey_predicates(inspector, facts, &associated.predicates, &associated_plan, &contract);
+        survey_predicates(inspector, facts, &associated.predicates, &mut associated_plan, &contract);
         for bound in &associated.bounds { survey_bound(inspector, facts, *bound, &format!("Self::{}", associated.name), &associated_plan, &contract); }
         if let Some(value) = associated.value { survey_ty(inspector, facts, value, &associated_plan, &contract); }
     }
@@ -303,12 +349,19 @@ fn survey_implementation(inspector: &Inspector<'_>, facts: &mut Facts, owner: us
         a::Type::Path(path) => path.name.clone(), _ => "unknown trait".to_string(),
     } }).unwrap_or("inherent receiver".to_string());
     let mut probe = plan.clone();
-    let result = inspector.implementation(owner, selected, &mut probe);
-    if survey_result(inspector, facts, implementation.span, &contract, result) { *plan = probe; return; }
+    let result = inspector.nominal_implementation(owner, &mut probe);
+    if survey_result(inspector, facts, implementation.span, &contract, result) {
+        probe.nominal_self = inspector.nominal_type_item(implementation.target, &probe, &mut Vec::new());
+        probe.parameters.push("Self".to_string());
+        if inspector.nominal_generics(&implementation.generics, &implementation.predicates, &mut probe).is_ok() {
+            for dependency in &probe.dependencies { facts.dependency(*dependency); }
+            *plan = probe;
+            return;
+        }
+    }
     if implementation.trait_ty.is_some() { survey_overlaps(inspector, facts, implementation.span, &contract); }
     else if let Some(authored) = &implementation.authored { survey_overlaps(inspector, facts, authored.header, &contract); }
-    if !implementation.generics.is_empty() || !implementation.predicates.is_empty()
-        || !implementation.associated.is_empty() || implementation.trait_ty.is_some() && !implementation.constants.is_empty() {
+    if !implementation.associated.is_empty() || implementation.trait_ty.is_some() && !implementation.constants.is_empty() {
         survey_boundary(inspector, facts, implementation.span, &contract, "implementation owner is not independently complete");
     }
     // Self is a syntactic parameter for observation only. The unsuccessful
@@ -320,18 +373,16 @@ fn survey_implementation(inspector: &Inspector<'_>, facts: &mut Facts, owner: us
     let mut receiver = None;
     let mut derives = Vec::new();
     if let a::Type::Path(path) = &node.kind {
-        if !path.args.is_empty() { survey_boundary(inspector, facts, node.span, &contract, "applied receiver type"); }
+
         if let Some(a::Item::Struct(index)) = survey_lookup(inspector, facts, node.scope, path, node.span, Namespace::Type, plan, &contract) {
             receiver = Some(Receiver::Struct(index));
             let declaration = &inspector.program.structs[index];
             survey_overlaps(inspector, facts, attributed_span(declaration.span, &declaration.attrs), &contract);
-            if !declaration.generics.is_empty() || !declaration.predicates.is_empty() {
-                survey_boundary(inspector, facts, declaration.span, &contract, "receiver needs a complete nominal declaration");
-            }
+
             for attr in &declaration.attrs { if attr.name == "derive" { derives.extend_from_slice(&attr.args); } }
             for field in &declaration.fields {
                 let mut field_plan = plan.clone();
-                let result = inspector.nominal_field_type(field.ty, &mut field_plan);
+                let result = inspector.ty(field.ty, &mut field_plan);
                 survey_result(inspector, facts, field.span, &contract, result);
                 survey_ty(inspector, facts, field.ty, plan, &contract);
             }
@@ -344,7 +395,7 @@ fn survey_implementation(inspector: &Inspector<'_>, facts: &mut Facts, owner: us
     } else { survey_boundary(inspector, facts, node.span, &contract, "non-nominal receiver"); survey_ty(inspector, facts, implementation.target, plan, &contract); }
     let mut application = None;
     if let Some(ty) = implementation.trait_ty {
-        let mut trait_plan = Plan::default();
+        let mut trait_plan = nominal_probe();
         match inspector.trait_input(ty, &mut trait_plan) {
             Ok(value) => application = Some(value),
             Err(failure) => survey_failure(inspector, facts, inspector.program.types[ty].span, &contract, failure),
@@ -365,7 +416,7 @@ fn survey_implementation(inspector: &Inspector<'_>, facts: &mut Facts, owner: us
 fn survey_macros(inspector: &Inspector<'_>, facts: &mut Facts, function: &a::Function, contract: &str) {
     for (call, invocation) in inspector.program.macro_invocations.iter().enumerate() {
         if invocation.parent.is_some() || !contains(function.span, invocation.span) { continue; }
-        let mut probe = Plan::default();
+        let mut probe = nominal_probe();
         if let Err(failure) = inspector.expansion(function, call, &mut probe) {
             facts.add(Observation { kind: "macro".to_string(), span: invocation.span,
                 contract: invocation.name.clone(), reason: failure.reason, cause: Some(failure.cause) }, false);
@@ -429,7 +480,12 @@ fn survey_block(inspector: &Inspector<'_>, facts: &mut Facts, index: usize, inhe
             a::Stmt::Let { pattern, ty, value, .. } => {
                 if let Some(ty) = ty { survey_ty(inspector, facts, *ty, plan, contract); }
                 if let Some(value) = value { survey_expression(inspector, facts, *value, &locals, plan, contract); }
+                let nominal = if let Some(ty) = ty { inspector.nominal_type_item(*ty, plan, &mut Vec::new()) }
+                    else if let Some(value) = value { inspector.nominal_value(*value, &locals, plan) } else { None };
                 survey_pattern(inspector, facts, *pattern, &mut locals, plan, contract);
+                if let (Some(item), a::Pattern::Bind { name, .. }) = (nominal, &inspector.program.patterns[*pattern].kind) {
+                    locals.nominals.insert(name.clone(), item);
+                }
             }
             a::Stmt::Expr { value, .. } => survey_expression(inspector, facts, *value, &locals, plan, contract),
             a::Stmt::Item(a::Item::Use(_)) => (),
@@ -457,7 +513,7 @@ fn survey_constant(inspector: &Inspector<'_>, facts: &mut Facts, index: usize, c
     let constant = &inspector.program.constants[index];
     survey_overlaps(inspector, facts, constant.span, contract);
     if constant.owner.is_some() { survey_boundary(inspector, facts, constant.span, contract, "constant initializer requires additional dependencies"); }
-    let plan = Plan::default();
+    let plan = nominal_probe();
     survey_ty(inspector, facts, constant.ty, &plan, contract);
     survey_expression(inspector, facts, constant.value, &Locals::default(), &plan, contract);
 }
@@ -534,7 +590,7 @@ fn survey_expression(inspector: &Inspector<'_>, facts: &mut Facts, index: usize,
                         if survey_result(inspector, facts, target.span, contract, result) {
                             for dependency in implementation_plan.dependencies { facts.dependency(dependency); }
                         }
-                        if matches!(inspector.function(function), Ok(plan) if plan.trait_owner.is_some() || plan.contract_root.is_some()) {
+                        if matches!(inspector.nominal_function(function), Ok(plan) if plan.trait_owner.is_some() || plan.contract_root.is_some()) {
                             survey_boundary(inspector, facts, target.span, contract, "method ownership and coherence");
                         }
                     }
@@ -556,7 +612,7 @@ fn survey_expression(inspector: &Inspector<'_>, facts: &mut Facts, index: usize,
             for argument in args { survey_expression(inspector, facts, *argument, locals, plan, contract); }
         }
         a::Expr::Struct { path, fields, base } => {
-            survey_boundary(inspector, facts, node.span, contract, "nominal construction inputs");
+            survey_expression_probe(inspector, facts, index, locals, plan, contract);
             survey_lookup(inspector, facts, node.scope, path, node.span, Namespace::Type, plan, contract);
             for argument in &path.args { survey_ty(inspector, facts, *argument, plan, contract); }
             for (_, value) in fields { survey_expression(inspector, facts, *value, locals, plan, contract); }
@@ -628,14 +684,14 @@ fn survey_expression(inspector: &Inspector<'_>, facts: &mut Facts, index: usize,
 fn survey_function(inspector: &Inspector<'_>, facts: &mut Facts, index: usize) {
     let function = &inspector.program.functions[index];
     let contract = name(inspector.program, index);
-    match inspector.function(index) {
+    match inspector.nominal_function(index) {
         Ok(plan) => {
             // Ordinary planning already traversed this whole local item.
             // Its remaining frontiers live in the selected dependency graph
             // or in replay/check, never in a fabricated successful plan.
             for dependency in plan.dependencies {
                 facts.dependency(dependency);
-                if matches!(inspector.function(dependency), Ok(selected) if selected.trait_owner.is_some() || selected.contract_root.is_some()) {
+                if matches!(inspector.nominal_function(dependency), Ok(selected) if selected.trait_owner.is_some() || selected.contract_root.is_some()) {
                     survey_boundary(inspector, facts, function.span, &contract, "method ownership and coherence");
                 }
             }
@@ -648,7 +704,7 @@ fn survey_function(inspector: &Inspector<'_>, facts: &mut Facts, index: usize) {
         }
     }
     survey_overlaps(inspector, facts, attributed_span(function.span, &function.attrs), &contract);
-    let mut plan = Plan::default();
+    let mut plan = nominal_probe();
     if let Some(owner) = inspector.program.traits.iter().position(|owner| owner.methods.contains(&index)) {
         // Body-only and whole-contract certificates are alternatives. Their
         // failed observations are useful, but not a conjunctive proof.
