@@ -1194,6 +1194,13 @@ impl Compiler<'_> {
     // Index is an ordinary shared source call; its result loan belongs to the
     // receiver, and the existing checker validates all returned origins.
     fn index_instance(&mut self, receiver: usize, index: usize, span: a::Span) -> Result<usize> {
+        let (_, owner) = numeric_operators::declaration(self.source, &self.names,
+            numeric_operators::Operator::Index, span)?;
+        let identity = crate::generics::TraitIdentity::application(owner, vec![index]);
+        if !self.satisfies_identity(receiver, &identity) {
+            return Err(err(span, "E_TRAIT", &format!("{} has no applicable std::ops::Index<{}> implementation",
+                self.display_type(receiver), self.display_type(index))));
+        }
         let source = self.names.library_function("ops", "__lkjscript_index", span)?;
         let parameters: Vec<String> = self.source.functions[source].generics.iter()
             .filter(|parameter| !parameter.lifetime).map(|parameter| parameter.name.clone()).collect();
@@ -2321,12 +2328,35 @@ impl Builder<'_, '_> {
                     || !matches!(self.compiler.types[ty].kind, ir::TypeKind::Vec { .. }
                         | ir::TypeKind::Slice { .. } | ir::TypeKind::Array { .. }) {
                     if self.inferred.defaulted_indices.contains(&id) {
-                        return Err(err(node.span, "E_TYPE", "nominal index type needs an annotation; help: annotate the receiver or key"));
+                        let nominal = self.compiler.applications.contains_key(&ty)
+                            || matches!(self.compiler.types[ty].kind, ir::TypeKind::Struct { .. } | ir::TypeKind::Enum { .. });
+                        let (_, owner) = numeric_operators::declaration(self.compiler.source,
+                            &self.compiler.names, numeric_operators::Operator::Index, node.span)?;
+                        let candidates = self.compiler.implementations.candidates(&self.compiler.types,
+                            &self.compiler.applications, ty, &crate::generics::TraitIdentity::Declared(owner));
+                        if nominal && !candidates.is_empty() {
+                            return Err(err(node.span, "E_TYPE", "nominal index type needs an annotation; help: annotate the receiver or key"));
+                        }
+                        return Err(err(node.span, "E_TYPE", &format!("{} has no applicable std::ops::Index implementation",
+                            self.compiler.display_type(ty))));
                     }
                     // Reserve the shared receiver before evaluating the key, just
                     // as for an ordinary call. IndexMut is not implied by Index.
                     let input = self.borrow(place, false, node.span.line)?.0;
-                    let (argument, argument_type) = self.expr(index, None)?;
+                    let map = self.compiler.names.library_type("hash_map", "HashMap", node.span).ok()
+                        .and_then(|path| path.declaration);
+                    let is_map = map.is_some() && self.compiler.applications.get(&ty).is_some_and(|(name, _)|
+                        self.compiler.declaration_names.get(name).copied() == map);
+                    let expected = if is_map {
+                        match self.inferred.expressions.get(&index).copied() {
+                            Some(key) => match self.compiler.types[key].kind {
+                                ir::TypeKind::Ref { inner, mutable: true } => Some(self.compiler.reference(inner, false)),
+                                _ => None,
+                            },
+                            None => None,
+                        }
+                    } else { None };
+                    let (argument, argument_type) = self.expr(index, expected)?;
                     let function = self.compiler.index_instance(ty, argument_type, node.span)?;
                     let result = self.compiler.functions[function].result;
                     let output = self.temp(result);

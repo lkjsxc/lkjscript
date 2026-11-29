@@ -2710,6 +2710,54 @@ impl Infer<'_, '_> {
         self.queue.clear();
         Ok(())
     }
+    // Borrow's reflexive integer implementation supplies context only while a
+    // literal is still untyped. Explicit types, other borrow candidates and
+    // the normal implementation proof remain authoritative.
+    fn infer_integer_borrow(&mut self, receiver: Variable, query: Variable,
+        owner: usize, span: a::Span) -> Result<()> {
+        let Some(Shape::Atom(name)) = self.shape(receiver) else { return Ok(()); };
+        let root = self.root(query);
+        if !integer_name(&name) || self.shape(query).is_some()
+            || !self.definition.nodes[root].integer { return Ok(()); }
+        if self.implementations.trait_candidates_by_head(owner, Some(name.as_str())).len() != 1usize {
+            return Ok(());
+        }
+        self.unify(receiver, query, span)?;
+        self.solve()
+    }
+
+    fn infer_integer_borrow_queries(&mut self) -> Result<()> {
+        let span = a::Span::default();
+        let Ok(path) = self.names.library_type("borrow", "Borrow", span) else { return Ok(()); };
+        let Some(declaration) = path.declaration else { return Ok(()); };
+        let a::Item::Trait(owner) = self.source.declarations[declaration].item else { return Ok(()); };
+        // Method calls contribute their ordinary declared Borrow<Q> headers.
+        for (receiver, bound, arguments, _) in self.trait_headers.clone() {
+            let a::Type::Path(path) = self.source.types[bound].kind.clone() else { continue; };
+            if path.declaration == Some(declaration) && arguments.len() == 1usize {
+                let at = self.source.types[bound].span;
+                self.infer_integer_borrow(receiver, arguments[0], owner, at)?;
+            }
+        }
+        // The map's private IndexKey projection cannot expose its Target until
+        // the referent is known. Use the same Borrow fallback at this syntax
+        // site, keyed by the canonical source declaration, not a name match.
+        let Ok(map) = self.names.library_type("hash_map", "HashMap", span) else { return Ok(()); };
+        let expressions = self.definition.expressions.clone();
+        for (expression, _) in &expressions {
+            let a::Expr::Index { value, index } = self.source.exprs[*expression].kind else { continue; };
+            let (Some(receiver), Some(query)) = (expressions.get(&value), expressions.get(&index)) else { continue; };
+            let mut receiver = *receiver;
+            while let Some(Shape::Ref(_, inner)) = self.shape(receiver) { receiver = inner; }
+            let Some(Shape::Nominal(nominal, arguments)) = self.shape(receiver) else { continue; };
+            if Some(nominal) != map.declaration || arguments.is_empty() { continue; }
+            let Some(Shape::Ref(_, inner)) = self.shape(*query) else { continue; };
+            let at = self.source.exprs[index].span;
+            self.infer_integer_borrow(arguments[0], inner, owner, at)?;
+        }
+        Ok(())
+    }
+
     fn finish(mut self) -> Result<DefinitionTypes> {
         self.solve()?;
         // If no surrounding constraint selects a reference coercion, infer the
@@ -2732,6 +2780,7 @@ impl Infer<'_, '_> {
                 }
             }
         }
+        self.infer_integer_borrow_queries()?;
         // Preserve the existing usize context for unresolved builtin indices.
         // A known nominal receiver keeps ordinary integer/trait inference.
         // Record every compatibility default: if its unresolved receiver later

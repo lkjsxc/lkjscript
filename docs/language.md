@@ -1036,10 +1036,12 @@ a located refusal.
 `std::hash` provides ordinary source `Hash`, `Hasher` and `BuildHasher`
 contracts, `DefaultHasher`, `RandomState` and `BuildHasherDefault<H>`.
 The default hasher is 64-bit FNV-1a followed by a fixed fmix64 avalanche,
-which mixes high input bits into the low bucket bits. Integer helpers write little-endian bytes;
-`RandomState` always constructs the same default state and reads no entropy.
-This deterministic behavior is an lkjscript extension. FNV-1a is neither a
-cryptographic hash nor protection against deliberately colliding keys.
+which mixes high input bits into the low bucket bits. Integer helpers write
+little-endian bytes; `RandomState` always constructs the same default state and
+reads no entropy. The fixed `DefaultHasher` algorithm and deterministic
+`RandomState` are lkjscript extensions; Rust does not specify these guarantees.
+FNV-1a is neither a cryptographic hash nor protection against deliberately
+colliding keys.
 Custom builders use `with_hasher` or `with_capacity_and_hasher`.
 
 `Hash` covers the ten integer types, bool, char, unit, tuples through twelve
@@ -1069,6 +1071,8 @@ comparison bounds; key operations require `Eq + Hash` and a `BuildHasher`.
 | Set operations | `insert`, `contains`, `get`, `remove`, `take`, `retain`, `union`, `intersection`, `difference`, `symmetric_difference`, `is_disjoint`, `is_subset`, and `is_superset`. |
 
 Iteration follows insertion order, including after growth and compaction.
+This insertion order is an lkjscript extension; Rust leaves hash iteration
+order unspecified.
 Replacing a value leaves its position unchanged; removing and reinserting a
 key places it last. Set difference and intersection follow the left set.
 Union visits the left set, then right-only elements; symmetric difference
@@ -1094,13 +1098,19 @@ the existing lifetime-bearing default-type-parameter boundary remains.
 Shared `map[&key]` indexing selects the canonical ordinary `std::ops::Index`
 implementation and traps when the key is absent. The returned view borrows the
 map; mutating the map while that view is live refuses. The receiver is evaluated
-and borrowed before the key expression, each once. Primitive array, Vec and slice
+and borrowed before the key expression, each once. A mutable reference key is
+shared-reborrowed for map indexing. Unresolved integer literal queries use the
+integer stored-key type when the reflexive Borrow implementation is the only
+candidate; explicitly typed queries still require their declared Borrow proof.
+Vec/slice borrowed queries work through `get` and related methods; `map[slice]`
+remains a projected slice/positional trait-region witness boundary. Primitive array, Vec and slice
 indexing retain their existing paths. An untyped index whose receiver contract
 remains unresolved retains the existing `usize` context for those built-in
-sequences. If lowering instead finds a nominal receiver at that defaulted site,
-it requires a receiver or key annotation rather than choosing an implementation
-from the sequence default. Range syntax keeps the existing built-in view rules;
-nominal range indexing remains unsupported.
+sequences. If lowering instead finds a nominal receiver with candidate Index
+implementations at that defaulted site, it requires a receiver or key annotation
+rather than choosing an implementation from the sequence default. Other missing
+Index implementations name the receiver in the refusal. Range syntax keeps the
+existing built-in view rules; nominal range indexing remains unsupported.
 `IndexMut` is not provided; use `get_mut` or an entry method. No hash-table
 operation adds checker authority.
 
