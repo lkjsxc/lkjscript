@@ -612,6 +612,29 @@ Positional arguments can precede equality bindings, as in `Parser<u8, Output = i
 Equalities lower to ordinary concrete types/calls with no new checked-IR operation or checker authority.
 Queries retain binding syntax and resolved member references; checked function changes preserve constraints. [Equality cases](../tests/conformance/pass/associated_equality.lkj).
 
+**Inherited Self associated types.** Within a trait or its implementation,
+`Self::Item` retains the current trait's own associated declaration when one
+exists. Otherwise it denotes `<Self as Parent>::Item` only when the enclosing
+trait's supertrait closure has one distinct applied declaring owner. The closure
+includes both `trait Child: Parent` and trait-level `where Self: Parent`
+predicates. A diamond reaching the same applied parent twice is unambiguous;
+different owners or different applications remain ambiguous even when their
+concrete associated results happen to be equal. Unknown members and ambiguous
+members produce located `E_TRAIT` refusals, without selecting an unrelated
+implemented trait.
+
+The rule applies to trait and implementation method signatures, default and
+implementation bodies, and where predicates. It preserves positional trait
+arguments, supported associated-family arguments and borrowed unsized results.
+Signature comparison imports concrete parent equations only after proving the
+selected implementation's complete premises, then refreshes projected impl
+predicates. Predicate checking retains the enclosing implementation identity.
+This adds no checked-IR type, operation or trusted trait evidence. The existing
+current-trait precedence is an lkjscript extension: Rust reports E0221 when a
+trait and a parent both declare that name. The [28 focused cases](../tests/conformance/self_item)
+and [source/IR/refusal and optional Rust matrix](../tools/self-item-test.sh)
+keep that extension separate from the shared Rust outcomes.
+
 Fully qualified associated types and immediate calls retain the receiver type,
 declaring trait and member independently: `<T as Source>::Item` and
 `<T as Source>::value()` cannot select an inherent member or another trait's

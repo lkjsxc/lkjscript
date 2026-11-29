@@ -34,6 +34,7 @@ impl Compiler<'_> {
     ) -> Result<ImplementationWitness> {
         let implementation = self.source.impls[witness.implementation].clone();
         witness.substitutions.insert("Self".to_string(), goal.ty);
+        witness.substitutions.insert(format!("$family::implementation:{}", witness.implementation), goal.ty);
         loop {
             let before = witness.substitutions.len();
             self.prepare_callable_arguments(&implementation.generics, &mut witness.substitutions)?;
@@ -65,6 +66,7 @@ impl Compiler<'_> {
     ) -> Result<ImplementationWitness> {
         let parameters = self.source.impls[witness.implementation].generics.clone();
         witness.substitutions.insert("Self".to_string(), goal.ty);
+        witness.substitutions.insert(format!("$family::implementation:{}", witness.implementation), goal.ty);
         // Child proofs are already available in this session. Resolving an
         // associated projection consumes that evidence, not a trait-name guess.
         self.prepare_parameter_associated(&parameters, &mut witness.substitutions)?;

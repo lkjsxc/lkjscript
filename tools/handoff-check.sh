@@ -176,6 +176,7 @@ launch 1 trait-contract timeout --kill-after=10s 300s bash tools/trait-contract-
 launch 1 structure-refactor bash tools/structure-refactor-test.sh "$compiler"
 launch 1 semantic-query bash tools/semantic-query-test.sh "$compiler"
 launch 1 qualified-paths bash tools/qualified-paths-test.sh "$compiler"
+launch 1 self-item bash tools/self-item-test.sh "$compiler"
 launch 1 declarative-macros bash tools/declarative-macro-test.sh "$compiler"
 launch 1 macro-pattern-recovery bash tools/macro-pattern-recovery-test.sh "$compiler"
 launch 1 independence sh tools/check-independence.sh

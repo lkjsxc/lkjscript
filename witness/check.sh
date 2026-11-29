@@ -51,6 +51,7 @@ bash tools/std-cow-test.sh target/lkjscript "$witness_rustc"
 # HashMap source/IR values and exact refusals, with Rust opt0/opt3 in both modes.
 bash tools/std-hashmap-test.sh target/lkjscript "$witness_rustc"
 bash tools/derive-hash-test.sh target/lkjscript "$witness_rustc"
+bash tools/self-item-test.sh target/lkjscript "$witness_rustc"
 bash tools/derive-hash-origins-test.sh target/lkjscript --interpreter
 bash tools/module-path-test.sh target/lkjscript "$witness_rustc"
 bash tools/temporary-files-test.sh target/lkjscript --witness "$witness_rustc"

@@ -975,7 +975,7 @@ impl Builder<'_, '_> {
                 || !self.trait_available(&implementation, receiver, span)
                 || self
                     .compiler
-                    .implementation_bounds(&implementation, &substitutions)
+                    .implementation_bounds(implementation_index, &substitutions)
                     .is_err()
             {
                 continue;

@@ -133,8 +133,8 @@ impl Compiler<'_> {
             self.declare_parameters_with_predicates(&implementation.generics, &predicates, &mut environment)?;
             let receiver = self.resolve(implementation.target, &environment)?;
             environment.insert("Self".to_string(), receiver);
-            self.assume_where_predicates(&implementation.predicates, &environment)?;
             environment.insert(format!("$family::implementation:{index}"), receiver);
+            self.assume_where_predicates(&implementation.predicates, &environment)?;
             self.validate_implementation_families(index, &environment)?;
             let _ = self.implementation_associated(index, environment)?;
         }
@@ -368,7 +368,7 @@ impl super::Builder<'_, '_> {
                 || (!canonical && !self.trait_available(&implementation, receiver, span)) {
                 continue;
             }
-            if let Err(problem) = self.compiler.implementation_bounds(&implementation, &substitutions) {
+            if let Err(problem) = self.compiler.implementation_bounds(index, &substitutions) {
                 prerequisite_problem.get_or_insert(problem);
                 continue;
             }

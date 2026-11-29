@@ -1658,7 +1658,7 @@ impl super::Builder<'_, '_> {
         if !self.complete_method_application(expression, owner, index, &mut substitutions) {
             return Err(err(span, "E_TYPE", "method implementation arguments disagree with its receiver"));
         }
-        self.compiler.implementation_bounds(&implementation, &substitutions)?;
+        self.compiler.implementation_bounds(owner, &substitutions)?;
         self.source_method_with_application(
             target,
             base,

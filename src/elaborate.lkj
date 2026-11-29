@@ -1425,7 +1425,7 @@ impl Compiler<'_> {
                         }
                     }
                     sub.insert("Self".to_string(), ty);
-                    self.implementation_bounds(&im, &sub)?;
+                    self.implementation_bounds(index, &sub)?;
                     let mut methods = Vec::new();
                     for method in &im.methods {
                         if self.source.functions[*method].name == "drop" {
@@ -4429,7 +4429,7 @@ impl Builder<'_, '_> {
                 && self.trait_available(&implementation, base, span)
                 && self
                     .compiler
-                    .implementation_bounds(&implementation, &substitutions)
+                    .implementation_bounds(index, &substitutions)
                     .is_ok()
             {
                 return Ok(true);
@@ -4896,7 +4896,7 @@ impl Builder<'_, '_> {
                                     let inputs = sub.clone();
                                     let mut application = sub.clone();
                                     if !self.complete_method_application(expression, index, *method, &mut application) { continue; }
-                                    if let Err(problem) = self.compiler.implementation_bounds(&im, &application) {
+                                    if let Err(problem) = self.compiler.implementation_bounds(index, &application) {
                                         prerequisite_problem.get_or_insert(problem);
                                         continue;
                                     }

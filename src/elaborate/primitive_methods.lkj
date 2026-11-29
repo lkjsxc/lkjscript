@@ -249,7 +249,7 @@ impl Builder<'_, '_> {
                         unresolved_rank = Some(match unresolved_rank { Some(previous) => previous.min(candidate_rank), None => candidate_rank });
                         continue;
                     }
-                    if let Err(problem) = self.compiler.implementation_bounds(&implementation, &application) {
+                    if let Err(problem) = self.compiler.implementation_bounds(index, &application) {
                         // Equations from this application cannot authorize a different tier.
                         if let Some(inferred) = self.inferred.method_applications.get(&expression) {
                             if inferred.implementation == index && inferred.method == candidate { return Err(problem); }

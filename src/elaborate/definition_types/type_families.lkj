@@ -38,15 +38,51 @@ impl Infer<'_, '_> {
                 for declaration in &self.source.declarations {
                     let a::Item::Trait(owner) = declaration.item else { continue; };
                     if !environment.contains_key(&format!("$family::trait:{owner}")) { continue; }
-                    let mut declared = false;
-                    for item in &self.source.traits[owner].associated { declared = declared || item.name == member; }
-                    if !declared { continue; }
                     let mut arguments = Vec::new();
                     for parameter in &self.source.traits[owner].generics {
                         if !parameter.lifetime { arguments.push(*environment.get(&parameter.name).unwrap()); }
                     }
                     let index = self.source.declarations.iter().position(|item| item.item == a::Item::Trait(owner)).unwrap();
                     selected = Some((index, arguments, environment.clone()));
+                }
+            }
+        }
+        if prefix == "Self" {
+            if let Some((declaration, arguments, declared)) = selected.clone() {
+                let a::Item::Trait(owner) = self.source.declarations[declaration].item else { return Ok(None); };
+                let mut own_member = false;
+                for item in &self.source.traits[owner].associated { own_member = own_member || item.name == member; }
+                if !own_member {
+                    selected = None;
+                    let ancestors: Vec<usize> = Vec::new();
+                    let mut pending = vec![(declaration, arguments, declared, ancestors)];
+                    let mut seen: Vec<(a::DeclarationId, Vec<Variable>)> = Vec::new();
+                    while let Some((declaration, arguments, declared, mut ancestors)) = pending.pop() {
+                        if seen.iter().any(|(owner, previous)| *owner == declaration && self.same_trait_arguments(previous, &arguments)) { continue; }
+                        seen.push((declaration, arguments.clone()));
+                        let a::Item::Trait(owner) = self.source.declarations[declaration].item else { continue; };
+                        let definition = self.source.traits[owner].clone();
+                        let mut declares_member = false;
+                        for item in &definition.associated { declares_member = declares_member || item.name == member; }
+                        if declares_member {
+                            if selected.is_some() {
+                                return Err(err(span, "E_TRAIT", "associated type name is ambiguous between supertraits"));
+                            }
+                            selected = Some((declaration, arguments, declared.clone()));
+                        }
+                        if ancestors.contains(&owner) { continue; }
+                        ancestors.push(owner);
+                        for bound in crate::generics::self_supertraits(self.source, owner) {
+                            let a::Type::Path(path) = self.source.types[bound].kind.clone() else { continue; };
+                            if let Some((parent, arguments, environment)) = self.trait_application(receiver, &path, &declared)? {
+                                pending.push((parent, arguments, environment, ancestors.clone()));
+                            }
+                        }
+                    }
+                    if selected.is_none() {
+                        return Err(err(span, "E_TRAIT",
+                            "associated type is not declared by the enclosing trait or its supertraits"));
+                    }
                 }
             }
         }

@@ -89,19 +89,60 @@ impl Compiler<'_> {
         self.implementation_associated_family(witness.implementation, witness.substitutions, name, arguments)
     }
 
-    // Self names the enclosing declaration. A different same-spelled trait
-    // family never replaces that owner, even if its normalized result agrees.
+    // Own declarations retain their meaning. Otherwise search only this
+    // enclosing trait's applied supertrait closure, never unrelated contracts.
+    fn self_member_identity(&mut self, first: TraitIdentity, receiver: usize,
+        member: &str, span: a::Span) -> Result<TraitIdentity> {
+        let Some(owner) = first.declaration() else {
+            return Err(err(span, "E_TRAIT",
+                "associated type is not declared by the enclosing trait or its supertraits"));
+        };
+        if self.source.traits[owner].associated.iter().any(|item: &a::AssociatedType| item.name.as_str() == member) { return Ok(first); }
+        let ancestors: Vec<usize> = Vec::new();
+        let mut pending = vec![(first, ancestors)];
+        let mut seen = std::collections::BTreeSet::<TraitIdentity>::new();
+        let mut selected = None;
+        while let Some((identity, mut ancestors)) = pending.pop() {
+            if !seen.insert(identity.clone()) { continue; }
+            let owner = identity.declaration().unwrap();
+            let declaration = self.source.traits[owner].clone();
+            if declaration.associated.iter().any(|item: &a::AssociatedType| item.name.as_str() == member) {
+                if selected.is_some() {
+                    return Err(err(span, "E_TRAIT", "associated type name is ambiguous between supertraits"));
+                }
+                selected = Some(identity.clone());
+            }
+            // Keep a second applied owner for ambiguity, without expanding a
+            // recursive where predicate indefinitely.
+            if ancestors.contains(&owner) { continue; }
+            ancestors.push(owner);
+            let environment = self.trait_environment(receiver, &identity);
+            for bound in crate::generics::self_supertraits(self.source, owner) {
+                let a::Type::Path(path) = self.source.types[bound].kind.clone() else { continue; };
+                if crate::generics::bound_identity(self.source, &path).declaration().is_none() { continue; }
+                let bound_span = self.source.types[bound].span;
+                let parent = self.trait_identity(&path, &environment, bound_span)?;
+                pending.push((parent, ancestors.clone()));
+            }
+        }
+        selected.ok_or_else(|| err(span, "E_TRAIT",
+            "associated type is not declared by the enclosing trait or its supertraits"))
+    }
+
     pub(super) fn family_self_identity(&mut self, environment: &BTreeMap<String, usize>,
-        span: a::Span) -> Result<Option<TraitIdentity>> {
+        member: &str, span: a::Span) -> Result<Option<TraitIdentity>> {
+        let Some(receiver) = environment.get(&"Self".to_string()).copied() else { return Ok(None); };
         for index in 0..self.source.impls.len() {
             if !environment.contains_key(&format!("$family::implementation:{index}")) { continue; }
             let Some(bound) = self.source.impls[index].trait_ty else { return Ok(None); };
             let a::Type::Path(path) = self.source.types[bound].kind.clone() else { return Ok(None); };
-            return Ok(Some(self.trait_identity(&path, environment, span)?));
+            let identity = self.trait_identity(&path, environment, span)?;
+            return Ok(Some(self.self_member_identity(identity, receiver, member, span)?));
         }
         for owner in 0..self.source.traits.len() {
             if environment.contains_key(&format!("$family::trait:{owner}")) {
-                return Ok(Some(self.environment_trait_identity(owner, environment)));
+                let identity = self.environment_trait_identity(owner, environment);
+                return Ok(Some(self.self_member_identity(identity, receiver, member, span)?));
             }
         }
         Ok(None)
@@ -121,7 +162,7 @@ impl Compiler<'_> {
                 name: prefix.clone(), args: Vec::new() };
             self.named_type(&nested, environment, span)?
         };
-        let mut selected = if prefix == "Self" { self.family_self_identity(environment, span)? } else { None };
+        let mut selected = if prefix == "Self" { self.family_self_identity(environment, &member, span)? } else { None };
         if selected.is_none() {
             for owner in 0..self.source.traits.len() {
                 let mut declared = false;

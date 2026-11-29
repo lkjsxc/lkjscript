@@ -6,11 +6,17 @@ use std::collections::BTreeMap;
 impl Compiler<'_> {
     pub(super) fn implementation_bounds(
         &mut self,
-        implementation: &a::Impl,
+        index: usize,
         substitutions: &BTreeMap<String, usize>,
     ) -> Result<()> {
-        self.bounds(&implementation.generics, substitutions)?;
-        self.check_where_predicates(&implementation.predicates, substitutions)
+        let implementation = self.source.impls[index].clone();
+        let mut environment = substitutions.clone();
+        let receiver = environment.get(&"Self".to_string()).copied();
+        if let Some(receiver) = receiver {
+            environment.insert(format!("$family::implementation:{index}"), receiver);
+        }
+        self.bounds(&implementation.generics, &environment)?;
+        self.check_where_predicates(&implementation.predicates, &environment)
     }
 
     pub(super) fn check_where_predicates(

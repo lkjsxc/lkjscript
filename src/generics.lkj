@@ -242,6 +242,86 @@ fn member_owner_term(source: &Program, first: usize, receiver: usize, member: &s
     selected
 }
 
+// Both declaration spellings introduce a supertrait of this exact Self.
+pub(crate) fn self_supertraits(source: &Program, index: usize) -> Vec<TypeId> {
+    let declaration = &source.traits[index];
+    let mut bounds = declaration.bounds.clone();
+    for predicate in &declaration.predicates {
+        let Type::Path(path) = &source.types[predicate.target].kind else { continue; };
+        if path.qualification.is_none() && path.declaration.is_none()
+            && path.name == "Self" && path.args.is_empty() && path.bindings.is_empty() {
+            bounds.extend_from_slice(&predicate.bounds);
+        }
+    }
+    bounds
+}
+
+fn self_trait_terms(source: &Program, first: usize, receiver: usize,
+    terms: &mut Vec<Term>) -> Result<Vec<usize>, Diagnostic> {
+    let ancestors: Vec<usize> = Vec::new();
+    let mut pending = vec![(first, ancestors)];
+    let mut seen: Vec<usize> = Vec::new();
+    while let Some((bound, mut ancestors)) = pending.pop() {
+        let bound = plain_trait_term(terms, bound);
+        if seen.iter().any(|previous| equivalent(terms, *previous, bound)) { continue; }
+        seen.push(bound);
+        let Term::DeclaredTrait(index, arguments) = terms[bound].clone() else { continue; };
+        let declaration = &source.traits[index];
+        if declaration.generics.len() != arguments.len() { continue; }
+        // A recursive where predicate adds no new declaring trait after this
+        // branch revisits it. Retain the distinct application for ambiguity.
+        if ancestors.contains(&index) { continue; }
+        ancestors.push(index);
+        let mut environment = BTreeMap::new();
+        environment.insert("Self".to_string(), receiver);
+        for position in 0..arguments.len() { environment.insert(declaration.generics[position].name.clone(), arguments[position]); }
+        for parent in self_supertraits(source, index) {
+            let bound = signature_type(source, parent, &environment, terms)?;
+            pending.push((bound, ancestors.clone()));
+        }
+    }
+    Ok(seen)
+}
+
+// Self uses its enclosing trait's own declaration first. An inherited shorthand
+// keeps the exact applied owner; equal result types never settle ambiguity.
+fn self_projection_environment(source: &Program, id: TypeId,
+    env: &BTreeMap<String, usize>, terms: &mut Vec<Term>) -> Result<BTreeMap<String, usize>, Diagnostic> {
+    let mut environment = env.clone();
+    let Some(first) = env.get(&"$self-owner".to_string()).copied() else { return Ok(environment); };
+    let Some(receiver) = env.get(&"Self".to_string()).copied() else { return Ok(environment); };
+    let Term::DeclaredTrait(owner, _) = terms[plain_trait_term(terms, first)] else { return Ok(environment); };
+    let mut pending = vec![id];
+    while let Some(ty) = pending.pop() {
+        pending.extend_from_slice(&type_children(source, ty));
+        let Type::Path(path) = &source.types[ty].kind else { continue; };
+        if path.qualification.is_some() || path.declaration.is_some() { continue; }
+        let Some(member) = path.name.as_str().strip_prefix("Self::") else { continue; };
+        if member.contains("::") || source.traits[owner].associated.iter().any(|item: &AssociatedType| item.name.as_str() == member) { continue; }
+        let mut owners = Vec::new();
+        for bound in self_trait_terms(source, first, receiver, terms)? {
+            let Term::DeclaredTrait(index, _) = terms[bound] else { continue; };
+            if source.traits[index].associated.iter().any(|item: &AssociatedType| item.name.as_str() == member) { owners.push(bound); }
+        }
+        if owners.len() > 1usize {
+            return Err(Diagnostic::new(source.types[ty].span, "E_TRAIT",
+                "associated type name is ambiguous between supertraits"));
+        }
+        let Some(selected) = owners.first().copied() else {
+            return Err(Diagnostic::new(source.types[ty].span, "E_TRAIT",
+                "associated type is not declared by the enclosing trait or its supertraits"));
+        };
+        let Term::DeclaredTrait(declaration, _) = terms[selected] else { continue; };
+        let mut value = None;
+        if env.get(&format!("$self-trait:{declaration}")).is_some_and(|bound| equivalent(terms, *bound, selected)) {
+            value = env.get(&format!("$self-projection:{declaration}:{member}")).copied();
+        }
+        let value = value.unwrap_or_else(|| push(terms, Term::Named(projection_name(member), vec![receiver, selected])));
+        environment.insert(path.name.clone(), value);
+    }
+    Ok(environment)
+}
+
 // Shorthand T::Item and <T as Trait>::Item have one symbolic identity when the
 // parameter has exactly one declared owner for that member. Ambiguous members
 // remain unresolved; spelling never chooses between unrelated trait contracts.
@@ -2651,7 +2731,8 @@ fn signature_type(
     env: &BTreeMap<String, usize>,
     terms: &mut Vec<Term>,
 ) -> Result<usize, Diagnostic> {
-    let raw = type_term(source, id, env, terms);
+    let environment = self_projection_environment(source, id, env, terms)?;
+    let raw = type_term(source, id, &environment, terms);
     normalize(source, raw, terms)
 }
 fn bound_closure(
@@ -2918,6 +2999,7 @@ fn implemented_trait_environment(source: &Program, declaration: usize, bound: us
     let mut environment = BTreeMap::new();
     environment.insert("Self".to_string(), receiver);
     environment.insert(format!("$self-trait:{declaration}"), bound);
+    environment.insert("$self-owner".to_string(), bound);
     if let Term::DeclaredTrait(_, arguments) = &terms[bound] {
         for (parameter, argument) in source.traits[declaration].generics.iter().zip(arguments) {
             environment.insert(parameter.name.clone(), *argument);
@@ -2942,6 +3024,7 @@ fn implementation_projection_terms(
     let declaration = &source.traits[trait_index];
     let bound = signature_type(source, implementation.trait_ty.unwrap(), env, terms)?;
     env.insert(format!("$self-trait:{trait_index}"), bound);
+    env.insert("$self-owner".to_string(), bound);
     let receiver = *env.get(&"Self".to_string()).unwrap();
     type_families::install(source, implementation_index, env, terms);
     let mut declared = implemented_trait_environment(source, trait_index, bound, receiver, env, terms);
@@ -3010,6 +3093,8 @@ fn signatures(source: &Program) -> Result<(), Diagnostic> {
         let implemented = signature_type(source, trait_id, &actual_env, &mut terms)?;
         actual_env.insert(format!("$self-trait:{trait_index}"), implemented);
         expected_env.insert(format!("$self-trait:{trait_index}"), implemented);
+        actual_env.insert("$self-owner".to_string(), implemented);
+        expected_env.insert("$self-owner".to_string(), implemented);
         parameter_projection_terms(source, &declaration.generics, &mut expected_env, &mut terms);
         let mut known = known_bounds(source, &implementation.generics, &actual_env, &mut terms)?;
         for bound in where_bounds(source, &implementation.predicates, &actual_env, &mut terms)? {
@@ -3105,13 +3190,13 @@ fn signatures(source: &Program) -> Result<(), Diagnostic> {
         for bound in where_bounds(source, &implementation.predicates, &actual_env, &mut terms)? {
             known.push(bound);
         }
-        for bound in &declaration.bounds {
-            let constraint = signature_type(source, *bound, &expected_env, &mut terms)?;
+        for bound in self_supertraits(source, trait_index) {
+            let constraint = signature_type(source, bound, &expected_env, &mut terms)?;
             if !signature_bounds::prove(source, &implementations, &mut terms, target, constraint, &known)? {
                 return Err(Diagnostic::new(implementation.span, "E_TRAIT",
                     "implementation does not establish its declared supertrait bound"));
             }
-            for inherited in bound_closure(source, constraint, target, &mut terms)? {
+            for inherited in self_trait_terms(source, constraint, target, &mut terms)? {
                 for (key, value) in signature_bounds::inherited_projection_terms(
                     source, &implementations, &mut terms, target, inherited, &known)? {
                     actual_env.insert(key.clone(), value);
@@ -3119,6 +3204,10 @@ fn signatures(source: &Program) -> Result<(), Diagnostic> {
                 }
             }
         }
+        // Parent equations may normalize a projection in an impl predicate.
+        // Refresh only after their complete prerequisites have been proved.
+        known = known_bounds(source, &implementation.generics, &actual_env, &mut terms)?;
+        for bound in where_bounds(source, &implementation.predicates, &actual_env, &mut terms)? { known.push(bound); }
         prove_where_bounds(source, &implementations, &declaration.predicates,
             &expected_env, &mut terms, &known,
             "implementation does not establish a trait where predicate")?;

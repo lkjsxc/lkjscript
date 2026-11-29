@@ -97,6 +97,13 @@ impl Infer<'_, '_> {
                             } else {
                                 &environments[environment - 1]
                             };
+                            if path.name.starts_with("Self::") {
+                                let span = self.source.types[id].span;
+                                let family: Vec<Variable> = Vec::new();
+                                if let Some(value) = self.named_family_projection(id, &path, &family, bindings, span)? {
+                                    values.push(value); continue;
+                                }
+                            }
                             if let Some(value) = bindings.get(&path.name).copied() {
                                 let node = &self.source.types[id];
                                 let hidden_constant = matches!(self.shape(value),
