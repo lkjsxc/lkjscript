@@ -21,7 +21,7 @@ trap 'exit 130' INT
 trap 'exit 143' HUP TERM
 fail() { printf 'self-item: %s\n' "$*" >&2; exit 1; }
 cases=(tests/conformance/self_item/*.lkj)
-[[ ${#cases[@]} == 28 ]] || fail 'expected 28 source cases'
+[[ ${#cases[@]} == 32 ]] || fail 'expected 32 source cases'
 exports=0 values=0 refusals=0 rust=0
 for mode in off on; do
     "$compiler" test tests/conformance/self_item --library-dir "$library" --debug-assertions "$mode" --jobs 1 --no-store
@@ -69,6 +69,6 @@ if [[ -n $witness ]]; then
         done
     done
 fi
-[[ $exports == 28 && $values == 56 && $refusals == 28 ]] || fail 'source/IR/refusal inventory differs'
+[[ $exports == 32 && $values == 64 && $refusals == 32 ]] || fail 'source/IR/refusal inventory differs'
 elapsed=$(awk -v ns="$(($(date +%s%N)-start))" 'BEGIN {printf "%.3f", ns/1000000000}')
 printf 'ok self-item: %d IR exports, %d native/interpreter IR values, %d exact refusals, %d optional Rust suites (%s s)\n' "$exports" "$values" "$refusals" "$rust" "$elapsed"

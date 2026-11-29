@@ -626,12 +626,15 @@ implemented trait.
 The rule applies to trait and implementation method signatures, default and
 implementation bodies, and where predicates. It preserves positional trait
 arguments, supported associated-family arguments and borrowed unsized results.
+A supertrait argument may refer to another inherited associated type, retaining
+the declaring trait's lexical context. Cyclic associated-owner dependencies
+produce a located `E_RECURSION` refusal.
 Signature comparison imports concrete parent equations only after proving the
 selected implementation's complete premises, then refreshes projected impl
 predicates. Predicate checking retains the enclosing implementation identity.
 This adds no checked-IR type, operation or trusted trait evidence. The existing
 current-trait precedence is an lkjscript extension: Rust reports E0221 when a
-trait and a parent both declare that name. The [28 focused cases](../tests/conformance/self_item)
+trait and a parent both declare that name. The [32 focused cases](../tests/conformance/self_item)
 and [source/IR/refusal and optional Rust matrix](../tools/self-item-test.sh)
 keep that extension separate from the shared Rust outcomes.
 

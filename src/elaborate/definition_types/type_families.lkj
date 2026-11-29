@@ -48,16 +48,25 @@ impl Infer<'_, '_> {
             }
         }
         if prefix == "Self" {
-            if let Some((declaration, arguments, declared)) = selected.clone() {
+            if let Some((declaration, arguments, mut declared)) = selected.clone() {
                 let a::Item::Trait(owner) = self.source.declarations[declaration].item else { return Ok(None); };
                 let mut own_member = false;
                 for item in &self.source.traits[owner].associated { own_member = own_member || item.name == member; }
                 if !own_member {
+                    let lookup = format!("$family::self-lookup:{owner}:{member}");
+                    if let Some(previous) = environment.get(&lookup).copied() {
+                        if self.same_projection_receiver(previous, receiver) {
+                            return Err(err(span, "E_RECURSION", "associated type owner depends on itself"));
+                        }
+                    }
+                    for (key, value) in environment {
+                        if key.as_str().starts_with("$family::self-lookup:") { declared.insert(key.clone(), *value); }
+                    }
                     selected = None;
                     let ancestors: Vec<usize> = Vec::new();
                     let mut pending = vec![(declaration, arguments, declared, ancestors)];
                     let mut seen: Vec<(a::DeclarationId, Vec<Variable>)> = Vec::new();
-                    while let Some((declaration, arguments, declared, mut ancestors)) = pending.pop() {
+                    while let Some((declaration, arguments, mut declared, mut ancestors)) = pending.pop() {
                         if seen.iter().any(|(owner, previous)| *owner == declaration && self.same_trait_arguments(previous, &arguments)) { continue; }
                         seen.push((declaration, arguments.clone()));
                         let a::Item::Trait(owner) = self.source.declarations[declaration].item else { continue; };
@@ -72,9 +81,15 @@ impl Infer<'_, '_> {
                         }
                         if ancestors.contains(&owner) { continue; }
                         ancestors.push(owner);
+                        declared.insert(format!("$family::self-lookup:{owner}:{member}"), receiver);
                         for bound in crate::generics::self_supertraits(self.source, owner) {
                             let a::Type::Path(path) = self.source.types[bound].kind.clone() else { continue; };
-                            if let Some((parent, arguments, environment)) = self.trait_application(receiver, &path, &declared)? {
+                            let Some(parent_owner) = crate::generics::bound_identity(self.source, &path).declaration() else { continue; };
+                            if !crate::generics::self_member_reachable(self.source, parent_owner, &member) { continue; }
+                            if let Some((parent, arguments, mut environment)) = self.trait_application(receiver, &path, &declared)? {
+                                for (key, value) in &declared {
+                                    if key.as_str().starts_with("$family::self-lookup:") { environment.insert(key.clone(), *value); }
+                                }
                                 pending.push((parent, arguments, environment, ancestors.clone()));
                             }
                         }
@@ -102,7 +117,11 @@ impl Infer<'_, '_> {
                 selected = Some((declaration, arguments, declared));
             }
         }
-        let Some((declaration, arguments, declared)) = selected else { return Ok(None); };
+        let Some((declaration, arguments, mut declared)) = selected else { return Ok(None); };
+        let guarded = declared.clone();
+        for (key, _) in &guarded {
+            if key.as_str().starts_with("$family::self-lookup:") { declared.remove(key); }
+        }
         let a::Item::Trait(owner) = self.source.declarations[declaration].item else { return Ok(None); };
         let member_owner = match self.definition.family_members.get(&id) {
             Some(Some(previous)) if *previous == owner => Some(owner),

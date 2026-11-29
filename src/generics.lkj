@@ -256,8 +256,24 @@ pub(crate) fn self_supertraits(source: &Program, index: usize) -> Vec<TypeId> {
     bounds
 }
 
-fn self_trait_terms(source: &Program, first: usize, receiver: usize,
-    terms: &mut Vec<Term>) -> Result<Vec<usize>, Diagnostic> {
+// Resolve declaration reachability before evaluating parent arguments. Otherwise
+// B<Self::T> can recursively search B while T is declared only by another parent.
+pub(crate) fn self_member_reachable(source: &Program, first: usize, member: &str) -> bool {
+    let mut pending = vec![first];
+    let mut seen = BTreeSet::new();
+    while let Some(owner) = pending.pop() {
+        if !seen.insert(owner) { continue; }
+        for item in &source.traits[owner].associated { if item.name.as_str() == member { return true; } }
+        for bound in self_supertraits(source, owner) {
+            let Type::Path(path) = &source.types[bound].kind else { continue; };
+            if let Some(parent) = bound_identity(source, path).declaration() { pending.push(parent); }
+        }
+    }
+    false
+}
+
+fn self_trait_terms(source: &Program, first: usize, receiver: usize, member: &str,
+    base: &BTreeMap<String, usize>, terms: &mut Vec<Term>) -> Result<Vec<usize>, Diagnostic> {
     let ancestors: Vec<usize> = Vec::new();
     let mut pending = vec![(first, ancestors)];
     let mut seen: Vec<usize> = Vec::new();
@@ -274,8 +290,28 @@ fn self_trait_terms(source: &Program, first: usize, receiver: usize,
         ancestors.push(index);
         let mut environment = BTreeMap::new();
         environment.insert("Self".to_string(), receiver);
+        environment.insert("$self-owner".to_string(), bound);
+        for (key, value) in base {
+            if key.as_str().starts_with("$self-trait:") || key.as_str().starts_with("$self-projection:")
+                || key.as_str().starts_with("$self-lookup:") { environment.insert(key.clone(), *value); }
+        }
         for position in 0..arguments.len() { environment.insert(declaration.generics[position].name.clone(), arguments[position]); }
+        // Parent arguments use this declaration's lexical Self, not a child's
+        // unqualified aliases. Reuse only an equation for this exact application.
+        for item in &declaration.associated {
+            let mut value = None;
+            if base.get(&format!("$self-trait:{index}")).is_some_and(|previous| equivalent(terms, *previous, bound)) {
+                value = base.get(&format!("$self-projection:{index}:{}", item.name)).copied();
+            }
+            let value = value.unwrap_or_else(|| push(terms, Term::Named(projection_name(item.name.as_str()), vec![receiver, bound])));
+            environment.insert(format!("Self::{}", item.name), value);
+        }
         for parent in self_supertraits(source, index) {
+            if !member.is_empty() {
+                let Type::Path(path) = &source.types[parent].kind else { continue; };
+                let Some(owner) = bound_identity(source, path).declaration() else { continue; };
+                if !self_member_reachable(source, owner, member) { continue; }
+            }
             let bound = signature_type(source, parent, &environment, terms)?;
             pending.push((bound, ancestors.clone()));
         }
@@ -298,8 +334,14 @@ fn self_projection_environment(source: &Program, id: TypeId,
         if path.qualification.is_some() || path.declaration.is_some() { continue; }
         let Some(member) = path.name.as_str().strip_prefix("Self::") else { continue; };
         if member.contains("::") || source.traits[owner].associated.iter().any(|item: &AssociatedType| item.name.as_str() == member) { continue; }
+        let lookup = format!("$self-lookup:{owner}:{member}");
+        if env.get(&lookup).is_some_and(|previous| equivalent(terms, *previous, receiver)) {
+            return Err(Diagnostic::new(source.types[ty].span, "E_RECURSION", "associated type owner depends on itself"));
+        }
+        let mut active = env.clone();
+        active.insert(lookup, receiver);
         let mut owners = Vec::new();
-        for bound in self_trait_terms(source, first, receiver, terms)? {
+        for bound in self_trait_terms(source, first, receiver, member, &active, terms)? {
             let Term::DeclaredTrait(index, _) = terms[bound] else { continue; };
             if source.traits[index].associated.iter().any(|item: &AssociatedType| item.name.as_str() == member) { owners.push(bound); }
         }
@@ -2419,6 +2461,7 @@ fn trait_requirements(
         if declaration.generics.len() != arguments.len() { return None; }
         let mut declared: BTreeMap<String, usize> = BTreeMap::new();
         declared.insert("Self".to_string(), goal.ty);
+        declared.insert(format!("$family::trait:{index}"), goal.ty);
         for (position, parameter) in declaration.generics.iter().enumerate() {
             let argument = arguments[position];
             declared.insert(parameter.name.clone(), argument);
@@ -3196,7 +3239,7 @@ fn signatures(source: &Program) -> Result<(), Diagnostic> {
                 return Err(Diagnostic::new(implementation.span, "E_TRAIT",
                     "implementation does not establish its declared supertrait bound"));
             }
-            for inherited in self_trait_terms(source, constraint, target, &mut terms)? {
+            for inherited in self_trait_terms(source, constraint, target, "", &expected_env, &mut terms)? {
                 for (key, value) in signature_bounds::inherited_projection_terms(
                     source, &implementations, &mut terms, target, inherited, &known)? {
                     actual_env.insert(key.clone(), value);
