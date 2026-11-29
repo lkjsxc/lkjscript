@@ -2426,12 +2426,12 @@ refuse. All 58 previously checked complete objects remain exact. No new row is
 checked, so the list of newly admitted rows and admitting facts is empty.
 
 All 7,140 authored anchors, row order and other object fields are unchanged.
-The raw numeric IDs have one recorded shift: 93 duplicate macro-generated nom
-rows in each configuration use a global function index as their #item suffix,
+The raw numeric IDs have one recorded shift: 93 macro-generated nom rows at
+shared anchors in each configuration use a global function index as their #item suffix,
 and the 82 added library functions move all 186 suffixes by exactly 82.
 Consequently, 6,954 complete row objects are exact, and 186 differ only in that
 ID. Each root/mode has a mechanical old/new mapping: delta zero outside nom and
-uniform +82 for nom's duplicate IDs. All 58 checked full objects remain exact.
+uniform +82 for nom's IDs at shared anchors. All 58 checked full objects remain exact.
 The new raw lists are the baseline; the original exact-ID verifier and its
 mismatch are retained, without compatibility offsets or hidden normalization.
 Compiler owns the follow-up: use root-local item ordinals or source identities so
@@ -2532,8 +2532,9 @@ previous clone, equality, reference-method and primitive behavior remains.
 No IR, checker, interpreter, backend or partial-certificate authority changes.
 
 Mutable traversal uses lending cursors and callbacks. Escaping mutable Iterator
-items, mutable-map for loops and derive(Hash) remain separate work. The pinned
-source contains **five confirmed HashMap mutable loops**, all original Sōzu
+items and mutable-map for loops remain separate work. The later
+[Hash derive checkpoint](#ordinary-hash-derives) adds ordinary derivation.
+The pinned source contains **five confirmed HashMap mutable loops**, all original Sōzu
 source: two values_mut loops and three iter_mut loops in three already-blocked
 owners. There are **eight directly derived key types** (four standard collection
 keys and four external FxHashMap keys), plus two derived field dependencies:
@@ -2556,7 +2557,7 @@ handoff passes all **19 suites in 563.196 seconds**. Lead owns the full integrat
 
 ## Stable diagnostic census identities
 
-Generated and duplicate diagnostic item IDs now use the
+Diagnostic IDs for generated methods and definitions at shared anchors now use the
 [source-anchor rule](language.md#item-diagnostics-after-a-source-refusal):
 `path@line:column`, with a zero-based `#item=N` only among retained functions
 at that exact anchor. Generated siblings follow expansion order. Bodyless
@@ -2609,3 +2610,89 @@ namespace-collision controls. Two corrupted-ID controls also refuse.
 Stored-seed bootstrap reaches a byte-identical fixed point in **233.40 seconds**.
 The required four-worker handoff, including the alternate baseline producer,
 passes **all 20 suites in 685.967 seconds**. The full gate belongs to lead.
+
+## Ordinary Hash derives
+
+[Hash derivation](language.md#deterministic-hashing-and-hash-collections) now
+produces an ordinary implementation with canonical qualified field calls,
+explicit mutable state reborrows and conditional type-parameter Hash bounds.
+It supports struct and enum shapes, explicit/repr discriminants, references,
+tuples, Option, Vec, String and nested derived fields. The method's Hasher bound
+must retain the canonical library declaration, including when a local std module
+reexports the canonical Hash trait. A distinct shadowing Hasher with a blanket
+implementation for standard hashers now receives a precise E_TRAIT refusal;
+reexports of both canonical traits remain accepted. An independent complete
+origin consumer authenticates both library trait identities and anchors the
+generated target, node scopes and block parents to the parsed nominal's module
+and structural item container. No trusted IR/checker/runtime hashing operation
+or hash-library change is needed.
+
+The paired census uses the immutable `afbdd2901` baseline, the same ten commands,
+and identical source, provider, generated-input and library bytes. All **7,140
+prior raw complete row objects** and **58 checked complete objects** remain
+byte-identical and retain their order. No ID normalization is used. The only
+new rows are **116 generated Hash methods, all blocked**, bringing the total to
+**7,256 rows with the same 58 checked objects**.
+
+| Root | Diagnostics off, before → after | Diagnostics on, before → after | Rows per mode, before → after | Checked per mode |
+| --- | ---: | ---: | ---: | ---: |
+| Sōzu bin | 911 → 911 | 913 → 913 | 631 → 649 | 9 |
+| Sōzu lib | 1,198 → 1,198 | 1,198 → 1,198 | 1,246 → 1,267 | 10 |
+| nom | 45 → 45 | 45 → 45 | 660 → 661 | 8 |
+| DOM | 183 → 183 | 183 → 183 | 685 → 696 | 2 |
+| selectors | 111 → 111 | 113 → 113 | 348 → 355 | 0 |
+
+All **4,900 ordinary diagnostic records** remain byte-identical: zero removed,
+zero added. The baseline contains **zero ordinary derive(Hash) refusal records**,
+so there are no Hash diagnostic transitions to list. The newly checked row list
+and its admitting-fact list are empty. Every whole root still refuses.
+
+The largest new-row boundary is **trait-contract replay: 99 rows** report
+`trait bound has additional declaration dependencies`. The generated
+`hash<H: Hasher>` reaches the existing restriction on bound traits with methods.
+Its carried first cause is RefCell in Sōzu lib (36 rows), extern in Sōzu bin (34),
+Ref in DOM (22), unsafe in selectors-on (5), or no_std in nom (2). These root
+locations are not proof that each Hash body directly depends on that construct.
+Another **16 rows** retain poisoned name lookup, and **one** overlaps a refused
+source region. Adding isolated Hash implementations would not resolve this
+measured frontier.
+
+The next slice should establish a complete ordinary Hash/Hasher contract,
+generated-implementation and receiver closure, preserving generic/default
+methods, field dependencies, source origins and coherence poison. It cannot
+assume that removing the first bound-trait guard admits the 99 rows. The ten
+key-related declarations also retain their recorded opaque macro, raw-pointer,
+unsafe, missing SocketAddr/external-map and surrounding-source requirements.
+None of their 26 root/mode Hash-row causes is a borrowed heap-value refusal.
+Three of those key types do occur in eight borrowed HashSet declarations in the
+Sōzu provider; that remains independent demand. Direct borrowed tuple hashing
+agrees with Rust, while storing `HashSet<(&str, &Key)>` retains its exact E_BORROW.
+
+All **5,471 tombstones** remain. Adding generated blocks shifts only `block`
+and `owner.block` in **1,040** of them; every other tombstone field is exact.
+The private `reports/lkjscript-derive-hash/census` evidence retains fresh
+before/after captures, raw row comparisons, explicit empty admission/diagnostic
+lists, all added rows and the complete tombstone comparison.
+
+The [focused values](../tests/conformance/derive_hash) pass **24 cases / 48 routes
+in each debug configuration**: 13 value controls and 11 refusal controls. They
+also pass 26 IR exports, 52 native/interpreter IR observations and 22 exact refusal
+observations. Four Rust opt0/opt3 suites, covering both debug configurations, each
+agree on the 13 values and 11 declared acceptance/refusal expectations; the full
+matrix takes **51.374 seconds**. Three generated catalog/edit controls, checked
+rename/body/rollback and **37 malformed-origin graphs** pass native and
+interpreter execution in **280.192 seconds**. The graph controls test the
+independent origin consumer with fixed canonical declarations and the ordinary
+resolver path. They reject coherent context relocation, relocation with altered
+declaration scope, and a parsed shadowing Hasher graph. One cyclic parent also
+rejects earlier with its exact structural-owner diagnostic. A legitimate parsed
+local derive validates structurally; local nominal declarations still receive
+the existing E_UNSUPPORTED refusal when compiled for execution. Both required
+native suites have 300-second watchdogs; optional Rust/interpreter matrices are
+registered in witness/check.sh. Stored-seed bootstrap reaches byte-identical
+current-emitter generations in **203.09 seconds**. Existing Default and Debug
+provenance checks pass in **56.45** and **119.02 seconds**, and the touched
+134-contract semantic shard passes in **67.79 seconds**. The four-worker handoff,
+including the alternate frozen baseline producer, passes **all 20 suites in
+584.874 seconds**. Broad conformance passes **2,612 cases / 5,222 route checks**,
+with **two pending**, in **343.845 seconds**. Lead owns the full integration gate.

@@ -1,6 +1,7 @@
 //! Rust-compatible surface reader. The syntax tree is an arena, not a recursive tree.
 mod default;
 mod debug;
+mod hash;
 mod footprint;
 pub(crate) mod integer_literals;
 pub(crate) mod macros;
@@ -3142,6 +3143,7 @@ impl Parser {
         });
         self.derive_default(id)?;
         self.derive_debug(Item::Struct(id))?;
+        self.derive_hash(Item::Struct(id))?;
         Ok(id)
     }
     fn enumeration(
@@ -3213,6 +3215,7 @@ impl Parser {
             span: self.finish_span(span),
         });
         self.derive_debug(Item::Enum(id))?;
+        self.derive_hash(Item::Enum(id))?;
         Ok(id)
     }
     fn associated_type(&mut self) -> Result<AssociatedType, Diagnostic> {

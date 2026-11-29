@@ -38,15 +38,33 @@ pub(super) fn validate(compiler: &mut Compiler<'_>) -> Result<()> {
                 continue;
             }
             for bound in &attr.args {
-                if bound == "Debug" {
-                    let standard = compiler.names.library_type("fmt", "Debug", attr.span)?.declaration;
+                if bound == "Debug" || bound == "Hash" {
+                    let module = if bound == "Hash" { "hash" } else { "fmt" };
+                    let standard = compiler.names.library_type(module, bound, attr.span)?.declaration;
+                    let hasher = if bound == "Hash" {
+                        compiler.names.library_type("hash", "Hasher", attr.span)?.declaration
+                    } else { None };
                     let mut generated = None;
                     for implementation in &compiler.source.impls {
+                        if bound == "Hash" && implementation.authored.is_some() { continue; }
                         if implementation.span == item.span
                             && matches!(&compiler.source.types[implementation.target].kind, a::Type::Path(path) if path.declaration == Some(declaration))
                         {
                             if let Some(ty) = implementation.trait_ty {
                                 if matches!(&compiler.source.types[ty].kind, a::Type::Path(path) if path.declaration == standard) {
+                                    if bound == "Hash" {
+                                        let valid_hasher = implementation.methods.len() == 1usize && {
+                                            let method = &compiler.source.functions[implementation.methods[0usize]];
+                                            method.name == "hash" && method.generics.len() == 1usize
+                                                && method.generics[0usize].bounds.len() == 1usize
+                                                && matches!(&compiler.source.types[method.generics[0usize].bounds[0usize]].kind,
+                                                    a::Type::Path(path) if path.declaration == hasher)
+                                        };
+                                        if !valid_hasher {
+                                            return Err(err(attr.span, "E_TRAIT",
+                                                "derive Hash requires the standard Hasher trait; help: avoid shadowing std at this derive"));
+                                        }
+                                    }
                                     generated = Some(ty); break;
                                 }
                             }
@@ -58,7 +76,7 @@ pub(super) fn validate(compiler: &mut Compiler<'_>) -> Result<()> {
                     };
                     if !valid {
                         return Err(err(attr.span, "E_TRAIT",
-                            "derive Debug requires the standard Debug trait; help: avoid shadowing std at this derive"));
+                            &format!("derive {bound} requires the standard {bound} trait; help: avoid shadowing std at this derive")));
                     }
                     continue;
                 }

@@ -806,6 +806,7 @@ them. Rigid verification types/functions never reach execution.
 | Equality derive | Compare tags and short-circuit active fields in declaration order, including tuples/arrays/nested Vec/boxed recursion. Eq has no method. | Fields need the proper selected evidence. |
 | Ordering derive | Nominal fields and enum declaration order; arrays/slices/Vec lexicographic. A decisive unordered float stops comparison and makes all four relations false. str/String compare UTF-8 bytes. | Ordering does not use custom PartialEq as an equality oracle. |
 | Default derive | Ordinary generated implementation using field defaults under declared bounds. | Unsupported field evidence rejects. |
+| Hash derive | Ordinary generated struct/enum implementation with qualified field calls in declaration order and conditional generic Hash bounds; enum tags precede fields when multiple variants exist. | Every field must implement the canonical Hash trait even when the generated method is unused. Existing heap-view and const-generic-nominal boundaries remain. |
 | Explicit Copy/Ord/PartialOrd/Data/Send/Sync | Not implemented as source impls. | Use supported derives/structural predicates, or ordinary methods. |
 
 Default nominal/tuple/scalar clone_from uses clone, replacement and old-owner cleanup; default ne negates eq and scalar eq/ne execute.
@@ -1050,8 +1051,49 @@ hash their referents. String and Vec delegate to their borrowed representations;
 strings terminate their byte sequence, sequences include their length, and
 Option includes its variant. Equal keys must hash equally. Custom `Borrow<Q>`
 implementations must preserve the key's equality and hashing meaning.
-`#[derive(Hash)]` remains unsupported; write an ordinary `Hash` implementation
-for a nominal key.
+`#[derive(Hash)]` supports named, tuple and unit structs and enums through an
+ordinary generated implementation of the canonical `std::hash::Hash` trait.
+The method's `Hasher` bound must also resolve to the canonical library declaration.
+Reexports of either standard trait retain that identity; a distinct shadowing
+trait rejects, including one with a blanket implementation for standard hashers.
+The generated `hash<H: Hasher>(&self, state: &mut H)` calls the exact field
+trait implementation in declaration order, with shared field borrows and an
+explicit reborrow of the mutable state. Inherent methods named `hash` cannot
+replace those calls. Unit/empty structs hash no fields. Nested derived values,
+references, tuples, Option, Vec and String use their ordinary Hash contracts.
+
+Enums with multiple variants first write the selected discriminant, then hash
+that variant's fields in declaration order. The discriminant uses `isize` by
+default or the integer type named by `repr`, through the corresponding Hasher
+method. Supported integer representations are the same ten integer types above;
+this hashing rule does not add a representation/layout ABI promise. Explicit
+constant paths and arithmetic retain their authored expressions; following
+implicit variants add their offset in the representation, including a valid
+signed run across its full range. Single-variant enums hash only their fields,
+and a unit singleton writes nothing. Empty enums have an ordinary empty Hash
+body; no safe value can invoke it. Struct field sequences and enum tag/field
+sequences match equivalent hand-written implementations.
+
+Each declared type parameter gains a Hash bound in the generated implementation;
+lifetime and const parameters are not trait-bounded. Declaration defaults are
+removed from implementation binders, and existing bounds/where predicates are
+preserved. Ordinary generic definition checking rejects a non-Hash field even
+without a call, and using a generic derived type with a non-Hash argument rejects.
+Duplicate derives and overlapping manual implementations reject. Const parameters
+on nominal declarations and execution of local nominal declarations retain their
+existing separate refusals.
+
+The parser's generated graph has an independent complete origin validator:
+canonical Hash/Hasher and nominal identities, generic contracts, exact field
+sequence, enum arms/tags, state reborrows, lexical containers and unique generated
+node ownership must agree with the defining declaration. Both standard traits are
+authenticated through their library declaration identities. The nominal target
+is anchored to the parsed declaration's module and structural item container;
+resolved node scopes and generated block parents must retain that owner, including
+when every generated context is changed together. Queries identify these methods
+as `derive-hash`, and direct source edits of their unwritten bodies refuse.
+No new checked-IR operation, trusted checker rule, runtime hashing operation or
+heap-view permission is introduced.
 
 `std::collections::{HashMap<K, V, S = RandomState>, HashSet<T, S = RandomState>}`
 own entries in checked source storage. Buckets contain indices, and ordinary
@@ -1388,7 +1430,12 @@ multiple retained function definitions share that anchor, each receives
 in retained function order (expansion order for generated siblings at that
 anchor). Bodyless declarations participate in that order, although they do not
 produce report rows. Macro-generated siblings use their
-invocation anchor; derive methods use their declaration anchor. Different
+invocation anchor. Default/Debug methods use their declaration anchor; Hash
+methods use the requesting derive attribute anchor. Adding a sibling at an
+existing declaration anchor would change a previously unique ID into a suffixed
+sibling ID; the separate attribute anchor preserves existing ordinary sibling
+IDs. Macro-produced attributes still carry their invocation anchor and use the
+same local sibling-ordinal rule. Different
 non-library mounts of one path share the same ordinal space, keeping every
 reported ID distinct. Standard-library definitions occupy a separate namespace,
 even when the library and a user root mount the same path; library definitions

@@ -5,13 +5,14 @@ use crate::{ast as a, names};
 use std::collections::{BTreeMap, BTreeSet};
 
 mod debug;
+mod hash;
 pub(super) mod macros;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Expansion { Default, Debug, Macro(usize) }
+pub(super) enum Expansion { Default, Debug, Hash, Macro(usize) }
 impl Expansion {
     pub fn name(self) -> &'static str {
-        match self { Self::Default => "derive-default", Self::Debug => "derive-debug", Self::Macro(_) => "macro-rules" }
+        match self { Self::Default => "derive-default", Self::Debug => "derive-debug", Self::Hash => "derive-hash", Self::Macro(_) => "macro-rules" }
     }
 }
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -47,6 +48,8 @@ struct Written {
     traits: BTreeSet<usize>,
     structures: BTreeSet<usize>,
     enumerations: BTreeSet<usize>,
+    structure_blocks: BTreeMap<usize, usize>,
+    enumeration_blocks: BTreeMap<usize, usize>,
 }
 fn failure(identity: &str, detail: &str) -> String {
     format!("\"{identity}\" E_IDENTITY_ORIGIN {detail}")
@@ -55,7 +58,7 @@ fn same_span(left: a::Span, right: a::Span) -> bool {
     left.file == right.file && left.start == right.start && left.end == right.end
         && left.line == right.line && left.column == right.column
 }
-fn remember(program: &a::Program, written: &mut Written, item: a::Item) -> Result<(), String> {
+fn remember(program: &a::Program, written: &mut Written, item: a::Item, block: Option<usize>) -> Result<(), String> {
     let valid = match item {
         a::Item::Function(index) => index < program.functions.len() && written.functions.insert(index),
         a::Item::Impl(index) => index < program.impls.len() && written.implementations.insert(index),
@@ -65,6 +68,13 @@ fn remember(program: &a::Program, written: &mut Written, item: a::Item) -> Resul
         _ => true,
     };
     if !valid { return Err(failure("source", "duplicate or out-of-range parsed declaration")); }
+    if let Some(block) = block {
+        match item {
+            a::Item::Struct(index) => { written.structure_blocks.insert(index, block); },
+            a::Item::Enum(index) => { written.enumeration_blocks.insert(index, block); },
+            _ => {},
+        }
+    }
     Ok(())
 }
 fn mark(nodes: &mut BTreeMap<usize, usize>, index: usize, function: usize) -> Result<(), String> {
@@ -264,14 +274,15 @@ pub(super) fn collect(program: &a::Program, resolver: &crate::resolve::Resolver<
         .map_err(|problem| failure("macro", &problem.message))?;
     let macro_origins = macros::collect(program)?;
     let mut written = Written { functions: BTreeSet::new(), implementations: BTreeSet::new(),
-        traits: BTreeSet::new(), structures: BTreeSet::new(), enumerations: BTreeSet::new() };
-    for item in &program.items { remember(program, &mut written, *item)?; }
+        traits: BTreeSet::new(), structures: BTreeSet::new(), enumerations: BTreeSet::new(),
+        structure_blocks: BTreeMap::new(), enumeration_blocks: BTreeMap::new() };
+    for item in &program.items { remember(program, &mut written, *item, None)?; }
     for module in &program.modules {
-        for item in &module.items { remember(program, &mut written, *item)?; }
+        for item in &module.items { remember(program, &mut written, *item, None)?; }
     }
-    for block in &program.blocks {
+    for (index, block) in program.blocks.iter().enumerate() {
         for statement in &block.statements {
-            if let a::Stmt::Item(item) = statement { remember(program, &mut written, *item)?; }
+            if let a::Stmt::Item(item) = statement { remember(program, &mut written, *item, Some(index))?; }
         }
     }
     let mut result = Origins { macros: macro_origins, functions: vec![None; program.functions.len()],
@@ -283,7 +294,11 @@ pub(super) fn collect(program: &a::Program, resolver: &crate::resolve::Resolver<
             let debug = value.trait_ty.is_some_and(|ty| {
                 matches!(&program.types[ty].kind, a::Type::Path(path) if path.name == "$std::fmt::Debug")
             });
+            let hash = value.trait_ty.is_some_and(|ty| {
+                matches!(&program.types[ty].kind, a::Type::Path(path) if path.name == "$std::hash::Hash")
+            });
             let owner = if debug { debug::validate(program, resolver, &written, index, &mut result)? }
+                else if hash { hash::validate(program, resolver, &written, index, &mut result)? }
                 else { derived_default(program, resolver, &written, index, &mut result)? };
             result.implementations[index] = Some(owner);
         }

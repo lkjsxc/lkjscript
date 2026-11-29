@@ -1769,7 +1769,7 @@ source_file("derive_case.lkj", Some("#[derive(Debug,Debug)] struct Item;")),
     }
     if 164usize % workers == shard {
         record(source_case("duplicate_and_unsupported_derives_are_not_ignored_0003", "derive_case.lkj", None, vec![
-source_file("derive_case.lkj", Some("#[derive(Hash)] struct Item;")),
+source_file("derive_case.lkj", Some("#[derive(Serialize)] struct Item;")),
 ], "E_UNSUPPORTED"), errors);
         count += 1;
     }

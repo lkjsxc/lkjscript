@@ -1338,6 +1338,27 @@ fn generated_reference(catalog: &mut Catalog, files: &[SourceText], owner: &str,
         kind: kind.to_string(), start: span.start, end: span.end });
 }
 
+fn generated_value_target(catalog: &Catalog, program: &a::Program, resolver: &resolve::Resolver<'_>,
+    scope: usize, path: &a::Path, span: a::Span) -> Option<String> {
+    if let Some(qualification) = &path.qualification {
+        if let Some(trait_ty) = qualification.trait_ty {
+            if let a::Type::Path(bound) = &program.types[trait_ty].kind {
+                if let Some(declaration) = bound.declaration {
+                    if let a::Item::Trait(index) = program.declarations[declaration].item {
+                        for method in &program.traits[index].methods {
+                            if program.functions[*method].name == path.name {
+                                return Some(catalog.function_ids[*method].clone());
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    resolver.value_path(scope, path, span).ok()
+        .and_then(|path| value_identity(program, &path, &catalog.function_ids))
+}
+
 fn generated_expression(catalog: &mut Catalog, files: &[SourceText], program: &a::Program,
     resolver: &resolve::Resolver<'_>, expression: usize, function: usize, calls: &mut BTreeMap<String, usize>,
     evidence: &Option<crate::elaborate::semantic::Evidence>) -> Result<(), String> {
@@ -1353,13 +1374,12 @@ fn generated_expression_owned(catalog: &mut Catalog, files: &[SourceText], progr
     let owner = selected_owner.to_string();
     match &node.kind {
         a::Expr::Path(path) => {
-            if path.declaration.is_none() && (path.name == "self" || path.name.starts_with("$debug_")) { return Ok(()); }
+            if path.declaration.is_none() && (path.name == "self" || path.name.starts_with("$debug_") || path.name.starts_with("$hash_")) { return Ok(()); }
             if macro_expansion && evidence.as_ref().is_some_and(|value| value.locals.contains_key(&expression)) {
                 // Local targets are projected after both authored and generated bindings exist.
                 return Ok(());
             }
-            let target = resolver.value_path(node.scope, path, node.span).ok()
-                .and_then(|path| value_identity(program, &path, &catalog.function_ids));
+            let target = generated_value_target(catalog, program, resolver, node.scope, path, node.span);
             generated_reference(catalog, files, &owner, target, node.span, "value");
         }
         a::Expr::Struct { path, fields, .. } => {
@@ -1373,8 +1393,7 @@ fn generated_expression_owned(catalog: &mut Catalog, files: &[SourceText], progr
         a::Expr::Call { callee, .. } => {
             let target = match &program.exprs[*callee].kind {
                 a::Expr::Path(path) if !evidence.as_ref().is_some_and(|value| value.locals.contains_key(callee)) =>
-                    resolver.value_path(program.exprs[*callee].scope, path, program.exprs[*callee].span).ok()
-                        .and_then(|path| value_identity(program, &path, &catalog.function_ids)),
+                    generated_value_target(catalog, program, resolver, program.exprs[*callee].scope, path, program.exprs[*callee].span),
                 _ => None,
             };
             generated_reference(catalog, files, &owner, target, node.span, "call");
@@ -1437,7 +1456,11 @@ fn generated_expression_owned(catalog: &mut Catalog, files: &[SourceText], progr
             });
             generated_reference(catalog, files, &owner, target, node.span, "field");
         }
-        a::Expr::String(_) | a::Expr::Borrow { .. } | a::Expr::Block(_) | a::Expr::Match { .. } => {}
+        // Every non-macro node here already belongs to an independently
+        // validated derive. Hash adds only integer tags and state dereferences.
+        // Default/Debug validators reject these Int/Unary nodes before this dispatch.
+        a::Expr::Int(_) | a::Expr::String(_) | a::Expr::Borrow { .. } | a::Expr::Block(_) | a::Expr::Match { .. } => {}
+        a::Expr::Unary { op, .. } if op == "*" || op == "-" => {}
         _ if macro_expansion => {}
         _ => return Err(format!("{} E_IDENTITY_ORIGIN generated expression has no validated form", quote(&owner))),
     }
