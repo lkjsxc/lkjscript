@@ -92,7 +92,7 @@ fn result_kind(kind: &ir::TypeKind) -> Option<String> {
     }
 }
 fn valid_result(kind: &str) -> bool {
-    matches!(kind, "unit" | "bool" | "char" | "f64" | "i8" | "i16" | "i32" | "i64" | "u8" | "u16" | "u32" | "u64")
+    matches!(kind, "unit" | "bool" | "char" | "f64" | "i8" | "i16" | "i32" | "i64" | "i128" | "u8" | "u16" | "u32" | "u64" | "u128")
 }
 pub fn manifest(checked: &ir::CheckedProgram, entry: usize) -> Result<Manifest, String> {
     let program = checked.program();

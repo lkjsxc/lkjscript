@@ -1,5 +1,0 @@
-// expect: reject E_UNSUPPORTED
-// witness: {"rustAccept":true}
-use std::time::Duration;
-pub fn probe() { let _=Duration::ZERO.as_millis(); }
-// exact: $SOURCE:4:24: E_UNSUPPORTED method as_millis on duration::Duration has 0 applicable implementations; help: use an implemented method or write an explicit loop

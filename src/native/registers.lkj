@@ -216,7 +216,17 @@ impl Registers {
                 } => true,
                 _ => false,
             };
-            blocked.push(blocked[index] + if scalar { 0 } else { 1 });
+            // Wide arithmetic and casts use caller-saved limb registers. Values
+            // living across them must use the same preservation as across a call.
+            let wide = match op {
+                Op::Unary { src, .. } | Op::Binary { left: src, .. } =>
+                    matches!(program.types[function.locals[*src].ty].kind, TypeKind::Int { bits: 128, .. }),
+                Op::Intrinsic { dst, name: IntrinsicOp::Cast, args } =>
+                    matches!(program.types[function.locals[*dst].ty].kind, TypeKind::Int { bits: 128, .. })
+                    || args.iter().any(|src| matches!(program.types[function.locals[*src].ty].kind, TypeKind::Int { bits: 128, .. })),
+                _ => false,
+            };
+            blocked.push(blocked[index] + if scalar && !wide { 0 } else { 1 });
         }
         let mut order = Vec::new();
         for local in 0..count {

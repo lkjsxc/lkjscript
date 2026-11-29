@@ -1040,8 +1040,8 @@ mod functions {
     }
     fn scalar_capture(target: &semantic::Item) -> bool {
         let name = std::str::trim_ascii(&target.canonical_type);
-        name.starts_with('&') || matches!(name, "bool" | "char" | "u8" | "u16" | "u32" | "u64" | "usize"
-            | "i8" | "i16" | "i32" | "i64" | "isize" | "f64" | "()")
+        name.starts_with('&') || matches!(name, "bool" | "char" | "u8" | "u16" | "u32" | "u64" | "u128" | "usize"
+            | "i8" | "i16" | "i32" | "i64" | "i128" | "isize" | "f64" | "()")
     }
     fn mutated(unit: &Unit, reference: &semantic::Reference, start: usize, end: usize) -> bool {
         for node in &unit.tree.exprs {

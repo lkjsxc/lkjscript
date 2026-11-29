@@ -44,3 +44,50 @@ impl From<u8> for usize {
 impl From<u8> for f64 {
     fn from(value: u8) -> f64 { value as f64 }
 }
+
+// Lossless wide conversions retain the exact Rust From source-type contract.
+impl From<bool> for u128 {
+    fn from(value: bool) -> u128 { value as u128 }
+}
+impl From<char> for u128 {
+    fn from(value: char) -> u128 { value as u128 }
+}
+impl From<u8> for u128 {
+    fn from(value: u8) -> u128 { value as u128 }
+}
+impl From<u16> for u128 {
+    fn from(value: u16) -> u128 { value as u128 }
+}
+impl From<u32> for u128 {
+    fn from(value: u32) -> u128 { value as u128 }
+}
+impl From<u64> for u128 {
+    fn from(value: u64) -> u128 { value as u128 }
+}
+impl From<bool> for i128 {
+    fn from(value: bool) -> i128 { value as i128 }
+}
+impl From<u8> for i128 {
+    fn from(value: u8) -> i128 { value as i128 }
+}
+impl From<u16> for i128 {
+    fn from(value: u16) -> i128 { value as i128 }
+}
+impl From<u32> for i128 {
+    fn from(value: u32) -> i128 { value as i128 }
+}
+impl From<u64> for i128 {
+    fn from(value: u64) -> i128 { value as i128 }
+}
+impl From<i8> for i128 {
+    fn from(value: i8) -> i128 { value as i128 }
+}
+impl From<i16> for i128 {
+    fn from(value: i16) -> i128 { value as i128 }
+}
+impl From<i32> for i128 {
+    fn from(value: i32) -> i128 { value as i128 }
+}
+impl From<i64> for i128 {
+    fn from(value: i64) -> i128 { value as i128 }
+}

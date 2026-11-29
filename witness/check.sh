@@ -55,6 +55,8 @@ bash tools/std-cow-test.sh target/lkjscript "$witness_rustc"
 bash tools/std-hashmap-test.sh target/lkjscript "$witness_rustc"
 # Inert time/address/error values, with independent Rust opt0/opt3 comparisons.
 bash tools/std-values-test.sh target/lkjscript "$witness_rustc"
+bash tools/wide-scalars-test.sh target/lkjscript "$witness_rustc"
+bash tools/wide-scalars-witness.sh target/lkjscript "$witness_rustc"
 bash tools/derive-hash-test.sh target/lkjscript "$witness_rustc"
 bash tools/self-item-test.sh target/lkjscript "$witness_rustc"
 bash tools/derive-hash-origins-test.sh target/lkjscript --interpreter

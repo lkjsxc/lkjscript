@@ -19,11 +19,18 @@ pub trait Hasher {
         while index < 8 { bytes[index] = (value >> (index * 8)) as u8; index += 1; }
         self.write(&bytes);
     }
+    fn write_u128(&mut self, value: u128) {
+        let mut bytes = [0u8; 16];
+        let mut index = 0usize;
+        while index < 16 { bytes[index] = (value >> (index * 8)) as u8; index += 1; }
+        self.write(&bytes);
+    }
     fn write_usize(&mut self, value: usize) { self.write_u64(value as u64); }
     fn write_i8(&mut self, value: i8) { self.write_u8(value as u8); }
     fn write_i16(&mut self, value: i16) { self.write_u16(value as u16); }
     fn write_i32(&mut self, value: i32) { self.write_u32(value as u32); }
     fn write_i64(&mut self, value: i64) { self.write_u64(value as u64); }
+    fn write_i128(&mut self, value: i128) { self.write_u128(value as u128); }
     fn write_isize(&mut self, value: isize) { self.write_usize(value as usize); }
 }
 
@@ -84,11 +91,18 @@ impl Hasher for DefaultHasher {
         while index < 8 { bytes[index] = (value >> (index * 8)) as u8; index += 1; }
         self.write(&bytes);
     }
+    fn write_u128(&mut self, value: u128) {
+        let mut bytes = [0u8; 16];
+        let mut index = 0usize;
+        while index < 16 { bytes[index] = (value >> (index * 8)) as u8; index += 1; }
+        self.write(&bytes);
+    }
     fn write_usize(&mut self, value: usize) { self.write_u64(value as u64); }
     fn write_i8(&mut self, value: i8) { self.write_u8(value as u8); }
     fn write_i16(&mut self, value: i16) { self.write_u16(value as u16); }
     fn write_i32(&mut self, value: i32) { self.write_u32(value as u32); }
     fn write_i64(&mut self, value: i64) { self.write_u64(value as u64); }
+    fn write_i128(&mut self, value: i128) { self.write_u128(value as u128); }
     fn write_isize(&mut self, value: isize) { self.write_usize(value as usize); }
 }
 
@@ -154,11 +168,13 @@ impl Hash for () { fn hash<H: Hasher>(&self, state: &mut H) {} }
 impl Hash for u8 { fn hash<H: Hasher>(&self, state: &mut H) { state.write_u8(*self); } }
 impl Hash for u16 { fn hash<H: Hasher>(&self, state: &mut H) { state.write_u16(*self); } }
 impl Hash for u32 { fn hash<H: Hasher>(&self, state: &mut H) { state.write_u32(*self); } }
+impl Hash for u128 { fn hash<H: Hasher>(&self, state: &mut H) { state.write_u128(*self); } }
 impl Hash for u64 { fn hash<H: Hasher>(&self, state: &mut H) { state.write_u64(*self); } }
 impl Hash for usize { fn hash<H: Hasher>(&self, state: &mut H) { state.write_usize(*self); } }
 impl Hash for i8 { fn hash<H: Hasher>(&self, state: &mut H) { state.write_i8(*self); } }
 impl Hash for i16 { fn hash<H: Hasher>(&self, state: &mut H) { state.write_i16(*self); } }
 impl Hash for i32 { fn hash<H: Hasher>(&self, state: &mut H) { state.write_i32(*self); } }
+impl Hash for i128 { fn hash<H: Hasher>(&self, state: &mut H) { state.write_i128(*self); } }
 impl Hash for i64 { fn hash<H: Hasher>(&self, state: &mut H) { state.write_i64(*self); } }
 impl Hash for isize { fn hash<H: Hasher>(&self, state: &mut H) { state.write_isize(*self); } }
 impl<T0: Hash> Hash for (T0,) {

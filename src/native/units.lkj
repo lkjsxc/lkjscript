@@ -1090,7 +1090,9 @@ fn support_code(runtime: &Runtime, program: &Program, selected: usize, binding: 
     let start = a.label(); a.bind(start); names.push((start, "entry".to_string()));
     let plan = entry::Plan::new(&mut a, grants, site);
     let entry = Entry { function: 0usize, arguments: vec![0i64; grants.len()], result_fd };
-    platform::emit(&mut a, p, entry_label, &entry, None, Some(&plan));
+    let wide_result = matches!(program.types[function.result].kind, TypeKind::Int { bits: 128, .. });
+    let wide_arguments = vec![false; grants.len()];
+    platform::emit(&mut a, p, entry_label, &entry, None, Some(&plan), wide_result, &wide_arguments);
     if flags & FOREIGN != 0u64 { foreign::emit(&mut a, p); }
     if flags & WORKERS != 0u64 { workers::emit(&mut a, p); }
     if flags & REGION != 0u64 { read_region::emit(&mut a, p); }

@@ -2997,13 +2997,13 @@ Stored-seed bootstrap reaches the byte-identical fixed point in 247.06 s. The
 refusals, eight refused edits, 48 native/interpreter source/IR values and eight
 independent report mutations. Optional Rust opt0/opt3 across both debug modes
 agrees on 24 values and 16 type/coherence refusals; the combined suite takes
-204.77 s. Paired census results and handoff outcomes are recorded in the local
-report linked below. The required
+204.77 s. The required
 `nominal-derive` suite is wired into `tools/check.sh` and
 `tools/handoff-check.sh` with a 300-second watchdog; the Rust matrix remains in
-`witness/check.sh`. Lead owns the full integration gate. Exact results, per-root
-census wall times, required-suite time and measured next-step rankings belong to the
-[local nominal-derive report](/home/coder/.local/state/crew-m3/reports/lkjscript-nominal-derive/report.md).
+`witness/check.sh`. Lead owns the full integration gate. The
+[focused derive runner](../tools/nominal-derive-test.sh) provides the reproducible
+controls; paired census observations must use the selected input trees and
+compiler producers.
 
 ## Complete container closures in refused roots
 

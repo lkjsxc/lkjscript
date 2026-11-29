@@ -263,3 +263,267 @@ pub(super) fn cast(from: &TypeKind, to: &TypeKind, value: u64) -> Result<u64, Nu
         _ => Err(NumberError::Invalid("invalid scalar cast".to_string())),
     }
 }
+
+
+/// Independent 128-bit scalar representation. The interpreter uses only the
+/// already represented word operations; no native lowering or checker helper is
+/// trusted to supply its arithmetic.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) struct Wide {
+    pub low: u64,
+    pub high: u64,
+}
+
+fn wide_zero() -> Wide { Wide { low: 0, high: 0 } }
+fn wide_negative(value: Wide) -> bool { value.high >> 63 != 0 }
+fn wide_less(left: Wide, right: Wide) -> bool {
+    left.high < right.high || (left.high == right.high && left.low < right.low)
+}
+fn wide_negate(value: Wide) -> Wide {
+    let low = (!value.low).wrapping_add(1);
+    Wide { low, high: (!value.high).wrapping_add((low == 0) as u64) }
+}
+fn wide_add(left: Wide, right: Wide) -> (Wide, bool) {
+    let low = left.low.wrapping_add(right.low);
+    let carry = (low < left.low) as u64;
+    let first = left.high.wrapping_add(right.high);
+    let high = first.wrapping_add(carry);
+    (Wide { low, high }, first < left.high || high < first)
+}
+fn wide_subtract(left: Wide, right: Wide) -> Wide {
+    Wide {
+        low: left.low.wrapping_sub(right.low),
+        high: left.high.wrapping_sub(right.high).wrapping_sub((left.low < right.low) as u64),
+    }
+}
+fn wide_shift_left(value: Wide, amount: u64) -> Wide {
+    if amount == 0 { value }
+    else if amount < 64 {
+        Wide { low: value.low << amount, high: (value.high << amount) | (value.low >> (64 - amount)) }
+    } else { Wide { low: 0, high: value.low << (amount - 64) } }
+}
+fn wide_shift_right(value: Wide, amount: u64, signed: bool) -> Wide {
+    let high = if signed { ((value.high as i64) >> amount.min(63)) as u64 }
+        else { value.high >> amount.min(63) };
+    if amount == 0 { value }
+    else if amount < 64 {
+        Wide { low: (value.low >> amount) | (value.high << (64 - amount)), high }
+    } else {
+        Wide {
+            low: if signed { ((value.high as i64) >> (amount - 64)) as u64 }
+                else { value.high >> (amount - 64) },
+            high: if signed && wide_negative(value) { !0u64 } else { 0 },
+        }
+    }
+}
+fn wide_word_product(left: u64, right: u64) -> (u64, u64) {
+    let mask = 0xffff_ffffu64;
+    let a = left & mask;
+    let b = left >> 32;
+    let c = right & mask;
+    let d = right >> 32;
+    let base = a * c;
+    let cross_left = a * d;
+    let cross_right = b * c;
+    let middle = (base >> 32) + (cross_left & mask) + (cross_right & mask);
+    ((base & mask) | (middle << 32),
+        b * d + (cross_left >> 32) + (cross_right >> 32) + (middle >> 32))
+}
+fn wide_product(left: Wide, right: Wide) -> (Wide, bool) {
+    let (low, carry) = wide_word_product(left.low, right.low);
+    let (cross_left, above_left) = wide_word_product(left.low, right.high);
+    let (cross_right, above_right) = wide_word_product(left.high, right.low);
+    let first = carry.wrapping_add(cross_left);
+    let high = first.wrapping_add(cross_right);
+    (Wide { low, high },
+        above_left != 0 || above_right != 0 || (left.high != 0 && right.high != 0)
+            || first < carry || high < first)
+}
+fn wide_bit(value: Wide, index: u64) -> u64 {
+    if index < 64 { (value.low >> index) & 1 }
+    else { (value.high >> (index - 64)) & 1 }
+}
+fn wide_divide(numerator: Wide, denominator: Wide) -> (Wide, Wide) {
+    let mut quotient = wide_zero();
+    let mut remainder = wide_zero();
+    let mut bit = 128u64;
+    while bit != 0 {
+        bit -= 1;
+        // Remainder is strictly smaller than the divisor. The carry preserves
+        // the 129th bit while the next numerator bit is brought down.
+        let carry = remainder.high >> 63;
+        remainder = wide_shift_left(remainder, 1);
+        remainder.low |= wide_bit(numerator, bit);
+        if carry != 0 || !wide_less(remainder, denominator) {
+            remainder = wide_subtract(remainder, denominator);
+            if bit < 64 { quotient.low |= 1u64 << bit; }
+            else { quotient.high |= 1u64 << (bit - 64); }
+        }
+    }
+    (quotient, remainder)
+}
+
+pub(super) fn wide_unary(signed: bool, op: UnaryOp, value: Wide) -> Result<Wide, NumberError> {
+    match op {
+        UnaryOp::Not => Ok(Wide { low: !value.low, high: !value.high }),
+        UnaryOp::Neg if signed => {
+            if value.high == 0x8000_0000_0000_0000 && value.low == 0 {
+                Err(NumberError::Trap(1))
+            } else { Ok(wide_negate(value)) }
+        }
+        _ => Err(NumberError::Invalid("invalid integer unary operation".to_string())),
+    }
+}
+
+pub(super) fn wide_binary(signed: bool, op: BinaryOp, left: Wide, right: Wide) -> Result<Wide, NumberError> {
+    let negative_left = signed && wide_negative(left);
+    let negative_right = signed && wide_negative(right);
+    let less = if negative_left != negative_right { negative_left } else { wide_less(left, right) };
+    let equal = left == right;
+    let relation = match op {
+        BinaryOp::Eq => Some(equal),
+        BinaryOp::Ne => Some(!equal),
+        BinaryOp::Lt => Some(less),
+        BinaryOp::Le => Some(less || equal),
+        BinaryOp::Gt => Some(!less && !equal),
+        BinaryOp::Ge => Some(!less),
+        _ => None,
+    };
+    if let Some(value) = relation { return Ok(Wide { low: value as u64, high: 0 }); }
+    match op {
+        BinaryOp::BitAnd => Ok(Wide { low: left.low & right.low, high: left.high & right.high }),
+        BinaryOp::BitOr => Ok(Wide { low: left.low | right.low, high: left.high | right.high }),
+        BinaryOp::BitXor => Ok(Wide { low: left.low ^ right.low, high: left.high ^ right.high }),
+        BinaryOp::Shl | BinaryOp::Shr => {
+            if right.high != 0 || right.low >= 128 { return Err(NumberError::Trap(1)); }
+            Ok(if op == BinaryOp::Shl { wide_shift_left(left, right.low) }
+                else { wide_shift_right(left, right.low, signed) })
+        }
+        BinaryOp::Add | BinaryOp::WrappingAdd => {
+            let (value, carry) = wide_add(left, right);
+            let overflow = if signed { negative_left == negative_right && negative_left != wide_negative(value) }
+                else { carry };
+            if op == BinaryOp::Add && overflow { Err(NumberError::Trap(1)) } else { Ok(value) }
+        }
+        BinaryOp::Sub | BinaryOp::WrappingSub => {
+            let value = wide_subtract(left, right);
+            let overflow = if signed { negative_left != negative_right && negative_left != wide_negative(value) }
+                else { wide_less(left, right) };
+            if op == BinaryOp::Sub && overflow { Err(NumberError::Trap(1)) } else { Ok(value) }
+        }
+        BinaryOp::Mul | BinaryOp::WrappingMul => {
+            if op == BinaryOp::WrappingMul { return Ok(wide_product(left, right).0); }
+            let a = if negative_left { wide_negate(left) } else { left };
+            let b = if negative_right { wide_negate(right) } else { right };
+            let (mut value, overflow) = wide_product(a, b);
+            if overflow { return Err(NumberError::Trap(1)); }
+            let negative = negative_left != negative_right;
+            if signed && (value.high > 0x8000_0000_0000_0000
+                || (value.high == 0x8000_0000_0000_0000 && (!negative || value.low != 0))) {
+                return Err(NumberError::Trap(1));
+            }
+            if negative { value = wide_negate(value); }
+            Ok(value)
+        }
+        BinaryOp::Div | BinaryOp::Rem => {
+            if right.low == 0 && right.high == 0 { return Err(NumberError::Trap(2)); }
+            if signed && left.low == 0 && left.high == 0x8000_0000_0000_0000
+                && right.low == !0u64 && right.high == !0u64 { return Err(NumberError::Trap(1)); }
+            let a = if negative_left { wide_negate(left) } else { left };
+            let b = if negative_right { wide_negate(right) } else { right };
+            let (quotient, remainder) = wide_divide(a, b);
+            if op == BinaryOp::Div {
+                Ok(if negative_left != negative_right { wide_negate(quotient) } else { quotient })
+            } else {
+                Ok(if negative_left { wide_negate(remainder) } else { remainder })
+            }
+        }
+        _ => Err(NumberError::Invalid("unknown binary operation".to_string())),
+    }
+}
+
+fn wide_low_bits(value: Wide, count: u64) -> bool {
+    if count == 0 { false }
+    else if count < 64 { value.low & ((1u64 << count) - 1) != 0 }
+    else if count == 64 { value.low != 0 }
+    else { value.low != 0 || value.high & ((1u64 << (count - 64)) - 1) != 0 }
+}
+fn word_length(mut value: u64) -> u64 {
+    let mut bits = 0;
+    while value != 0 { value >>= 1; bits += 1; }
+    bits
+}
+fn wide_float_bits(value: Wide, signed: bool) -> u64 {
+    let negative = signed && wide_negative(value);
+    let magnitude = if negative { wide_negate(value) } else { value };
+    if magnitude.low == 0 && magnitude.high == 0 { return 0; }
+    let mut top_bit = if magnitude.high == 0 { word_length(magnitude.low) - 1 }
+        else { 63 + word_length(magnitude.high) };
+    let mut significand = if top_bit <= 52 { magnitude.low << (52 - top_bit) }
+        else { wide_shift_right(magnitude, top_bit - 52, false).low };
+    if top_bit > 52 {
+        let discarded = top_bit - 52;
+        let half = wide_bit(magnitude, discarded - 1) != 0;
+        let remainder = wide_low_bits(magnitude, discarded - 1);
+        if half && (remainder || significand & 1 != 0) { significand += 1; }
+        if significand == 1u64 << 53 { significand >>= 1; top_bit += 1; }
+    }
+    ((negative as u64) << 63) | ((top_bit + 1023) << 52) | (significand & 0x000f_ffff_ffff_ffff)
+}
+fn wide_from_float(value: u64, signed: bool) -> Wide {
+    let negative = value >> 63 != 0;
+    let exponent = (value >> 52) & 0x7ff;
+    let fraction = value & 0x000f_ffff_ffff_ffff;
+    if (exponent == 0x7ff && fraction != 0) || exponent < 1023 || (negative && !signed) {
+        return wide_zero();
+    }
+    let shift = exponent - 1023;
+    if shift >= if signed { 127 } else { 128 } {
+        return if signed {
+            if negative { Wide { low: 0, high: 0x8000_0000_0000_0000 } }
+            else { Wide { low: !0u64, high: 0x7fff_ffff_ffff_ffff } }
+        } else { Wide { low: !0u64, high: !0u64 } };
+    }
+    let significand = (1u64 << 52) | fraction;
+    let magnitude = if shift <= 52 { Wide { low: significand >> (52 - shift), high: 0 } }
+        else { wide_shift_left(Wide { low: significand, high: 0 }, shift - 52) };
+    if negative { wide_negate(magnitude) } else { magnitude }
+}
+
+/// Only source scalar combinations admitted by the IR are accepted here; the
+/// independent executor does not use a checker's successful cast judgment.
+pub(super) fn widen(from: &TypeKind, value: u64, signed: bool) -> Result<Wide, NumberError> {
+    match from {
+        TypeKind::F64 => Ok(wide_from_float(value, signed)),
+        TypeKind::Int { bits, signed: source_signed } if matches!(*bits, 8 | 16 | 32 | 64) => {
+            Ok(Wide { low: value, high: if *source_signed && value >> 63 != 0 { !0u64 } else { 0 } })
+        }
+        TypeKind::Bool | TypeKind::Char => Ok(Wide { low: value, high: 0 }),
+        _ => Err(NumberError::Invalid("invalid scalar cast".to_string())),
+    }
+}
+pub(super) fn narrow(to: &TypeKind, value: Wide, signed: bool) -> Result<u64, NumberError> {
+    match to {
+        TypeKind::F64 => Ok(wide_float_bits(value, signed)),
+        TypeKind::Int { bits, signed } if matches!(*bits, 8 | 16 | 32 | 64) => Ok(normalize(value.low, *bits, *signed)),
+        _ => Err(NumberError::Invalid("invalid scalar cast".to_string())),
+    }
+}
+
+/// Decimal rendering also stays within the stored seed's word-sized surface.
+pub(super) fn wide_decimal(low: u64, high: u64, signed: bool) -> String {
+    let mut value = Wide { low, high };
+    let negative = signed && wide_negative(value);
+    if negative { value = wide_negate(value); }
+    if value == wide_zero() { return "0".to_string(); }
+    let mut digits = Vec::new();
+    while value != wide_zero() {
+        let (quotient, remainder) = wide_divide(value, Wide { low: 10, high: 0 });
+        digits.push((remainder.low as u8 + b'0') as char);
+        value = quotient;
+    }
+    let mut text = String::new();
+    if negative { text.push('-'); }
+    while let Some(digit) = digits.pop() { text.push(digit); }
+    text
+}

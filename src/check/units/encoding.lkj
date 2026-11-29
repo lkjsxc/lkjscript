@@ -161,7 +161,7 @@ pub(super) fn decode(
     for _ in &program.types {
         let bytes = reader.wide()?;
         let alignment = reader.word()?;
-        if alignment == 0usize || alignment > 8usize || alignment & (alignment - 1usize) != 0usize { return None; }
+        if alignment == 0usize || alignment > 16usize || alignment & (alignment - 1usize) != 0usize { return None; }
         let scalar = reader.boolean()?;
         let signed = reader.boolean()?;
         let cleanup = reader.boolean()?;

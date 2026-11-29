@@ -217,7 +217,11 @@ impl Builder<'_, '_> {
         span: a::Span,
     ) -> Result<(usize, usize)> {
         let ty = self.assignment_type(place)?;
-        let incoming = self.expr(value, Some(ty))?;
+        let scalar_shift = matches!(operation, "<<=" | ">>=")
+            && matches!(self.compiler.types[ty].kind, ir::TypeKind::Int { .. });
+        let incoming = if scalar_shift { self.primitive_operand(value, None, span)? }
+            else { self.expr(value, Some(ty))? };
+        let incoming = if scalar_shift { (self.shift_amount(ty, incoming.0, incoming.1, span)?, ty) } else { incoming };
         if incoming.1 != ty {
             return Err(err(span, "E_TYPE", "assignment type differs"));
         }
@@ -240,10 +244,11 @@ impl Builder<'_, '_> {
             while end != 0 && operation.as_bytes()[end - 1] == b'=' {
                 end -= 1;
             }
+            let binary = self.source_integer_operation(ty, ir::BinaryOp::parse(&operation[..end]).unwrap());
             self.emit(
                 ir::Op::Binary {
                     dst,
-                    op: ir::BinaryOp::parse(&operation[..end]).unwrap(),
+                    op: binary,
                     left,
                     right: incoming.0,
                 },

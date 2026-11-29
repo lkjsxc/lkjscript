@@ -56,6 +56,15 @@ impl Duration {
     pub fn as_secs(&self) -> u64 {
         self.secs
     }
+    pub fn as_millis(&self) -> u128 {
+        self.secs as u128 * 1000u128 + (self.nanos / 1000000u32) as u128
+    }
+    pub fn as_micros(&self) -> u128 {
+        self.secs as u128 * 1000000u128 + (self.nanos / 1000u32) as u128
+    }
+    pub fn as_nanos(&self) -> u128 {
+        self.secs as u128 * 1000000000u128 + self.nanos as u128
+    }
     pub fn subsec_millis(&self) -> u32 {
         self.nanos / 1000000u32
     }

@@ -201,6 +201,72 @@ impl Formatter<'_> {
         }
         crate::Result::Ok(())
     }
+    fn number128(&mut self, value: u128, negative: bool, base: u128, upper: bool) -> Result {
+        let mut digits: Vec<u8> = Vec::new();
+        let mut remaining = value;
+        loop {
+            let digit = (remaining % base) as u8;
+            digits.push(if digit < 10u8 {
+                digit + 48u8
+            } else if upper {
+                digit - 10u8 + 65u8
+            } else {
+                digit - 10u8 + 97u8
+            });
+            remaining = remaining / base;
+            if remaining == 0u128 {
+                break;
+            }
+        }
+        let mut prefix = String::new();
+        if negative {
+            prefix.push('-');
+        } else if self.sign_plus() {
+            prefix.push('+');
+        }
+        if self.alternate() {
+            if base == 16u128 {
+                prefix.push_str("0x");
+            } else if base == 2u128 {
+                prefix.push_str("0b");
+            } else if base == 8u128 {
+                prefix.push_str("0o");
+            }
+        }
+        let length = prefix.len() + digits.len();
+        let padding = if self.width > length {
+            self.width - length
+        } else {
+            0usize
+        };
+        let zero = self.sign_aware_zero_pad();
+        let align = self.flags & 24u8;
+        let before = if zero || align == 8u8 {
+            0usize
+        } else if align == 24u8 {
+            padding / 2usize
+        } else {
+            padding
+        };
+        self.padding(before);
+        self.output.push_str(prefix.as_str());
+        if zero {
+            let mut i = 0usize;
+            while i < padding {
+                self.output.push('0');
+                i = i + 1;
+            }
+        }
+        let mut i = digits.len();
+        while i > 0 {
+            i = i - 1;
+            self.output.push(digits[i] as char);
+        }
+        if !zero {
+            self.padding(padding - before);
+        }
+        crate::Result::Ok(())
+    }
 }
 impl Write for Formatter<'_> {
     fn write_str(&mut self, value: &str) -> Result {
@@ -356,9 +422,21 @@ impl Display for u64 {
         f.number(*self as u64, false, 10u64, false)
     }
 }
+
+impl Display for u128 {
+    fn fmt(&self, f: &mut Formatter) -> Result {
+        f.number128(*self as u128, false, 10u128, false)
+    }
+}
 impl LowerHex for u64 {
     fn fmt(&self, f: &mut Formatter) -> Result {
         f.number(*self as u64, false, 16u64, false)
+    }
+}
+
+impl LowerHex for u128 {
+    fn fmt(&self, f: &mut Formatter) -> Result {
+        f.number128(*self as u128, false, 16u128, false)
     }
 }
 impl UpperHex for u64 {
@@ -366,14 +444,32 @@ impl UpperHex for u64 {
         f.number(*self as u64, false, 16u64, true)
     }
 }
+
+impl UpperHex for u128 {
+    fn fmt(&self, f: &mut Formatter) -> Result {
+        f.number128(*self as u128, false, 16u128, true)
+    }
+}
 impl Binary for u64 {
     fn fmt(&self, f: &mut Formatter) -> Result {
         f.number(*self as u64, false, 2u64, false)
     }
 }
+
+impl Binary for u128 {
+    fn fmt(&self, f: &mut Formatter) -> Result {
+        f.number128(*self as u128, false, 2u128, false)
+    }
+}
 impl Octal for u64 {
     fn fmt(&self, f: &mut Formatter) -> Result {
         f.number(*self as u64, false, 8u64, false)
+    }
+}
+
+impl Octal for u128 {
+    fn fmt(&self, f: &mut Formatter) -> Result {
+        f.number128(*self as u128, false, 8u128, false)
     }
 }
 
@@ -514,9 +610,28 @@ impl Display for i64 {
         f.number(magnitude, negative, 10u64, false)
     }
 }
+
+impl Display for i128 {
+    fn fmt(&self, f: &mut Formatter) -> Result {
+        let value = *self as i128;
+        let negative = value < 0i128;
+        let magnitude = if negative {
+            (-(value + 1i128)) as u128 + 1u128
+        } else {
+            value as u128
+        };
+        f.number128(magnitude, negative, 10u128, false)
+    }
+}
 impl LowerHex for i64 {
     fn fmt(&self, f: &mut Formatter) -> Result {
         f.number(*self as u64, false, 16u64, false)
+    }
+}
+
+impl LowerHex for i128 {
+    fn fmt(&self, f: &mut Formatter) -> Result {
+        f.number128(*self as u128, false, 16u128, false)
     }
 }
 impl UpperHex for i64 {
@@ -524,14 +639,32 @@ impl UpperHex for i64 {
         f.number(*self as u64, false, 16u64, true)
     }
 }
+
+impl UpperHex for i128 {
+    fn fmt(&self, f: &mut Formatter) -> Result {
+        f.number128(*self as u128, false, 16u128, true)
+    }
+}
 impl Binary for i64 {
     fn fmt(&self, f: &mut Formatter) -> Result {
         f.number(*self as u64, false, 2u64, false)
     }
 }
+
+impl Binary for i128 {
+    fn fmt(&self, f: &mut Formatter) -> Result {
+        f.number128(*self as u128, false, 2u128, false)
+    }
+}
 impl Octal for i64 {
     fn fmt(&self, f: &mut Formatter) -> Result {
         f.number(*self as u64, false, 8u64, false)
+    }
+}
+
+impl Octal for i128 {
+    fn fmt(&self, f: &mut Formatter) -> Result {
+        f.number128(*self as u128, false, 8u128, false)
     }
 }
 
@@ -869,6 +1002,12 @@ impl Debug for u64 {
     }
 }
 
+impl Debug for u128 {
+    fn fmt(&self, formatter: &mut Formatter) -> Result {
+        formatter.number128(*self as u128, false, 10u128, false)
+    }
+}
+
 impl Debug for usize {
     fn fmt(&self, formatter: &mut Formatter) -> Result {
         formatter.number(*self as u64, false, 10u64, false)
@@ -908,6 +1047,15 @@ impl Debug for i64 {
         let negative = value < 0i64;
         let magnitude = if negative { (-(value + 1i64)) as u64 + 1u64 } else { value as u64 };
         formatter.number(magnitude, negative, 10u64, false)
+    }
+}
+
+impl Debug for i128 {
+    fn fmt(&self, formatter: &mut Formatter) -> Result {
+        let value = *self as i128;
+        let negative = value < 0i128;
+        let magnitude = if negative { (-(value + 1i128)) as u128 + 1u128 } else { value as u128 };
+        formatter.number128(magnitude, negative, 10u128, false)
     }
 }
 

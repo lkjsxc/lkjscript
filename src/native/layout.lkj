@@ -127,6 +127,8 @@ impl Layouts {
                 value.bytes = (bits / 8) as u64;
                 value.alignment = bits / 8;
                 value.signed = signed;
+                // Wide scalars use the complete inline-value ABI, never one register.
+                value.scalar = bits <= 64;
             }
             TypeKind::Struct { fields, .. } => {
                 let (bytes, alignment, offsets) = self.fields(program, &fields, 0, visited)?;

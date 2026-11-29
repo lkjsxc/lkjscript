@@ -836,6 +836,14 @@ impl Compiler<'_> {
             kind: ir::TypeKind::Char,
         });
         self.type_names.insert("char".to_string(), character);
+        // Append widths without changing the established primitive prefix or char index.
+        for width_index in 0..2 {
+            let signed = width_index == 1;
+            let name = if signed { "i128" } else { "u128" };
+            let id = self.types.len();
+            self.types.push(ir::Type { name: name.to_string(), kind: ir::TypeKind::Int { bits: 128, signed } });
+            self.type_names.insert(name.to_string(), id);
+        }
     }
 }
 
@@ -2976,7 +2984,7 @@ impl Builder<'_, '_> {
         negative: bool,
         span: a::Span,
     ) -> Result<(usize, usize)> {
-        let (value, ty) = integers::literal(
+        let (value, ty) = integers::literal_bits(
             &self.compiler.types,
             &self.compiler.type_names,
             text,
@@ -2984,8 +2992,7 @@ impl Builder<'_, '_> {
             negative,
             span,
         )?;
-        let dst = self.temp(ty);
-        self.emit(ir::Op::Int { dst, value }, span.line);
+        let dst = self.integer_bits(value, ty, span.line);
         Ok((dst, ty))
     }
     fn expr_inner(&mut self, id: usize, context: ExpressionContext) -> Result<(usize, usize)> {
@@ -3213,6 +3220,14 @@ impl Builder<'_, '_> {
                     return self.read(place, line);
                 }
                 let (src, ty) = self.primitive_operand(value, expected, node.span)?;
+                if op == "-" && !self.compiler.source.configuration.debug_assertions
+                    && matches!(self.compiler.types[ty].kind, ir::TypeKind::Int { bits: 128, signed: true }) {
+                    let zero = self.temp(ty);
+                    self.emit(ir::Op::Int { dst: zero, value: 0 }, line);
+                    let dst = self.temp(ty);
+                    self.emit(ir::Op::Binary { dst, op: ir::BinaryOp::WrappingSub, left: zero, right: src }, line);
+                    return Ok((dst, ty));
+                }
                 let dst = self.temp(ty);
                 self.emit(
                     ir::Op::Unary {
@@ -3259,10 +3274,11 @@ impl Builder<'_, '_> {
                     ));
                 }
                 let dst = self.temp(ty);
+                let operation = self.source_integer_operation(ty, ir::BinaryOp::parse(&op).unwrap());
                 self.emit(
                     ir::Op::Binary {
                         dst,
-                        op: ir::BinaryOp::parse(&op).unwrap(),
+                        op: operation,
                         left,
                         right,
                     },

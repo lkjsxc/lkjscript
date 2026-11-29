@@ -191,6 +191,7 @@ parallel_step 1 std-cow-bounds timeout --kill-after=10s 300s bash tools/std-cow-
 parallel_step 1 std-cow timeout --kill-after=10s 300s bash tools/std-cow-test.sh "$check_binary"
 parallel_step 1 std-hashmap timeout --kill-after=10s 300s bash tools/std-hashmap-test.sh "$check_binary"
 parallel_step 1 std-values timeout --kill-after=10s 300s bash tools/std-values-test.sh "$check_binary"
+parallel_step 1 wide-scalars timeout --kill-after=10s 300s bash tools/wide-scalars-test.sh "$check_binary"
 parallel_step 1 derive-hash timeout --kill-after=10s 300s bash tools/derive-hash-test.sh "$check_binary"
 parallel_step 1 self-item timeout --kill-after=10s 300s bash tools/self-item-test.sh "$check_binary"
 parallel_step 1 derive-hash-origins timeout --kill-after=10s 300s bash tools/derive-hash-origins-test.sh "$check_binary"

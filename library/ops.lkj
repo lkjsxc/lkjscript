@@ -79,17 +79,32 @@ impl Div<i32> for i32 {
 impl AddAssign for i64 {
     fn add_assign(&mut self, rhs: i64) { *self = *self + rhs; }
 }
+impl AddAssign for i128 {
+    fn add_assign(&mut self, rhs: i128) { *self = *self + rhs; }
+}
 impl Shl<usize> for i64 {
     type Output = i64;
     fn shl(self, rhs: usize) -> i64 { self << rhs }
+}
+impl Shl<usize> for i128 {
+    type Output = i128;
+    fn shl(self, rhs: usize) -> i128 { self << rhs }
 }
 impl Shr<usize> for i64 {
     type Output = i64;
     fn shr(self, rhs: usize) -> i64 { self >> rhs }
 }
+impl Shr<usize> for i128 {
+    type Output = i128;
+    fn shr(self, rhs: usize) -> i128 { self >> rhs }
+}
 impl Div<i64> for i64 {
     type Output = i64;
     fn div(self, rhs: i64) -> i64 { self / rhs }
+}
+impl Div<i128> for i128 {
+    type Output = i128;
+    fn div(self, rhs: i128) -> i128 { self / rhs }
 }
 impl AddAssign for isize {
     fn add_assign(&mut self, rhs: isize) { *self = *self + rhs; }
@@ -154,17 +169,32 @@ impl Div<u32> for u32 {
 impl AddAssign for u64 {
     fn add_assign(&mut self, rhs: u64) { *self = *self + rhs; }
 }
+impl AddAssign for u128 {
+    fn add_assign(&mut self, rhs: u128) { *self = *self + rhs; }
+}
 impl Shl<usize> for u64 {
     type Output = u64;
     fn shl(self, rhs: usize) -> u64 { self << rhs }
+}
+impl Shl<usize> for u128 {
+    type Output = u128;
+    fn shl(self, rhs: usize) -> u128 { self << rhs }
 }
 impl Shr<usize> for u64 {
     type Output = u64;
     fn shr(self, rhs: usize) -> u64 { self >> rhs }
 }
+impl Shr<usize> for u128 {
+    type Output = u128;
+    fn shr(self, rhs: usize) -> u128 { self >> rhs }
+}
 impl Div<u64> for u64 {
     type Output = u64;
     fn div(self, rhs: u64) -> u64 { self / rhs }
+}
+impl Div<u128> for u128 {
+    type Output = u128;
+    fn div(self, rhs: u128) -> u128 { self / rhs }
 }
 impl AddAssign for usize {
     fn add_assign(&mut self, rhs: usize) { *self = *self + rhs; }

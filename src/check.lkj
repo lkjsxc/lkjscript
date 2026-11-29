@@ -3624,7 +3624,7 @@ fn check_types(types: &[Type]) -> Result<(), Diagnostic> {
         match &ty.kind {
             TypeKind::Function { params, result } => { children.extend_from_slice(params); children.push(*result); }
             TypeKind::Int { bits, .. } => {
-                if !matches!(*bits, 8 | 16 | 32 | 64) {
+                if !matches!(*bits, 8 | 16 | 32 | 64 | 128) {
                     return Err(error(1, "E_IR", "unsupported integer representation"));
                 }
             }

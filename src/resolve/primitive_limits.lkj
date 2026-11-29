@@ -6,8 +6,8 @@ impl Resolver<'_> {
         if namespace != Namespace::Value || parts.len() != 2usize || path.starts_with("::") {
             return Ok(None);
         }
-        if !matches!(parts[0].as_str(), "u8" | "u16" | "u32" | "u64" | "usize"
-            | "i8" | "i16" | "i32" | "i64" | "isize") { return Ok(None); }
+        if !matches!(parts[0].as_str(), "u8" | "u16" | "u32" | "u64" | "u128" | "usize"
+            | "i8" | "i16" | "i32" | "i64" | "i128" | "isize") { return Ok(None); }
         let suffix = match parts[1].as_str() { "MIN" => "min", "MAX" => "max", _ => return Ok(None) };
         if self.lookup_lexical(scope, parts[0].as_str(), Namespace::Type, span).is_some()
             || self.generic(span, parts[0].as_str()) { return Ok(None); }

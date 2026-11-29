@@ -176,6 +176,28 @@ impl Ipv6Addr {
             h,
         }
     }
+    pub fn to_bits(self) -> u128 {
+        (self.a as u128) << 112usize
+            | (self.b as u128) << 96usize
+            | (self.c as u128) << 80usize
+            | (self.d as u128) << 64usize
+            | (self.e as u128) << 48usize
+            | (self.f as u128) << 32usize
+            | (self.g as u128) << 16usize
+            | self.h as u128
+    }
+    pub fn from_bits(value: u128) -> Self {
+        Self::new(
+            (value >> 112usize) as u16,
+            (value >> 96usize) as u16,
+            (value >> 80usize) as u16,
+            (value >> 64usize) as u16,
+            (value >> 48usize) as u16,
+            (value >> 32usize) as u16,
+            (value >> 16usize) as u16,
+            value as u16,
+        )
+    }
     pub fn segments(&self) -> [u16; 8] {
         [
             self.a, self.b, self.c, self.d, self.e, self.f, self.g, self.h,
@@ -418,6 +440,12 @@ impl crate::convert::From<u32> for Ipv4Addr {
     }
 }
 
+impl crate::convert::From<u128> for Ipv6Addr {
+    fn from(value: u128) -> Self { Self::from_bits(value) }
+}
+impl crate::convert::From<Ipv6Addr> for u128 {
+    fn from(value: Ipv6Addr) -> u128 { value.to_bits() }
+}
 impl crate::convert::From<Ipv4Addr> for IpAddr {
     fn from(value: Ipv4Addr) -> Self {
         Self::V4(value)

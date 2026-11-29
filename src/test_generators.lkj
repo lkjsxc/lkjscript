@@ -553,7 +553,7 @@ fn execute_ir(
     let mut capture = test_runner::invoke(world, &file, &arguments, 2_000_000_000)?;
     if selection.optimized() { counts.inline_executed += 1; }
     if !capture.timed_out {
-        if capture.result.len() == 8 {
+        if capture.result.len() == 8 || capture.result.len() == 16 {
             let result = driver::raw_scalar(selection.original().program(), selected, &capture.result)?;
             capture.stdout.extend_from_slice(result.as_bytes());
         } else if let Some((code, diagnostic, message)) = driver::native_trap(path, selection.native().program(), runtime, &capture.result) {

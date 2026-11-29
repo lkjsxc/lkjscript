@@ -460,6 +460,14 @@ impl Default for isize {
     }
 }
 
+impl Default for u128 {
+    fn default() -> u128 { 0u128 }
+}
+
+impl Default for i128 {
+    fn default() -> i128 { 0i128 }
+}
+
 impl Default for f64 {
     fn default() -> f64 {
         0.0

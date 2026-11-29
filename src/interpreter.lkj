@@ -361,8 +361,13 @@ pub enum Scalar {
     Bool(bool),
     Char(char),
     Int { value: u64, bits: u8, signed: bool },
+    WideInt { low: u64, high: u64, signed: bool },
     F64 { bits: u64 },
 }
+pub(crate) fn wide_integer_text(low: u64, high: u64, signed: bool) -> String {
+    scalar::wide_decimal(low, high, signed)
+}
+
 #[derive(Clone, PartialEq, Eq)]
 pub struct RunResult {
     pub value: Scalar,
@@ -395,6 +400,7 @@ struct Reference {
 enum Value {
     Unit,
     Bits(u64),
+    Wide(scalar::Wide),
     Aggregate {
         variant: Option<usize>,
         fields: Vec<Location>,
@@ -552,6 +558,13 @@ impl<H: Host> Interpreter<'_, H> {
             scalar::NumberError::Invalid(message) => self.invalid(&message),
         })
     }
+    fn wide_number(&self, result: Result<scalar::Wide, scalar::NumberError>) -> Result<scalar::Wide, RunError> {
+        result.map_err(|error| match error {
+            scalar::NumberError::Trap(1) => self.trap(1, "integer overflow"),
+            scalar::NumberError::Trap(code) => self.trap(code as u64, "division by zero"),
+            scalar::NumberError::Invalid(message) => self.invalid(&message),
+        })
+    }
     fn kind(&self, ty: usize) -> Result<&TypeKind, RunError> {
         let kind = &self
             .program
@@ -559,7 +572,7 @@ impl<H: Host> Interpreter<'_, H> {
             .get(ty)
             .ok_or_else(|| self.invalid("unknown type"))?
             .kind;
-        if matches!(kind, TypeKind::Int {bits,..} if !matches!(*bits, 8 | 16 | 32 | 64)) {
+        if matches!(kind, TypeKind::Int {bits,..} if !matches!(*bits, 8 | 16 | 32 | 64 | 128)) {
             return Err(self.invalid("invalid integer width"));
         }
         Ok(kind)
@@ -1073,6 +1086,7 @@ impl<H: Host> Interpreter<'_, H> {
             {
                 scalar::normalize(*value, *bits, *signed) == *value
             }
+            (TypeKind::Int { bits: 128, .. }, Value::Wide(_)) => true,
             (TypeKind::F64, Value::Bits(_)) => true,
             (TypeKind::World, Value::World)
             | (TypeKind::Arguments, Value::Arguments)
@@ -1440,6 +1454,9 @@ impl<H: Host> Interpreter<'_, H> {
                 value: *value,
                 bits: *bits,
                 signed: *signed,
+            }),
+            (TypeKind::Int { bits: 128, signed }, Value::Wide(value)) => Ok(Scalar::WideInt {
+                low: value.low, high: value.high, signed: *signed,
             }),
             (TypeKind::F64, Value::Bits(bits)) => Ok(Scalar::F64 { bits: *bits }),
             _ => Err(self.error(
@@ -1860,14 +1877,17 @@ impl<H: Host> Interpreter<'_, H> {
                 }
             }
             ir::IntrinsicOp::Cast if values.len() == 1 => {
-                let Value::Bits(value) = values[0].1 else {
-                    return Err(self.invalid("cast requires a scalar"));
-                };
-                Value::Bits(self.number(scalar::cast(
-                    self.kind(values[0].0)?,
-                    self.kind(destination.ty)?,
-                    value,
-                ))?)
+                let from = self.kind(values[0].0)?;
+                let to = self.kind(destination.ty)?;
+                match (from, to, &values[0].1) {
+                    (TypeKind::Int { bits: 128, .. }, TypeKind::Int { bits: 128, .. }, Value::Wide(value)) => Value::Wide(*value),
+                    (TypeKind::Int { bits: 128, signed }, _, Value::Wide(value)) =>
+                        Value::Bits(self.number(scalar::narrow(to, *value, *signed))?),
+                    (_, TypeKind::Int { bits: 128, signed }, Value::Bits(value)) =>
+                        Value::Wide(self.wide_number(scalar::widen(from, *value, *signed))?),
+                    (_, _, Value::Bits(value)) => Value::Bits(self.number(scalar::cast(from, to, *value))?),
+                    _ => return Err(self.invalid("cast requires a scalar")),
+                }
             }
             ir::IntrinsicOp::VecNew
                 if values.is_empty()
@@ -2113,7 +2133,12 @@ impl<H: Host> Interpreter<'_, H> {
         let pc = frame.pc;
         frame.pc += 1;
         match instruction.op {
-            Op::Int { dst, value } => self.put_local(&frame, dst, Value::Bits(value as u64))?,
+            Op::Int { dst, value } => {
+                let value = if matches!(self.kind(self.local(&frame, dst)?.ty)?, TypeKind::Int { bits: 128, .. }) {
+                    Value::Wide(scalar::Wide { low: value as u64, high: if value < 0 { !0u64 } else { 0 } })
+                } else { Value::Bits(value as u64) };
+                self.put_local(&frame, dst, value)?;
+            }
             Op::Float { dst, bits } => {
                 if !matches!(self.kind(self.local(&frame, dst)?.ty)?, TypeKind::F64) {
                     return Err(self.invalid("float destination is not f64"));
@@ -2320,11 +2345,13 @@ impl<H: Host> Interpreter<'_, H> {
                 if ty != self.local(&frame, dst)?.ty {
                     return Err(self.invalid("unary result type differs"));
                 }
-                let Value::Bits(value) = value else {
-                    return Err(self.invalid("unary operand is not scalar"));
+                let value = match (self.kind(ty)?, value) {
+                    (TypeKind::Int { bits: 128, signed }, Value::Wide(value)) =>
+                        Value::Wide(self.wide_number(scalar::wide_unary(*signed, op, value))?),
+                    (_, Value::Bits(value)) => Value::Bits(self.number(scalar::unary(self.kind(ty)?, op, value))?),
+                    _ => return Err(self.invalid("unary operand is not scalar")),
                 };
-                let value = self.number(scalar::unary(self.kind(ty)?, op, value))?;
-                self.put_local(&frame, dst, Value::Bits(value))?;
+                self.put_local(&frame, dst, value)?;
             }
             Op::Binary {
                 dst,
@@ -2349,11 +2376,16 @@ impl<H: Host> Interpreter<'_, H> {
                 if self.local(&frame, dst)?.ty != if comparison { ir::BOOL } else { left_ty } {
                     return Err(self.invalid("binary result type differs"));
                 }
-                let (Value::Bits(left), Value::Bits(right)) = (left, right) else {
-                    return Err(self.invalid("binary operands are not scalar"));
+                let value = match (self.kind(left_ty)?, left, right) {
+                    (TypeKind::Int { bits: 128, signed }, Value::Wide(left), Value::Wide(right)) => {
+                        let value = self.wide_number(scalar::wide_binary(*signed, op, left, right))?;
+                        if comparison { Value::Bits(value.low) } else { Value::Wide(value) }
+                    }
+                    (_, Value::Bits(left), Value::Bits(right)) =>
+                        Value::Bits(self.number(scalar::binary(self.kind(left_ty)?, op, left, right))?),
+                    _ => return Err(self.invalid("binary operands are not scalar")),
                 };
-                let value = self.number(scalar::binary(self.kind(left_ty)?, op, left, right))?;
-                self.put_local(&frame, dst, Value::Bits(value))?;
+                self.put_local(&frame, dst, value)?;
             }
             Op::Bind { dst, function, environment } => {
                 let (signature, mutable) = self.reference_type(self.local(&frame, dst)?.ty)?;
@@ -2848,7 +2880,12 @@ fn run_inner<'a, H: Host>(
             ) {
                 return Err(interpreter.invalid("raw host arguments may only be scalar values"));
             }
-            values.push((local.ty, Value::Bits(*argument)));
+            let value = if matches!(interpreter.kind(local.ty)?, TypeKind::Int { bits: 128, .. }) {
+                // The internal host-argument interface supplies signed word bit
+                // patterns, matching the native Entry argument representation.
+                Value::Wide(scalar::Wide { low: *argument, high: if *argument >> 63 != 0 { !0u64 } else { 0 } })
+            } else { Value::Bits(*argument) };
+            values.push((local.ty, value));
         }
     }
     interpreter.push_frame(entry, values, ReturnTo::Entry)?;

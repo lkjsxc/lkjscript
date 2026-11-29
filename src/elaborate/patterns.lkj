@@ -11,8 +11,8 @@ type BindingSignature = BTreeMap<String, (usize, bool, Option<bool>)>;
 
 #[derive(Clone, Copy)]
 pub(super) struct IntegerRange {
-    start: Option<i64>,
-    end: Option<i64>,
+    start: Option<(u64, u64)>,
+    end: Option<(u64, u64)>,
     inclusive: bool,
 }
 #[derive(Clone)]
@@ -245,46 +245,39 @@ impl PatternPlan {
         result
     }
 }
+// Ranks are high/low pairs so the same coverage algorithm applies to every
+// integer width without narrowing endpoints or changing signed ordering.
+fn predecessor(value: (u64, u64)) -> (u64, u64) {
+    if value.1 == 0 { (value.0 - 1, !0u64) } else { (value.0, value.1 - 1) }
+}
+fn successor(value: (u64, u64)) -> (u64, u64) {
+    if value.1 == !0u64 { (value.0 + 1, 0u64) } else { (value.0, value.1 + 1) }
+}
 #[derive(Clone, Copy)]
 struct Domain {
-    maximum: u64,
-    sign: u64,
+    maximum: (u64, u64),
+    sign: (u64, u64),
     character: bool,
 }
 impl Domain {
     fn new(kind: &ir::TypeKind) -> Option<Self> {
         if matches!(kind, ir::TypeKind::Char) {
-            return Some(Self {
-                maximum: 0x10ffff_u64 - 0x800_u64,
-                sign: 0,
-                character: true,
-            });
+            return Some(Self { maximum: (0, 0x10ffff_u64 - 0x800_u64), sign: (0, 0), character: true });
         }
         if let ir::TypeKind::Int { bits, signed } = kind {
             Some(Self {
-                maximum: if *bits == 64 {
-                    !0_u64
-                } else {
-                    (1u64 << bits) - 1
-                },
-                sign: if *signed { 1u64 << (bits - 1) } else { 0 },
+                maximum: if *bits == 128 { (!0u64, !0u64) }
+                    else { (0u64, if *bits == 64 { !0u64 } else { (1u64 << bits) - 1 }) },
+                sign: if !*signed { (0u64, 0u64) } else if *bits == 128 { (1u64 << 63, 0u64) }
+                    else { (0u64, 1u64 << (bits - 1)) },
                 character: false,
             })
-        } else {
-            None
-        }
+        } else { None }
     }
-    fn rank(self, value: i64) -> u64 {
+    fn rank(self, value: (u64, u64)) -> (u64, u64) {
         if self.character {
-            let value = value as u64;
-            if value >= 0xe000 {
-                value - 0x800
-            } else {
-                value
-            }
-        } else {
-            (value as u64 & self.maximum) ^ self.sign
-        }
+            (0u64, if value.1 >= 0xe000 { value.1 - 0x800 } else { value.1 })
+        } else { ((value.0 & self.maximum.0) ^ self.sign.0, (value.1 & self.maximum.1) ^ self.sign.1) }
     }
 }
 pub(super) fn positional_fields(
@@ -367,11 +360,11 @@ impl Builder<'_, '_> {
         }
         None
     }
-    fn integer_pattern(&self, expression: usize, ty: usize) -> Result<i64> {
+    fn integer_pattern(&self, expression: usize, ty: usize) -> Result<(u64, u64)> {
         let node = &self.compiler.source.exprs[expression];
         if matches!(self.compiler.types[ty].kind, ir::TypeKind::Char) {
             return match node.kind {
-                a::Expr::Char(value) => Ok(value as i64),
+                a::Expr::Char(value) => Ok((0u64, value as u64)),
                 _ => Err(err(
                     node.span,
                     "E_TYPE",
@@ -401,7 +394,7 @@ impl Builder<'_, '_> {
                 ));
             }
         };
-        integers::literal(
+        integers::literal_bits(
             &self.compiler.types,
             &self.compiler.type_names,
             text,
@@ -565,18 +558,18 @@ impl Builder<'_, '_> {
                     Some(id) => Some(self.integer_pattern(id, ty)?),
                     None => None,
                 };
-                let first = start.map(|v| domain.rank(v)).unwrap_or(0);
+                let first = start.map(|v| domain.rank(v)).unwrap_or((0u64, 0u64));
                 let last = match end {
                     Some(v) if !inclusive => {
                         let rank = domain.rank(v);
-                        if rank == 0 {
+                        if rank == (0u64, 0u64) {
                             return Err(err(
                                 node.span,
                                 "E_TYPE",
                                 "range pattern is empty or reversed",
                             ));
                         }
-                        rank - 1
+                        predecessor(rank)
                     }
                     Some(v) => domain.rank(v),
                     None => domain.maximum,
@@ -1514,8 +1507,7 @@ impl Builder<'_, '_> {
             };
             if let Some(value) = bound {
                 let left = self.read(place.clone(), line)?.0;
-                let right = self.temp(ty);
-                self.emit(ir::Op::Int { dst: right, value }, line);
+                let right = self.integer_bits(value, ty, line);
                 let dst = self.temp(ir::BOOL);
                 self.emit(
                     ir::Op::Binary {
@@ -1880,11 +1872,11 @@ impl Builder<'_, '_> {
             }
             return Ok(true);
         }
-        let mut cuts: BTreeSet<u64> = BTreeSet::new();
-        cuts.insert(0u64);
+        let mut cuts: BTreeSet<(u64, u64)> = BTreeSet::new();
+        cuts.insert((0u64, 0u64));
         let domain = Domain::new(&self.compiler.types[ty].kind);
         let maximum = if ty == ir::BOOL {
-            1
+            (0u64, 1u64)
         } else if let Some(domain) = domain {
             domain.maximum
         } else {
@@ -1899,24 +1891,24 @@ impl Builder<'_, '_> {
         let mut intervals = Vec::new();
         for row in &rows {
             let interval = if wild(row[0]) {
-                Some((0, maximum))
+                Some(((0u64, 0u64), maximum))
             } else {
                 let node = &plan.nodes[row[0].unwrap()];
                 match &node.kind {
                     PatternKind::Range(range) => {
                         let domain = domain.unwrap();
                         Some((
-                            range.start.map(|v| domain.rank(v)).unwrap_or(0),
+                            range.start.map(|v| domain.rank(v)).unwrap_or((0u64, 0u64)),
                             range
                                 .end
-                                .map(|v| domain.rank(v) - (!range.inclusive) as u64)
+                                .map(|v| if range.inclusive { domain.rank(v) } else { predecessor(domain.rank(v)) })
                                 .unwrap_or(maximum),
                         ))
                     }
                     PatternKind::Literal(expression) => {
                         let value = if ty == ir::BOOL {
                             if let a::Expr::Bool(v) = self.compiler.source.exprs[*expression].kind {
-                                v as u64
+                                (0u64, v as u64)
                             } else {
                                 return Ok(false);
                             }
@@ -1931,7 +1923,7 @@ impl Builder<'_, '_> {
             if let Some((first, last)) = interval {
                 cuts.insert(first);
                 if last < maximum {
-                    cuts.insert(last + 1);
+                    cuts.insert(successor(last));
                 }
             }
             intervals.push(interval);

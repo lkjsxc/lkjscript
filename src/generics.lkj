@@ -576,8 +576,8 @@ fn constant_receiver_nominal(source: &Program, target: TypeId) -> Option<bool> {
         if path.name == declaration.name && matches!(declaration.item, Item::Struct(_) | Item::Enum(_)) {
             return Some(true);
         }
-    } else if matches!(path.name.as_str(), "u8" | "u16" | "u32" | "u64" | "usize"
-        | "i8" | "i16" | "i32" | "i64" | "isize" | "bool" | "char" | "f64") {
+    } else if matches!(path.name.as_str(), "u8" | "u16" | "u32" | "u64" | "u128" | "usize"
+        | "i8" | "i16" | "i32" | "i64" | "i128" | "isize" | "bool" | "char" | "f64") {
         return Some(false);
     }
     None

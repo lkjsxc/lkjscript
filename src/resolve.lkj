@@ -21,8 +21,8 @@ fn scalar_size_path(path: &str) -> bool {
 // A root nominal can share a primitive spelling; associated owner identities
 // retain its stable declaration qualification rather than a parse-order ID.
 pub(crate) fn nominal_receiver_name(name: &str) -> String {
-    if matches!(name, "u8" | "u16" | "u32" | "u64" | "usize"
-        | "i8" | "i16" | "i32" | "i64" | "isize" | "bool" | "char" | "f64") {
+    if matches!(name, "u8" | "u16" | "u32" | "u64" | "u128" | "usize"
+        | "i8" | "i16" | "i32" | "i64" | "i128" | "isize" | "bool" | "char" | "f64") {
         format!("crate::{name}")
     } else { name.to_string() }
 }
@@ -173,8 +173,8 @@ pub fn module(program: &Program, name: &str) -> ModuleId {
 /// Intrinsic value types, separate from the resolver's builtin predicates.
 pub(crate) fn intrinsic_type_name(name: &str) -> bool {
     matches!(name, "bool" | "u8" | "u16" | "u32"
-            | "u64" | "usize" | "i8" | "i16"
-            | "i32" | "i64" | "isize" | "f64"
+            | "u64" | "u128" | "usize" | "i8" | "i16"
+            | "i32" | "i64" | "i128" | "isize" | "f64"
             | "str" | "char" | "Vec" | "Box"
             | "World" | "Arguments" | "Environment" | "ExitStatus"
             | "Stdout" | "Stdin" | "Stderr" | "Directory"
@@ -1542,6 +1542,7 @@ impl Resolver<'_> {
                     "i16" | "u16" => Some(2usize),
                     "char" | "i32" | "u32" => Some(4usize),
                     "f64" | "i64" | "u64" | "isize" | "usize" => Some(8usize),
+                    "i128" | "u128" => Some(16usize),
                     _ => None,
                 },
             _ => None,

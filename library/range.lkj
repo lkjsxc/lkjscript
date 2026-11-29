@@ -99,6 +99,10 @@ impl IntegerRangeStep for u64 {
     fn __range_advance(self) -> u64 { self + 1u64 }
 }
 
+impl IntegerRangeStep for u128 {
+    fn __range_advance(self) -> u128 { self + 1u128 }
+}
+
 impl IntegerRangeStep for usize {
     fn __range_advance(self) -> usize { self + 1usize }
 }
@@ -117,6 +121,10 @@ impl IntegerRangeStep for i32 {
 
 impl IntegerRangeStep for i64 {
     fn __range_advance(self) -> i64 { self + 1i64 }
+}
+
+impl IntegerRangeStep for i128 {
+    fn __range_advance(self) -> i128 { self + 1i128 }
 }
 
 impl IntegerRangeStep for isize {

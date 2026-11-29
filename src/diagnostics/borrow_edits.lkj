@@ -253,8 +253,8 @@ fn owned_result(program: &a::Program, callee: usize) -> bool {
                     found = true;
                     pending.push((item.ty, true));
                 }
-                if !found && !matches!(name.as_str(), "bool" | "char" | "u8" | "u16" | "u32" | "u64" | "usize"
-                    | "i8" | "i16" | "i32" | "i64" | "isize" | "f64" | "String" | "Vec" | "Box"
+                if !found && !matches!(name.as_str(), "bool" | "char" | "u8" | "u16" | "u32" | "u64" | "u128" | "usize"
+                    | "i8" | "i16" | "i32" | "i64" | "i128" | "isize" | "f64" | "String" | "Vec" | "Box"
                     | "World" | "Stdout" | "Stdin" | "Stderr" | "Directory" | "File" | "Process"
                     | "Clock" | "Child" | "Listener" | "Connector" | "TcpPort" | "TemporaryFiles" | "Readiness") { return false; }
             }
@@ -277,8 +277,8 @@ fn scalar_type(program: &a::Program, ty: usize) -> bool {
         Type::Tuple(items) => items.is_empty(),
         Type::Path(path) if path.args.is_empty() => {
             matches!(path.name.as_str(),
-                "bool" | "char" | "u8" | "u16" | "u32" | "u64" | "usize"
-                | "i8" | "i16" | "i32" | "i64" | "isize" | "f64")
+                "bool" | "char" | "u8" | "u16" | "u32" | "u64" | "u128" | "usize"
+                | "i8" | "i16" | "i32" | "i64" | "i128" | "isize" | "f64")
         }
         _ => false,
     }

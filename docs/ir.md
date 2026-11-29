@@ -66,7 +66,7 @@ The first seven types must match this primitive prefix exactly, including names.
 | Text after `type NAME` | Meaning and checked constraints |
 | --- | --- |
 | `unit`, `bool`, `char`, `f64` | Unit, booleans, Unicode scalar values, binary64. |
-| `int BITS signed\|unsigned` | BITS is 8, 16, 32 or 64. |
+| `int BITS signed\|unsigned` | BITS is 8, 16, 32, 64 or 128. |
 | `struct copy\|move NAME TYPE ...` | Ordered named fields. A copy declaration requires every field to be Copy. |
 | `enum copy\|move` ... `endtype` | Ordered alternatives written `variant NAME FIELD TYPE ...`; Copy requires Copy payloads. Non-Copy affine enums use move; affine is rejected with a token edit to move. |
 | `ref shared\|mut TYPE` | Shared or exclusive reference to a sized value, slice or text; a function referent permits only shared references. |
@@ -82,6 +82,18 @@ another indirection. Unsized text cannot be stored by value or as a container
 element. Mutable text references reject. Box, Vec and owned arrays cannot
 contain views, including nested reference-bearing aggregates. Struct/enum views
 may live in locals, parameters and results.
+
+The 128-bit integer types use the existing integer shape; the seven-type
+primitive prefix and IR version are unchanged. On the native x86-64 target,
+both signednesses occupy 16 bytes with alignment 16, stored low 64-bit half
+before high half in little-endian order. Aggregate field offsets and array
+strides use that layout. Copies, references and the aggregate call/return path
+preserve the complete value. Native scalar entry results use exactly 16
+little-endian bytes for these types; every existing scalar keeps its eight-byte
+result payload. The driver prints the full signed or unsigned decimal value. Independently
+authenticated unit layouts retain the same 16-byte extent and alignment with
+the aggregate ABI flag; decoded claims must exactly match the independently
+derived layout, including during cached interface reuse.
 
 Scalars and shared references are Copy. Exclusive references and capability
 values are affine. Aggregate Copy declarations are independently checked.
@@ -125,7 +137,7 @@ use `read ... copy` to retain a value. Destinations must be uninitialized.
 | Text after the source location | Effect |
 | --- | --- |
 | `unit DST` | Initialize unit. |
-| `int DST VALUE` | Initialize an integer, bool (0/1), or valid Unicode scalar. The textual value is a signed 64-bit bit pattern. |
+| `int DST VALUE` | Initialize an integer, bool (0/1), or valid Unicode scalar. VALUE remains a signed 64-bit bit pattern; a 128-bit destination sign-extends it for both signednesses. |
 | `float DST BITS` | Initialize f64 from an unsigned 64-bit pattern; NaNs use the canonical pattern. |
 | `text DST HEX_BYTES` | Immutable module-lifetime str or exact-length u8-array reference; str bytes must be UTF-8. |
 | `read DST copy\|move PLACE` | Copy a Copy value or transfer ownership from PLACE. |
@@ -162,10 +174,30 @@ operators. Operands have the same IR type. Comparisons produce bool.
 Binary64 negation flips only the sign bit; binary arithmetic canonicalizes NaNs.
 Bit conversions preserve every bit.
 
-Ordinary integer arithmetic, division and shifts trap on invalid operations.
-Wrapping operations compute modulo the declared width.
+For a 128-bit destination, `int DST -1` therefore produces all 128 one bits,
+including for an unsigned destination. Other full-width constants compose two
+`u64` halves with existing casts, a shift by 64 and bitwise OR; no new literal
+instruction or widened textual operand is introduced.
+
+Ordinary integer arithmetic and shifts are checked for every width, independently
+of source debug configuration. Overflow, signed minimum negation, signed minimum
+divided or reduced by -1, and a negative or excessive shift count trap `R0001`.
+A zero divisor traps `R0002`. A 128-bit shift checks the entire count, including
+its high half, against 128. Signed right shift extends the sign bit; unsigned
+right shift inserts zeroes. Wrapping operations compute modulo the declared
+width. Source release-mode choices must already appear as wrapping operations
+or an explicitly masked shift count in the admitted IR.
 Source scalar layout queries produce ordinary `int` instructions with a
 `usize` destination.
+
+Integer casts sign-extend signed inputs and zero-extend unsigned inputs when
+widening, and truncate when narrowing; equal-width signedness changes preserve
+the bits. Both 128-bit types accept casts from existing integers, bool, char and
+f64, and cast to integers or f64. A wide integer cannot cast to bool or char.
+Wide-to-f64 conversion rounds once to nearest, ties to even. F64-to-wide
+conversion truncates toward zero, saturates outside the destination range and
+maps NaN to zero. The independent interpreter validates these types and values
+itself; checker acceptance is not an input to its scalar implementation.
 
 The intrinsic signatures are checked in `src/check.lkj` and `src/check/io.lkj`:
 
@@ -178,7 +210,7 @@ The intrinsic signatures are checked in `src/check.lkj` and `src/check/io.lkj`:
 | `clone` | Copy a Copy referent; general source Clone dispatch is an ordinary call. |
 | `str_len str_as_bytes str_from_utf8` | Byte length, immutable byte view, or UTF-8 validation preserving the source lifetime. |
 | `char_from_u32` | Return None or Some(valid Unicode scalar). |
-| `cast` | Checked scalar type combinations; references and capabilities cannot be cast. |
+| `cast` | Checked scalar type combinations, including both 128-bit integers; references and capabilities cannot be cast. |
 | `f64_from_bits f64_to_bits` | Bit-preserving conversion between unsigned 64-bit integers and binary64, including NaN payloads. |
 | `assert` | Consume bool, returning unit or trapping. |
 | `world_stdout world_stdin world_stderr world_process world_clock world_entropy` | Derive the named capability through an exclusive World reference; world_entropy returns owned entropy directly. |

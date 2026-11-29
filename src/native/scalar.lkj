@@ -8,6 +8,7 @@ impl Body<'_> {
         op: UnaryOp,
         src: usize,
     ) -> Result<(), Diagnostic> {
+        if self.wide_type(self.ty(src)) { return self.wide_unary(dst, op, src); }
         let register = self.registers[dst].unwrap_or(A);
         self.read(src, register);
         match self.program.types[self.ty(src)].kind {
@@ -118,6 +119,7 @@ impl Body<'_> {
         left: usize,
         right: usize,
     ) -> Result<(), Diagnostic> {
+        if self.wide_type(self.ty(left)) { return self.wide_binary(dst, op, left, right); }
         if self.program.types[self.ty(left)].kind == TypeKind::F64 {
             return self.floating_binary(dst, op, left, right);
         }
@@ -316,6 +318,9 @@ impl Body<'_> {
     }
 
     pub(super) fn scalar_cast(&mut self, dst: usize, src: usize) -> Result<(), Diagnostic> {
+        if self.wide_type(self.ty(src)) || self.wide_type(self.ty(dst)) {
+            return self.wide_cast(dst, src);
+        }
         self.read(src, A);
         let from = self.program.types[self.ty(src)].kind.clone();
         let to = self.program.types[self.ty(dst)].kind.clone();

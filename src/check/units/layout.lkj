@@ -71,6 +71,8 @@ pub(super) fn derive(program: &Program) -> Result<Vec<Layout>, Diagnostic> {
                     value.bytes = (*bits / 8u8) as u64;
                     value.alignment = *bits / 8u8;
                     value.signed = *signed;
+                    // Only one-word integers use the scalar register ABI.
+                    value.scalar = *bits <= 64u8;
                 }
                 TypeKind::Struct { fields: members, .. } => {
                     let (bytes, alignment, offsets, cleanup) = fields(&values, members, 0)?;

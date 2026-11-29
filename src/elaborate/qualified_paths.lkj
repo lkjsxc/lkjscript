@@ -455,6 +455,18 @@ impl super::Builder<'_, '_> {
                                     compatible = false;
                                     break;
                                 }
+                                // Binding inference only solves generic variables. It does
+                                // not prove equality of already concrete scalar inputs.
+                                // Such inputs have no implicit value conversion or reborrow.
+                                if let Some(expected) = self.compiler.resolve_if_known(parameters[index].ty, &substitutions)? {
+                                    let scalar = matches!(self.compiler.types[expected].kind,
+                                        super::ir::TypeKind::Unit | super::ir::TypeKind::Bool | super::ir::TypeKind::Char
+                                        | super::ir::TypeKind::Int { .. } | super::ir::TypeKind::F64)
+                                        || matches!(self.compiler.types[actual].kind,
+                                            super::ir::TypeKind::Unit | super::ir::TypeKind::Bool | super::ir::TypeKind::Char
+                                            | super::ir::TypeKind::Int { .. } | super::ir::TypeKind::F64);
+                                    if scalar && expected != actual { compatible = false; break; }
+                                }
                             }
                         }
                     }

@@ -332,6 +332,54 @@ impl CheckedArithmetic for isize {
     }
 }
 
+// Wide integers keep the same checked source contract without narrowing a limb.
+impl CheckedArithmetic for u128 {
+    fn checked_add(self, other: u128) -> Option<u128> {
+        if self > 340282366920938463463374607431768211455u128 - other { None } else { Some(self + other) }
+    }
+    fn checked_sub(self, other: u128) -> Option<u128> {
+        if self < other { None } else { Some(self - other) }
+    }
+    fn checked_mul(self, other: u128) -> Option<u128> {
+        if other != 0u128 && self > 340282366920938463463374607431768211455u128 / other { None } else { Some(self * other) }
+    }
+    fn checked_div(self, other: u128) -> Option<u128> {
+        if other == 0u128 { None } else { Some(self / other) }
+    }
+    fn checked_rem(self, other: u128) -> Option<u128> {
+        if other == 0u128 { None } else { Some(self % other) }
+    }
+}
+impl CheckedArithmetic for i128 {
+    fn checked_add(self, other: i128) -> Option<i128> {
+        let minimum = -170141183460469231731687303715884105728i128;
+        let maximum = 170141183460469231731687303715884105727i128;
+        if (other > 0i128 && self > maximum - other) || (other < 0i128 && self < minimum - other) { None } else { Some(self + other) }
+    }
+    fn checked_sub(self, other: i128) -> Option<i128> {
+        let minimum = -170141183460469231731687303715884105728i128;
+        let maximum = 170141183460469231731687303715884105727i128;
+        if (other > 0i128 && self < minimum + other) || (other < 0i128 && self > maximum + other) { None } else { Some(self - other) }
+    }
+    fn checked_mul(self, other: i128) -> Option<i128> {
+        if self == 0i128 || other == 0i128 { return Some(0i128); }
+        let minimum = -170141183460469231731687303715884105728i128;
+        let maximum = 170141183460469231731687303715884105727i128;
+        let overflow = if self > 0i128 {
+            if other > 0i128 { self > maximum / other } else { other < minimum / self }
+        } else {
+            if other > 0i128 { self < minimum / other } else { self < maximum / other }
+        };
+        if overflow { None } else { Some(self * other) }
+    }
+    fn checked_div(self, other: i128) -> Option<i128> {
+        if other == 0i128 || (self == -170141183460469231731687303715884105728i128 && other == -1i128) { None } else { Some(self / other) }
+    }
+    fn checked_rem(self, other: i128) -> Option<i128> {
+        if other == 0i128 || (self == -170141183460469231731687303715884105728i128 && other == -1i128) { None } else { Some(self % other) }
+    }
+}
+
 /// Total-order selection consumes one operand and returns the selected value.
 /// Ties follow Rust: min returns the first value; max returns the second.
 pub trait ScalarOrder: Ord {
@@ -509,6 +557,20 @@ impl SaturatingArithmetic for isize {
     }
 }
 
+impl SaturatingArithmetic for u128 {
+    fn saturating_add(self, other: u128) -> u128 {
+        match self.checked_add(other) { Some(value) => value, None => 340282366920938463463374607431768211455u128 }
+    }
+}
+impl SaturatingArithmetic for i128 {
+    fn saturating_add(self, other: i128) -> i128 {
+        match self.checked_add(other) {
+            Some(value) => value,
+            None => if other < 0i128 { -170141183460469231731687303715884105728i128 } else { 170141183460469231731687303715884105727i128 },
+        }
+    }
+}
+
 // Primitive associated limits resolve to these ordinary typed constants.
 pub const __lkjscript_u8_min: u8 = 0u8;
 pub const __lkjscript_u8_max: u8 = 255u8;
@@ -530,3 +592,7 @@ pub const __lkjscript_i64_min: i64 = -9223372036854775808i64;
 pub const __lkjscript_i64_max: i64 = 9223372036854775807i64;
 pub const __lkjscript_isize_min: isize = -9223372036854775808isize;
 pub const __lkjscript_isize_max: isize = 9223372036854775807isize;
+pub const __lkjscript_u128_min: u128 = 0u128;
+pub const __lkjscript_u128_max: u128 = 340282366920938463463374607431768211455u128;
+pub const __lkjscript_i128_min: i128 = -170141183460469231731687303715884105728i128;
+pub const __lkjscript_i128_max: i128 = 170141183460469231731687303715884105727i128;

@@ -9,9 +9,9 @@ Programs both compilers accept behave the same. [Status](status.md) records gaps
 
 | Form | Meaning and lowering | Rejection or rewrite |
 | --- | --- | --- |
-| Integer literals/types | Unsuffixed literals default to i32 after constraints propagate. Signed/unsigned 8/16/32/64-bit types, usize and isize remain distinct. Signed minima, radix and suffix rules apply to patterns too. | An out-of-range literal or conflicting fixed type is E_TYPE; choose a wider type or explicit cast. |
-| Integer operators | Checked arithmetic; wrapping_add/sub/mul operate modulo the receiver width. Source checked_add/sub/mul/div/rem return Option for all ten types. Checked division and remainder return None for a zero divisor or signed minimum divided by -1. Operands execute once, receiver before argument. | Ordinary overflow traps R0001. Wrapping/checked methods require matching operand types. |
-| Shifts | Counts may have another integer width; validate sign and width before narrowing. | Negative or excessive counts trap; choose a valid count explicitly. |
+| Integer literals/types | Unsuffixed literals default to i32 after constraints propagate. Signed/unsigned 8/16/32/64/128-bit types, usize and isize remain distinct. Signed minima, radix and suffix rules apply to patterns too. | An out-of-range literal or conflicting fixed type is E_TYPE; choose a wider type or explicit cast. |
+| Integer operators | Checked arithmetic, with the 128-bit source debug-mode policy below; wrapping_add/sub/mul operate modulo the receiver width. Source checked_add/sub/mul/div/rem return Option for all twelve integer types. Checked division and remainder return None for a zero divisor or signed minimum divided by -1. Operands execute once, receiver before argument. | Checked overflow traps R0001. Wrapping/checked methods require matching operand types. |
+| Shifts | Ordinary and compound shifts accept independently typed integer counts. Checked shifts validate sign and width before narrowing; release shifts involving a 128-bit operand mask the count as described below. | Invalid checked counts trap R0001. |
 | Primitive references | Arithmetic, bitwise and unary operators forward one shared reference to a scalar. | Further indirection requires explicit dereferencing. |
 | bool and char | Distinct types; char is a four-byte Unicode scalar, ordered by scalar value. Cast char to integers or u8 to char; char::from_u32 returns Option. | Surrogates/values above U+10FFFF reject; other integer-to-char casts and character arithmetic reject. Use from_u32. |
 | f64 | Finite literals include decimal forms with an empty fractional part, such as `1.`. Explicit numeric casts follow Rust. Binary arithmetic canonicalizes NaNs; negation flips only the sign bit. | Nonfinite literals reject; construct special representations with from_bits. |
@@ -23,9 +23,65 @@ then compound assignment reads the old value. Each operand executes once. Empty 
 Traps terminate without cleanup or recovery; there is no unwinding.
 Cases: [scalar bits](../tests/reference/scalar_bits.lkj), [evaluation order](../tests/reference/evaluation_order.lkj).
 
+### Wide integers
+
+`i128` spans -2^127 through 2^127-1; `u128` spans zero through 2^128-1.
+Decimal, binary, octal and hexadecimal literals accept the full range, with
+underscores, explicit suffixes or a contextual wide type. Unsuffixed literals
+still default to `i32` when no constraint selects another type. Signed minima
+and literal/range patterns use the complete value, including boundaries that
+cross the 64-bit halves. An unrepresentable literal remains `E_TYPE`.
+On the current native target both types have size and alignment 16 bytes; ordinary
+copies, references, aggregate fields, parameters and returns preserve all bits.
+
+With `--debug-assertions on`, wide `+`, `-`, `*` and signed negation trap on
+overflow with `R0001`. With `--debug-assertions off`, these source operations
+wrap modulo 2^128. Existing integer arithmetic up to 64 bits stays checked in
+both configurations. Division and remainder remain checked in both: a zero
+divisor traps `R0002`, and signed minimum divided or reduced by -1 traps `R0001`.
+Explicit `wrapping_add/sub/mul` always wrap.
+
+Ordinary and compound shifts infer the integer RHS independently of the left
+type. In debug mode the complete count must be nonnegative and less than the
+left width before any narrowing. With debug assertions off, a shift involving
+a 128-bit left or right operand masks the count by the left width minus one
+before conversion; other shifts retain their checked behavior. Signed right
+shift extends the sign bit. Shared scalar-reference forwarding keeps the
+existing single-reference rule. These configuration choices are source
+lowering: [ordinary IR arithmetic and shifts](ir.md#operations) remain checked.
+
+Numeric casts between wide and existing integers preserve the source sign when
+widening and keep the low destination bits when narrowing. `bool` and `char`
+can cast to either wide type; wide-to-bool and wide-to-char casts are refused.
+Wide-to-`f64` conversion rounds once to nearest, ties to even. `f64`-to-wide
+conversion truncates toward zero and saturates to the destination bounds;
+NaN becomes zero. `f32` remains unrepresented.
+
+The existing integer providers now include both wide types: `MIN/MAX`,
+`checked_add/sub/mul/div/rem`, `saturating_add`, wrapping arithmetic, ordering,
+`Default`, decimal `FromStr`, `Hash`, and integer range iteration. `Display`,
+`Debug` and the supported binary/octal/hex formatting options preserve the full
+value, including the signed minimum. Stable inherent names outside the
+implemented providers still receive the located unsupported-member refusal.
+
+[Source controls](../tests/conformance/wide_scalars) and
+[direct IR controls](../tests/fixtures/wide_scalars/ir) cover values and
+refusals on both engines. The required `tools/wide-scalars-test.sh` also runs
+the [unchecked interpreter model](../tests/fixtures/wide_scalars/model/main.lkj),
+which invokes the independent interpreter without the checker. Rust comparison
+remains an optional witness.
+
+### Scalar conversion and operator traits
+
 `std::convert::{From<T>, Into<T>}` are ordinary source traits. Identity `From<T>`
 and the blanket `Into<U> for T where U: From<T>` retain the exact applied input
 type. Lossless `u8` conversions cover the wider integer types and `f64`.
+For `u128`, `From` accepts bool, char and u8/u16/u32/u64; for `i128`, it
+accepts bool, u8/u16/u32/u64 and i8/i16/i32/i64. Identity conversion remains
+available. These are exact source-type contracts: usize/isize inputs, signed
+inputs to u128, char/u128 inputs to i128, and floating-point inputs do not gain
+an implicit `From` implementation. An explicit numeric cast has its separate
+truncating/saturating contract.
 A unique trait implementation whose receiver is exactly its own type parameter
 can supply a conditional method header for a rigid generic receiver, after
 written bound methods have been considered. Argument and result context can
@@ -39,9 +95,9 @@ argument, remain a separate located inference boundary.
 `std::ops::{Shl<Rhs>, Shr<Rhs>, Div<Rhs>, AddAssign}` provide source contracts for
 `<<`, `>>`, `/`, and `+=`. Generic bodies must establish the canonical library
 trait and its exact RHS and output types even when unused. A same-spelled local
-trait or inherent method cannot grant the operator. Primitive operations keep
-their checked scalar lowering; admitted source operators become ordinary checked
-calls. A generic definition's trait recipe survives specialization even if
+trait or inherent method cannot grant the operator. Primitive operations use
+the scalar lowering selected above; admitted source operators become ordinary
+checked calls. A generic definition's trait recipe survives specialization even if
 unrelated type arguments happen to be equal in one instance.
 
 Binary operator calls evaluate their left operand before the right operand.
@@ -54,7 +110,7 @@ editable method name. Checked body edits must prove the replacement contract.
 Macro-generated operator dependencies retain their expansion origin and
 invocation anchor, with the ordinary generated-source edit refusal.
 
-The source primitive implementations cover all ten integer types for
+The source primitive implementations cover all twelve integer types for
 `Shl<usize>`, `Shr<usize>`, same-type `Div`, and same-type `AddAssign`, plus `f64`
 division and addition assignment. This slice admits bare `AddAssign` with its
 standard `Self` RHS. General trait parameter defaults, bare `Div`/`Shl`/`Shr`,
@@ -996,7 +1052,7 @@ Only borrowed_closure_escape remains pending; concurrency uses isolated processe
 | --- | --- | --- |
 | Text/String | Literals are immutable module-long UTF-8 views; str is unsized and shared. len counts bytes; is_empty/as_bytes/to_string preserve origins. String privately owns Vec bytes; Clone/clone_from copy valid bytes and reuse target capacity; equality compares length/bytes. | Bare/mutable text rejects. String.parse requires text.as_str().parse::<T>(); String.split uses text.as_str().split(separator). as_str currently revalidates UTF-8. |
 | str::from_utf8 | Checked runtime validation returns source Result<&str, Utf8Error>, borrowing original bytes. Utf8Error is an opaque marker. | No unchecked conversion or error-position/length API. |
-| Text methods | Prefix/suffix, contains/find/rfind, ASCII case/comparison, repeat/replace, bytes/chars, LF/CRLF lines, strip_prefix, split_once and split (including empty patterns). Pattern shares text/char needles; integer decimal parse covers ten types with validity/range checks. | General Unicode case conversion and str.trim are unsupported; std::str::trim_ascii(value) strips only bytes 9..13 and 32, preserving Unicode spaces. Only proved ASCII literals receive an automatic trim edit. Borrowed iterators retain owners. |
+| Text methods | Prefix/suffix, contains/find/rfind, ASCII case/comparison, repeat/replace, bytes/chars, LF/CRLF lines, strip_prefix, split_once and split (including empty patterns). Pattern shares text/char needles; integer decimal parse covers twelve types with validity/range checks. | General Unicode case conversion and str.trim are unsupported; std::str::trim_ascii(value) strips only bytes 9..13 and 32, preserving Unicode spaces. Only proved ASCII literals receive an automatic trim edit. Borrowed iterators retain owners. |
 | Character helpers | UTF-8/UTF-16 lengths, ASCII predicates/case, Unicode whitespace/control, to_digit and to_string. | Operate on Unicode scalars, never arbitrary code points. |
 | Formatting | Arguments evaluate once in order; macros call source String/Formatter traits. Display, Debug ?/#?, x/X/b/o, positional/named/captured arguments, escaped braces, fixed width, Unicode fill, alignment, sign/prefix/zero padding. Explicit zero width remains distinguishable. | write!/writeln! target String (Write in scope) or Formatter; arbitrary Write sinks, float formatting, x?/X? debug modes and dynamic width/precision remain unsupported. Errors stop later formatting; format! traps on failure. |
 | Debug | The declared std::fmt::Debug trait formats integers, bool, char, str/String, references, Box, slices/arrays/Vec, BTreeMap/BTreeSet, HashMap/HashSet, Option/Result, unit and tuples of one through twelve fields. Source DebugStruct/DebugTuple/DebugList/DebugMap/DebugSet builders preserve field order, child options, lazy alternate indentation and partial output on errors; all support finish_non_exhaustive. Map key/value sequencing is checked, and an error suppresses later child formatting. Collection Debug requires Debug bounds without Ord. derive(Debug) generates ordinary checked struct/enum implementations, including generic field obligations before use. | Unicode escaping follows the library's Unicode 17.0.0 table. Builders retain the formatter's exclusive loan, not their entry arguments. No byte inspection, reflection intrinsic or opaque formatting authority is added. Iterator-based entries and float Debug remain absent. |
@@ -1071,7 +1127,7 @@ FNV-1a is neither a cryptographic hash nor protection against deliberately
 colliding keys.
 Custom builders use `with_hasher` or `with_capacity_and_hasher`.
 
-`Hash` covers the ten integer types, bool, char, unit, tuples through twelve
+`Hash` covers the twelve integer types, bool, char, unit, tuples through twelve
 fields, str/String, slices/arrays/Vec, Option, references and Box. References
 hash their referents. String and Vec delegate to their borrowed representations;
 strings terminate their byte sequence, sequences include their length, and
@@ -1091,8 +1147,11 @@ references, tuples, Option, Vec and String use their ordinary Hash contracts.
 Enums with multiple variants first write the selected discriminant, then hash
 that variant's fields in declaration order. The discriminant uses `isize` by
 default or the integer type named by `repr`, through the corresponding Hasher
-method. Supported integer representations are the same ten integer types above;
-this hashing rule does not add a representation/layout ABI promise. Explicit
+method. Derived enum discriminants retain the ten representations through
+64 bits, including usize/isize. `#[repr(i128)]` and `#[repr(u128)]` with derived
+Hash remain explicitly refused, even though wide fields and ordinary wide Hash
+implementations are supported. This hashing rule does not add a
+representation/layout ABI promise. Explicit
 constant paths and arithmetic retain their authored expressions; following
 implicit variants add their offset in the representation, including a valid
 signed run across its full range. Single-variant enums hash only their fields,
@@ -1241,7 +1300,7 @@ enumerate/skip/take/zip are source adapters; chain currently needs identical
 iterator types to prove Item equality. map/filter/filter_map/inspect store the
 iterator/callable. filter/inspect borrow fresh items; map/filter_map transfer them.
 Adapters follow next even after a previous None and do not silently fuse.
-fold/for_each/count stop at first None and consume in order; fold owns its accumulator. collect returns Vec<I::Item>, preserving ownership and order; use HashMap::from_iter or HashSet::from_iter for the new ordinary FromIterator implementations. Range values call ordinary source constructors in std::range, with each written endpoint evaluated once. Range, RangeFrom and RangeInclusive implement source Iterator/IntoIterator for all ten integer types; each advances with checked arithmetic, and an inclusive maximum is returned once before exhaustion. Range indexing keeps its existing borrowed-view rules, and directly bounded numeric for ranges keep their endpoint semantics. [Consumer cases](../tests/reference/iterator_consumers.lkj).
+fold/for_each/count stop at first None and consume in order; fold owns its accumulator. collect returns Vec<I::Item>, preserving ownership and order; use HashMap::from_iter or HashSet::from_iter for the new ordinary FromIterator implementations. Range values call ordinary source constructors in std::range, with each written endpoint evaluated once. Range, RangeFrom and RangeInclusive implement source Iterator/IntoIterator for all twelve integer types; advancing uses the selected scalar arithmetic policy, and an inclusive maximum is returned once before exhaustion without incrementing past it. Range indexing keeps its existing borrowed-view rules, and directly bounded numeric for ranges keep their endpoint semantics. [Consumer cases](../tests/reference/iterator_consumers.lkj).
 any/all borrow the iterator mutably, pass items by value to FnMut and stop at a
 decisive result/None; empty answers are false/true. Iteration resumes after that
 consumed item; callbacks/captures drop on return and remaining items stay owned.
@@ -1268,7 +1327,7 @@ The facade does not introduce a public layout-inspection or raw-memory API.
 is private. Copy, Clone, comparisons, Display and Debug use that checked value.
 Its source representation carries no Rust niche or external ABI claim.
 
-Primitive `MIN/MAX` paths for the ten integer types select typed constants
+Primitive `MIN/MAX` paths for the twelve integer types select typed constants
 from the source integer module. The primitive must be written directly to use
 this library mapping. A local
 module or generic parameter named `usize` prevents the primitive shortcut.
@@ -1278,7 +1337,7 @@ checked addition and the corresponding typed limit on overflow.
 
 ### Primitive method selection
 
-For the ten integer types, f64, bool and char, stable inherent members follow the
+For the twelve integer types, f64, bool and char, stable inherent members follow the
 [Rust receiver search order](https://doc.rust-lang.org/reference/expressions/method-call-expr.html):
 try the receiver, its shared borrow and its exclusive borrow at each dereference
 level. An inherent member wins over a trait only at the same receiver position.
@@ -1288,11 +1347,11 @@ reference implementations use the existing trait selection and loan checks.
 
 The grouped name/signature inventory is the stable Rust 1.97 primitive API;
 nightly and later additions are not reserved. Integer signedness and the u8
-ASCII members remain distinct. i128, u128 and f32 still have no admitted scalar
-type. Existing direct operations and the exact source CheckedArithmetic,
-SaturatingArithmetic and ByteAscii declarations provide implemented behavior;
-a same-spelled user trait cannot become one of those providers. No arithmetic
-body or checked-IR operation is added by lookup. These source providers also
+ASCII members remain distinct. i128 and u128 use the same grouped inventory;
+f32 still has no admitted scalar type. Existing direct operations and the exact
+source CheckedArithmetic, SaturatingArithmetic and ByteAscii declarations provide
+implemented behavior; a same-spelled user trait cannot become one of those
+providers. No arithmetic body or checked-IR operation is added by lookup. These source providers also
 admit type-qualified calls such as `i32::checked_add(40, 2)` and
 `u8::is_ascii_digit(&byte)`, with the same declaration identity and signature.
 
@@ -1302,7 +1361,11 @@ restart lookup. The same boundary applies to type-only associated calls; an
 associated function without self does not reserve a dot-call name. Explicit
 `<Type as Trait>::member(...)` remains intentional trait selection, and a generic
 call retains its definition-time trait choice after specialization. Primitive
-aliases keep primitive identity; nominal lookalikes keep their own identity.
+aliases keep primitive identity in values and argument types; nominal lookalikes
+keep their own identity. A type alias used as an associated receiver, such as
+`type Wide = i128; Wide::from(42i64)`, retains the pre-existing nominal-constructor
+path limitation, also present for narrow integers. Write the primitive receiver
+directly, such as `i128::from(42i64)`.
 Authored primitive inherent implementations remain a lkjscript-only source
 extension with their existing lookup; Rust rejects those definitions.
 
@@ -1311,8 +1374,9 @@ extension with their existing lookup; Rust rejects those definitions.
 forms implement `RangeBounds<T>`. This initial `contains` contract compares
 the same `T: PartialOrd`; heterogeneous comparisons need a separate contract.
 Inclusive iteration retains its exhaustion state, so bounds and containment
-reflect an exhausted range. Integer iterators remain checked at their numeric
-limits.
+reflect an exhausted range. Integer iterator advancement follows the scalar
+arithmetic policy, including checked wide debug-mode steps; inclusive iteration
+stops at its endpoint without an overflowing increment.
 
 `core::slice::Iter<'a, T>` names the existing shared slice iterator.
 `Copied<Iter<'a, T>>` requires `T: Copy`; `Cloned<Iter<'a, T>>` invokes
@@ -1320,8 +1384,8 @@ limits.
 The current adapters cover this concrete iterator family; arbitrary borrowed-item
 iterator families need their own proof. `str::CharIndices` reports UTF-8 byte
 offsets paired with Unicode scalar values. `str::FromStr` has an associated
-error type and admits user implementations; the ten integer implementations
-share checked decimal decoding.
+error type and admits user implementations; the twelve integer implementations
+use checked decimal decoding, including both full 128-bit ranges.
 
 ### Phantom ownership markers
 
@@ -1729,8 +1793,8 @@ checked edits. The focused `tools/nominal-derive-test.sh` suite covers both engi
 shared anchors, generic and enum consumers, original refusal preservation,
 negative provider controls and independent report mutations. Its required gate
 route has a five-minute watchdog; the optional Rust matrix is in
-`witness/check.sh`. Verification and paired-census results belong to the
-[local nominal-derive report](/home/coder/.local/state/crew-m3/reports/lkjscript-nominal-derive/report.md).
+`witness/check.sh`. The [compiler-owned derive census contract](real-programs.md#compiler-owned-derives-in-refused-roots)
+records the retained boundaries and verification context.
 
 #### Complete plain trait contracts
 
@@ -1866,7 +1930,7 @@ runtime operation, host import or IR privilege.
 
 | Ordinary values | Checked surface | Ambient surface still refused |
 | --- | --- | --- |
-| `std::time::Duration` | Normalized `u64` seconds and `u32` subsecond nanoseconds; `new`, `from_secs/millis/micros/nanos/mins/hours`, `as_secs`, `subsec_*`, `is_zero`, checked/saturating arithmetic, `abs_diff`, `Default`, ordering, `Hash`, `Debug`, `+=` and division by `u32`. The supported `f64` constructors/conversions and arithmetic preserve Rust rounding, including ties to even when converting seconds. | `Instant`, `SystemTime` and clock reads. Pass a `Clock` or already obtained numeric time explicitly. |
+| `std::time::Duration` | Normalized `u64` seconds and `u32` subsecond nanoseconds; `new`, `from_secs/millis/micros/nanos/mins/hours`, `as_secs`, `as_millis/as_micros/as_nanos`, `subsec_*`, `is_zero`, checked/saturating arithmetic, `abs_diff`, `Default`, ordering, `Hash`, `Debug`, `+=` and division by `u32`. The supported `f64` constructors/conversions and arithmetic preserve Rust rounding, including ties to even when converting seconds. | `Instant`, `SystemTime` and clock reads. Pass a `Clock` or already obtained numeric time explicitly. |
 | `std::net::{Ipv4Addr, Ipv6Addr, IpAddr, SocketAddrV4, SocketAddrV6, SocketAddr}` | Numeric constructors, octets/segments, IP/port accessors and setters, ordinary conversions, `FromStr`, `Display`, `Debug`, ordering and `Hash`. Parsing never performs name resolution. | `TcpStream`, `TcpListener`, `UdpSocket` and `ToSocketAddrs`. An address does not authorize connecting or listening. |
 | `std::io::{Error, ErrorKind, Result}` | All 39 stable ErrorKind variants, including `WouldBlock`; matching, equality, hashing and formatting. `Error::new/other` own text from `&str` or `String`; `Error::from(ErrorKind)` stores a kind. `kind()`, `Display` and `Debug` do no I/O. `io::Result<T>` is the ordinary `Result<T, Error>` alias. | `Read`, `Write`, inherited `stdin/stdout/stderr`, and `Error::last_os_error`. Existing explicitly granted I/O helpers continue returning their original errno results. |
 | `std::io::IoSlice<'a>` | A Copy/Clone borrowed byte view with `new`, `advance`, `len/is_empty`, shared dereferencing, `AsRef<[u8]>`, byte indexing and slice Debug. Advancing past the end traps. Ordinary loan and view-container rules apply. | No vectored I/O operation, descriptor, foreign `iovec` layout or authority is implied. |
@@ -1876,13 +1940,18 @@ Resolution also checks genuine imported namespace aliases; aliases of `Error`
 retain its ambient-errno refusal. Unrelated user types with the same member
 spelling retain their own ordinary meaning.
 
+`Duration::as_millis/as_micros/as_nanos` return exact `u128` totals across the
+complete Duration range; milliseconds and microseconds discard the smaller
+subsecond fraction. `Ipv6Addr::to_bits/from_bits` and ordinary `From`
+conversions in both directions preserve the complete u128 numeric address,
+with the first network-order segment in the most significant 16 bits. These
+operations are ordinary source arithmetic and add no capability or runtime hook.
+
 Pure methods outside the represented surface remain ordinary unsupported-method
-refusals, not capability claims. In particular, `Duration::as_millis/as_micros/
-as_nanos` require Rust's `u128` result and are refused until that scalar is
-represented; they never narrow to `u64`. The same representation boundary
-excludes `f32` methods and IPv6 `u128` conversions. Duration `+`, `-` and
-`*` await the corresponding general source operator contracts. Its checked
-methods already express these operations without extending trusted semantics.
+refusals, not capability claims. `f32` and Duration's f32 methods remain
+unrepresented. Duration `+`, `-` and `*` await the corresponding general source
+operator contracts. Its checked methods already express these operations
+without extending trusted semantics.
 
 Error text is a deliberately closed constructor contract in the private source
 module. Arbitrary boxed error objects, error chains/downcasts and explicit raw-OS

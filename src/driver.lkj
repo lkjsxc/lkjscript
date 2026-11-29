@@ -836,10 +836,25 @@ pub(crate) fn scalar(value: interpreter::Scalar) -> String {
                 format!("{value}\n")
             }
         }
+        interpreter::Scalar::WideInt { low, high, signed } =>
+            format!("{}\n", interpreter::wide_integer_text(low, high, signed)),
         interpreter::Scalar::F64 { bits } => format!("f64:0x{bits:016x}\n"),
     }
 }
 pub(crate) fn raw_scalar(program: &ir::Program, index: usize, bytes: &[u8]) -> Result<String, String> {
+    let result = &program.types[program.functions[index].result].kind;
+    if let ir::TypeKind::Int { bits: 128, signed } = result {
+        if bytes.len() != 16 {
+            return Err(format!("E_HOST expected sixteen scalar bytes, got {}", bytes.len()));
+        }
+        let mut low = 0u64;
+        let mut high = 0u64;
+        for index in 0..8usize {
+            low |= (bytes[index] as u64) << (index * 8);
+            high |= (bytes[index + 8] as u64) << (index * 8);
+        }
+        return Ok(scalar(interpreter::Scalar::WideInt { low, high, signed: *signed }));
+    }
     if bytes.len() != 8 {
         return Err(format!(
             "E_HOST expected eight scalar bytes, got {}",
@@ -850,7 +865,6 @@ pub(crate) fn raw_scalar(program: &ir::Program, index: usize, bytes: &[u8]) -> R
     for index in 0..8usize {
         value |= (bytes[index] as u64) << (index * 8);
     }
-    let result = &program.types[program.functions[index].result].kind;
     match result {
         ir::TypeKind::Unit => Ok(String::new()),
         ir::TypeKind::Bool => {

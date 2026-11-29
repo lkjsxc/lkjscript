@@ -24,6 +24,7 @@ pub(super) const HOST_NAME: i64 = 176;
 pub(super) const HOST_NAME_LEN: i64 = 184;
 pub(super) const DIAGNOSTIC_LENGTH: i64 = 192;
 const CHILD_ADMITTED: i64 = 200;
+const WIDE_RESULT: i64 = 208;
 const STACK_RESERVATION: u64 = 1u64 << 46;
 const PAGE_BYTES: u64 = 4096;
 
@@ -278,7 +279,9 @@ impl Platform {
 }
 
 /// Platform leaves preserve callee-saved registers except on terminal failures.
-pub fn emit(a: &mut Assembler, p: Platform, entry_label: Label, entry: &Entry, profile: Option<super::profiling::Labels>, grants: Option<&super::entry::Plan>) {
+pub fn emit(a: &mut Assembler, p: Platform, entry_label: Label, entry: &Entry, profile: Option<super::profiling::Labels>, grants: Option<&super::entry::Plan>, wide_result: bool, wide_arguments: &[bool]) {
+    let mut wide_values = Vec::new();
+    for wide in wide_arguments { wide_values.push(if *wide { Some(a.label()) } else { None }); }
     a.address(CONTEXT, p.context);
     a.store(CONTEXT, INITIAL_STACK, SP);
     // SIGPIPE is reported through the ordinary output trap.
@@ -376,34 +379,34 @@ pub fn emit(a: &mut Assembler, p: Platform, entry_label: Label, entry: &Entry, p
         if grants.is_child() { a.immediate(A, 1); a.store(CONTEXT, CHILD_ADMITTED, A); }
     }
     let registers = [DI, SI, D, C, R8, R9];
-    let extra = if entry.arguments.len() > registers.len() {
-        entry.arguments.len() - registers.len()
-    } else {
-        0
-    };
+    let hidden = if wide_result { 1usize } else { 0usize };
+    let words = entry.arguments.len() + hidden;
+    let extra = if words > registers.len() { words - registers.len() } else { 0usize };
     if extra != 0 {
-        // Entry stack arguments need the same kernel-backed growth as a body.
         let bytes = ((extra as u64 + 1) & !1u64) * 8 + 8;
         super::stack_available(a, p, bytes, Span::default());
     }
-    if extra % 2usize == 1usize {
-
-        a.immediate(A, 0);
+    if extra % 2usize == 1usize { a.immediate(A, 0); a.push(A); }
+    let mut word = words;
+    while word > registers.len() {
+        word -= 1;
+        let index = word - hidden;
+        if let Some(grants) = grants { grants.load(a, index, A); }
+        else if let Some(label) = wide_values[index] { a.address(A, label); }
+        else { a.immediate(A, entry.arguments[index] as u64); }
         a.push(A);
     }
-    let mut index = entry.arguments.len();
-    while index > registers.len() {
-        index -= 1;
-        if let Some(grants) = grants { grants.load(a, index, A); } else { a.immediate(A, entry.arguments[index] as u64); }
-        a.push(A);
-    }
+    if wide_result { a.lea(DI, CONTEXT, WIDE_RESULT); }
     let mut index = 0usize;
-    while index < entry.arguments.len() && index < registers.len() {
-        if let Some(grants) = grants { grants.load(a, index, registers[index]); } else { a.immediate(registers[index], entry.arguments[index] as u64); }
+    while index < entry.arguments.len() && index + hidden < registers.len() {
+        let register = registers[index + hidden];
+        if let Some(grants) = grants { grants.load(a, index, register); }
+        else if let Some(label) = wide_values[index] { a.address(register, label); }
+        else { a.immediate(register, entry.arguments[index] as u64); }
         index += 1;
     }
     a.call(entry_label);
-    a.store(CONTEXT, RESULT, A);
+    if !wide_result { a.store(CONTEXT, RESULT, A); }
     a.immediate(A, 0);
     a.store(CONTEXT, TRAP_CODE, A);
     a.load(A, CONTEXT, EXIT_STATUS);
@@ -442,8 +445,8 @@ pub fn emit(a: &mut Assembler, p: Platform, entry_label: Label, entry: &Entry, p
         a.load(A, CONTEXT, TRAP_CODE);
         a.test(A, true);
         a.condition(5, trapped);
-        a.lea(SI, CONTEXT, RESULT);
-        a.immediate(D, 8);
+        a.lea(SI, CONTEXT, if wide_result { WIDE_RESULT } else { RESULT });
+        a.immediate(D, if wide_result { 16 } else { 8 });
         let writing = a.label();
         let exit = a.label();
         a.bind(writing);
@@ -488,6 +491,17 @@ pub fn emit(a: &mut Assembler, p: Platform, entry_label: Label, entry: &Entry, p
     io(a, p);
     super::process::emit(a, p);
     super::network::emit(a, p);
+    for index in 0..wide_values.len() {
+        if let Some(label) = wide_values[index] {
+            a.bind(label);
+            let low = entry.arguments[index] as u64;
+            let high = if entry.arguments[index] < 0 { !0u64 } else { 0u64 };
+            for limb in 0..2usize {
+                let word = if limb == 0 { low } else { high };
+                for byte in 0..8usize { a.raw(&[((word >> (byte * 8)) & 255) as u8]); }
+            }
+        }
+    }
 }
 
 fn syscall_retry(a: &mut Assembler, number: u64) {
@@ -951,7 +965,7 @@ pub fn data(
 
 pub(super) fn data_prefix(a: &mut Assembler, p: Platform, bytes: &mut Vec<u8>, offset: usize) {
     a.data_label(p.context, offset + bytes.len());
-    bytes.extend_from_slice(&[0u8; 208]);
+    bytes.extend_from_slice(&[0u8; 224]);
     a.data_label(p.signal_action, offset + bytes.len());
     bytes.extend_from_slice(&[1u8, 0, 0, 0, 0, 0, 0, 0]);
     bytes.extend_from_slice(&[0u8; 24]);

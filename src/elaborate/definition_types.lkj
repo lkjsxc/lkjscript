@@ -104,7 +104,7 @@ impl Shape {
 fn integer_name(name: &str) -> bool {
     matches!(
         name,
-        "i8" | "u8" | "i16" | "u16" | "i32" | "u32" | "i64" | "u64" | "isize" | "usize"
+        "i8" | "u8" | "i16" | "u16" | "i32" | "u32" | "i64" | "u64" | "u128" | "i128" | "isize" | "usize"
     )
 }
 fn integer_suffix(text: &str) -> Option<&'static str> {
@@ -112,6 +112,10 @@ fn integer_suffix(text: &str) -> Option<&'static str> {
         Some("usize")
     } else if text.ends_with("isize") {
         Some("isize")
+    } else if text.ends_with("i128") {
+        Some("i128")
+    } else if text.ends_with("u128") {
+        Some("u128")
     } else if text.ends_with("i64") {
         Some("i64")
     } else if text.ends_with("u64") {
@@ -1864,6 +1868,13 @@ impl Infer<'_, '_> {
                     self.obligation(Obligation::Operator { operation, left: place, right: value,
                         left_value: place, right_value: value, result, span });
                     result
+                } else if matches!(op.as_str(), "<<=" | ">>=")
+                    && self.shape(place).is_some_and(|shape| shape.integer()) {
+                    // A scalar compound shift keeps the RHS integer type, as
+                    // ordinary shifts do; lowering validates its full value.
+                    let amount = self.operation_type();
+                    self.obligation(Obligation::Unary { source: value, result: amount, span });
+                    self.atom("()")
                 } else {
                     self.coerce(value, place, span)?;
                     self.atom("()")

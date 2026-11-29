@@ -205,8 +205,8 @@ fn complete_context(first: &a::Diagnostic, detail: &str) -> Failure {
     Failure { nominal: false, cause: first.clone(), reason: format!("complete context required: {detail}") }
 }
 fn scalar(name: &str) -> bool {
-    matches!(name, "bool" | "char" | "str" | "u8" | "u16" | "u32" | "u64" | "usize"
-        | "i8" | "i16" | "i32" | "i64" | "isize" | "f64")
+    matches!(name, "bool" | "char" | "str" | "u8" | "u16" | "u32" | "u64" | "u128" | "usize"
+        | "i8" | "i16" | "i32" | "i64" | "i128" | "isize" | "f64")
 }
 fn attributed_span(span: a::Span, attrs: &[a::Attribute]) -> a::Span {
     if let Some(first) = attrs.first() {
