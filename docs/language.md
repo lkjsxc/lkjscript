@@ -1562,8 +1562,8 @@ whole-source IR/native publication, execution or checked edits.
 The independent population covers scalar constants, primitive and view types,
 tuples, arrays, ordinary local control flow and direct calls to eligible source
 or library functions. Plain generic parameters use ordinary rigid checking.
-Supported explicit generic bounds are intrinsic `Copy` and `Sized` and exact
-empty source traits. An inherent method can replay the authored implementation
+Supported explicit generic bounds include the intrinsic bounds recognized by
+ordinary generic checking and exact plain declared trait contracts. An inherent method can replay the authored implementation
 header, its complete selected member and the closing delimiter. A refused
 sibling body can stay outside the closure when the retained headers prove
 distinct member identities and its recovery cannot add implementations.
@@ -1575,8 +1575,7 @@ Borrowed receivers over nongeneric source structs can use
 direct named and tuple fields of primitive type. The replay includes the
 receiver layout and its supported scalar derives, required trait signatures,
 the exact scalar trait application, and an applicable source destructor.
-Other nominal operations and method calls still require complete source
-checking.
+Other nominal operations and receiver forms retain complete-context boundaries.
 
 A separate certificate checks an authored trait default with an unused borrowed
 `Self` receiver. The trait must have no generic parameters, supertraits, where
@@ -1597,6 +1596,58 @@ implementation checking. The resulting method fact cannot enter another
 function's call or pattern dependency closure, including recursive edges.
 Unsuccessful attempts retain the previous blocked record and cause. Ordinary
 whole-source diagnostics, execution and publication refusals remain unchanged.
+
+#### Complete plain trait contracts
+
+A plain declared bound can replay its complete authored trait: every required
+method signature, every default body, plain supertraits and opaque associated
+type declarations. Supported associated bounds join the same declaration
+closure. Trait generics, owner where predicates, associated constants, associated
+defaults, generic associated types and retained method attributes remain explicit
+boundaries. Applied or
+relaxed bounds, outlives/where clauses and unsupported signature types retain
+their existing refusals.
+
+Every selected declaration passes the original overlap, namespace poison,
+import and ownership checks. Nested or generated trait owners cannot be moved
+into a module by recovery. Replay authenticates the same trait-name binding in
+both original and projected catalogs, preserves complete source extents, and
+follows free helpers, library bodies and constant dependencies. Module constant
+types and initializers are inspected in their own context, with no caller
+locals or generic receiver evidence. Visitation only deduplicates source;
+ordinary constant, generic and independent IR checking still reject cycles,
+ambiguous contracts and invalid bodies.
+
+A direct method call can use an unchanged parameter whose type names the
+selected plain bound, including a borrowed parameter. Local bindings, patterns
+and hoisted imports clear that receiver evidence; leaving a nested scope restores
+the outer binding. Known extension traits retain the ordinary precedence of an explicit bound's
+method, including a different trait's blanket implementation. Unresolved or
+poisoned implementation heads/targets and recovery that could hide another
+implementation remain refused. Competing builtin/declared method names and
+receiver forms without evidence stay conservative. Explicit closed-scalar applications of
+free generic functions retain matching authored implementation methods as
+ordinary dependencies. Their existing implementation and coherence checks must
+still pass; source selection never chooses a winner among competing headers.
+An empty implementation with no selected methods supplies no implementation
+witness. Ordinary checking still decides the validity of qualified abstract
+calls and inherited associated projections.
+
+The earlier unused-borrowed-`Self` certificate remains a separate body fact.
+It can succeed when a whole trait contract cannot, and cannot satisfy a caller's
+trait or implementation obligation. Complete-contract roots are likewise kept
+out of ordinary free-function dependency edges. Failed attempts retain the
+previous trait-method blocked record and cause; caller failures preserve their
+actual dependency or complete-context boundary. No item fact authorizes
+whole-source execution, native/IR publication or checked edits.
+
+The [focused suite](../tools/trait-contract-test.sh) checks 78 exact partial
+inventories in both debug configurations, 320 execution/publication refusals,
+eight refused edits, 16 ordinary source/IR values and seven independent
+oracle mutations. Inventories specify every authored identity, extent, status,
+cause and ordered dependency. The optional Rust matrix remains in
+[witness/check.sh](../witness/check.sh); the required suite has a five-minute
+watchdog.
 
 Unloaded modules occupy their written names and poison dependent imports with
 their loader causes. A failed import with a complete tree contributes its

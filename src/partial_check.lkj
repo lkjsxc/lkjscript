@@ -27,10 +27,29 @@ struct Lookup {
     import_site: Option<usize>,
     pattern_site: bool,
     block_site: Option<usize>,
+    declaration_site: Option<usize>,
 }
 enum Receiver {
     Struct(usize),
     Scalar(String),
+}
+// Receiver evidence belongs to the lexical binding, not its spelling. A let,
+// pattern or hoisted import clears it; nested blocks restore the inherited map.
+#[derive(Clone, Default)]
+struct Locals {
+    names: BTreeSet<String>,
+    receivers: BTreeMap<String, String>,
+}
+impl Locals {
+    fn contains(&self, name: &String) -> bool { self.names.contains(name) }
+    fn insert(&mut self, name: String) {
+        self.receivers.remove(&name);
+        self.names.insert(name);
+    }
+    fn remove(&mut self, name: &String) {
+        self.receivers.remove(name);
+        self.names.remove(name);
+    }
 }
 #[derive(Clone, Default)]
 struct Plan {
@@ -42,6 +61,10 @@ struct Plan {
     expansions: Vec<usize>,
     implementation: Option<usize>,
     trait_owner: Option<usize>,
+    // A complete source contract is separate from a selected unused-Self body.
+    contracts: BTreeSet<usize>,
+    bound_traits: BTreeMap<String, Vec<usize>>,
+    contract_root: Option<usize>,
     receiver: Option<usize>,
     structural: bool,
 }
@@ -273,7 +296,7 @@ impl<'a> Inspector<'a> {
             self.record_imports(&trace.reads, plan)?;
             plan.lookups.push(Lookup { span: value.span, namespace: read.namespace,
                 written, result: Some((target, item)), reads: trace.reads,
-                import_site: Some(index), pattern_site: false, block_site: None });
+                import_site: Some(index), pattern_site: false, block_site: None, declaration_site: None });
         }
         Ok(())
     }
@@ -294,7 +317,7 @@ impl<'a> Inspector<'a> {
         let written = if namespace == Namespace::Value { a::macros::source_name(&path.name) }
             else { path.name.as_str() };
         plan.lookups.push(Lookup { span, namespace, written: written.to_string(), result: Some((target, item)),
-            reads: trace.reads, import_site: None, pattern_site: false, block_site: None });
+            reads: trace.reads, import_site: None, pattern_site: false, block_site: None, declaration_site: None });
         Ok(item)
     }
     fn ty(&self, id: usize, plan: &mut Plan) -> Result<(), Failure> {
@@ -324,10 +347,18 @@ impl<'a> Inspector<'a> {
                 }
                 Ok(())
             }
+            a::Type::Path(path) if plain_path(path) && path.args.is_empty()
+                && self.associated_type(&path.name, plan) => {
+                plan.structural = true;
+                if self.binding(node.scope, path, node.span, Namespace::Type, plan)?.is_some() {
+                    return Err(self.boundary("associated input selects an additional declaration"));
+                }
+                Ok(())
+            }
             _ => Err(self.boundary("nominal, generic or callable type inputs")),
         }
     }
-    fn pattern(&self, id: usize, locals: &mut BTreeSet<String>, plan: &mut Plan) -> Result<(), Failure> {
+    fn pattern(&self, id: usize, locals: &mut Locals, plan: &mut Plan) -> Result<(), Failure> {
         let node = &self.program.patterns[id];
         match &node.kind {
             a::Pattern::Wild | a::Pattern::Rest => Ok(()),
@@ -353,7 +384,7 @@ impl<'a> Inspector<'a> {
                     // absence of a pattern binding is a dependency too.
                     plan.lookups.push(Lookup { span: node.span, namespace: Namespace::Value,
                         written: written.to_string(), result: trace.result, reads: trace.reads,
-                        import_site: None, pattern_site: true, block_site: None });
+                        import_site: None, pattern_site: true, block_site: None, declaration_site: None });
                 }
                 locals.insert(name.clone()); Ok(())
             }
@@ -379,7 +410,7 @@ impl<'a> Inspector<'a> {
             _ => Err(self.boundary("pattern declaration or variant inputs")),
         }
     }
-    fn block(&self, id: usize, inherited: &BTreeSet<String>, plan: &mut Plan) -> Result<(), Failure> {
+    fn block(&self, id: usize, inherited: &Locals, plan: &mut Plan) -> Result<(), Failure> {
         let mut locals = inherited.clone();
         let block = &self.program.blocks[id];
         if self.program.uses.iter().any(|input| input.block == Some(id)) {
@@ -388,7 +419,7 @@ impl<'a> Inspector<'a> {
             // local precedence for later statements. Cloning keeps sibling and
             // enclosing blocks' active bindings unchanged.
             let scope = self.program.scopes.len() + id;
-            for name in inherited {
+            for name in &inherited.names {
                 let written = a::macros::source_name(name);
                 // This is a synthetic guard, not a source name use. Inspect
                 // only this block and retain genuine poison without inventing
@@ -408,7 +439,7 @@ impl<'a> Inspector<'a> {
                 // its source module is reduced. Preserve this absent slot too.
                 plan.lookups.push(Lookup { span: block.span, namespace: Namespace::Value,
                     written: written.to_string(), result: None, reads: vec![read],
-                    import_site: None, pattern_site: false, block_site: Some(id) });
+                    import_site: None, pattern_site: false, block_site: Some(id), declaration_site: None });
             }
         }
         if block.tail.is_none() { plan.structural = true; }
@@ -436,7 +467,7 @@ impl<'a> Inspector<'a> {
         if let Some(value) = block.tail { self.expression(value, &locals, plan)?; }
         Ok(())
     }
-    fn expression(&self, id: usize, locals: &BTreeSet<String>, plan: &mut Plan) -> Result<(), Failure> {
+    fn expression(&self, id: usize, locals: &Locals, plan: &mut Plan) -> Result<(), Failure> {
         let node = &self.program.exprs[id];
         if plan.trait_owner.is_some() {
             if let a::Expr::Path(path) = &node.kind {
@@ -467,12 +498,28 @@ impl<'a> Inspector<'a> {
                     return Err(self.boundary("nonlocal value is not an independent constant"));
                 };
                 let value = &self.program.constants[index];
-                if value.owner.is_some() || !matches!(self.program.exprs[value.value].kind,
-                    a::Expr::Int(_) | a::Expr::Float(_) | a::Expr::Bool(_) | a::Expr::Char(_)) {
+                if value.owner.is_some() {
                     return Err(self.boundary("constant initializer requires additional dependencies"));
                 }
-                self.declaration(a::Item::Constant(index), &value.module, &value.name, value.span, plan)?;
-                self.ty(value.ty, plan)
+                let item = a::Item::Constant(index);
+                let visited = plan.declarations.contains(&item);
+                self.declaration(item, &value.module, &value.name, value.span, plan)?;
+                // Source selection follows inert initializer dependencies too.
+                // Cycles are only deduplicated here; ordinary constant checking
+                // decides validity after exact declaration replay.
+                if !visited {
+                    let parameters = plan.parameters.clone();
+                    let bounds = plan.bound_traits.clone();
+                    let receiver = plan.receiver;
+                    let trait_owner = plan.trait_owner;
+                    plan.parameters.clear(); plan.bound_traits.clear();
+                    plan.receiver = None; plan.trait_owner = None;
+                    self.ty(value.ty, plan)?;
+                    self.expression(value.value, &Locals::default(), plan)?;
+                    plan.parameters = parameters; plan.bound_traits = bounds;
+                    plan.receiver = receiver; plan.trait_owner = trait_owner;
+                }
+                Ok(())
             }
             a::Expr::Unary { op, value } => {
                 if op == "*" { plan.structural = true; }
@@ -520,6 +567,20 @@ impl<'a> Inspector<'a> {
                     return Err(self.boundary("indirect callable selection"));
                 };
                 if locals.contains(&path.name) { return Err(self.boundary("local callable selection")); }
+                if let Some(at) = path.name.find("::") {
+                    let parameter = &path.name[..at];
+                    let member = &path.name[at + 2usize..];
+                    if self.bound_member(parameter, member, false, plan) {
+                        self.bound_dispatch(member)?;
+                        if self.binding(target.scope, path, target.span, Namespace::Value, plan)?.is_some() {
+                            return Err(self.boundary("abstract member selects an additional declaration"));
+                        }
+                        for argument in &path.args { self.ty(*argument, plan)?; }
+                        for argument in args { self.expression(*argument, locals, plan)?; }
+                        plan.structural = true;
+                        return Ok(());
+                    }
+                }
                 if plan.trait_owner.is_some() && (path.name == "Self" || path.name.starts_with("Self::")) {
                     return Err(self.boundary("trait default selects an abstract receiver member"));
                 }
@@ -527,6 +588,7 @@ impl<'a> Inspector<'a> {
                 match self.binding(target.scope, path, target.span, Namespace::Value, plan)? {
                     Some(a::Item::Function(function)) => {
                         if !plan.dependencies.contains(&function) { plan.dependencies.push(function); }
+                        self.call_implementations(function, &path.args, plan)?;
                     }
                     None if matches!(&plan.lookups.last().unwrap().result,
                         Some((target, _)) if target == crate::resolve::SCALAR_SIZE_OF) => {
@@ -535,6 +597,27 @@ impl<'a> Inspector<'a> {
                     _ => return Err(self.boundary("call target is not a declared free function")),
                 }
                 for argument in args { self.expression(*argument, locals, plan)?; }
+                Ok(())
+            }
+            a::Expr::Method { receiver, name, types, args } => {
+                let node = &self.program.exprs[*receiver];
+                let a::Expr::Path(path) = &node.kind else {
+                    return Err(self.boundary("method receiver is not an unchanged bounded parameter"));
+                };
+                if !plain_path(path) || !path.args.is_empty() || !locals.contains(&path.name) {
+                    return Err(self.boundary("method receiver is not an unchanged bounded parameter"));
+                }
+                let Some(parameter) = locals.receivers.get(&path.name) else {
+                    return Err(self.boundary("method receiver is not an unchanged bounded parameter"));
+                };
+                if !self.bound_member(parameter, name, false, plan) {
+                    return Err(self.boundary("method selection needs additional trait or implementation contracts"));
+                }
+                self.bound_dispatch(name)?;
+                self.expression(*receiver, locals, plan)?;
+                for ty in types { self.ty(*ty, plan)?; }
+                for argument in args { self.expression(*argument, locals, plan)?; }
+                plan.structural = true;
                 Ok(())
             }
             a::Expr::Block(block) | a::Expr::Loop { body: block } => self.block(*block, locals, plan),
@@ -589,31 +672,251 @@ impl<'a> Inspector<'a> {
                 return Err(self.boundary("defaulted, constant or implicit generic parameter"));
             }
             if !parameter.lifetime { plan.parameters.push(parameter.name.clone()); }
+            for bound in &parameter.bounds { self.bound(*bound, &parameter.name, plan)?; }
+        }
+        if !function.generics.is_empty() { plan.structural = true; }
+        Ok(())
+    }
+    // Explicit closed scalar applications can retain their exact authored
+    // implementation methods. Each method still goes through implementation(),
+    // including every refused/competing-coherence check; this selects no winner.
+    fn call_implementations(&self, function: usize, arguments: &[usize], plan: &mut Plan) -> Result<(), Failure> {
+        let declaration = &self.program.functions[function];
+        if declaration.generics.len() != arguments.len() || declaration.generics.iter()
+            .any(|parameter| parameter.lifetime || parameter.constant || parameter.implicit) { return Ok(()); }
+        for (parameter, argument) in declaration.generics.iter().zip(arguments) {
+            let node = &self.program.types[*argument];
+            let a::Type::Path(path) = &node.kind else { continue; };
+            if !plain_path(path) || !path.args.is_empty() || self.resolver.generic(node.span, &path.name) { continue; }
+            let (target, item) = self.lookup(node.scope, path, node.span, Namespace::Type)?;
+            if item.is_some() || !scalar(&target) || target == "str" { continue; }
+            let receiver = Receiver::Scalar(target.clone());
             for bound in &parameter.bounds {
-                let node = &self.program.types[*bound];
-                let a::Type::Path(path) = &node.kind else {
-                    return Err(self.boundary("generic bound is not a plain trait path"));
-                };
-                if !path.args.is_empty() || self.program.relaxed_bounds.contains(bound) {
-                    return Err(self.boundary("applied or relaxed trait bound"));
-                }
-                match self.binding(node.scope, path, node.span, Namespace::Type, plan)? {
-                    None if matches!(path.name.as_str(), "Copy" | "Sized") => {}
-                    Some(a::Item::Trait(index)) => {
-                        let declaration = &self.program.traits[index];
-                        if !declaration.generics.is_empty() || !declaration.predicates.is_empty()
-                            || !declaration.bounds.is_empty() || !declaration.methods.is_empty()
-                            || !declaration.associated.is_empty() || !declaration.constants.is_empty() {
-                            return Err(self.boundary("trait bound has additional declaration dependencies"));
-                        }
-                        self.declaration(a::Item::Trait(index), &declaration.module, &declaration.name,
-                            declaration.span, plan)?;
+                let Some(identity) = self.trait_head(*bound) else { continue; };
+                if !matches!(identity, TraitIdentity::Declared(_))
+                    || self.trait_arguments(*bound) != Some(Vec::new()) { continue; }
+                for implementation in &self.program.impls {
+                    let Some(trait_ty) = implementation.trait_ty else { continue; };
+                    if self.trait_head(trait_ty) != Some(identity.clone())
+                        || self.trait_arguments(trait_ty) != Some(Vec::new())
+                        || self.disjoint_receiver(implementation.target, &receiver) { continue; }
+                    let node = &self.program.types[implementation.target];
+                    let a::Type::Path(path) = &node.kind else { continue; };
+                    if !plain_path(path) || !path.args.is_empty() || self.resolver.generic(node.span, &path.name) { continue; }
+                    if self.lookup(node.scope, path, node.span, Namespace::Type)? != (target.clone(), None) { continue; }
+                    for method in &implementation.methods {
+                        if !plan.dependencies.contains(method) { plan.dependencies.push(*method); }
                     }
-                    _ => return Err(self.boundary("generic bound has an unproved trait contract")),
                 }
             }
         }
-        if !function.generics.is_empty() { plan.structural = true; }
+        Ok(())
+    }
+    fn bound(&self, bound: usize, parameter: &str, plan: &mut Plan) -> Result<(), Failure> {
+        let node = &self.program.types[bound];
+        let a::Type::Path(path) = &node.kind else {
+            return Err(self.boundary("generic bound is not a plain trait path"));
+        };
+        if !path.args.is_empty() || self.program.relaxed_bounds.contains(&bound) {
+            return Err(self.boundary("applied or relaxed trait bound"));
+        }
+        match self.binding(node.scope, path, node.span, Namespace::Type, plan)? {
+            None if matches!(&plan.lookups.last().unwrap().result,
+                Some((target, None)) if crate::generics::builtin_trait(target)) => {}
+            Some(a::Item::Trait(index)) => {
+                let declaration = &self.program.traits[index];
+                if !matches!(&plan.lookups.last().unwrap().result,
+                    Some((target, _)) if target == &crate::names::qualified(&declaration.module, &declaration.name)) {
+                    return Err(self.boundary("generic bound needs an exact trait declaration"));
+                }
+                self.trait_contract(index, plan)?;
+                let key = parameter.to_string();
+                let mut traits = plan.bound_traits.get(&key).cloned().unwrap_or(Vec::new());
+                if !traits.contains(&index) { traits.push(index); }
+                plan.bound_traits.insert(key, traits);
+            }
+            _ => return Err(self.boundary("generic bound has an unproved trait contract")),
+        }
+        Ok(())
+    }
+    // Ordinary bound methods precede known extension traits on a rigid
+    // parameter. Keep that rule; only unproved headers/receivers or recovery
+    // that could hide another implementation prevent the independent replay.
+    fn bound_dispatch(&self, name: &str) -> Result<(), Failure> {
+        if matches!(name, "clone" | "eq" | "ne" | "cmp" | "partial_cmp" | "lt" | "le" | "gt" | "ge") {
+            return Err(self.boundary("method selection needs additional trait or implementation contracts"));
+        }
+        for failure in self.failures {
+            if failure.coherence { return Err(self.refused_coherence(failure)); }
+        }
+        for implementation in &self.program.impls {
+            match self.abstract_impl_target(implementation.target) {
+                Some(false) => continue,
+                Some(true) => {}
+                None => return Err(self.competing(implementation)),
+            }
+            let Some(trait_ty) = implementation.trait_ty else {
+                if implementation.methods.iter().any(|method| self.program.functions[*method].name == name) {
+                    return Err(self.competing(implementation));
+                }
+                continue;
+            };
+            match self.trait_head(trait_ty) {
+                Some(TraitIdentity::Declared(_)) => {}
+                Some(TraitIdentity::Builtin(_)) => {
+                    if implementation.methods.iter().any(|method| self.program.functions[*method].name == name) {
+                        return Err(self.competing(implementation));
+                    }
+                }
+                _ => return Err(self.competing(implementation)),
+            }
+        }
+        Ok(())
+    }
+    fn abstract_impl_target(&self, mut target: usize) -> Option<bool> {
+        while let a::Type::Ref { inner, .. } = &self.program.types[target].kind { target = *inner; }
+        let node = &self.program.types[target];
+        match &node.kind {
+            a::Type::Tuple(_) | a::Type::Slice(_) | a::Type::Array { .. }
+            | a::Type::Never | a::Type::Function { .. } => Some(false),
+            a::Type::Path(path) if plain_path(path) => {
+                if self.resolver.generic(node.span, &path.name) {
+                    return if path.args.is_empty() { Some(true) } else { None };
+                }
+                match self.lookup(node.scope, path, node.span, Namespace::Type) {
+                    Ok((target, Some(a::Item::Struct(index)))) => {
+                        let declaration = &self.program.structs[index];
+                        if target == crate::names::qualified(&declaration.module, &declaration.name) { Some(false) } else { None }
+                    }
+                    Ok((target, Some(a::Item::Enum(index)))) => {
+                        let declaration = &self.program.enums[index];
+                        if target == crate::names::qualified(&declaration.module, &declaration.name) { Some(false) } else { None }
+                    }
+                    Ok((target, None)) if crate::resolve::intrinsic_type_name(&target) => Some(false),
+                    _ => None,
+                }
+            }
+            _ => None,
+        }
+    }
+    fn trait_owners(&self, mut pending: Vec<usize>) -> Option<BTreeSet<usize>> {
+        let mut seen = BTreeSet::new();
+        while let Some(owner) = pending.pop() {
+            if !seen.insert(owner) { continue; }
+            for bound in &self.program.traits[owner].bounds {
+                match self.trait_head(*bound) {
+                    Some(TraitIdentity::Declared(parent)) => pending.push(parent),
+                    Some(TraitIdentity::Builtin(_)) => {}
+                    _ => return None,
+                }
+            }
+        }
+        Some(seen)
+    }
+    fn bound_member(&self, parameter: &str, name: &str, associated: bool, plan: &Plan) -> bool {
+        let Some(owners) = plan.bound_traits.get(&parameter.to_string()) else { return false; };
+        let Some(owners) = self.trait_owners(owners.clone()) else { return false; };
+        for owner in owners {
+            let declaration = &self.program.traits[owner];
+            if associated {
+                if declaration.associated.iter().any(|item| item.name == name) { return true; }
+            } else if declaration.methods.iter().any(|method| self.program.functions[*method].name == name) {
+                return true;
+            }
+        }
+        false
+    }
+    fn associated_type(&self, name: &str, plan: &Plan) -> bool {
+        let Some(at) = name.find("::") else { return false; };
+        self.bound_member(&name[..at], &name[at + 2usize..], true, plan)
+    }
+    fn parameter_local(&self, parameter: &a::Param, locals: &mut Locals, plan: &Plan) {
+        locals.insert(parameter.name.clone());
+        let mut ty = parameter.ty;
+        while let a::Type::Ref { inner, .. } = &self.program.types[ty].kind { ty = *inner; }
+        if let a::Type::Path(path) = &self.program.types[ty].kind {
+            if plain_path(path) && path.args.is_empty() && plan.bound_traits.contains_key(&path.name) {
+                locals.receivers.insert(parameter.name.clone(), path.name.clone());
+            }
+        }
+    }
+    // Select the complete authored declaration, including every required
+    // signature and every default body. Recursion only deduplicates source;
+    // ordinary generic and IR checking still validate the whole selected graph.
+    fn trait_contract(&self, owner: usize, plan: &mut Plan) -> Result<(), Failure> {
+        if !plan.contracts.insert(owner) { return Ok(()); }
+        let declaration = &self.program.traits[owner];
+        if self.program.functions.iter().any(|function| contains(function.span, declaration.span))
+            || declaration.methods.iter().any(|method| self.program.macro_expansions.iter()
+                .any(|origin| origin.functions.contains(method))
+                || self.program.macro_invocations.iter()
+                    .any(|call| contains(call.span, self.program.functions[*method].span))) {
+            return Err(self.boundary("method ownership and coherence"));
+        }
+        let item = a::Item::Trait(owner);
+        self.declaration(item, &declaration.module, &declaration.name, declaration.span, plan)?;
+        let scope = self.declaration_scope(&declaration.module)?;
+        let trace = self.observe(scope, &declaration.name, declaration.span, Namespace::Type, false)?;
+        if !matches!(&trace.result, Some((_, Some(a::Item::Trait(found)))) if *found == owner) {
+            return Err(self.boundary("method ownership and coherence"));
+        }
+        self.record_imports(&trace.reads, plan)?;
+        plan.lookups.push(Lookup { span: declaration.span, namespace: Namespace::Type,
+            written: declaration.name.clone(), result: trace.result, reads: trace.reads,
+            import_site: None, pattern_site: false, block_site: None, declaration_site: Some(owner) });
+        if !declaration.generics.is_empty() || !declaration.predicates.is_empty()
+            || !declaration.constants.is_empty()
+            || self.program.macro_expansions.iter().any(|origin| origin.items.contains(&item)) {
+            return Err(self.boundary("trait declaration needs additional contracts"));
+        }
+        let saved_parameters = plan.parameters.clone();
+        let saved_bounds = plan.bound_traits.clone();
+        let saved_receiver = plan.receiver;
+        let saved_body_owner = plan.trait_owner;
+        plan.parameters = vec!["Self".to_string()];
+        plan.bound_traits.clear();
+        plan.bound_traits.insert("Self".to_string(), vec![owner]);
+        plan.receiver = None;
+        plan.trait_owner = None;
+        for bound in &declaration.bounds { self.bound(*bound, "Self", plan)?; }
+        for associated in &declaration.associated {
+            if !associated.generics.is_empty() || !associated.predicates.is_empty() || associated.value.is_some() {
+                return Err(self.boundary("associated trait declaration needs additional contracts"));
+            }
+            for bound in &associated.bounds {
+                self.bound(*bound, &format!("Self::{}", associated.name), plan)?;
+            }
+        }
+        let owner_bounds = plan.bound_traits.clone();
+        // Keep the earlier trait-input attribute boundary: this selector does
+        // not independently classify metadata on a required/default method.
+        for index in &declaration.methods {
+            let function = &self.program.functions[*index];
+            if function.module != declaration.module || !contains(declaration.span, attributed_span(function.span, &function.attrs))
+                || function.const_qualified || !function.attrs.is_empty() {
+                return Err(self.boundary("trait method needs additional declaration evidence"));
+            }
+            plan.parameters = vec!["Self".to_string()];
+            plan.bound_traits = owner_bounds.clone();
+            self.parameters(function, plan)?;
+            self.expansions(function, plan)?;
+            let mut locals = Locals::default();
+            for (offset, parameter) in function.params.iter().enumerate() {
+                self.ty(parameter.ty, plan)?;
+                let patterns = self.program.function_patterns.get(index).cloned().unwrap_or(Vec::new());
+                let mut pattern = None;
+                for (position, candidate) in patterns { if position == offset { pattern = Some(candidate); } }
+                if let Some(pattern) = pattern { self.pattern(pattern, &mut locals, plan)?; }
+                else { self.parameter_local(parameter, &mut locals, plan); }
+            }
+            self.ty(function.result, plan)?;
+            if let Some(body) = function.body { self.block(body, &locals, plan)?; }
+        }
+        plan.parameters = saved_parameters;
+        plan.bound_traits = saved_bounds;
+        plan.receiver = saved_receiver;
+        plan.trait_owner = saved_body_owner;
+        plan.structural = true;
         Ok(())
     }
     fn declaration(&self, item: a::Item, module: &str, name: &str, span: a::Span,
@@ -701,6 +1004,12 @@ impl<'a> Inspector<'a> {
             return Err(self.boundary("trait application needs closed scalar arguments"));
         };
         for argument in &path.args { self.ty(*argument, plan)?; }
+        if let TraitIdentity::Declared(index) = &identity {
+            if arguments.is_empty() && self.program.traits[*index].generics.is_empty() {
+                self.trait_contract(*index, plan)?;
+                return Ok((identity.clone(), arguments));
+            }
+        }
         match &identity {
             TraitIdentity::Builtin(name) if name == "Drop" && arguments.is_empty() => {}
             TraitIdentity::Declared(index) => {
@@ -1067,7 +1376,7 @@ impl<'a> Inspector<'a> {
         self.record_imports(&trace.reads, plan)?;
         plan.lookups.push(Lookup { span: declaration.span, namespace: Namespace::Type,
             written: declaration.name.clone(), result: trace.result, reads: trace.reads,
-            import_site: None, pattern_site: false, block_site: None });
+            import_site: None, pattern_site: false, block_site: None, declaration_site: Some(owner) });
         // Authenticate the ordinary Self binding only at the borrowed receiver.
         // Removing it immediately keeps Self out of every other type input.
         plan.parameters.push("Self".to_string());
@@ -1088,8 +1397,14 @@ impl<'a> Inspector<'a> {
         match self.function_plan(index, trait_owner) {
             Ok(plan) => Ok(plan),
             Err(failure) => {
-                if trait_owner.is_some() { Err(self.boundary("method ownership and coherence")) }
-                else { Err(failure) }
+                if let Some(owner) = trait_owner {
+                    let mut plan = Plan::default();
+                    if self.trait_contract(owner, &mut plan).is_err() {
+                        return Err(self.boundary("method ownership and coherence"));
+                    }
+                    plan.contract_root = Some(owner);
+                    Ok(plan)
+                } else { Err(failure) }
             }
         }
     }
@@ -1135,7 +1450,7 @@ impl<'a> Inspector<'a> {
             self.ty(param.ty, &mut plan)?;
             plan.parameters.pop();
         }
-        let mut locals = BTreeSet::new();
+        let mut locals = Locals::default();
         let borrowed_receiver = nominal || plan.trait_owner.is_some();
         for (offset, parameter) in f.params.iter().enumerate() {
             if !borrowed_receiver || offset != 0usize { self.ty(parameter.ty, &mut plan)?; }
@@ -1143,7 +1458,7 @@ impl<'a> Inspector<'a> {
             let mut pattern = None;
             for (position, candidate) in patterns { if position == offset { pattern = Some(candidate); } }
             if let Some(pattern) = pattern { self.pattern(pattern, &mut locals, &mut plan)?; }
-            else { locals.insert(parameter.name.clone()); }
+            else { self.parameter_local(parameter, &mut locals, &plan); }
         }
         self.ty(f.result, &mut plan)?;
         let Some(body) = f.body else { return Err(self.boundary("function body is absent")); };
@@ -1221,7 +1536,7 @@ fn closure(root: usize, plans: &[Option<Plan>], failures: &[Option<Failure>],
     while let Some((index, dependency)) = pending.pop() {
         // A universal default-body fact supplies no concrete trait call contract.
         // Test edges before deduplication so recursive calls cannot reuse a root.
-        if dependency && plans[index].as_ref().is_some_and(|plan| plan.trait_owner.is_some()) {
+        if dependency && plans[index].as_ref().is_some_and(|plan| plan.trait_owner.is_some() || plan.contract_root.is_some()) {
             return Err(complete_context(first, "method ownership and coherence"));
         }
         if !seen.insert(index) { continue; }
@@ -1318,8 +1633,12 @@ fn replay_item(source: &SourceReport, original: &a::Program, projected: &mut a::
             projected.traits[id].public = value.public;
             replay_members(original, projected, before, &value.methods, source_indices, true)?;
         }
-        (a::Item::Constant(original_id), a::Item::Constant(id)) =>
-            projected.constants[id].public = original.constants[original_id].public,
+        (a::Item::Constant(original_id), a::Item::Constant(id)) => {
+            if projected.functions.len() != before {
+                return Err("constant replay introduced an unselected function declaration".to_string());
+            }
+            projected.constants[id].public = original.constants[original_id].public;
+        },
         _ => return Err("authored declaration kind changed during replay".to_string()),
     }
     projected.items.push(expected);
@@ -1663,6 +1982,8 @@ fn replay(source: &SourceReport, original: &a::Program, selected: &[usize],
     let mut implementations = BTreeSet::new();
     let mut trait_owners: BTreeSet<usize> = BTreeSet::new();
     for index in selected {
+        // A complete trait replay already supplied its required/default methods.
+        if source_indices.contains(index) { continue; }
         let f = &original.functions[*index];
         let before = projected.functions.len();
         let owner = plans[*index].as_ref().unwrap().implementation;
@@ -1717,7 +2038,7 @@ fn replay(source: &SourceReport, original: &a::Program, selected: &[usize],
     for index in selected {
         let plan = plans[*index].as_ref().unwrap();
         for lookup in &plan.lookups {
-            if let Some(owner) = plan.trait_owner {
+            if let Some(owner) = lookup.declaration_site {
                 let declaration = &original.traits[owner];
                 if lookup.namespace == Namespace::Type && lookup.span == declaration.span
                     && lookup.written == declaration.name && lookup.import_site.is_none()
@@ -2041,7 +2362,8 @@ pub fn analyze(source: &SourceReport) -> Report {
         // Only a completed universal default-body check adds a new fact.
         // Failed attempts retain the original owner refusal and dependency list;
         // they provide neither a trait declaration nor a concrete call contract.
-        if record.status != "checked" && plans[index].as_ref().is_some_and(|plan| plan.trait_owner.is_some()) {
+        if record.status != "checked" && plans[index].as_ref().is_some_and(|plan|
+            plan.trait_owner.is_some() || plan.contract_root.is_some()) {
             record.status = "blocked".to_string();
             record.failure = Some(complete_context(&first, "method ownership and coherence"));
             record.dependencies.clear();
