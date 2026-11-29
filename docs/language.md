@@ -1663,8 +1663,9 @@ Nominal division, shifts, `+=` and indexing remain blocked pending selection
 of their declared contracts.
 Associated constant value references remain blocked until the original member
 binding can be authenticated; complete unused literal constants still replay.
-Generated nominal owners and derives which introduce additional functions remain
-boundaries; existing non-generating derives are replayed with their exact source.
+Nominals produced by macros and declarations nested inside functions remain
+boundaries. Compiler-owned derives retain their complete generated members as
+described below.
 
 Replay authenticates declaration owners, enum and alias identities, constructors,
 variant/struct patterns, selected imports and complete implementation extents
@@ -1677,6 +1678,59 @@ The focused `tools/partial-nominal-test.sh` suite exercises admitted and poisone
 closures, both execution engines, publication/edit refusals and independent
 report mutations. Its required route has a five-minute watchdog; the optional
 Rust comparison remains in `witness/check.sh`.
+
+##### Compiler-owned derives
+
+An authored struct or enum can retain the derives already implemented by the
+ordinary compiler during complete nominal replay. This adds no new derive
+semantics or independent type checker.
+
+| Derives | Replayed declaration |
+| --- | --- |
+| Copy, Clone, PartialEq, Eq, PartialOrd, Ord | Exact original attributes and complete nominal fields, with ordinary structural and generic validation. These derives introduce no source methods. |
+| Debug, Hash | Complete parser-generated implementation and method for a struct or enum, together with the original declaration and every field/variant input. |
+| Default | Complete parser-generated implementation and method for a struct. Enum Default remains an ordinary compiler refusal. |
+
+The selector identifies only the expected parser-owned implementation and its
+single generated method. It verifies the original request, owner, module,
+method name and source anchor; duplicate or unrecognized generated owners
+refuse. Exact attributed-source replay must reproduce the complete implementation
+and method population in parser order. Every generated function is mapped back
+to its original declaration identity. Default and Debug retain the nominal
+anchor; Hash retains its requesting attribute anchor, including when siblings
+share a source location. After resolution, the independent source-origin
+validators authenticate generated bodies, qualified calls, fields and variant
+order again. Ordinary generic checking and the IR checker remain authoritative.
+
+Generated standard paths retain their original canonical library bindings and
+lexical lookup traces, including selected imports. Those traces must match after
+replay; dropping a shadowing standard namespace cannot change the selected
+meaning. The derive closure reparses the complete already-loaded library support
+from exact source extents and preserves its function identities and imports.
+This support is parsed once for the report and cloned for each derived closure;
+all replayed library bodies undergo the ordinary item checker. It obtains no new
+source files or ambient authority. User field and container selection retains
+its existing complete-source boundaries.
+
+Poisoned or unknown fields, invalid field trait premises, unsupported/custom or
+duplicate derives, macro-generated or nested nominal owners, refused declaration
+producers and refused library support remain blocked. Applicable authored derive
+competitors and unproved source implementations affecting field or library helper
+providers also remain boundaries. A distinct direct source nominal can prove
+irrelevance; aliases and unknown targets cannot. Unrelated declared traits retain
+the ordinary lookup rules. Concrete declared-trait calls still require their
+existing implicit trait-scope evidence.
+
+A complete generated method or an existing supported consumer can receive an
+independent checked item fact. Every generated method enters the ordinary
+selection dependency graph, and earlier completed item records keep their exact
+objects. Refused roots still cannot execute, publish IR/native output or accept
+checked edits. The focused `tools/nominal-derive-test.sh` suite covers both engines,
+shared anchors, generic and enum consumers, original refusal preservation,
+negative provider controls and independent report mutations. Its required gate
+route has a five-minute watchdog; the optional Rust matrix is in
+`witness/check.sh`. Verification and paired-census results belong to the
+[local nominal-derive report](/home/coder/.local/state/crew-m3/reports/lkjscript-nominal-derive/report.md).
 
 #### Complete plain trait contracts
 

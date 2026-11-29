@@ -2,6 +2,7 @@
 //! A recovered arena is never admitted. Independently complete item closures
 //! are replayed from the exact loaded text and checked normally.
 mod blockers;
+mod derives;
 use crate::ast as a;
 use crate::diagnostics::Recovery;
 use crate::generics::TraitIdentity;
@@ -76,6 +77,7 @@ struct Plan {
     nominal_attempt: bool,
     nominals: Vec<a::Item>,
     complete_impls: BTreeSet<usize>,
+    derived_impls: BTreeSet<usize>,
     nominal_self: Option<a::Item>,
 }
 struct Record {
@@ -1206,14 +1208,16 @@ impl<'a> Inspector<'a> {
         plan.nominal_attempt = true;
         if plan.nominals.contains(&item) { return Ok(()); }
         let (module, name, span, generics, predicates, attrs) = self.nominal_parts(item)?;
-        if self.program.functions.iter().any(|function| contains(function.span, span))
+        let derived = derives::entries(self.program, item).map_err(|reason: String| self.boundary(&reason))?;
+        if self.program.functions.iter().enumerate().any(|(index, function)| contains(function.span, span)
+            && !derived.iter().any(|entry| entry.function == index))
             || self.program.macro_expansions.iter().any(|origin| origin.items.contains(&item))
             || self.program.macro_invocations.iter().any(|call| contains(call.span, span)) {
             return Err(self.boundary("nominal declaration has a nested or generated owner"));
         }
         for attr in &attrs {
             if attr.name == "derive" && attr.args.iter().all(|name| matches!(name.as_str(),
-                "Copy" | "Clone" | "PartialEq" | "Eq" | "PartialOrd" | "Ord")) { continue; }
+                "Copy" | "Clone" | "PartialEq" | "Eq" | "PartialOrd" | "Ord" | "Default" | "Debug" | "Hash")) { continue; }
             if !matches!(attr.name.as_str(), "cfg" | "allow" | "doc" | "deprecated" | "rustfmt::skip" | "repr") {
                 return Err(self.boundary("nominal attribute needs additional generated declaration evidence"));
             }
@@ -1230,6 +1234,13 @@ impl<'a> Inspector<'a> {
             result: trace.result, reads: trace.reads, import_site: None, pattern_site: false,
             block_site: None, declaration_site: Some(item) });
         plan.nominals.push(item);
+        if !derived.is_empty() {
+            self.derive_bindings(item, plan)?;
+            for entry in &derived {
+                plan.derived_impls.insert(entry.owner);
+                if !plan.dependencies.contains(&entry.function) { plan.dependencies.push(entry.function); }
+            }
+        }
         let saved_parameters = plan.parameters.clone();
         let saved_bounds = plan.bound_traits.clone();
         let saved_self = plan.nominal_self;
@@ -1278,6 +1289,10 @@ impl<'a> Inspector<'a> {
             }
             for (owner, implementation) in self.program.impls.iter().enumerate() {
                 if self.nominal_disjoint(implementation.target, item) { continue; }
+                if derived.iter().any(|entry| entry.owner == owner) { continue; }
+                if !derived.is_empty() && self.derive_competitor(owner, &derived) {
+                    return Err(self.boundary("nominal derive competes with an authored or unproved implementation"));
+                }
                 if let Some(trait_ty) = implementation.trait_ty {
                     match self.trait_head(trait_ty) {
                         // Known declared traits have no implicit field/drop role.
@@ -1293,6 +1308,7 @@ impl<'a> Inspector<'a> {
                 self.nominal_implementation(owner, plan)?;
             }
         }
+        if !plan.derived_impls.is_empty() { self.derive_support_coherence(plan)?; }
         plan.parameters = saved_parameters; plan.bound_traits = saved_bounds;
         plan.nominal_self = saved_self; plan.receiver = saved_receiver; plan.trait_owner = saved_trait;
         plan.structural = true;
@@ -1943,6 +1959,7 @@ impl<'a> Inspector<'a> {
         if self.program.traits.iter().any(|owner| owner.methods.contains(&index)) {
             return self.function(index);
         }
+        if let Some(plan) = self.derived_function(index)? { return Ok(plan); }
         self.function_plan_mode(index, None, true)
     }
     fn function_plan_mode(&self, index: usize, trait_owner: Option<usize>, nominal_mode: bool) -> Result<Plan, Failure> {
@@ -2187,14 +2204,15 @@ fn replay_item(source: &SourceReport, original: &a::Program, projected: &mut a::
                 return Err("receiver declaration changed during replay".to_string());
             }
             projected.structs[id].public = value.public;
+            derives::replay_members(original, projected, item, expected, before, source_indices)?;
         }
         (a::Item::Enum(original_id), a::Item::Enum(id)) => {
             let value = &original.enums[original_id];
-            if projected.enums[id].span != value.span || projected.enums[id].attrs != value.attrs
-                || projected.functions.len() != before {
-                return Err("enum declaration changed or introduced generated functions during replay".to_string());
+            if projected.enums[id].span != value.span || projected.enums[id].attrs != value.attrs {
+                return Err("enum declaration changed during replay".to_string());
             }
             projected.enums[id].public = value.public;
+            derives::replay_members(original, projected, item, expected, before, source_indices)?;
         }
         (a::Item::Alias(original_id), a::Item::Alias(id)) => {
             if projected.aliases[id].span != original.aliases[original_id].span || projected.functions.len() != before {
@@ -2510,16 +2528,24 @@ fn replay_trait_default(source: &SourceReport, original: &a::Program,
     Ok(members)
 }
 fn replay(source: &SourceReport, original: &a::Program, selected: &[usize],
-    plans: &[Option<Plan>]) -> Result<a::Program, String> {
-    let mut projected = a::Program::default();
+    plans: &[Option<Plan>], library: Option<&Result<derives::Support, String>>) -> Result<a::Program, String> {
+    let derived = selected.iter().any(|index| !plans[*index].as_ref().unwrap().derived_impls.is_empty());
+    let support = if derived {
+        match library {
+            Some(Ok(value)) => Some(value),
+            Some(Err(reason)) => return Err(reason.clone()),
+            None => return Err("nominal derive support is absent".to_string()),
+        }
+    } else { None };
+    let mut projected = support.map(|value| value.program.clone()).unwrap_or(a::Program::default());
     projected.configuration = original.configuration;
     projected.files = original.files.clone();
     projected.scopes = original.scopes.clone();
     projected.loaded_modules = original.loaded_modules.clone();
     let mut scopes = BTreeSet::new();
     let mut declarations = Vec::new();
-    let mut expansions = Vec::new();
-    let mut imports = BTreeSet::new();
+    let mut expansions = support.map(|value| value.expansions.clone()).unwrap_or(Vec::new());
+    let mut imports = support.map(|value| value.imports.clone()).unwrap_or(BTreeSet::new());
     let mut modules: Vec<String> = selected.iter().map(|index| original.functions[*index].module.clone()).collect();
     for index in selected {
         let plan = plans[*index].as_ref().unwrap();
@@ -2552,20 +2578,28 @@ fn replay(source: &SourceReport, original: &a::Program, selected: &[usize],
         while let Some(current) = scope { scopes.insert(current); scope = original.scopes[current].parent; }
     }
     for module in &original.modules {
-        if scopes.contains(&module.scope) {
+        if scopes.contains(&module.scope) && !projected.modules.iter().any(|value| value.scope == module.scope) {
             let mut module = module.clone(); module.items.clear(); module.external = false;
             let index = projected.modules.len();
             projected.modules.push(module); projected.items.push(a::Item::Module(index));
         }
     }
-    let mut source_indices = Vec::new();
-    for item in declarations { replay_item(source, original, &mut projected, item, &mut source_indices)?; }
-    replay_imports(source, original, &mut projected, &imports)?;
+    let mut source_indices = support.map(|value| value.functions.clone()).unwrap_or(Vec::new());
+    for item in declarations {
+        if support.is_some() && derives::library_item(original, item) { continue; }
+        replay_item(source, original, &mut projected, item, &mut source_indices)?;
+    }
+    let mut new_imports = BTreeSet::new();
+    for index in &imports {
+        if support.is_none_or(|value| !value.imports.contains(index)) { new_imports.insert(*index); }
+    }
+    replay_imports(source, original, &mut projected, &new_imports)?;
     replay_expansion_inputs(source, original, &mut projected, &expansions)?;
     let mut implementations = BTreeSet::new();
     for index in selected {
         for owner in &plans[*index].as_ref().unwrap().complete_impls {
             if !implementations.insert(*owner) { continue; }
+            if support.is_some() && library_scope(original, original.impls[*owner].span.file) { continue; }
             let before = projected.functions.len();
             let members = replay_implementation(source, &mut projected, &original.impls[*owner], selected, true)?;
             replay_members(original, &mut projected, before, &members, &mut source_indices, true)?;
@@ -2764,6 +2798,7 @@ fn replay(source: &SourceReport, original: &a::Program, selected: &[usize],
         }
     }
     drop(names);
+    if derived { crate::semantic::validate_replay_origins(&resolved)?; }
     Ok(resolved)
 }
 fn owns_problem(source: &SourceReport, span: a::Span, problem: &a::Diagnostic) -> bool {
@@ -2962,7 +2997,7 @@ fn analyze_mode(source: &SourceReport, measurement: bool) -> Report {
         let mut record = Record { function: index, status: "blocked".to_string(), failure: None, dependencies };
         match closure(index, &plans, &refused, &first) {
             Err(failure) => record.failure = Some(failure),
-            Ok(selected) => match replay(source, &program, &selected, &plans) {
+            Ok(selected) => match replay(source, &program, &selected, &plans, None) {
                 Err(reason) => record.failure = Some(complete_context(&first, &reason)),
                 Ok(projected) => match crate::frontend::check_item_replay(&projected) {
                     Ok(_) => record.status = "checked".to_string(),
@@ -3015,6 +3050,9 @@ fn analyze_mode(source: &SourceReport, measurement: bool) -> Report {
             Err(failure) => nominal_refused[index] = Some(failure),
         }
     }
+    let derive_library = if nominal_plans.iter().any(|plan| plan.as_ref().is_some_and(|plan| !plan.derived_impls.is_empty())) {
+        Some(derives::library(source, &program))
+    } else { None };
     for record_index in 0usize..records.len() {
         let record = &mut records[record_index];
         if record.status != "blocked" { continue; }
@@ -3026,7 +3064,7 @@ fn analyze_mode(source: &SourceReport, measurement: bool) -> Report {
                 .is_some_and(|plan| !plan.nominals.is_empty() || !plan.complete_impls.is_empty())) =>
                 Err((record.failure.as_ref().map(|failure: &Failure| -> String { failure.reason.clone() })
                     .unwrap_or("complete context required: no complete nominal closure".to_string()), false)),
-            Ok(selected) => match replay(source, &program, &selected, &nominal_plans) {
+            Ok(selected) => match replay(source, &program, &selected, &nominal_plans, derive_library.as_ref()) {
                 Err(reason) => Err((format!("complete context required: {reason}"), true)),
                 Ok(projected) => crate::frontend::check_item_replay(&projected)
                     .map_err(|problem: a::Diagnostic| -> (String, bool) { (format!("complete context required: nominal replay validation refused: {} {}", problem.code, problem.message), true) }),

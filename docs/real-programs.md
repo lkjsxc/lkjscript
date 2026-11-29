@@ -2879,7 +2879,9 @@ explicit authority design rather than a module-name exception.
 
 ## Complete nominal replay in refused roots
 
-Complete authored structs, enums and aliases, their supported generic and lifetime inputs, and complete inherent members now replay through the ordinary compiler. Scoped source identity selects fields and concrete calls; ordinary generic, coherence and independent IR validation remain the semantic authority. Existing checked and rejected records keep the earlier path.
+This section records the historical partial-nominal checkpoint. Its tables and timings precede the [compiler-owned derive follow-up](#compiler-owned-derives-in-refused-roots) below; they are not measurements of the derive candidate.
+
+Complete authored structs, enums and aliases, their supported generic and lifetime inputs, and complete inherent members replay through the ordinary compiler. Scoped source identity selects fields and concrete calls; ordinary generic, coherence and independent IR validation remain the semantic authority. Existing checked and rejected records keep the earlier path.
 
 The paired ten-report census against the accepted trait-contract baseline admits **zero additional rows**. All 7,256 ordered identities, all 60 prior checked raw objects, all ten ordinary diagnostic streams (4,900 records), and all 5,471 raw tombstones remain exact. The result stays 60 checked, 7,196 blocked and zero rejected. Exactly 1,328 blocked objects change only their reason text; no cause or dependency array changes. The other 5,868 blocked objects remain byte-identical.
 
@@ -2957,10 +2959,48 @@ The blocker observer passes 22 raw ordinary/flag-off/flag-on controls with the v
 
 1. **Authenticate compiler-known container dependencies.** Twenty new singleton observations are ten Sōzu HTTP response helpers across both modes. `sozu-lib-off::./lib/src/protocol/kawa_h1/answers.lkj@345:1` (`default_301`) returns `String::from(...)`; its witness reaches the frozen source `String` declaration and the `Vec<u8>` field. Establish that exact container/library closure before claiming an admission, coordinating any library work with its owner.
 
-2. **Carry derive provenance through nominal replay.** `nom-off::./src/error.lkj@319:5` (`error::error_to_u32`) reaches the nested/generated-owner boundary on the authored `ErrorKind` enum with Debug/PartialEq/Eq/Hash/Clone/Copy derives. Preserve complete generated members and original declaration identities.
+2. **Carry derive provenance through nominal replay.** At this checkpoint, `nom-off::./src/error.lkj@319:5` (`error::error_to_u32`) reaches the nested/generated-owner boundary on the authored `ErrorKind` enum with Debug/PartialEq/Eq/Hash/Clone/Copy derives. This selected the [follow-up below](#compiler-owned-derives-in-refused-roots), preserving complete generated members and original declaration identities.
 
 3. **Inspect one applied associated-binding contract.** `$macro_provider0::state::diff_map` at `sozu-bin-off::./command/src/state.lkj@1405:1` now has the generic-or-qualified-selection boundary. Its `Iterator<Item = (K, &'a V)>` bounds and `DiffMap` result give a concrete follow-up. The function appears in both Sōzu roots and modes, producing four observations.
 
 4. **Prove a narrow coherence footprint before reducing poison.** `dom-off::./providers/html5ever-0.39.0/src/util/str.lkj@20:12` (`lower_ascii_letter`) is a character match returning `Option<char>`, with a sole observed coherence refusal carrying `std::cell::Ref` provenance. Inspect the exact selected operations and retained producer before changing that boundary.
 
 Accepted evidence: `/home/coder/.local/state/crew-m3/reports/lkjscript-partial-nominal/census/accepted-after/acceptance.json`. It authenticates identical before/after source, input, provider and library manifests; raw flag-off/on parity; preserved ordinary records; and exact row-level cause movement. The early `trial-1` capture failed its source-stability guard and is excluded from acceptance.
+
+## Compiler-owned derives in refused roots
+
+The [derive replay contract](language.md#compiler-owned-derives) retains complete
+ordinary Debug/Hash implementations on authored structs/enums and Default on
+structs, alongside the existing Copy/Clone/equality/ordering derives. Original
+and replayed generated members have an exact identity mapping. Their canonical
+standard-path lookup traces are compared, and independent source-origin
+validation follows resolution. The complete loaded library support is reparsed
+from exact source extents, preserving its declarations, imports and function
+identities; the ordinary item checker validates all selected source and library
+bodies. This does not expand the inspector's unrelated container/type surface.
+
+Unsupported/custom derives, duplicate requests, invalid or unknown field
+premises, poisoned bindings, nested or macro-generated owners, refused producers
+and competing or unproved helper providers retain exact boundaries. Generated
+methods become ordinary dependency members, while the existing completed item
+facts and whole-source execution/publication/edit refusals remain protected.
+
+The targeted nom `error::error_to_u32` probe now proceeds beyond the
+nested/generated-owner boundary on `ErrorKind` and reaches retained source
+coherence. This is boundary movement, not a newly checked row. Its unchanged
+full-root admission must be counted only in the paired census against the locally
+rebuilt `3e7abc893` baseline, using the authenticated input trees. The historical
+partial-nominal counts above are not a substitute for that measurement.
+
+Stored-seed bootstrap reaches the byte-identical fixed point in 247.06 s. The
+20-case focused suite passes 40 exact inventories, 160 execution/publication
+refusals, eight refused edits, 48 native/interpreter source/IR values and eight
+independent report mutations. Optional Rust opt0/opt3 across both debug modes
+agrees on 24 values and 16 type/coherence refusals; the combined suite takes
+204.77 s. Paired census results and handoff outcomes are recorded in the local
+report linked below. The required
+`nominal-derive` suite is wired into `tools/check.sh` and
+`tools/handoff-check.sh` with a 300-second watchdog; the Rust matrix remains in
+`witness/check.sh`. Lead owns the full integration gate. Exact results, per-root
+census wall times, required-suite time and measured next-step rankings belong to the
+[local nominal-derive report](/home/coder/.local/state/crew-m3/reports/lkjscript-nominal-derive/report.md).

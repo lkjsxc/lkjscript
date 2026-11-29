@@ -1466,3 +1466,11 @@ fn generated_expression_owned(catalog: &mut Catalog, files: &[SourceText], progr
     }
     Ok(())
 }
+
+/// Authenticate generated source after a complete isolated declaration replay.
+pub(crate) fn validate_replay_origins(program: &crate::ast::Program) -> Result<(), String> {
+    let resolver = crate::resolve::Resolver::new(program)
+        .map_err(|problem: crate::ast::Diagnostic| -> String { problem.message })?;
+    origins::collect(program, &resolver)?;
+    Ok(())
+}
