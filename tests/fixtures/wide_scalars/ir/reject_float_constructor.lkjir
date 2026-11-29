@@ -1,6 +1,6 @@
 lkjscript-ir 1
 # expect: reject E_TYPE
-# exact: $SOURCE:15:1: E_TYPE float destination is not f64
+# exact: $SOURCE:15:1: E_TYPE float destination is not f64 or f32
 type "()" unit
 type bool bool
 type i32 int 32 signed

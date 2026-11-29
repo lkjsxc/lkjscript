@@ -126,7 +126,7 @@ fn source_type(
                     pending.push(path.args[0usize]);
                 } else if !path.args.is_empty() || !(matches!(path.name.as_str(),
                     "bool" | "char" | "str" | "i8" | "i16" | "i32" | "i64"
-                    | "u8" | "u16" | "u32" | "u64" | "isize" | "usize" | "f64")
+                    | "u8" | "u16" | "u32" | "u64" | "isize" | "usize" | "f32" | "f64")
                     || (path.name == "Self" && nominal_self.is_some())) {
                     return Err(refusal(node.span, "container type has an unproved symbolic requirement"));
                 }
@@ -211,7 +211,7 @@ fn concrete_types(
         }
         match &program.types[ty].kind {
             ir::TypeKind::Unit | ir::TypeKind::Bool | ir::TypeKind::Char
-            | ir::TypeKind::Int { .. } | ir::TypeKind::F64 | ir::TypeKind::Str => {}
+            | ir::TypeKind::Int { .. } | ir::TypeKind::F32 | ir::TypeKind::F64 | ir::TypeKind::Str => {}
             ir::TypeKind::Ref { inner, .. } => pending.push(*inner),
             ir::TypeKind::Vec { inner } | ir::TypeKind::Slice { inner, .. } => {
                 if !byte_type(program, *inner) {
@@ -252,7 +252,7 @@ fn cleanup(
         }
         match &program.types[ty].kind {
             ir::TypeKind::Unit | ir::TypeKind::Bool | ir::TypeKind::Char
-            | ir::TypeKind::Int { .. } | ir::TypeKind::F64 | ir::TypeKind::Ref { .. } => {}
+            | ir::TypeKind::Int { .. } | ir::TypeKind::F32 | ir::TypeKind::F64 | ir::TypeKind::Ref { .. } => {}
             ir::TypeKind::Vec { inner } if byte_type(program, *inner) => {}
             ir::TypeKind::Struct { fields, .. } if evidence.tuples.contains(&ty) => {
                 for field in fields { pending.push(field.ty); }
@@ -287,7 +287,7 @@ fn literal_text_path(source: &a::Program, evidence: &Evidence, owner: usize, exp
 
 fn primitive_type(program: &ir::Program, evidence: &Evidence, ty: usize) -> bool {
     !evidence.nominals.contains_key(&ty) && matches!(program.types[ty].kind,
-        ir::TypeKind::Bool | ir::TypeKind::Char | ir::TypeKind::Int { .. } | ir::TypeKind::F64)
+        ir::TypeKind::Bool | ir::TypeKind::Char | ir::TypeKind::Int { .. } | ir::TypeKind::F32 | ir::TypeKind::F64)
 }
 
 fn base_type(program: &ir::Program, mut ty: usize) -> usize {

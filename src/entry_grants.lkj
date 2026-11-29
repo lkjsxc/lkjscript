@@ -13,7 +13,7 @@ fn valid_name(name: &str) -> bool {
 pub fn validate(program: &Program, entry: usize) -> Result<(), String> {
     let function = program.functions.get(entry).ok_or_else(|| problem("unknown entry function"))?;
     let result = program.types.get(function.result).ok_or_else(|| problem("entry result type is missing"))?;
-    if !matches!(result.kind, TypeKind::Unit | TypeKind::Bool | TypeKind::Char | TypeKind::Int { .. } | TypeKind::F64) {
+    if !matches!(result.kind, TypeKind::Unit | TypeKind::Bool | TypeKind::Char | TypeKind::Int { .. } | TypeKind::F32 | TypeKind::F64) {
         return Err(problem("host entry result must be unit or a scalar"));
     }
     if function.params > function.locals.len() { return Err(problem("entry parameters are missing")); }

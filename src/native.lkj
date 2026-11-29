@@ -1783,7 +1783,7 @@ fn scalar_entry(kind: &TypeKind) -> bool {
 
     matches!(
         kind,
-        TypeKind::Unit | TypeKind::Bool | TypeKind::Char | TypeKind::Int { .. } | TypeKind::F64
+        TypeKind::Unit | TypeKind::Bool | TypeKind::Char | TypeKind::Int { .. } | TypeKind::F32 | TypeKind::F64
     )
 }
 fn argument_fits(kind: &TypeKind, value: u64) -> bool {
@@ -1800,7 +1800,7 @@ fn argument_fits(kind: &TypeKind, value: u64) -> bool {
                 value < (1u64 << *bits)
             }
         }
-        TypeKind::F64 => true,
+        TypeKind::F32 | TypeKind::F64 => true,
         _ => false,
     }
 }

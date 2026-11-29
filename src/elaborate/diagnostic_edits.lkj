@@ -101,6 +101,7 @@ impl Builder<'_, '_> {
             ir::TypeKind::Bool => Some("bool".to_string()),
             ir::TypeKind::Char => Some("char".to_string()),
             ir::TypeKind::Int { .. } => Some(self.compiler.types[ty].name.clone()),
+            ir::TypeKind::F32 => Some("f32".to_string()),
             ir::TypeKind::F64 => Some("f64".to_string()),
             _ => None,
         }
@@ -257,6 +258,7 @@ impl Builder<'_, '_> {
         let Some(annotation) = self.primitive_edit_type(inner) else { return problem; };
         let value = match self.compiler.types[inner].kind {
             ir::TypeKind::Int { .. } => format!("0{annotation}"),
+            ir::TypeKind::F32 => "0.0f32".to_string(),
             ir::TypeKind::F64 => "0.0f64".to_string(),
             ir::TypeKind::Bool => "false".to_string(),
             ir::TypeKind::Char => "'\\0'".to_string(),
@@ -307,7 +309,7 @@ impl Builder<'_, '_> {
         let Some(annotation) = self.primitive_edit_type(ty) else { return problem; };
         let value = match (&self.compiler.types[ty].kind, &self.compiler.source.exprs[constant.value].kind) {
             (ir::TypeKind::Int { .. }, a::Expr::Int(text))
-            | (ir::TypeKind::F64, a::Expr::Float(text)) => text.clone(),
+            | (ir::TypeKind::F32 | ir::TypeKind::F64, a::Expr::Float(text)) => text.clone(),
             (ir::TypeKind::Bool, a::Expr::Bool(value)) => {
                 if *value { "true".to_string() } else { "false".to_string() }
             },

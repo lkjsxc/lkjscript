@@ -1,3 +1,0 @@
-// exact: $SOURCE:2:17: E_NAME unresolved name f32
-pub fn probe()->f32 { 1.0f32 }
-// rust-accept: yes

@@ -117,7 +117,7 @@ impl Infer<'_, '_> {
                                     path.name.as_str(),
                                     "bool"
                                         | "char"
-                                        | "f64"
+                                        | "f32" | "f64"
                                         | "str"
                                         | "World"
                                         | "Arguments"

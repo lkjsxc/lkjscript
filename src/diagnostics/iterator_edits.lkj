@@ -23,7 +23,7 @@ fn concrete(program: &a::Program, root: usize) -> bool {
                 if let Some(declaration) = path.declaration {
                     if matches!(program.declarations[declaration].item, Item::Alias(_)) { return false; }
                 } else if !matches!(path.name.as_str(), "bool" | "char" | "u8" | "u16" | "u32" | "u64" | "u128"
-                    | "usize" | "i8" | "i16" | "i32" | "i64" | "i128" | "isize" | "f64" | "Vec" | "Box"
+                    | "usize" | "i8" | "i16" | "i32" | "i64" | "i128" | "isize" | "f32" | "f64" | "Vec" | "Box"
                     | "World" | "Stdout" | "Stdin" | "Stderr" | "Directory" | "File" | "Process"
                     | "Clock" | "Child" | "Listener" | "Connector" | "TcpPort" | "TemporaryFiles" | "Readiness") { return false; }
             }

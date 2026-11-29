@@ -624,6 +624,10 @@ pub fn read(text: &str) -> Result<Program> {
                         exact(&words, 3, line)?;
                         TypeKind::Char
                     }
+                    "f32" => {
+                        exact(&words, 3, line)?;
+                        TypeKind::F32
+                    }
                     "f64" => {
                         exact(&words, 3, line)?;
                         TypeKind::F64
@@ -1026,6 +1030,7 @@ pub fn write(program: &Program) -> String {
             TypeKind::Unit => text.push_str("unit"),
             TypeKind::Bool => text.push_str("bool"),
             TypeKind::Char => text.push_str("char"),
+            TypeKind::F32 => text.push_str("f32"),
             TypeKind::F64 => text.push_str("f64"),
             TypeKind::Function { params, result } => {
                 text.push_str(&format!("function {result}"));

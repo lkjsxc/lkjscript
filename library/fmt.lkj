@@ -1351,3 +1351,164 @@ impl<T: Debug> Debug for crate::BTreeSet<T> {
         set.finish()
     }
 }
+
+// Binary32 midpoint comparisons use integers up to 155 bits. The low limb
+// uses the ordinary u128 scalar and the high limb holds the remaining bits.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+struct FloatFormatInteger {
+    high: u64,
+    low: u128,
+}
+impl FloatFormatInteger {
+    fn new(value: u32) -> Self { Self { high: 0, low: value as u128 } }
+    fn shift(self, bits: u32) -> Self {
+        if bits == 0 { return self; }
+        if bits >= 128 { return Self { high: (self.low as u64) << (bits - 128), low: 0 }; }
+        let carry = (self.low >> (128 - bits)) as u64;
+        // A shift of at least 64 occurs only when constructing an initial
+        // binary32 numerator or denominator from a single word.
+        let high = if bits < 64 { self.high << bits } else { 0 };
+        Self { high: high | carry, low: self.low << bits }
+    }
+    fn subtract(self, rhs: Self) -> Self {
+        let borrow = (self.low < rhs.low) as u64;
+        Self { high: self.high - rhs.high - borrow, low: self.low.wrapping_sub(rhs.low) }
+    }
+    fn times_ten(self) -> Self {
+        let a = self.shift(3);
+        let b = self.shift(1);
+        let low = a.low.wrapping_add(b.low);
+        Self { high: a.high + b.high + (low < a.low) as u64, low }
+    }
+}
+
+// Generate decimal digits of the exact dyadic ratio until rounding down or
+// up is inside the adjacent-float midpoint interval. Midpoints are included
+// for even binary significands. If both decimals fit, use the nearest,
+// breaking a decimal tie upward as Rust's shortest formatter does.
+fn shortest_f32(magnitude: u32) -> (u32, u32, i32) {
+    if magnitude == 0 { return (0, 1, 0); }
+    let exponent = magnitude >> 23;
+    let fraction = magnitude & 0x007f_ffff;
+    let significand = if exponent == 0 { fraction } else { fraction | 0x0080_0000 };
+    let binary_power = exponent.max(1) as i32 - 152;
+    let even = significand & 1 == 0;
+    let mut remainder = FloatFormatInteger::new(significand * 4);
+    let mut below = FloatFormatInteger::new(if exponent > 1 && fraction == 0 { 1 } else { 2 });
+    let mut above = FloatFormatInteger::new(2);
+    let mut scale = FloatFormatInteger::new(1);
+    if binary_power < 0 {
+        scale = scale.shift((-binary_power) as u32);
+    } else {
+        remainder = remainder.shift(binary_power as u32);
+        below = below.shift(binary_power as u32);
+        above = above.shift(binary_power as u32);
+    }
+    let mut order = 0i32;
+    while remainder < scale {
+        remainder = remainder.times_ten();
+        below = below.times_ten();
+        above = above.times_ten();
+        order -= 1;
+    }
+    while remainder >= scale.times_ten() {
+        scale = scale.times_ten();
+        order += 1;
+    }
+
+    let mut digits = 0u32;
+    let mut length = 0u32;
+    let mut limit = 1u32;
+    loop {
+        let mut digit = 0u32;
+        while remainder >= scale {
+            remainder = remainder.subtract(scale);
+            digit += 1;
+        }
+        digits = digits * 10 + digit;
+        length += 1;
+        limit *= 10;
+        let distance_up = scale.subtract(remainder);
+        let down = remainder < below || (even && remainder == below);
+        let up = distance_up < above || (even && distance_up == above);
+        if up || down {
+            if up && (!down || remainder >= distance_up) { digits += 1; }
+            if digits == limit { return (1, 1, order + 1); }
+            while digits % 10 == 0 {
+                digits /= 10;
+                length -= 1;
+            }
+            return (digits, length, order);
+        }
+        remainder = remainder.times_ten();
+        below = below.times_ten();
+        above = above.times_ten();
+    }
+}
+
+fn push_f32_digits(output: &mut String, digits: u32, length: u32, point: i32, debug: bool) {
+    let mut divisor = 1u32;
+    for _ in 1..length { divisor *= 10; }
+    if point <= 0 {
+        output.push_str("0.");
+        for _ in point..0 { output.push('0'); }
+    }
+    for index in 0..length {
+        if index != 0 && point == index as i32 { output.push('.'); }
+        output.push((digits / divisor % 10 + 48) as u8 as char);
+        divisor /= 10;
+    }
+    if point >= length as i32 {
+        for _ in length as i32..point { output.push('0'); }
+        if debug { output.push_str(".0"); }
+    }
+}
+
+impl Formatter<'_> {
+    fn float32(&mut self, value: f32, debug: bool) -> Result {
+        let bits = value.to_bits();
+        let magnitude = bits & 0x7fff_ffff;
+        let nan = magnitude > 0x7f80_0000;
+        let negative = bits >> 31 != 0 && !nan;
+        let plus = self.sign_plus() && !negative && !nan;
+        let mut text = String::new();
+        if nan { text.push_str("NaN"); }
+        else if magnitude == 0x7f80_0000 { text.push_str("inf"); }
+        else {
+            let (digits, length, order) = shortest_f32(magnitude);
+            let scientific = debug && ((magnitude != 0 && magnitude < (1e-4f32).to_bits())
+                || magnitude >= (1e16f32).to_bits());
+            if scientific {
+                push_f32_digits(&mut text, digits, length, 1, false);
+                text.push('e');
+                if order < 0 { text.push('-'); }
+                let exponent = if order < 0 { -order } else { order };
+                if exponent >= 10 { text.push((exponent / 10 + 48) as u8 as char); }
+                text.push((exponent % 10 + 48) as u8 as char);
+            } else {
+                push_f32_digits(&mut text, digits, length, order + 1, debug);
+            }
+        }
+        let sign = negative || plus;
+        let length = text.len() + sign as usize;
+        let padding = if self.width > length { self.width - length } else { 0 };
+        let zero = self.sign_aware_zero_pad();
+        let align = self.flags & 24u8;
+        let before = if zero || align == 8u8 { 0 } else if align == 24u8 { padding / 2 } else { padding };
+        self.padding(before);
+        if negative { self.output.push('-'); }
+        if plus { self.output.push('+'); }
+        if zero {
+            for _ in 0..padding { self.output.push('0'); }
+        }
+        self.output.push_str(text.as_str());
+        if !zero { self.padding(padding - before); }
+        crate::Result::Ok(())
+    }
+}
+impl Display for f32 {
+    fn fmt(&self, formatter: &mut Formatter) -> Result { formatter.float32(*self, false) }
+}
+impl Debug for f32 {
+    fn fmt(&self, formatter: &mut Formatter) -> Result { formatter.float32(*self, true) }
+}

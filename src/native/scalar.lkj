@@ -12,11 +12,12 @@ impl Body<'_> {
         let register = self.registers[dst].unwrap_or(A);
         self.read(src, register);
         match self.program.types[self.ty(src)].kind {
-            TypeKind::F64 => {
+            TypeKind::F32 | TypeKind::F64 => {
                 if op != UnaryOp::Neg {
                     return Err(self.problem("unsupported floating unary operation"));
                 }
-                self.a.immediate(C, 1u64 << 63);
+                let single = self.program.types[self.ty(src)].kind == TypeKind::F32;
+                self.a.immediate(C, 1u64 << if single { 31 } else { 63 });
                 self.a.rr(0x31, register, C, true);
             }
             TypeKind::Bool => {
@@ -63,6 +64,13 @@ impl Body<'_> {
         }
     }
 
+    fn canonicalize_float(&mut self, single: bool) {
+        self.a.float_compare(single, 0, 0);
+        let ordinary = self.a.label();
+        self.a.condition(11, ordinary);
+        self.a.immediate(A, if single { 0x7fc0_0000 } else { 0x7ff8_0000_0000_0000 });
+        self.a.bind(ordinary);
+    }
     fn floating_binary(
         &mut self,
         dst: usize,
@@ -70,8 +78,16 @@ impl Body<'_> {
         left: usize,
         right: usize,
     ) -> Result<(), Diagnostic> {
+        let single = self.program.types[self.ty(left)].kind == TypeKind::F32;
         self.read(left, A);
         self.read(right, C);
+        if single && op == BinaryOp::Rem {
+            self.a.f32_remainder(self.scratch[0]);
+            self.a.mov_to_xmm(0, A);
+            self.canonicalize_float(true);
+            self.write(dst, A);
+            return Ok(());
+        }
         self.a.mov_to_xmm(0, A);
         self.a.mov_to_xmm(1, C);
         let arithmetic = match op {
@@ -83,13 +99,9 @@ impl Body<'_> {
         };
         match arithmetic {
             Some(opcode) => {
-                self.a.f64_op(opcode, 0, 1);
+                self.a.float_op(single, opcode, 0, 1);
                 self.a.mov_from_xmm(A, 0);
-                self.a.f64_compare(0, 0);
-                let ordinary = self.a.label();
-                self.a.condition(11, ordinary);
-                self.a.immediate(A, 0x7ff8000000000000);
-                self.a.bind(ordinary);
+                self.canonicalize_float(single);
             }
             None => {
                 let condition = match op {
@@ -101,7 +113,7 @@ impl Body<'_> {
                     BinaryOp::Ge => 3,
                     _ => return Err(self.problem("unsupported floating binary operation")),
                 };
-                self.a.f64_compare(0, 1);
+                self.a.float_compare(single, 0, 1);
                 self.a.setcc(A, condition);
                 self.a.setcc(C, if op == BinaryOp::Ne { 10 } else { 11 });
                 self.a
@@ -120,7 +132,7 @@ impl Body<'_> {
         right: usize,
     ) -> Result<(), Diagnostic> {
         if self.wide_type(self.ty(left)) { return self.wide_binary(dst, op, left, right); }
-        if self.program.types[self.ty(left)].kind == TypeKind::F64 {
+        if matches!(self.program.types[self.ty(left)].kind, TypeKind::F32 | TypeKind::F64) {
             return self.floating_binary(dst, op, left, right);
         }
         let (bits, signed) = match self.program.types[self.ty(left)].kind {
@@ -260,32 +272,33 @@ impl Body<'_> {
         Ok(())
     }
 
-    fn floating_to_integer(&mut self, bits: u8, signed: bool) {
+    fn floating_to_integer(&mut self, single: bool, bits: u8, signed: bool) {
         let zero = self.a.label();
         let low = self.a.label();
         let high = self.a.label();
         let done = self.a.label();
         self.a.mov_to_xmm(0, A);
-        self.a.f64_compare(0, 0);
+        if single { self.a.float_convert(false, 0); }
+        self.a.float_compare(false, 0, 0);
         self.a.condition(10, zero);
         let exponent = if signed { bits - 1 } else { bits };
         let bound = (1023u64 + exponent as u64) << 52;
         self.a
             .immediate(C, if signed { bound | (1u64 << 63) } else { 0 });
         self.a.mov_to_xmm(1, C);
-        self.a.f64_compare(0, 1);
+        self.a.float_compare(false, 0, 1);
         self.a.condition(6, low);
         self.a.immediate(C, bound);
         self.a.mov_to_xmm(1, C);
-        self.a.f64_compare(0, 1);
+        self.a.float_compare(false, 0, 1);
         self.a.condition(3, high);
         if !signed && bits == 64 {
             let ordinary = self.a.label();
             self.a.immediate(C, (1023u64 + 63) << 52);
             self.a.mov_to_xmm(1, C);
-            self.a.f64_compare(0, 1);
+            self.a.float_compare(false, 0, 1);
             self.a.condition(2, ordinary);
-            self.a.f64_op(0x5c, 0, 1);
+            self.a.float_op(false, 0x5c, 0, 1);
             self.a.f64_to_int(A, 0);
             self.a.immediate(C, 1u64 << 63);
             self.a.rr(0x31, A, C, true);
@@ -324,13 +337,20 @@ impl Body<'_> {
         self.read(src, A);
         let from = self.program.types[self.ty(src)].kind.clone();
         let to = self.program.types[self.ty(dst)].kind.clone();
+        let from_single = from == TypeKind::F32;
+        let to_single = to == TypeKind::F32;
         match (from, to) {
-            (TypeKind::F64, TypeKind::Int { bits, signed }) => {
-                self.floating_to_integer(bits, signed)
+            (TypeKind::F32 | TypeKind::F64, TypeKind::Int { bits, signed }) => {
+                self.floating_to_integer(from_single, bits, signed)
             }
-            (TypeKind::Int { signed, .. }, TypeKind::F64) => {
+            (TypeKind::F32, TypeKind::F64) | (TypeKind::F64, TypeKind::F32) => {
+                self.a.mov_to_xmm(0, A);
+                self.a.float_convert(to_single, 0);
+                self.a.mov_from_xmm(A, 0);
+            }
+            (TypeKind::Int { signed, .. }, TypeKind::F32 | TypeKind::F64) => {
                 if signed {
-                    self.a.int_to_f64(0, A);
+                    self.a.int_to_float(to_single, 0, A);
                 } else {
                     let ordinary = self.a.label();
                     let done = self.a.label();
@@ -341,11 +361,11 @@ impl Body<'_> {
                     self.a.rr(0x21, C, D, true);
                     self.a.shift(A, 5, 1);
                     self.a.rr(0x09, A, C, true);
-                    self.a.int_to_f64(0, A);
-                    self.a.f64_op(0x58, 0, 0);
+                    self.a.int_to_float(to_single, 0, A);
+                    self.a.float_op(to_single, 0x58, 0, 0);
                     self.a.jump(done);
                     self.a.bind(ordinary);
-                    self.a.int_to_f64(0, A);
+                    self.a.int_to_float(to_single, 0, A);
                     self.a.bind(done);
                 }
                 self.a.mov_from_xmm(A, 0);

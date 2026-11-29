@@ -91,3 +91,10 @@ impl From<i32> for i128 {
 impl From<i64> for i128 {
     fn from(value: i64) -> i128 { value as i128 }
 }
+
+impl From<u8> for f32 {
+    fn from(value: u8) -> f32 { value as f32 }
+}
+impl From<f32> for f64 {
+    fn from(value: f32) -> f64 { value as f64 }
+}

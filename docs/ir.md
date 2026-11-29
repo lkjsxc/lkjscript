@@ -65,7 +65,7 @@ The first seven types must match this primitive prefix exactly, including names.
 
 | Text after `type NAME` | Meaning and checked constraints |
 | --- | --- |
-| `unit`, `bool`, `char`, `f64` | Unit, booleans, Unicode scalar values, binary64. |
+| `unit`, `bool`, `char`, `f32`, `f64` | Unit, booleans, Unicode scalar values, binary32 and binary64. Binary32 has size and alignment four bytes. |
 | `int BITS signed\|unsigned` | BITS is 8, 16, 32, 64 or 128. |
 | `struct copy\|move NAME TYPE ...` | Ordered named fields. A copy declaration requires every field to be Copy. |
 | `enum copy\|move` ... `endtype` | Ordered alternatives written `variant NAME FIELD TYPE ...`; Copy requires Copy payloads. Non-Copy affine enums use move; affine is rejected with a token edit to move. |
@@ -138,7 +138,7 @@ use `read ... copy` to retain a value. Destinations must be uninitialized.
 | --- | --- |
 | `unit DST` | Initialize unit. |
 | `int DST VALUE` | Initialize an integer, bool (0/1), or valid Unicode scalar. VALUE remains a signed 64-bit bit pattern; a 128-bit destination sign-extends it for both signednesses. |
-| `float DST BITS` | Initialize f64 from an unsigned 64-bit pattern; NaNs use the canonical pattern. |
+| `float DST BITS` | Initialize f32 or f64 from an unsigned bit pattern. All bits must fit the destination width. NaN literals are `0x7fc00000` for f32 and `0x7ff8000000000000` for f64. |
 | `text DST HEX_BYTES` | Immutable module-lifetime str or exact-length u8-array reference; str bytes must be UTF-8. |
 | `read DST copy\|move PLACE` | Copy a Copy value or transfer ownership from PLACE. |
 | `borrow DST shared\|mut PLACE` | Create a checked reference and its loan. |
@@ -166,13 +166,14 @@ use `read ... copy` to retain a value. Destinations must be uninitialized.
 | `return SRC` | Transfer the result after checking remaining owners and loans. |
 | `trap MESSAGE` | Terminate with a located trap; there is no unwinding. Codes from R0016 use the zero-based lexical order of distinct message strings, so duplicating/reordering instructions preserves them. |
 
-Unary `-` supports signed integers and f64; `!` supports integers and bool.
+Unary `-` supports signed integers and both float types. Unary `!` supports integers and bool.
 Integer binary operations are `+ - * / % & | ^ << >>`, comparisons, and
-`wrapping_add wrapping_sub wrapping_mul`. F64 supports arithmetic and
-comparisons; char supports comparisons; bool supports equality and logical/bit
-operators. Operands have the same IR type. Comparisons produce bool.
-Binary64 negation flips only the sign bit; binary arithmetic canonicalizes NaNs.
-Bit conversions preserve every bit.
+`wrapping_add wrapping_sub wrapping_mul`. Both float types support `+ - * /`
+and IEEE comparisons. Binary32 also supports `%` with a quotient truncated
+toward zero. Char supports comparisons. Bool supports equality and logical/bit
+operators. Comparisons produce bool. Floating-point negation flips the sign
+bit, and binary arithmetic rounds to the declared precision with ties to even
+and canonicalizes NaNs. Bit conversions preserve every bit.
 
 For a 128-bit destination, `int DST -1` therefore produces all 128 one bits,
 including for an unsigned destination. Other full-width constants compose two
@@ -192,12 +193,13 @@ Source scalar layout queries produce ordinary `int` instructions with a
 
 Integer casts sign-extend signed inputs and zero-extend unsigned inputs when
 widening, and truncate when narrowing; equal-width signedness changes preserve
-the bits. Both 128-bit types accept casts from existing integers, bool, char and
-f64, and cast to integers or f64. A wide integer cannot cast to bool or char.
-Wide-to-f64 conversion rounds once to nearest, ties to even. F64-to-wide
-conversion truncates toward zero, saturates outside the destination range and
-maps NaN to zero. The independent interpreter validates these types and values
-itself; checker acceptance is not an input to its scalar implementation.
+the bits. Both 128-bit types accept casts from integers, bool, char and floats,
+and cast to integers or floats. Integer-to-float and binary64-to-binary32 casts
+round once to nearest, ties to even. A finite binary32 value widens exactly.
+Between float widths, NaN casts keep the sign and high payload bits and quiet
+signaling NaNs. Float-to-integer conversion truncates toward zero, saturates
+outside the destination range and maps NaN to zero. The independent interpreter
+validates these type and value rules.
 
 The intrinsic signatures are checked in `src/check.lkj` and `src/check/io.lkj`:
 
@@ -211,7 +213,7 @@ The intrinsic signatures are checked in `src/check.lkj` and `src/check/io.lkj`:
 | `str_len str_as_bytes str_from_utf8` | Byte length, immutable byte view, or UTF-8 validation preserving the source lifetime. |
 | `char_from_u32` | Return None or Some(valid Unicode scalar). |
 | `cast` | Checked scalar type combinations, including both 128-bit integers; references and capabilities cannot be cast. |
-| `f64_from_bits f64_to_bits` | Bit-preserving conversion between unsigned 64-bit integers and binary64, including NaN payloads. |
+| `f32_from_bits f32_to_bits`, `f64_from_bits f64_to_bits` | Bit-preserving conversion between floats and unsigned integers of the same width, including NaN payloads. |
 | `assert` | Consume bool, returning unit or trapping. |
 | `world_stdout world_stdin world_stderr world_process world_clock world_entropy` | Derive the named capability through an exclusive World reference; world_entropy returns owned entropy directly. |
 | `entropy_fill` | `(&mut entropy, &mut [u8]) -> Result<(), i64>`: fill the entire slice from the kernel random source. |

@@ -206,8 +206,8 @@ impl Body<'_> {
         let to = self.program.types[self.ty(dst)].kind.clone();
         if self.wide_type(self.ty(src)) {
             self.read_word(src, 0, A); self.read_word(src, 1, D);
-            if to == TypeKind::F64 {
-                self.wide_to_float(matches!(from, TypeKind::Int { signed: true, .. }));
+            if matches!(to, TypeKind::F32 | TypeKind::F64) {
+                self.wide_to_float(to == TypeKind::F32, matches!(from, TypeKind::Int { signed: true, .. }));
                 self.write(dst, A);
             } else if self.wide_type(self.ty(dst)) {
                 self.wide_write(dst, A, D);
@@ -218,7 +218,12 @@ impl Body<'_> {
             }
         } else {
             self.read(src, A);
-            if from == TypeKind::F64 {
+            if matches!(from, TypeKind::F32 | TypeKind::F64) {
+                if from == TypeKind::F32 {
+                    self.a.mov_to_xmm(0, A);
+                    self.a.float_convert(false, 0);
+                    self.a.mov_from_xmm(A, 0);
+                }
                 self.float_to_wide(matches!(to, TypeKind::Int { signed: true, .. }));
             } else if matches!(from, TypeKind::Int { signed: true, .. }) {
                 self.a.mov(D, A); self.a.shift(D, 7, 63);
@@ -229,15 +234,16 @@ impl Body<'_> {
         }
         Ok(())
     }
-    // Round the unsigned magnitude once to 53 significand bits, including the
+    // Round the unsigned magnitude once to the destination precision, including the
     // guard and sticky bits. Conversion of that exact significand and scaling by
     // an exact power of two cannot introduce a second rounding error.
-    fn wide_to_float(&mut self, signed: bool) {
+    fn wide_to_float(&mut self, single: bool, signed: bool) {
+        let (precision, bias) = if single { (24u32, 127i64) } else { (53u32, 1023i64) };
         self.a.immediate(R11, 0);
         if signed {
             let positive = self.a.label();
             self.a.test(D, true); self.a.condition(9, positive);
-            self.a.immediate(R11, 1u64 << 63); negate(self.a, A, D, C);
+            self.a.immediate(R11, 1u64 << if single { 31 } else { 63 }); negate(self.a, A, D, C);
             self.a.bind(positive);
         }
         self.a.mov(R8, A); self.a.mov(R9, D);
@@ -245,7 +251,7 @@ impl Body<'_> {
         let inspect = self.a.label(); let shift = self.a.label(); let rounded = self.a.label();
         self.a.bind(inspect);
         self.a.test(R9, true); self.a.condition(5, shift);
-        self.a.immediate(A, 1u64 << 53); self.a.compare(R8, A); self.a.condition(2, rounded);
+        self.a.immediate(A, 1u64 << precision); self.a.compare(R8, A); self.a.condition(2, rounded);
         self.a.bind(shift);
         self.a.rr(0x09, SI, DI, true);
         self.a.mov(DI, R8); self.a.immediate(A, 1); self.a.rr(0x21, DI, A, true);
@@ -258,9 +264,12 @@ impl Body<'_> {
         self.a.mov(A, R8); self.a.immediate(C, 1); self.a.rr(0x21, A, C, true);
         self.a.rr(0x09, A, SI, true); self.a.test(A, true); self.a.condition(4, exact);
         self.a.lea(R8, R8, 1); self.a.bind(exact);
-        self.a.int_to_f64(0, R8);
-        self.a.lea(A, R10, 1023); self.a.shift(A, 4, 52); self.a.mov_to_xmm(1, A);
-        self.a.f64_op(0x59, 0, 1); self.a.mov_from_xmm(A, 0);
+        self.a.int_to_float(single, 0, R8);
+        self.a.lea(A, R10, bias);
+        self.a.shift(A, 4, (precision - 1) as u8);
+        self.a.mov_to_xmm(1, A);
+        self.a.float_op(single, 0x59, 0, 1);
+        self.a.mov_from_xmm(A, 0);
         self.a.rr(0x09, A, R11, true);
     }
     // Decode binary64 directly. Saturation is decided before shifts, so NaNs,

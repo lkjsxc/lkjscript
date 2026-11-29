@@ -1,6 +1,6 @@
 //! Decimal literal conversion uses one exact rational rounding step. This is
 //! ordinary producer code; no host float parser or new IR operation is required.
-//! Decimal magnitude shortcuts classify values outside binary64's range. They
+//! Decimal magnitude shortcuts classify values outside the selected binary format. They
 //! never limit the number of source digits or reject a representable literal.
 
 pub(super) enum Parsed {
@@ -167,7 +167,12 @@ fn rounded_quotient(mut numerator: Natural, denominator: &Natural) -> u64 {
     quotient
 }
 
-pub(super) fn decimal_bits(text: &str) -> Parsed {
+pub(super) fn decimal_bits(text: &str, single: bool) -> Parsed {
+    let (sign_shift, fraction, bias, maximum_order, minimum_order) = if single {
+        (31u32, 23i32, 127i32, 38usize, 46usize)
+    } else {
+        (63u32, 52i32, 1023i32, 308usize, 324usize)
+    };
     let bytes = text.as_bytes();
     let mut at = 0;
     let mut negative = false;
@@ -175,7 +180,7 @@ pub(super) fn decimal_bits(text: &str) -> Parsed {
         negative = bytes[at] == b'-';
         at += 1;
     }
-    let sign = if negative { 1u64 << 63 } else { 0 };
+    let sign = if negative { 1u64 << sign_shift } else { 0 };
     let mut digits: Vec<u8> = Vec::new();
     let mut fractional = 0usize;
     let mut decimal_point = false;
@@ -237,10 +242,10 @@ pub(super) fn decimal_bits(text: &str) -> Parsed {
         (true, fractional - integer_position)
     };
     let (order_negative, order) = signed_sum(exponent_negative, exponent, base_negative, base);
-    if !order_negative && order > 308 {
+    if !order_negative && order > maximum_order {
         return Parsed::Overflow;
     }
-    if order_negative && order > 324 {
+    if order_negative && order > minimum_order {
         return Parsed::Finite(sign);
     }
 
@@ -292,11 +297,11 @@ pub(super) fn decimal_bits(text: &str) -> Parsed {
     if comparison < 0 {
         binary_exponent -= 1;
     }
-    if binary_exponent > 1023 {
+    if binary_exponent > bias {
         return Parsed::Overflow;
     }
-    let normal = binary_exponent >= -1022;
-    let shift = if normal { 52 - binary_exponent } else { 1074 };
+    let normal = binary_exponent >= 1 - bias;
+    let shift = if normal { fraction - binary_exponent } else { fraction + bias - 1 };
     let mut significand = if shift >= 0 {
         rounded_quotient(numerator.shifted(shift as usize), &denominator)
     } else {
@@ -304,16 +309,16 @@ pub(super) fn decimal_bits(text: &str) -> Parsed {
         rounded_quotient(numerator, &shifted)
     };
     if !normal {
-        // 2^52 after rounding is exactly the smallest normal encoding.
+        // A full significand after rounding is exactly the smallest normal encoding.
         return Parsed::Finite(sign | significand);
     }
-    if significand == 1u64 << 53 {
+    if significand == 1u64 << (fraction + 1) {
         significand >>= 1;
         binary_exponent += 1;
     }
-    if binary_exponent > 1023 {
+    if binary_exponent > bias {
         return Parsed::Overflow;
     }
-    let biased = (binary_exponent + 1023) as u64;
-    Parsed::Finite(sign | (biased << 52) | (significand - (1u64 << 52)))
+    let biased = (binary_exponent + bias) as u64;
+    Parsed::Finite(sign | (biased << fraction) | (significand - (1u64 << fraction)))
 }

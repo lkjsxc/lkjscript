@@ -49,15 +49,78 @@ fn float(value: f64) -> u64 {
     }
 }
 
+// Widening finite binary32 values is exact. Normalize subnormals as
+// binary64 normals and preserve the hardware narrowing/widening NaN convention.
+fn widen_float(value: u64) -> u64 {
+    let sign = (value & 0x8000_0000) << 32;
+    let exponent = (value >> 23) & 0xff;
+    let fraction = value & 0x007f_ffff;
+    if exponent == 0xff {
+        return sign | 0x7ff0_0000_0000_0000
+            | if fraction == 0 { 0 } else { (fraction << 29) | 0x0008_0000_0000_0000 };
+    }
+    if exponent != 0 { return sign | ((exponent + 896) << 52) | (fraction << 29); }
+    if fraction == 0 { return sign; }
+    let top = word_length(fraction) - 1;
+    sign | ((top + 874) << 52) | ((fraction ^ (1u64 << top)) << (52 - top))
+}
+
+fn narrow_float(value: u64) -> u64 {
+    let sign = (value >> 32) & 0x8000_0000;
+    let exponent = (value >> 52) & 0x7ff;
+    let fraction = value & 0x000f_ffff_ffff_ffff;
+    if exponent == 0x7ff {
+        return sign | 0x7f80_0000
+            | if fraction == 0 { 0 } else { (fraction >> 29) | 0x0040_0000 };
+    }
+    if exponent < 873 { return sign; }
+    if exponent > 1150 { return sign | 0x7f80_0000; }
+    let shift = if exponent < 897 { 926 - exponent } else { 29 };
+    let significand = fraction | (1u64 << 52);
+    let retained = significand >> shift;
+    let remainder = significand & ((1u64 << shift) - 1);
+    let half = 1u64 << (shift - 1);
+    let rounding_bit = remainder > half || (remainder == half && retained & 1 != 0);
+    // Adding the full rounded significand carries into the exponent on a tie
+    // at the next binade, including the smallest normal and infinity.
+    let base = if exponent < 897 { 0 } else { (exponent - 897) << 23 };
+    sign | (base + retained + rounding_bit as u64)
+}
+
+fn arithmetic_bits(value: f64, single: bool) -> u64 {
+    if single { narrow_float(float(value)) } else { float(value) }
+}
+
+fn single_remainder(a: f64, b: f64) -> u64 {
+    let sign = a.to_bits() & (1u64 << 63);
+    let absolute_a = a.to_bits() ^ sign;
+    let absolute_b = b.to_bits() & !(1u64 << 63);
+    if absolute_a >= 0x7ff0_0000_0000_0000 || absolute_b > 0x7ff0_0000_0000_0000 || absolute_b == 0 {
+        return 0x7fc0_0000;
+    }
+    let mut residue = f64::from_bits(absolute_a);
+    let divisor = f64::from_bits(absolute_b);
+    if residue < divisor { return narrow_float(a.to_bits()); }
+    let mut scaled = divisor;
+    while scaled * 2.0 <= residue { scaled *= 2.0; }
+    // Each subtraction uses magnitudes in a ratio below two and is exact.
+    while scaled >= divisor {
+        if residue >= scaled { residue -= scaled; }
+        scaled *= 0.5;
+    }
+    narrow_float(residue.to_bits() | sign)
+}
+
 pub(super) fn unary(kind: &TypeKind, op: UnaryOp, value: u64) -> Result<u64, NumberError> {
     if matches!(kind, TypeKind::Char) {
         return Err(NumberError::Invalid(
             "invalid character unary operation".to_string(),
         ));
     }
-    if matches!(kind, TypeKind::F64) {
+    if matches!(kind, TypeKind::F32 | TypeKind::F64) {
+        let sign = if matches!(kind, TypeKind::F32) { 0x8000_0000 } else { 0x8000_0000_0000_0000 };
         return match op {
-            UnaryOp::Neg => Ok(value ^ 0x8000_0000_0000_0000),
+            UnaryOp::Neg => Ok(value ^ sign),
             _ => Err(NumberError::Invalid(
                 "invalid floating unary operation".to_string(),
             )),
@@ -92,13 +155,21 @@ pub(super) fn binary(kind: &TypeKind, op: BinaryOp, a: u64, b: u64) -> Result<u6
             "invalid character binary operation".to_string(),
         ));
     }
-    if matches!(kind, TypeKind::F64) {
+    if matches!(kind, TypeKind::F32 | TypeKind::F64) {
+        let single = matches!(kind, TypeKind::F32);
+        let (a, b) = if single { (widen_float(a), widen_float(b)) } else { (a, b) };
         let (a, b) = (f64::from_bits(a), f64::from_bits(b));
+        // Binary64 exactly contains the product of two binary32 significands.
+        // Addition/subtraction is exact near a binary32 midpoint. For division
+        // a non-tie is separated from that midpoint by the reciprocal of the
+        // divisor's at-most-24-bit significand, beyond binary64 rounding error.
+        // All finite binary32 input products/quotients are within binary64 range.
         return Ok(match op {
-            BinaryOp::Add => float(a + b),
-            BinaryOp::Sub => float(a - b),
-            BinaryOp::Mul => float(a * b),
-            BinaryOp::Div => float(a / b),
+            BinaryOp::Add => arithmetic_bits(a + b, single),
+            BinaryOp::Sub => arithmetic_bits(a - b, single),
+            BinaryOp::Mul => arithmetic_bits(a * b, single),
+            BinaryOp::Div => arithmetic_bits(a / b, single),
+            BinaryOp::Rem if single => single_remainder(a, b),
             BinaryOp::Eq => (a == b) as u64,
             BinaryOp::Ne => (a != b) as u64,
             BinaryOp::Lt => (a < b) as u64,
@@ -227,14 +298,21 @@ pub(super) fn binary(kind: &TypeKind, op: BinaryOp, a: u64, b: u64) -> Result<u6
 
 pub(super) fn cast(from: &TypeKind, to: &TypeKind, value: u64) -> Result<u64, NumberError> {
     match (from, to) {
-        (TypeKind::F64, TypeKind::F64) => Ok(value),
+        (TypeKind::F32, TypeKind::F32) | (TypeKind::F64, TypeKind::F64) => Ok(value),
+        (TypeKind::F32, TypeKind::F64) => Ok(widen_float(value)),
+        (TypeKind::F64, TypeKind::F32) => Ok(narrow_float(value)),
+        (TypeKind::Int { signed, .. }, TypeKind::F32) => {
+            let high = if *signed && value >> 63 != 0 { !0u64 } else { 0 };
+            Ok(wide_float_bits(Wide { low: value, high }, *signed, true))
+        }
         (TypeKind::Int { signed, .. }, TypeKind::F64) => Ok(float(if *signed {
             value as i64 as f64
         } else {
             value as f64
         })),
-        (TypeKind::F64, TypeKind::Int { bits, signed }) => {
-            let value = f64::from_bits(value);
+        (TypeKind::F32 | TypeKind::F64, TypeKind::Int { bits, signed }) => {
+            let raw = if matches!(from, TypeKind::F32) { widen_float(value) } else { value };
+            let value = f64::from_bits(raw);
             let value = if *signed {
                 let value = value as i64;
                 let minimum = signed_minimum(*bits);
@@ -453,22 +531,25 @@ fn word_length(mut value: u64) -> u64 {
     while value != 0 { value >>= 1; bits += 1; }
     bits
 }
-fn wide_float_bits(value: Wide, signed: bool) -> u64 {
+fn wide_float_bits(value: Wide, signed: bool, single: bool) -> u64 {
+    let fraction_bits = if single { 23u64 } else { 52u64 };
     let negative = signed && wide_negative(value);
     let magnitude = if negative { wide_negate(value) } else { value };
     if magnitude.low == 0 && magnitude.high == 0 { return 0; }
     let mut top_bit = if magnitude.high == 0 { word_length(magnitude.low) - 1 }
         else { 63 + word_length(magnitude.high) };
-    let mut significand = if top_bit <= 52 { magnitude.low << (52 - top_bit) }
-        else { wide_shift_right(magnitude, top_bit - 52, false).low };
-    if top_bit > 52 {
-        let discarded = top_bit - 52;
+    let mut significand = if top_bit <= fraction_bits { magnitude.low << (fraction_bits - top_bit) }
+        else { wide_shift_right(magnitude, top_bit - fraction_bits, false).low };
+    if top_bit > fraction_bits {
+        let discarded = top_bit - fraction_bits;
         let half = wide_bit(magnitude, discarded - 1) != 0;
         let remainder = wide_low_bits(magnitude, discarded - 1);
         if half && (remainder || significand & 1 != 0) { significand += 1; }
-        if significand == 1u64 << 53 { significand >>= 1; top_bit += 1; }
+        if significand == 1u64 << (fraction_bits + 1) { significand >>= 1; top_bit += 1; }
     }
-    ((negative as u64) << 63) | ((top_bit + 1023) << 52) | (significand & 0x000f_ffff_ffff_ffff)
+    let (sign_bit, bias) = if single { (31u64, 127u64) } else { (63u64, 1023u64) };
+    let fraction = if single && top_bit == 128 { 0 } else { significand & ((1u64 << fraction_bits) - 1) };
+    ((negative as u64) << sign_bit) | ((top_bit + bias) << fraction_bits) | fraction
 }
 fn wide_from_float(value: u64, signed: bool) -> Wide {
     let negative = value >> 63 != 0;
@@ -494,6 +575,7 @@ fn wide_from_float(value: u64, signed: bool) -> Wide {
 /// independent executor does not use a checker's successful cast judgment.
 pub(super) fn widen(from: &TypeKind, value: u64, signed: bool) -> Result<Wide, NumberError> {
     match from {
+        TypeKind::F32 => Ok(wide_from_float(widen_float(value), signed)),
         TypeKind::F64 => Ok(wide_from_float(value, signed)),
         TypeKind::Int { bits, signed: source_signed } if matches!(*bits, 8 | 16 | 32 | 64) => {
             Ok(Wide { low: value, high: if *source_signed && value >> 63 != 0 { !0u64 } else { 0 } })
@@ -504,7 +586,7 @@ pub(super) fn widen(from: &TypeKind, value: u64, signed: bool) -> Result<Wide, N
 }
 pub(super) fn narrow(to: &TypeKind, value: Wide, signed: bool) -> Result<u64, NumberError> {
     match to {
-        TypeKind::F64 => Ok(wide_float_bits(value, signed)),
+        TypeKind::F32 | TypeKind::F64 => Ok(wide_float_bits(value, signed, matches!(to, TypeKind::F32))),
         TypeKind::Int { bits, signed } if matches!(*bits, 8 | 16 | 32 | 64) => Ok(normalize(value.low, *bits, *signed)),
         _ => Err(NumberError::Invalid("invalid scalar cast".to_string())),
     }

@@ -362,6 +362,7 @@ pub enum Scalar {
     Char(char),
     Int { value: u64, bits: u8, signed: bool },
     WideInt { low: u64, high: u64, signed: bool },
+    F32 { bits: u32 },
     F64 { bits: u64 },
 }
 pub(crate) fn wide_integer_text(low: u64, high: u64, signed: bool) -> String {
@@ -1087,6 +1088,7 @@ impl<H: Host> Interpreter<'_, H> {
                 scalar::normalize(*value, *bits, *signed) == *value
             }
             (TypeKind::Int { bits: 128, .. }, Value::Wide(_)) => true,
+            (TypeKind::F32, Value::Bits(bits)) => *bits <= 0xffff_ffff,
             (TypeKind::F64, Value::Bits(_)) => true,
             (TypeKind::World, Value::World)
             | (TypeKind::Arguments, Value::Arguments)
@@ -1179,7 +1181,7 @@ impl<H: Host> Interpreter<'_, H> {
                 | TypeKind::Bool
                 | TypeKind::Char
                 | TypeKind::Int { .. }
-                | TypeKind::F64 => {}
+                | TypeKind::F32 | TypeKind::F64 => {}
                 TypeKind::Ref { mutable: false, .. } => {}
                 TypeKind::Array { inner, .. } => pending.push(*inner),
                 TypeKind::Struct { fields, copy: true } => {
@@ -1458,6 +1460,7 @@ impl<H: Host> Interpreter<'_, H> {
             (TypeKind::Int { bits: 128, signed }, Value::Wide(value)) => Ok(Scalar::WideInt {
                 low: value.low, high: value.high, signed: *signed,
             }),
+            (TypeKind::F32, Value::Bits(bits)) => Ok(Scalar::F32 { bits: *bits as u32 }),
             (TypeKind::F64, Value::Bits(bits)) => Ok(Scalar::F64 { bits: *bits }),
             _ => Err(self.error(
                 InterpreterError::Unsupported,
@@ -1806,24 +1809,20 @@ impl<H: Host> Interpreter<'_, H> {
             values.push(self.take_local(frame, *arg)?);
         }
         let result = match name {
-            ir::IntrinsicOp::F64FromBits | ir::IntrinsicOp::F64ToBits if values.len() == 1 => {
-                let valid = if name == ir::IntrinsicOp::F64FromBits {
-                    matches!(
-                        self.kind(values[0].0)?,
-                        TypeKind::Int {
-                            bits: 64,
-                            signed: false
-                        }
-                    ) && matches!(self.kind(destination.ty)?, TypeKind::F64)
+            ir::IntrinsicOp::F32FromBits | ir::IntrinsicOp::F32ToBits
+            | ir::IntrinsicOp::F64FromBits | ir::IntrinsicOp::F64ToBits if values.len() == 1 => {
+                let (width, kind) = if matches!(name, ir::IntrinsicOp::F32FromBits | ir::IntrinsicOp::F32ToBits) {
+                    (32u8, TypeKind::F32)
                 } else {
-                    matches!(self.kind(values[0].0)?, TypeKind::F64)
-                        && matches!(
-                            self.kind(destination.ty)?,
-                            TypeKind::Int {
-                                bits: 64,
-                                signed: false
-                            }
-                        )
+                    (64u8, TypeKind::F64)
+                };
+                let integer = TypeKind::Int { bits: width, signed: false };
+                let source = self.kind(values[0].0)?;
+                let target = self.kind(destination.ty)?;
+                let valid = if matches!(name, ir::IntrinsicOp::F32FromBits | ir::IntrinsicOp::F64FromBits) {
+                    *source == integer && *target == kind
+                } else {
+                    *source == kind && *target == integer
                 };
                 if !valid {
                     return Err(self.invalid("floating bitcast signature differs"));
@@ -2140,8 +2139,13 @@ impl<H: Host> Interpreter<'_, H> {
                 self.put_local(&frame, dst, value)?;
             }
             Op::Float { dst, bits } => {
-                if !matches!(self.kind(self.local(&frame, dst)?.ty)?, TypeKind::F64) {
-                    return Err(self.invalid("float destination is not f64"));
+                match self.kind(self.local(&frame, dst)?.ty)? {
+                    TypeKind::F32 if bits > 0xffff_ffff => return Err(self.invalid("float bit pattern exceeds f32 width")),
+                    TypeKind::F32 if bits & 0x7fff_ffff > 0x7f80_0000 && bits != 0x7fc0_0000 => {
+                        return Err(self.invalid("NaN literal must use the canonical representation"));
+                    }
+                    TypeKind::F32 | TypeKind::F64 => {}
+                    _ => return Err(self.invalid("float destination is not f64 or f32")),
                 }
                 self.put_local(&frame, dst, Value::Bits(bits))?;
             }
@@ -2656,7 +2660,7 @@ fn run_inner<'a, H: Host>(
     if let Some(grants) = grants {
         if !matches!(
             interpreter.kind(function.result)?,
-            TypeKind::Unit | TypeKind::Bool | TypeKind::Char | TypeKind::Int { .. } | TypeKind::F64
+            TypeKind::Unit | TypeKind::Bool | TypeKind::Char | TypeKind::Int { .. } | TypeKind::F32 | TypeKind::F64
         ) {
             return Err(interpreter.invalid("host entry result must be unit or a scalar"));
         }
@@ -2876,7 +2880,7 @@ fn run_inner<'a, H: Host>(
         for (local, argument) in function.locals.iter().zip(args) {
             if !matches!(
                 interpreter.kind(local.ty)?,
-                TypeKind::Bool | TypeKind::Char | TypeKind::Int { .. } | TypeKind::F64
+                TypeKind::Bool | TypeKind::Char | TypeKind::Int { .. } | TypeKind::F32 | TypeKind::F64
             ) {
                 return Err(interpreter.invalid("raw host arguments may only be scalar values"));
             }

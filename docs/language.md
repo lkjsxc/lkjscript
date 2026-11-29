@@ -14,8 +14,8 @@ Programs both compilers accept behave the same. [Status](status.md) records gaps
 | Shifts | Ordinary and compound shifts accept independently typed integer counts. Checked shifts validate sign and width before narrowing; release shifts involving a 128-bit operand mask the count as described below. | Invalid checked counts trap R0001. |
 | Primitive references | Arithmetic, bitwise and unary operators forward one shared reference to a scalar. | Further indirection requires explicit dereferencing. |
 | bool and char | Distinct types; char is a four-byte Unicode scalar, ordered by scalar value. Cast char to integers or u8 to char; char::from_u32 returns Option. | Surrogates/values above U+10FFFF reject; other integer-to-char casts and character arithmetic reject. Use from_u32. |
-| f64 | Finite literals include decimal forms with an empty fractional part, such as `1.`. Explicit numeric casts follow Rust. Binary arithmetic canonicalizes NaNs; negation flips only the sign bit. | Nonfinite literals reject; construct special representations with from_bits. |
-| f64::from_bits(u64), value.to_bits() | Preserve every bit, including signed zero, signaling state and NaN payloads, through dedicated checked operations. | Wrong receiver, argument/type-argument count or type rejects. Use casts for numeric conversion. |
+| f32 and f64 | Exact decimal rounding selects the written suffix or contextual float type. The fallback is f64. Finite literals include decimal forms with an empty fractional part, such as `1.`. Arithmetic canonicalizes NaNs. Negation flips the sign bit. | Overflowing literals reject. Construct special representations with `from_bits`. |
+| Float `from_bits` and `to_bits` | Preserve every bit, including signed zero, signaling state and NaN payloads, through checked `u32`/f32 and `u64`/f64 operations. | Incorrect argument types or counts reject. Numeric conversion uses `as`. |
 
 Expressions execute left to right; logical operators short circuit. Assignment
 and primitive compound assignment evaluate RHS before destination/index expressions,
@@ -53,9 +53,9 @@ lowering: [ordinary IR arithmetic and shifts](ir.md#operations) remain checked.
 Numeric casts between wide and existing integers preserve the source sign when
 widening and keep the low destination bits when narrowing. `bool` and `char`
 can cast to either wide type; wide-to-bool and wide-to-char casts are refused.
-Wide-to-`f64` conversion rounds once to nearest, ties to even. `f64`-to-wide
+Wide-to-float conversion rounds once to nearest, ties to even. Float-to-wide
 conversion truncates toward zero and saturates to the destination bounds;
-NaN becomes zero. `f32` remains unrepresented.
+NaN becomes zero.
 
 The existing integer providers now include both wide types: `MIN/MAX`,
 `checked_add/sub/mul/div/rem`, `saturating_add`, wrapping arithmetic, ordering,
@@ -71,11 +71,39 @@ the [unchecked interpreter model](../tests/fixtures/wide_scalars/model/main.lkj)
 which invokes the independent interpreter without the checker. Rust comparison
 remains an optional witness.
 
+### Single-precision floats
+
+`f32` has IEEE binary32 precision, subnormal values and four-byte storage and
+alignment. Decimal literals such as `0.1f32` round once at the chosen precision.
+Add, subtract, multiply, divide and remainder keep binary32 results. Remainder
+truncates its implicit quotient toward zero and preserves the dividend's zero
+sign. Comparisons are unordered for NaN. Explicit numeric casts implement
+round-to-nearest ties-to-even for integer-to-float and f64-to-f32 conversions,
+and truncation with saturation for float-to-integer conversions.
+
+The checked source library provides the primitive constants, byte conversions,
+classification, total ordering, adjacent values, sign operations, rounding,
+square root, fused multiply-add, integer powers and the basic arithmetic
+members. Other platform math methods and the unsafe `to_int_unchecked`
+retain the inherent-member refusal. `Display` prints the shortest round-trip
+decimal in fixed notation. `Debug` includes a fractional digit for integral
+values in fixed notation and uses scientific notation for small and large
+magnitudes. Both use the ordinary formatter's width, alignment, sign and
+zero padding.
+
+`Duration` provides `as_secs_f32`, `try_from_secs_f32`, `from_secs_f32`,
+`mul_f32`, `div_f32` and `div_duration_f32`. Converting f32 seconds to a
+duration widens exactly, then rounds the fractional seconds to the nearest
+nanosecond with ties to even. Scaling widens the f32 factor and uses the
+binary64 duration operation to retain finer nanosecond precision.
+[Source matrix](../tests/conformance/f32).
+
 ### Scalar conversion and operator traits
 
 `std::convert::{From<T>, Into<T>}` are ordinary source traits. Identity `From<T>`
 and the blanket `Into<U> for T where U: From<T>` retain the exact applied input
-type. Lossless `u8` conversions cover the wider integer types and `f64`.
+type. Lossless `u8` conversions cover the wider integer types and both floats.
+`From<f32> for f64` widens exactly for finite values.
 For `u128`, `From` accepts bool, char and u8/u16/u32/u64; for `i128`, it
 accepts bool, u8/u16/u32/u64 and i8/i16/i32/i64. Identity conversion remains
 available. These are exact source-type contracts: usize/isize inputs, signed
@@ -111,7 +139,7 @@ Macro-generated operator dependencies retain their expansion origin and
 invocation anchor, with the ordinary generated-source edit refusal.
 
 The source primitive implementations cover all twelve integer types for
-`Shl<usize>`, `Shr<usize>`, same-type `Div`, and same-type `AddAssign`, plus `f64`
+`Shl<usize>`, `Shr<usize>`, same-type `Div`, and same-type `AddAssign`, plus floating-point
 division and addition assignment. This slice admits bare `AddAssign` with its
 standard `Self` RHS. General trait parameter defaults, bare `Div`/`Shl`/`Shr`,
 explicit heterogeneous `AddAssign<Rhs>`, and additional primitive conversion or
@@ -183,7 +211,7 @@ initializers remain a located compile-time-evaluation limit.
 [queries and edits](../tools/const-functions-test.sh).
 
 `std::mem::size_of::<T>()` and `core::mem::size_of::<T>()` produce a
-`usize` literal for unit and the builtin integer, bool, char and f64 types.
+`usize` literal for unit and the builtin integer, bool, char and float types.
 They use the x86-64 target's scalar sizes, including eight bytes for pointer-sized
 integers and zero for unit. These queries work in const functions and constant
 initializers. An unrooted path follows ordinary type-namespace shadowing, and a
@@ -1054,8 +1082,8 @@ Only borrowed_closure_escape remains pending; concurrency uses isolated processe
 | str::from_utf8 | Checked runtime validation returns source Result<&str, Utf8Error>, borrowing original bytes. Utf8Error is an opaque marker. | No unchecked conversion or error-position/length API. |
 | Text methods | Prefix/suffix, contains/find/rfind, ASCII case/comparison, repeat/replace, bytes/chars, LF/CRLF lines, strip_prefix, split_once and split (including empty patterns). Pattern shares text/char needles; integer decimal parse covers twelve types with validity/range checks. | General Unicode case conversion and str.trim are unsupported; std::str::trim_ascii(value) strips only bytes 9..13 and 32, preserving Unicode spaces. Only proved ASCII literals receive an automatic trim edit. Borrowed iterators retain owners. |
 | Character helpers | UTF-8/UTF-16 lengths, ASCII predicates/case, Unicode whitespace/control, to_digit and to_string. | Operate on Unicode scalars, never arbitrary code points. |
-| Formatting | Arguments evaluate once in order; macros call source String/Formatter traits. Display, Debug ?/#?, x/X/b/o, positional/named/captured arguments, escaped braces, fixed width, Unicode fill, alignment, sign/prefix/zero padding. Explicit zero width remains distinguishable. | write!/writeln! target String (Write in scope) or Formatter; arbitrary Write sinks, float formatting, x?/X? debug modes and dynamic width/precision remain unsupported. Errors stop later formatting; format! traps on failure. |
-| Debug | The declared std::fmt::Debug trait formats integers, bool, char, str/String, references, Box, slices/arrays/Vec, BTreeMap/BTreeSet, HashMap/HashSet, Option/Result, unit and tuples of one through twelve fields. Source DebugStruct/DebugTuple/DebugList/DebugMap/DebugSet builders preserve field order, child options, lazy alternate indentation and partial output on errors; all support finish_non_exhaustive. Map key/value sequencing is checked, and an error suppresses later child formatting. Collection Debug requires Debug bounds without Ord. derive(Debug) generates ordinary checked struct/enum implementations, including generic field obligations before use. | Unicode escaping follows the library's Unicode 17.0.0 table. Builders retain the formatter's exclusive loan, not their entry arguments. No byte inspection, reflection intrinsic or opaque formatting authority is added. Iterator-based entries and float Debug remain absent. |
+| Formatting | Arguments evaluate once in order; macros call source String/Formatter traits. Display, Debug ?/#?, x/X/b/o, positional/named/captured arguments, escaped braces, fixed width, Unicode fill, alignment, sign/prefix/zero padding. Explicit zero width remains distinguishable. | write!/writeln! target String (Write in scope) or Formatter; arbitrary Write sinks, f64 formatting, x?/X? debug modes and dynamic width/precision remain unsupported. Errors stop later formatting; format! traps on failure. |
+| Debug | The declared std::fmt::Debug trait formats integers, f32, bool, char, str/String, references, Box, slices/arrays/Vec, BTreeMap/BTreeSet, HashMap/HashSet, Option/Result, unit and tuples of one through twelve fields. Source DebugStruct/DebugTuple/DebugList/DebugMap/DebugSet builders preserve field order, child options, lazy alternate indentation and partial output on errors; all support finish_non_exhaustive. Map key/value sequencing is checked, and an error suppresses later child formatting. Collection Debug requires Debug bounds without Ord. derive(Debug) generates ordinary checked struct/enum implementations, including generic field obligations before use. | Unicode escaping follows the library's Unicode 17.0.0 table. Builders retain the formatter's exclusive loan, not their entry arguments. No byte inspection, reflection intrinsic or opaque formatting authority is added. Iterator-based entries and f64 Debug remain absent. |
 | Option/Result | Canonical source declarations and re-exports; conditional derives, views, owned and/or/transpose and selected map/default combinators. Eager arguments evaluate before call, lazy callbacks only on selected variants; unused captures/payloads still clean up normally. | Some nested receiver expressions need annotations. Option::expect evaluates its message but retains fixed trap text. Result::unwrap omits its dynamic error payload and reports the callee site; all sites retain their source path and line. To retain errno and the operation site, use an already granted output writer: `match operation() { Ok(value) => value, Err(errno) => { output.write(format!("operation: errno {errno}\n").as_bytes()); panic!("operation failed") } }`. |
 | Option extras | xor, zip/unzip, flatten, replace/insert/get_or_insert, is_some_and/is_none_or, ok_or/ok_or_else. None predicates yield false/true respectively. filter borrows the payload then keeps/drops the owner. | Returned views preserve selected input/factory origins. |
 | Option<&T>/Option<&mut T> | copied uses Copy without Clone; cloned invokes Clone once for Some, never None. | Owned clones may be independent, but nested views retain external origins. |
@@ -1281,7 +1309,7 @@ arguments. Its declared result conservatively carries the Arguments input
 lifetime, rather than Rust's static result lifetime: static nominal reference
 fields are outside the current source contract. An attempted static extraction
 therefore remains a located refusal. Arguments are not Send, Sync or Data;
-arbitrary Write sinks, floating-point formatting and dynamic width/precision
+arbitrary Write sinks, f64 formatting and dynamic width/precision
 retain their existing boundaries.
 
 Option/Result also provide map, map_or/map_or_else, and_then/or_else/unwrap_or_else;
@@ -1337,7 +1365,7 @@ checked addition and the corresponding typed limit on overflow.
 
 ### Primitive method selection
 
-For the twelve integer types, f64, bool and char, stable inherent members follow the
+For the twelve integer types, f32, f64, bool and char, stable inherent members follow the
 [Rust receiver search order](https://doc.rust-lang.org/reference/expressions/method-call-expr.html):
 try the receiver, its shared borrow and its exclusive borrow at each dereference
 level. An inherent member wins over a trait only at the same receiver position.
@@ -1484,7 +1512,7 @@ reproduction without Rust or Node. The optional witness lives under witness/.
 
 Program arguments after -- remain exact bytes; compiler arguments require UTF-8.
 Scalar runs print integer decimal, bool text, UTF-8 char (including NUL), or
-f64:0x plus 16 lowercase hex digits and newline; unit adds nothing.
+f32:0x plus 8 or f64:0x plus 16 lowercase hex digits and a newline. Unit adds nothing.
 Native scalar results use a driver-owned raw eight-byte descriptor. Private traps carry exact source/message identities; machine observations retain complete text for comparison and authenticated reuse.
 User trap records are one bounded `PATH:LINE: RCODE message` line (at most 2048 bytes), with controls/backslashes escaped and overlong paths/messages marked `...`; native failure reporting uses preallocated storage and one complete write, retrying EINTR/short writes.
 Standalone failures exit 1 and use only granted Stderr (or World), then granted Stdout if stderr fails; without either grant they are silent. Run/test supervisors keep a private result channel and their own output authority. Both routes format scalars identically.
@@ -1941,7 +1969,7 @@ runtime operation, host import or IR privilege.
 
 | Ordinary values | Checked surface | Ambient surface still refused |
 | --- | --- | --- |
-| `std::time::Duration` | Normalized `u64` seconds and `u32` subsecond nanoseconds; `new`, `from_secs/millis/micros/nanos/mins/hours`, `as_secs`, `as_millis/as_micros/as_nanos`, `subsec_*`, `is_zero`, checked/saturating arithmetic, `abs_diff`, `Default`, ordering, `Hash`, `Debug`, `+=` and division by `u32`. The supported `f64` constructors/conversions and arithmetic preserve Rust rounding, including ties to even when converting seconds. | `Instant`, `SystemTime` and clock reads. Pass a `Clock` or already obtained numeric time explicitly. |
+| `std::time::Duration` | Normalized `u64` seconds and `u32` subsecond nanoseconds; `new`, `from_secs/millis/micros/nanos/mins/hours`, `as_secs`, `as_millis/as_micros/as_nanos`, `subsec_*`, `is_zero`, checked/saturating arithmetic, `abs_diff`, `Default`, ordering, `Hash`, `Debug`, `+=` and division by `u32`. The supported `f32` and `f64` constructors/conversions and arithmetic preserve Rust rounding, including ties to even when converting seconds. | `Instant`, `SystemTime` and clock reads. Pass a `Clock` or already obtained numeric time explicitly. |
 | `std::net::{Ipv4Addr, Ipv6Addr, IpAddr, SocketAddrV4, SocketAddrV6, SocketAddr}` | Numeric constructors, octets/segments, IP/port accessors and setters, ordinary conversions, `FromStr`, `Display`, `Debug`, ordering and `Hash`. Parsing never performs name resolution. | `TcpStream`, `TcpListener`, `UdpSocket` and `ToSocketAddrs`. An address does not authorize connecting or listening. |
 | `std::io::{Error, ErrorKind, Result}` | All 39 stable ErrorKind variants, including `WouldBlock`; matching, equality, hashing and formatting. `Error::new/other` own text from `&str` or `String`; `Error::from(ErrorKind)` stores a kind. `kind()`, `Display` and `Debug` do no I/O. `io::Result<T>` is the ordinary `Result<T, Error>` alias. | `Read`, `Write`, inherited `stdin/stdout/stderr`, and `Error::last_os_error`. Existing explicitly granted I/O helpers continue returning their original errno results. |
 | `std::io::IoSlice<'a>` | A Copy/Clone borrowed byte view with `new`, `advance`, `len/is_empty`, shared dereferencing, `AsRef<[u8]>`, byte indexing and slice Debug. Advancing past the end traps. Ordinary loan and view-container rules apply. | No vectored I/O operation, descriptor, foreign `iovec` layout or authority is implied. |

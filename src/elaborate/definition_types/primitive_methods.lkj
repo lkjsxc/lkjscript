@@ -22,7 +22,7 @@ impl Infer<'_, '_> {
         }
         let inherent_rank = primitive::rank(&references, references.len(), inherent_receiver);
         let provider = match primitive::provider(&primitive_name, name) {
-            Some(provider) => match self.names.library_type("integer", provider, span) {
+            Some((module, provider)) => match self.names.library_type(module, provider, span) {
                 Ok(path) => path.declaration, Err(_) => None,
             },
             None => None,

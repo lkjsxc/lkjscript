@@ -6,8 +6,11 @@ use super::super::numeric_operators::{self as contracts, Operator};
 impl Infer<'_, '_> {
     fn numeric_scalar(&self, variable: Variable) -> bool {
         match self.shape(variable) {
-            Some(Shape::Atom(name)) => integer_name(&name) || name == "f64" || name == "bool" || name == "char",
-            None => self.definition.nodes[self.definition.root(variable)].integer,
+            Some(Shape::Atom(name)) => integer_name(&name) || matches!(name.as_str(), "f32" | "f64") || name == "bool" || name == "char",
+            None => {
+                let node = &self.definition.nodes[self.definition.root(variable)];
+                node.integer || node.float
+            }
             _ => false,
         }
     }

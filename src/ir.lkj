@@ -9,6 +9,7 @@ pub enum TypeKind {
         bits: u8,
         signed: bool,
     },
+    F32,
     F64,
     Struct {
         fields: Vec<Field>,
@@ -278,6 +279,8 @@ impl BinaryOp {
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum IntrinsicOp {
     CharFromU32,
+    F32FromBits,
+    F32ToBits,
     F64FromBits,
     F64ToBits,
     ArrayRepeat,
@@ -399,7 +402,7 @@ pub enum IntrinsicOp {
 impl IntrinsicOp {
     /// Capability-free operations. Unknown additions remain effectful.
     pub fn pure(self) -> bool {
-        matches!(self, Self::CharFromU32 | Self::F64FromBits | Self::F64ToBits
+        matches!(self, Self::CharFromU32 | Self::F32FromBits | Self::F32ToBits | Self::F64FromBits | Self::F64ToBits
             | Self::ArrayRepeat | Self::StrLen | Self::StrAsBytes | Self::StrFromUtf8
             | Self::Assert | Self::VecNew | Self::VecLen | Self::VecPush | Self::VecPop
             | Self::Replace | Self::BoxNew | Self::Cast | Self::Clone)
@@ -408,6 +411,8 @@ impl IntrinsicOp {
     pub fn parse(text: &str) -> Option<IntrinsicOp> {
         match text {
             "char_from_u32" => Some(IntrinsicOp::CharFromU32),
+            "f32_from_bits" => Some(IntrinsicOp::F32FromBits),
+            "f32_to_bits" => Some(IntrinsicOp::F32ToBits),
             "f64_from_bits" => Some(IntrinsicOp::F64FromBits),
             "f64_to_bits" => Some(IntrinsicOp::F64ToBits),
             "array_repeat" => Some(IntrinsicOp::ArrayRepeat),
@@ -532,6 +537,8 @@ impl IntrinsicOp {
     pub fn as_str(self) -> &'static str {
         match self {
             IntrinsicOp::CharFromU32 => "char_from_u32",
+            IntrinsicOp::F32FromBits => "f32_from_bits",
+            IntrinsicOp::F32ToBits => "f32_to_bits",
             IntrinsicOp::F64FromBits => "f64_from_bits",
             IntrinsicOp::F64ToBits => "f64_to_bits",
             IntrinsicOp::ArrayRepeat => "array_repeat",

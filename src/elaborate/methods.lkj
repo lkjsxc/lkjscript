@@ -57,7 +57,7 @@ pub(super) fn receiver(kind: &ir::TypeKind) -> Receiver {
     match kind {
         ir::TypeKind::Int { .. } => Receiver::Integer,
         ir::TypeKind::Char => Receiver::Character,
-        ir::TypeKind::F64 => Receiver::Float,
+        ir::TypeKind::F32 | ir::TypeKind::F64 => Receiver::Float,
         ir::TypeKind::Str => Receiver::Text,
         ir::TypeKind::Vec { .. } => Receiver::Vector,
         ir::TypeKind::Array { .. } => Receiver::Array,

@@ -844,6 +844,9 @@ impl Compiler<'_> {
             self.types.push(ir::Type { name: name.to_string(), kind: ir::TypeKind::Int { bits: 128, signed } });
             self.type_names.insert(name.to_string(), id);
         }
+        let single = self.types.len();
+        self.types.push(ir::Type { name: "f32".to_string(), kind: ir::TypeKind::F32 });
+        self.type_names.insert("f32".to_string(), single);
     }
 }
 
@@ -1928,7 +1931,7 @@ impl Builder<'_, '_> {
                         ir::TypeKind::Unit
                             | ir::TypeKind::Bool
                             | ir::TypeKind::Int { .. }
-                            | ir::TypeKind::F64
+                            | ir::TypeKind::F32 | ir::TypeKind::F64
                     ) {
                         if borrowed_projection(&self.compiler.types, self.function, place) {
                             // Borrowed and indexed storage stays initialized. Move
@@ -2223,7 +2226,11 @@ impl Builder<'_, '_> {
             a::Expr::Cast { ty, .. } => self.compiler.resolve(ty, &self.sub).ok(),
             a::Expr::Bool(_) => Some(ir::BOOL),
             a::Expr::Char(_) => self.compiler.type_names.get(&"char".to_string()).copied(),
-            a::Expr::Float(_) => Some(ir::F64),
+            a::Expr::Float(text) => {
+                if text.ends_with("f32") { self.compiler.type_names.get(&"f32".to_string()).copied() }
+                else if text.ends_with("f64") { Some(ir::F64) }
+                else { None }
+            }
             a::Expr::Int(s) => {
                 for (name, t) in &self.compiler.type_names {
                     if s.ends_with(name.as_str()) && s.len() > name.len() {
@@ -3085,12 +3092,16 @@ impl Builder<'_, '_> {
                 Ok((d, ir::BOOL))
             }
             a::Expr::Float(text) => {
+                let single = text.ends_with("f32") || (!text.ends_with("f64")
+                    && expected.is_some_and(|ty| matches!(self.compiler.types[ty].kind, ir::TypeKind::F32)));
                 let mut end = text.len();
-                while text[..end].ends_with("f64") {
+                if text.ends_with("f32") {
                     end -= 3;
+                } else {
+                    while text[..end].ends_with("f64") { end -= 3; }
                 }
                 let normalized = text[..end].replace('_', "");
-                let bits = match floats::decimal_bits(&normalized) {
+                let bits = match floats::decimal_bits(&normalized, single) {
                     floats::Parsed::Finite(bits) => bits,
                     floats::Parsed::Invalid => {
                         return Err(err(node.span, "E_TYPE", "invalid float literal"));
@@ -3099,13 +3110,14 @@ impl Builder<'_, '_> {
                         return Err(err(
                             node.span,
                             "E_TYPE",
-                            "floating-point literal exceeds f64",
+                            if single { "floating-point literal exceeds f32" } else { "floating-point literal exceeds f64" },
                         ));
                     }
                 };
-                let dst = self.temp(ir::F64);
+                let ty = if single { *self.compiler.type_names.get(&"f32".to_string()).unwrap() } else { ir::F64 };
+                let dst = self.temp(ty);
                 self.emit(ir::Op::Float { dst, bits }, line);
-                Ok((dst, ir::F64))
+                Ok((dst, ty))
             }
             a::Expr::Path(path) => {
                 let path = if path.qualification.is_some() {
@@ -4023,26 +4035,30 @@ impl Builder<'_, '_> {
                 "structured task scopes are not implemented yet",
             ));
         }
-        if path.declaration.is_none() && path.name == "f64::from_bits" {
-            if !path.args.is_empty() || args.len() != 1 {
+        if path.declaration.is_none() && matches!(path.name.as_str(), "f32::from_bits" | "f64::from_bits" | "f32::to_bits") {
+            let single = path.name.starts_with("f32");
+            let to_bits = path.name == "f32::to_bits";
+            if !path.args.is_empty() || !path.bindings.is_empty() || args.len() != 1 {
                 return Err(err(
                     span,
                     "E_TYPE",
-                    "f64::from_bits requires one u64 argument",
+                    if to_bits { "f32::to_bits requires one f32 argument" } else if single { "f32::from_bits requires one u32 argument" } else { "f64::from_bits requires one u64 argument" },
                 ));
             }
-            let integer = *self.compiler.type_names.get(&"u64".to_string()).unwrap();
-            let value = self.expr(args[0], Some(integer))?;
-            let dst = self.temp(ir::F64);
+            let integer = *self.compiler.type_names.get(&if single { "u32" } else { "u64" }.to_string()).unwrap();
+            let float = if single { *self.compiler.type_names.get(&"f32".to_string()).unwrap() } else { ir::F64 };
+            let (input, ty) = if to_bits { (float, integer) } else { (integer, float) };
+            let value = self.expr(args[0], Some(input))?;
+            let dst = self.temp(ty);
             self.emit(
                 ir::Op::Intrinsic {
                     dst,
-                    name: ir::IntrinsicOp::F64FromBits,
+                    name: if to_bits { ir::IntrinsicOp::F32ToBits } else if single { ir::IntrinsicOp::F32FromBits } else { ir::IntrinsicOp::F64FromBits },
                     args: vec![value.0],
                 },
                 span.line,
             );
-            return Ok((dst, ir::F64));
+            return Ok((dst, ty));
         }
         if path.declaration.is_none()
             && (path.name == "char::from_u32" || path.name == "std::char::from_u32")
@@ -4717,16 +4733,17 @@ impl Builder<'_, '_> {
             else { methods::receiver(&self.compiler.types[base].kind) };
         let direct = methods::direct(receiver_kind, name);
         if direct == Some(methods::Direct::FloatBits) {
+            let single = self.compiler.types[base].kind == ir::TypeKind::F32;
             if !args.is_empty() || !_types.is_empty() {
-                return Err(err(span, "E_TYPE", "f64::to_bits takes no arguments"));
+                return Err(err(span, "E_TYPE", if single { "f32::to_bits takes no arguments" } else { "f64::to_bits takes no arguments" }));
             }
             let value = self.read(target, span.line)?.0;
-            let integer = *self.compiler.type_names.get(&"u64".to_string()).unwrap();
+            let integer = *self.compiler.type_names.get(&if single { "u32" } else { "u64" }.to_string()).unwrap();
             let dst = self.temp(integer);
             self.emit(
                 ir::Op::Intrinsic {
                     dst,
-                    name: ir::IntrinsicOp::F64ToBits,
+                    name: if single { ir::IntrinsicOp::F32ToBits } else { ir::IntrinsicOp::F64ToBits },
                     args: vec![value],
                 },
                 span.line,

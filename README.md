@@ -53,9 +53,10 @@ executes `main`, falling back to `probe`; `--entry NAME` selects another entry.
 Arguments after `--` reach a World entry as exact bytes. Program streams and
 exit status remain observable on both routes.
 
-The driver prints a scalar entry's return value: integers in decimal, bool as
-`true` or `false`, char as UTF-8, and f64 as its exact `f64:0x0123456789abcdef`
-bit representation, each followed by a newline. Unit adds no output.
+The driver prints a scalar entry's return value followed by a newline. Integers
+use decimal, bool uses `true` or `false`, and char uses UTF-8. Floating-point
+results use exact bits such as `f32:0x01234567` and `f64:0x0123456789abcdef`.
+Unit adds no output.
 
 `test` runs `#[test]` functions, IR test entries, or single-file expectation
 cases found recursively in a directory. Native workers execute both routes and

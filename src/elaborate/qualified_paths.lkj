@@ -339,7 +339,7 @@ impl super::Builder<'_, '_> {
             Some(primitive) => super::primitive_methods::provider(primitive, name), None => None,
         };
         let provider = match provider_name {
-            Some(provider) => match self.compiler.names.library_type("integer", provider, span) {
+            Some((module, provider)) => match self.compiler.names.library_type(module, provider, span) {
                 Ok(path) => path.declaration, Err(_) => None,
             },
             None => None,
@@ -461,10 +461,10 @@ impl super::Builder<'_, '_> {
                                 if let Some(expected) = self.compiler.resolve_if_known(parameters[index].ty, &substitutions)? {
                                     let scalar = matches!(self.compiler.types[expected].kind,
                                         super::ir::TypeKind::Unit | super::ir::TypeKind::Bool | super::ir::TypeKind::Char
-                                        | super::ir::TypeKind::Int { .. } | super::ir::TypeKind::F64)
+                                        | super::ir::TypeKind::Int { .. } | super::ir::TypeKind::F32 | super::ir::TypeKind::F64)
                                         || matches!(self.compiler.types[actual].kind,
                                             super::ir::TypeKind::Unit | super::ir::TypeKind::Bool | super::ir::TypeKind::Char
-                                            | super::ir::TypeKind::Int { .. } | super::ir::TypeKind::F64);
+                                            | super::ir::TypeKind::Int { .. } | super::ir::TypeKind::F32 | super::ir::TypeKind::F64);
                                     if scalar && expected != actual { compatible = false; break; }
                                 }
                             }

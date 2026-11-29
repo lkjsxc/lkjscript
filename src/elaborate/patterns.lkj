@@ -522,8 +522,8 @@ impl Builder<'_, '_> {
                         &self.compiler.source.exprs[value].kind,
                         &self.compiler.types[ty].kind
                     ),
-                    (a::Expr::Bool(_), ir::TypeKind::Bool) | (a::Expr::Float(_), ir::TypeKind::F64)
-                ) && !(signed_float && matches!(self.compiler.types[ty].kind, ir::TypeKind::F64))
+                    (a::Expr::Bool(_), ir::TypeKind::Bool) | (a::Expr::Float(_), ir::TypeKind::F32 | ir::TypeKind::F64)
+                ) && !(signed_float && matches!(self.compiler.types[ty].kind, ir::TypeKind::F32 | ir::TypeKind::F64))
                     && !(string_literal
                     && matches!(self.compiler.types[ty].kind, ir::TypeKind::Ref { inner, mutable: false } if matches!(self.compiler.types[inner].kind, ir::TypeKind::Str)))
                 {

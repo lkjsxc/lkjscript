@@ -28,7 +28,7 @@ pub fn is_copy(types: &[Type], ty: usize) -> bool {
     }
     // Direct cases need no traversal or table-sized visited storage.
     match &types[ty].kind {
-        TypeKind::Unit | TypeKind::Bool | TypeKind::Char | TypeKind::Int { .. } | TypeKind::F64 => {
+        TypeKind::Unit | TypeKind::Bool | TypeKind::Char | TypeKind::Int { .. } | TypeKind::F32 | TypeKind::F64 => {
             return true;
         }
         TypeKind::Ref { mutable, .. } | TypeKind::Slice { mutable, .. } => return !*mutable,
@@ -54,7 +54,7 @@ pub fn is_copy(types: &[Type], ty: usize) -> bool {
             | TypeKind::Bool
             | TypeKind::Char
             | TypeKind::Int { .. }
-            | TypeKind::F64 => {}
+            | TypeKind::F32 | TypeKind::F64 => {}
             TypeKind::Ref { mutable, .. } | TypeKind::Slice { mutable, .. } => {
                 if *mutable {
                     return false;
@@ -1746,6 +1746,14 @@ fn check_intrinsic(
         _ if io::signature(types, dt, &ts, name).is_some() => {
             io::signature(types, dt, &ts, name).unwrap()
         }
+        IntrinsicOp::F32FromBits => {
+            ts.len() == 1 && matches!(types[ts[0]].kind, TypeKind::Int { bits: 32, signed: false })
+                && matches!(types[dt].kind, TypeKind::F32)
+        }
+        IntrinsicOp::F32ToBits => {
+            ts.len() == 1 && matches!(types[ts[0]].kind, TypeKind::F32)
+                && matches!(types[dt].kind, TypeKind::Int { bits: 32, signed: false })
+        }
         IntrinsicOp::F64FromBits => {
             ts.len() == 1
                 && matches!(
@@ -1868,8 +1876,8 @@ fn check_intrinsic(
                     )
                     | (TypeKind::Char, TypeKind::Char) => true,
                     (
-                        TypeKind::Int { .. } | TypeKind::F64,
-                        TypeKind::Int { .. } | TypeKind::F64,
+                        TypeKind::Int { .. } | TypeKind::F32 | TypeKind::F64,
+                        TypeKind::Int { .. } | TypeKind::F32 | TypeKind::F64,
                     ) => true,
                     _ => false,
                 }
@@ -1961,13 +1969,19 @@ fn check_shape(
             _ => return Err(error(line, "E_TYPE", "integer cannot construct this type")),
         },
         Op::Float { dst, bits } => {
-            if ty(*dst)? != F64 {
-                return Err(error(line, "E_TYPE", "float destination is not f64"));
-            }
-            if bits & 0x7ff0000000000000 == 0x7ff0000000000000
-                && bits & 0x000fffffffffffff != 0
-                && *bits != 0x7ff8000000000000
-            {
+            let (exponent, fraction, nan) = match types[ty(*dst)?].kind {
+                TypeKind::F32 => {
+                    if *bits > 0xffff_ffff {
+                        return Err(error(line, "E_TYPE", "float bit pattern exceeds f32 width"));
+                    }
+                    (0x7f80_0000u64, 0x007f_ffffu64, 0x7fc0_0000u64)
+                }
+                TypeKind::F64 if ty(*dst)? == F64 => {
+                    (0x7ff0_0000_0000_0000u64, 0x000f_ffff_ffff_ffffu64, 0x7ff8_0000_0000_0000u64)
+                }
+                _ => return Err(error(line, "E_TYPE", "float destination is not f64 or f32")),
+            };
+            if bits & exponent == exponent && bits & fraction != 0 && *bits != nan {
                 return Err(error(
                     line,
                     "E_TYPE",
@@ -2153,7 +2167,7 @@ fn check_shape(
         Op::Unary { dst, op, src } => {
             let t = ty(*src)?;
             let valid = match (*op, &types[t].kind) {
-                (UnaryOp::Neg, TypeKind::Int { signed: true, .. } | TypeKind::F64) => true,
+                (UnaryOp::Neg, TypeKind::Int { signed: true, .. } | TypeKind::F32 | TypeKind::F64) => true,
                 (UnaryOp::Not, TypeKind::Int { .. } | TypeKind::Bool) => true,
                 _ => false,
             };
@@ -2219,8 +2233,8 @@ fn check_shape(
                         | BinaryOp::WrappingSub
                         | BinaryOp::WrappingMul
                 ),
-                TypeKind::F64 => {
-                    matches!(
+                TypeKind::F32 | TypeKind::F64 => {
+                    (*op == BinaryOp::Rem && matches!(types[t].kind, TypeKind::F32)) || matches!(
                         *op,
                         BinaryOp::Add
                             | BinaryOp::Sub
@@ -3579,7 +3593,7 @@ impl TypeFacts {
                         | TypeKind::Bool
                         | TypeKind::Char
                         | TypeKind::Int { .. }
-                        | TypeKind::F64
+                        | TypeKind::F32 | TypeKind::F64
                         | TypeKind::Ref { .. }
                         | TypeKind::Struct { .. }
                         | TypeKind::Enum { .. }

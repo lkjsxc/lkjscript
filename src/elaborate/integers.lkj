@@ -179,7 +179,7 @@ impl Builder<'_, '_> {
                 mutable: false,
             } if matches!(
                 self.compiler.types[inner].kind,
-                ir::TypeKind::Bool | ir::TypeKind::Int { .. } | ir::TypeKind::F64
+                ir::TypeKind::Bool | ir::TypeKind::Int { .. } | ir::TypeKind::F32 | ir::TypeKind::F64
             ) =>
             {
                 inner

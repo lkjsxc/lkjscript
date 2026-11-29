@@ -881,7 +881,7 @@ impl Body<'_> {
                     self.mark(dst);
                 }
             }
-            IntrinsicOp::F64FromBits | IntrinsicOp::F64ToBits => {
+            IntrinsicOp::F32FromBits | IntrinsicOp::F32ToBits | IntrinsicOp::F64FromBits | IntrinsicOp::F64ToBits => {
                 self.read(args[0], A);
                 self.write(dst, A);
             }

@@ -86,7 +86,7 @@ impl Compiler<'_> {
             if is_copy(&self.types, ty) { continue; }
             match &self.types[ty].kind {
                 ir::TypeKind::Unit | ir::TypeKind::Bool | ir::TypeKind::Char
-                | ir::TypeKind::Int { .. } | ir::TypeKind::F64 | ir::TypeKind::Ref { .. } => {}
+                | ir::TypeKind::Int { .. } | ir::TypeKind::F32 | ir::TypeKind::F64 | ir::TypeKind::Ref { .. } => {}
                 ir::TypeKind::Array { inner, .. } => pending.push(*inner),
                 ir::TypeKind::Struct { fields, .. } => {
                     for field in fields { pending.push(field.ty); }

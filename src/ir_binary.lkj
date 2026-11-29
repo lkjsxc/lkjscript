@@ -45,6 +45,7 @@ fn ty(out: &mut Vec<u8>, value: &ir::Type) {
         ir::TypeKind::Bool => out.push(1),
         ir::TypeKind::Char => out.push(2),
         ir::TypeKind::Int { bits, signed } => { out.push(3); out.push(*bits); boolean(out, *signed); }
+        ir::TypeKind::F32 => out.push(42),
         ir::TypeKind::F64 => out.push(4),
         ir::TypeKind::Struct { fields: members, copy } => { out.push(5); boolean(out, *copy); fields(out, members); }
         ir::TypeKind::Enum { variants, copy } => {
@@ -257,6 +258,7 @@ impl<'a> Reader<'a> {
             2 => ir::TypeKind::Char,
             3 => ir::TypeKind::Int { bits: self.byte()?, signed: self.boolean()? },
             4 => ir::TypeKind::F64,
+            42 => ir::TypeKind::F32,
             5 => ir::TypeKind::Struct { copy: self.boolean()?, fields: self.fields()? },
             6 => {
                 let copy = self.boolean()?; let count = self.count(2)?; let mut variants = Vec::new();

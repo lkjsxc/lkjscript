@@ -292,7 +292,7 @@ impl Parser {
             Type::Infer => true,
             Type::Tuple(parts) => parts.iter().all(|part| self.footprint_type(*part)),
             Type::Path(path) => plain(path) && matches!(path.name.as_str(),
-                "bool" | "char" | "str" | "f64" | "i8" | "u8" | "i16" | "u16"
+                "bool" | "char" | "str" | "f32" | "f64" | "i8" | "u8" | "i16" | "u16"
                 | "i32" | "u32" | "i64" | "u64" | "u128" | "i128" | "isize" | "usize"),
             _ => false,
         }

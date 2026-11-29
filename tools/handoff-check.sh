@@ -176,6 +176,7 @@ launch 1 trait-contract timeout --kill-after=10s 300s bash tools/trait-contract-
 launch 1 partial-nominal timeout --kill-after=10s 300s bash tools/partial-nominal-test.sh "$compiler"
 launch 1 nominal-derive timeout --kill-after=10s 300s bash tools/nominal-derive-test.sh "$compiler"
 launch 1 census-identity bash tools/census-identity-test.sh "$compiler"
+launch 1 f32 bash tools/f32-test.sh "$compiler"
 launch 1 container-closure timeout --kill-after=10s 900s bash tools/container-closure-test.sh "$compiler"
 launch 1 structure-refactor bash tools/structure-refactor-test.sh "$compiler"
 launch 1 semantic-query bash tools/semantic-query-test.sh "$compiler"

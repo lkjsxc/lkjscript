@@ -77,6 +77,9 @@ impl Duration {
     pub fn is_zero(&self) -> bool {
         self.secs == 0u64 && self.nanos == 0u32
     }
+    pub fn as_secs_f32(&self) -> f32 {
+        self.secs as f32 + self.nanos as f32 / 1000000000.0f32
+    }
     pub fn as_secs_f64(&self) -> f64 {
         self.secs as f64 + self.nanos as f64 / 1000000000.0f64
     }
@@ -182,6 +185,26 @@ impl Duration {
     }
     pub fn div_f64(self, rhs: f64) -> Self {
         Self::from_secs_f64(self.as_secs_f64() / rhs)
+    }
+    pub fn try_from_secs_f32(value: f32) -> Result<Self, TryFromFloatSecsError> {
+        // Every finite f32 value widens exactly. Reuse the source binary64
+        // conversion, which rounds the exact fraction to even nanoseconds.
+        Self::try_from_secs_f64(value as f64)
+    }
+    pub fn from_secs_f32(value: f32) -> Self {
+        Self::try_from_secs_f32(value).unwrap()
+    }
+    pub fn mul_f32(self, rhs: f32) -> Self {
+        // A binary32 factor widens exactly. Keep the duration's finer
+        // nanosecond resolution through the existing binary64 operation.
+        self.mul_f64(rhs as f64)
+    }
+    pub fn div_f32(self, rhs: f32) -> Self {
+        self.div_f64(rhs as f64)
+    }
+    pub fn div_duration_f32(self, rhs: Self) -> f32 {
+        (self.secs as f32 * 1000000000.0f32 + self.nanos as f32)
+            / (rhs.secs as f32 * 1000000000.0f32 + rhs.nanos as f32)
     }
     pub fn div_duration_f64(self, rhs: Self) -> f64 {
         (self.secs as f64 * 1000000000.0f64 + self.nanos as f64)

@@ -2867,8 +2867,8 @@ history, reuse and checked-edit controls in **475.87 seconds**. The lead accepte
 these affected-suite replays instead of another full handoff run and owns the
 full integration gate.
 
-Duration totals requiring u128, f32 methods, IPv6 u128 conversions and general
-source arithmetic operators remain explicit representation/contracts work.
+At this checkpoint, Duration totals requiring u128, f32 methods, IPv6 u128
+conversions and general source arithmetic operators were subsequent work.
 Error constructors accept closed text inputs, not arbitrary boxed errors.
 Borrowed IoSlice carries ordinary loan rules and supplies no descriptor or
 foreign layout. The first next pure-value addition is
@@ -3133,3 +3133,18 @@ All 84 previous checked objects, 4,740 ordinary diagnostic records, 5,445
 tombstones and every ordered source identity are byte-identical. The other
 eight receiver observations retain open frontiers. The paired captures use the
 same 736 source and 47 library files.
+
+## Single-precision floats in the pinned census
+
+The [f32 slice](language.md#single-precision-floats) replays the ten pinned
+root/configuration pairs against `c700dacde`. All source, provider and generated
+inputs match the original byte manifests. The ordered 7,304 item identities
+and 84 checked item records are retained. There are zero newly checked rows.
+
+The ordinary diagnostic count falls from 4,662 to 4,658 and the tombstone count
+from 5,406 to 5,402. The four removed records are the Sōzu bin and lib imports
+of `std::cmp::Ordering` in both configurations. The source enum is also the
+return type of `f32::total_cmp`. In the same four observations,
+`socketaddr_cmp` reaches a method-receiver context refusal while keeping its
+prior outer cause. The nom, DOM and selectors diagnostic streams are
+byte-identical to the baseline.

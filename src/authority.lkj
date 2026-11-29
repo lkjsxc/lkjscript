@@ -133,6 +133,8 @@ fn effect(op: IntrinsicOp) -> bool {
     !matches!(
         op,
         IntrinsicOp::CharFromU32
+            | IntrinsicOp::F32FromBits
+            | IntrinsicOp::F32ToBits
             | IntrinsicOp::F64FromBits
             | IntrinsicOp::F64ToBits
             | IntrinsicOp::ArrayRepeat

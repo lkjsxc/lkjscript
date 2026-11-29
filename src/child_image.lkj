@@ -86,13 +86,14 @@ fn result_kind(kind: &ir::TypeKind) -> Option<String> {
         ir::TypeKind::Unit => Some("unit".to_string()),
         ir::TypeKind::Bool => Some("bool".to_string()),
         ir::TypeKind::Char => Some("char".to_string()),
+        ir::TypeKind::F32 => Some("f32".to_string()),
         ir::TypeKind::F64 => Some("f64".to_string()),
         ir::TypeKind::Int { bits, signed } => Some(format!("{}{}", if *signed { "i" } else { "u" }, *bits)),
         _ => None,
     }
 }
 fn valid_result(kind: &str) -> bool {
-    matches!(kind, "unit" | "bool" | "char" | "f64" | "i8" | "i16" | "i32" | "i64" | "i128" | "u8" | "u16" | "u32" | "u64" | "u128")
+    matches!(kind, "unit" | "bool" | "char" | "f32" | "f64" | "i8" | "i16" | "i32" | "i64" | "i128" | "u8" | "u16" | "u32" | "u64" | "u128")
 }
 pub fn manifest(checked: &ir::CheckedProgram, entry: usize) -> Result<Manifest, String> {
     let program = checked.program();

@@ -38,7 +38,7 @@ impl Builder<'_, '_> {
                 ir::TypeKind::Bool
                     | ir::TypeKind::Char
                     | ir::TypeKind::Int { .. }
-                    | ir::TypeKind::F64
+                    | ir::TypeKind::F32 | ir::TypeKind::F64
             ) {
                 let left = self.read(left_place, span.line)?.0;
                 let (right_place, right_type) =
@@ -326,7 +326,7 @@ impl Builder<'_, '_> {
                     ir::TypeKind::Bool
                     | ir::TypeKind::Char
                     | ir::TypeKind::Int { .. }
-                    | ir::TypeKind::F64 => {
+                    | ir::TypeKind::F32 | ir::TypeKind::F64 => {
                         // Read scalars before evaluating the right expression. A
                         // later assignment must not change the left operand value.
                         let left = self.read(left_place, span.line)?.0;

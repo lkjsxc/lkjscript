@@ -39,7 +39,7 @@ impl Resolver<'_> {
         if path.declaration.is_none() && !self.generic(node.span, &path.name)
             && self.path(scope, &path.name, Namespace::Type, node.span, true)?.is_some_and(|resolved| resolved.binding.is_none())
             && matches!(path.name.as_str(),
-                "u8" | "u16" | "u32" | "u64" | "u128" | "usize" | "i8" | "i16" | "i32" | "i64" | "i128" | "isize" | "bool" | "char" | "f64") {
+                "u8" | "u16" | "u32" | "u64" | "u128" | "usize" | "i8" | "i16" | "i32" | "i64" | "i128" | "isize" | "bool" | "char" | "f32" | "f64") {
             return Ok(Some((associated_constants::Receiver::Primitive(path.name.clone()), path.name.clone())));
         }
         Ok(None)

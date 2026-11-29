@@ -837,23 +837,44 @@ impl Assembler {
         self.rex_for(true, xmm, reg, false);
         self.raw_bytes(&[0x0f, 0x7e, 0xc0 | ((xmm & 7) << 3) | (reg & 7)]);
     }
-    pub fn f64_op(&mut self, opcode: u8, dst: u8, src: u8) {
+    pub fn float_op(&mut self, single: bool, opcode: u8, dst: u8, src: u8) {
         if self.profile { self.kind(KIND_ARITHMETIC); }
-        self.bytes.push(0xf2);
+        self.bytes.push(if single { 0xf3 } else { 0xf2 });
         self.rex_for(false, dst, src, false);
         self.raw_bytes(&[0x0f, opcode, 0xc0 | ((dst & 7) << 3) | (src & 7)]);
     }
-    pub fn f64_compare(&mut self, left: u8, right: u8) {
+    pub fn float_compare(&mut self, single: bool, left: u8, right: u8) {
         if self.profile { self.kind(KIND_ARITHMETIC); }
-        self.bytes.push(0x66);
+        if !single { self.bytes.push(0x66); }
         self.rex_for(false, left, right, false);
         self.raw_bytes(&[0x0f, 0x2e, 0xc0 | ((left & 7) << 3) | (right & 7)]);
     }
-    pub fn int_to_f64(&mut self, xmm: u8, reg: u8) {
+    pub fn int_to_float(&mut self, single: bool, xmm: u8, reg: u8) {
         if self.profile { self.kind(KIND_ARITHMETIC); }
-        self.bytes.push(0xf2);
+        self.bytes.push(if single { 0xf3 } else { 0xf2 });
         self.rex_for(true, xmm, reg, false);
         self.raw_bytes(&[0x0f, 0x2a, 0xc0 | ((xmm & 7) << 3) | (reg & 7)]);
+    }
+    pub fn f32_remainder(&mut self, scratch: i64) {
+        if self.profile { self.kind(KIND_ARITHMETIC); }
+        // SSE has no scalar remainder. The x87 stack holds the two exact
+        // binary32 values and is balanced before returning to SSE code.
+        self.store_width(BP, scratch, C, 4);
+        self.memory(&[0xd9], 0, BP, scratch, false); // FLD right
+        self.store_width(BP, scratch, A, 4);
+        self.memory(&[0xd9], 0, BP, scratch, false); // FLD left
+        self.immediate(C, 0x0400);
+        let reduce = self.label();
+        self.bind(reduce);
+        self.raw_bytes(&[0xd9, 0xf8, 0xdf, 0xe0]); // FPREM, FNSTSW AX
+        self.rr(0x85, A, C, false);
+        self.condition(5, reduce);
+        self.memory(&[0xd9], 3, BP, scratch, false); // FSTP result
+        self.raw_bytes(&[0xdd, 0xd8]); // FSTP ST(0), discard right
+        self.load_width(A, BP, scratch, 4, false);
+    }
+    pub fn float_convert(&mut self, to_single: bool, xmm: u8) {
+        self.float_op(!to_single, 0x5a, xmm, xmm);
     }
     pub fn f64_to_int(&mut self, reg: u8, xmm: u8) {
         if self.profile { self.kind(KIND_ARITHMETIC); }

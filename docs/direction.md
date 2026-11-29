@@ -60,7 +60,7 @@ World derives process, clock and directory operations; arguments/streams are exp
 Owned Files carry streams/executable authority. Interpreter values use cells/indices;
 self-execution may emit checked native code, never unchecked mutation input.
 Private result descriptors preserve full trap identities; bounded standalone lines use only granted Stderr/World, then granted Stdout.
-Raw negation preserves NaN payload/sign; binary arithmetic canonicalizes NaNs.
+Float negation flips the sign without changing the NaN payload. Binary arithmetic canonicalizes NaNs at the destination width. Binary32 shortest rendering and Duration conversions use ordinary checked source.
 Check all user bodies and demanded library bodies; check-library verifies every body.
 The seed bootstraps without Rust/Node; require two consecutive current-emitter generations byte for byte, bridging stale emitters. Refresh after source/emitter changes.
 

@@ -172,7 +172,7 @@ fn wholly_static(source: &a::Program, result: usize) -> bool {
                             | "u32"
                             | "u64"
                             | "usize"
-                            | "f64"
+                            | "f32" | "f64"
                             | "str"
                             | "World"
                             | "Arguments"

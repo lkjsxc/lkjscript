@@ -577,7 +577,7 @@ fn constant_receiver_nominal(source: &Program, target: TypeId) -> Option<bool> {
             return Some(true);
         }
     } else if matches!(path.name.as_str(), "u8" | "u16" | "u32" | "u64" | "u128" | "usize"
-        | "i8" | "i16" | "i32" | "i64" | "i128" | "isize" | "bool" | "char" | "f64") {
+        | "i8" | "i16" | "i32" | "i64" | "i128" | "isize" | "bool" | "char" | "f32" | "f64") {
         return Some(false);
     }
     None
@@ -1274,7 +1274,7 @@ impl Analysis<'_> {
                             self.term(Term::Named(name.to_string(), Vec::new()))
                         }
                         Expr::Bool(_) => self.term(Term::Named("bool".to_string(), Vec::new())),
-                        Expr::Float(_) => self.term(Term::Named("f64".to_string(), Vec::new())),
+                        Expr::Float(text) => self.term(Term::Named(if text.ends_with("f32") { "f32" } else { "f64" }.to_string(), Vec::new())),
                         Expr::Borrow { mutable, value } => self.term(Term::Named(
                             if *mutable { "&mut" } else { "&" }.to_string(),
                             vec![*exprs.get(value).unwrap()],
@@ -2150,7 +2150,7 @@ pub(crate) fn select_implementation(
                 let actual = if applications.contains_key(&ty) { Some(true) }
                     else if types.get(ty).is_some_and(|value| matches!(value.kind,
                         crate::ir::TypeKind::Int { .. } | crate::ir::TypeKind::Bool
-                        | crate::ir::TypeKind::Char | crate::ir::TypeKind::F64)) { Some(false) }
+                        | crate::ir::TypeKind::Char | crate::ir::TypeKind::F32 | crate::ir::TypeKind::F64)) { Some(false) }
                     else { None };
                 if actual.is_some_and(|actual| actual != nominal) { continue; }
             }
@@ -2319,7 +2319,7 @@ fn trait_requirements(
                     return None;
                 }
             }
-            TypeKind::F64 => {
+            TypeKind::F32 | TypeKind::F64 => {
                 if bound == "Ord" || bound == "Eq" {
                     return None;
                 }

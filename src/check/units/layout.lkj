@@ -66,7 +66,7 @@ pub(super) fn derive(program: &Program) -> Result<Vec<Layout>, Diagnostic> {
             match &program.types[index].kind {
                 TypeKind::Unit => { value.bytes = 0; value.alignment = 1; }
                 TypeKind::Bool => { value.bytes = 1; value.alignment = 1; }
-                TypeKind::Char => { value.bytes = 4; value.alignment = 4; }
+                TypeKind::Char | TypeKind::F32 => { value.bytes = 4; value.alignment = 4; }
                 TypeKind::Int { bits, signed } => {
                     value.bytes = (*bits / 8u8) as u64;
                     value.alignment = *bits / 8u8;

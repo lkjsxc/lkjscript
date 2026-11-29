@@ -67,7 +67,7 @@ pub(super) fn member(primitive: &str, name: &str) -> Option<Receiver> {
             | "wrapping_add_signed" | "wrapping_sub_signed")
         { return Some(Receiver::Value); }
     }
-    if primitive == "f64" {
+    if matches!(primitive, "f32" | "f64") {
         if matches!(name, "from_bits" | "from_be_bytes" | "from_le_bytes" | "from_ne_bytes")
         { return Some(Receiver::Associated); }
         if name == "total_cmp" { return Some(Receiver::Shared); }
@@ -102,11 +102,21 @@ pub(super) fn method(primitive: &str, name: &str) -> Option<Receiver> {
 
 /// These ordinary library implementations supply existing inherent behavior.
 /// Compare their resolved declaration IDs, never a user's same-spelled trait.
-pub(super) fn provider(primitive: &str, name: &str) -> Option<&'static str> {
+pub(super) fn provider(primitive: &str, name: &str) -> Option<(&'static str, &'static str)> {
     if integer(primitive) && matches!(name, "checked_add" | "checked_sub" | "checked_mul" | "checked_div" | "checked_rem")
-    { return Some("CheckedArithmetic"); }
-    if integer(primitive) && name == "saturating_add" { return Some("SaturatingArithmetic"); }
-    if primitive == "u8" && member(primitive, name) == Some(Receiver::Shared) { return Some("ByteAscii"); }
+    { return Some(("integer", "CheckedArithmetic")); }
+    if integer(primitive) && name == "saturating_add" { return Some(("integer", "SaturatingArithmetic")); }
+    if primitive == "u8" && member(primitive, name) == Some(Receiver::Shared) { return Some(("integer", "ByteAscii")); }
+    if primitive == "f32" && matches!(name,
+        "from_be_bytes" | "from_le_bytes" | "from_ne_bytes" | "total_cmp"
+        | "floor" | "ceil" | "round" | "round_ties_even" | "trunc" | "fract"
+        | "mul_add" | "div_euclid" | "rem_euclid" | "powi" | "sqrt" | "abs_sub"
+        | "is_nan" | "is_infinite" | "is_finite" | "is_subnormal" | "is_normal" | "classify"
+        | "is_sign_positive" | "is_sign_negative" | "next_up" | "next_down" | "recip"
+        | "to_degrees" | "to_radians" | "max" | "min" | "midpoint"
+        | "to_be_bytes" | "to_le_bytes" | "to_ne_bytes" | "clamp" | "abs" | "signum" | "copysign") {
+        return Some(("num", "SinglePrecision"));
+    }
     None
 }
 
@@ -163,7 +173,7 @@ pub(super) fn unsupported(primitive: &str, name: &str, span: a::Span) -> a::Diag
 impl super::Compiler<'_> {
     pub(super) fn primitive_name(&self, ty: usize) -> Option<&str> {
         if self.applications.contains_key(&ty) { return None; }
-        if matches!(self.types[ty].kind, ir::TypeKind::Int { .. } | ir::TypeKind::F64 | ir::TypeKind::Bool | ir::TypeKind::Char) {
+        if matches!(self.types[ty].kind, ir::TypeKind::Int { .. } | ir::TypeKind::F32 | ir::TypeKind::F64 | ir::TypeKind::Bool | ir::TypeKind::Char) {
             Some(self.types[ty].name.as_str())
         } else { None }
     }
@@ -187,7 +197,7 @@ impl Builder<'_, '_> {
         }
         let inherent_rank = rank(&references, references.len(), inherent_receiver);
         let provider = match provider(&primitive, name) {
-            Some(provider) => match self.compiler.names.library_type("integer", provider, span) {
+            Some((module, provider)) => match self.compiler.names.library_type(module, provider, span) {
                 Ok(path) => path.declaration, Err(_) => None,
             },
             None => None,

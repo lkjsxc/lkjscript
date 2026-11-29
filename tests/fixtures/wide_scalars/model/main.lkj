@@ -52,7 +52,7 @@ pub fn probe() -> usize {
         program.types[7].kind = TypeKind::Int { bits: width, signed: false };
         count += invalid(program, "invalid integer width");
     }
-    count += invalid(raw(&[7], 7, vec![Op::Float { dst: 0, bits: 0 }]), "float destination is not f64");
+    count += invalid(raw(&[7], 7, vec![Op::Float { dst: 0, bits: 0 }]), "float destination is not f64 or f32");
     count += invalid(raw(&[7,7], 7, vec![Op::Int { dst: 0, value: 1 },
         Op::Unary { dst: 1, op: UnaryOp::Neg, src: 0 }]), "invalid integer unary operation");
     count += invalid(raw(&[7,7,7], 7, vec![Op::Int { dst: 0, value: 1 }, Op::Int { dst: 1, value: 2 },

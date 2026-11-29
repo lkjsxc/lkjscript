@@ -17,7 +17,7 @@ fn clone_is_read(kind: &ir::TypeKind) -> bool {
             | ir::TypeKind::Bool
             | ir::TypeKind::Char
             | ir::TypeKind::Int { .. }
-            | ir::TypeKind::F64
+            | ir::TypeKind::F32 | ir::TypeKind::F64
             | ir::TypeKind::Ref { mutable: false, .. }
     )
 }
@@ -674,7 +674,7 @@ impl Generated<'_, '_> {
                 self.return_order_if(left, 1);
                 self.finish_order(-1);
             }
-            ir::TypeKind::Char | ir::TypeKind::Int { .. } | ir::TypeKind::F64 => {
+            ir::TypeKind::Char | ir::TypeKind::Int { .. } | ir::TypeKind::F32 | ir::TypeKind::F64 => {
                 for ordering in 0..2 {
                     let operation = if ordering == 0 { "<" } else { ">" };
                     let value = if ordering == 0 { -1 } else { 1 };
@@ -683,7 +683,7 @@ impl Generated<'_, '_> {
                     let condition = self.binary(operation, left, right);
                     self.return_order_if(condition, value);
                 }
-                if ty == ir::F64 {
+                if matches!(self.compiler.types[ty].kind, ir::TypeKind::F32 | ir::TypeKind::F64) {
                     let left = self.read(Self::referent(0), ty);
                     let right = self.read(Self::referent(1), ty);
                     let equal = self.binary("==", left, right);
@@ -854,7 +854,7 @@ impl Generated<'_, '_> {
             ir::TypeKind::Bool
             | ir::TypeKind::Char
             | ir::TypeKind::Int { .. }
-            | ir::TypeKind::F64 => {
+            | ir::TypeKind::F32 | ir::TypeKind::F64 => {
                 let left = self.read(Self::referent(0), ty);
                 let right = self.read(Self::referent(1), ty);
                 let result = self.local(ir::BOOL);
