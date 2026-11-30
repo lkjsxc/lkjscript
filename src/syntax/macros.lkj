@@ -14,6 +14,7 @@ pub(super) struct ParseCheckpoint {
     expansions: usize,
     writes: usize,
     pattern_exports: usize,
+    no_std: usize,
 }
 
 // These arenas own inert syntax and provenance records. Removing a suffix
@@ -26,7 +27,7 @@ impl ParseCheckpoint {
     pub(super) fn new(program: &Program) -> Self {
         Self { inventory: crate::ast::macros::inventory(program),
             expansions: program.macro_expansions.len(), writes: program.macro_parse_writes.len(),
-            pattern_exports: program.pattern_exports.len() }
+            pattern_exports: program.pattern_exports.len(), no_std: program.no_std.len() }
     }
 
     pub(super) fn rollback(self, program: &mut Program) {
@@ -53,6 +54,7 @@ impl ParseCheckpoint {
             }
         }
         discard_suffix(&mut program.pattern_exports, self.pattern_exports);
+        discard_suffix(&mut program.no_std, self.no_std);
         let counts = self.inventory;
         for id in counts.functions..program.functions.len() { program.function_patterns.remove(&id); }
         for id in counts.types..program.types.len() {

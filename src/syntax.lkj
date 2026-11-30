@@ -1663,12 +1663,18 @@ impl Parser {
         self.at = after;
         result
     }
-    fn admit_attribute(&self, input: &AttributeInput) -> Result<(), Diagnostic> {
+    fn admit_attribute(&self, input: &AttributeInput, crate_header: bool) -> Result<(), Diagnostic> {
         let name = input.attribute.name.as_str();
         let span = input.diagnostic;
         if name == "no_std" {
-            return Err(Diagnostic::new(span, "E_UNSUPPORTED",
-                "no_std is not supported; lkjscript uses its selected capability library and std prelude, not Rust's core-only prelude"));
+            if !crate_header || self.block.is_some() || self.fragment
+                || self.scope != self.program.scopes[self.scope].crate_root {
+                return Err(Diagnostic::new(span, "E_UNSUPPORTED", "no_std requires an authored inner crate attribute"));
+            }
+            if input.input {
+                return Err(Diagnostic::new(span, "E_PARSE", "no_std requires a bare attribute"));
+            }
+            return Ok(());
         }
         if name.contains("::") {
             if name != "rustfmt::skip" {
@@ -1717,6 +1723,7 @@ impl Parser {
         Ok(())
     }
     fn attrs(&mut self, allow_inner: bool) -> Result<Vec<Attribute>, Diagnostic> {
+        let at_start = self.at == 0usize;
         let mut attrs = Vec::new();
         let mut selected: Vec<(AttributeInput, bool)> = Vec::new();
         let mut disabled = false;
@@ -1763,12 +1770,14 @@ impl Parser {
         if !self.probing {
             for (input, inner) in &selected {
                 if !inner && !enabled { continue; }
-                self.admit_attribute(input)?;
+                self.admit_attribute(input, *inner && at_start)?;
             }
             let after = self.at;
             for (input, inner) in selected {
                 if !inner && !enabled { continue; }
-                if input.attribute.name == "doc" {
+                if input.attribute.name == "no_std" {
+                    self.program.no_std.push((self.scope, input.attribute.span));
+                } else if input.attribute.name == "doc" {
                     if let Some((start, end)) = input.value {
                         let result = self.documentation_value(start, end);
                         self.at = after;
@@ -2059,7 +2068,39 @@ impl Parser {
         }
         Ok(items)
     }
+    fn library_crate_ahead(&self) -> Option<LibraryCrate> {
+        if !self.is("extern") || self.tokens.get(self.at + 1usize)?.text != "crate" { return None; }
+        LibraryCrate::named(identifier_name(&self.tokens.get(self.at + 2usize)?.text))
+    }
+
+    fn library_crate_item(&mut self, library_crate: LibraryCrate, attrs: &[Attribute],
+        public: Visibility, start: Span) -> Result<Item, Diagnostic> {
+        if attrs.iter().any(|attribute| attribute.name == "macro_use") {
+            return Err(Diagnostic::new(start, "E_UNSUPPORTED_MACRO",
+                "macro_use on an embedded library crate is not supported"));
+        }
+        let span = self.token().span;
+        self.at += 2usize;
+        let path = self.ident()?;
+        let explicit_alias = self.take("as");
+        let alias = if explicit_alias {
+            if !recovery_binding_name(&self.token().text) && !self.is("_") {
+                return Err(self.err("expected extern crate alias"));
+            }
+            self.ident()?
+        } else { path.clone() };
+        self.expect(";")?;
+        let index = self.program.uses.len();
+        self.program.uses.push(Use { module: self.module.clone(), block: self.block,
+            path, library_crate: Some(library_crate), alias, explicit_alias, type_only: true,
+            glob: false, public, span, statement: Some(self.finish_span(start)) });
+        Ok(Item::Use(index))
+    }
+
     fn item(&mut self, attrs: Vec<Attribute>, public: Visibility, start: Span) -> Result<Item, Diagnostic> {
+        if let Some(library_crate) = self.library_crate_ahead() {
+            return self.library_crate_item(library_crate, &attrs, public, start);
+        }
         if self.macro_item_ahead() {
             let span = self.token().span;
             if !matches!(public, Visibility::Private) { return Err(Diagnostic::new(span, "E_MACRO_RULE", "macro item visibility belongs to the expanded declarations")); }
@@ -2470,6 +2511,11 @@ impl Parser {
     }
     fn capability_path(&self, name: &str) -> Result<(), Diagnostic> {
         if self.probing { return Ok(()); }
+        if self.program.core_prelude(self.scope) && (name.starts_with("std::") || name.starts_with("::std::")) {
+            // The resolver must distinguish an absent external crate from an
+            // explicit binding or an ordinary module with the same name.
+            return Ok(());
+        }
         match capability_error(name, self.token().span) { Some(error) => Err(error), None => Ok(()) }
     }
 
@@ -3438,6 +3484,7 @@ impl Parser {
                 module: self.module.clone(),
                 block: self.block,
                 path,
+                library_crate: None,
                 alias: String::new(),
                 explicit_alias: false,
                 type_only: false,
@@ -3475,6 +3522,7 @@ impl Parser {
             module: self.module.clone(),
             block: self.block,
             path,
+            library_crate: None,
             alias,
             explicit_alias,
             type_only,
@@ -3797,6 +3845,7 @@ impl Parser {
             || self.is("enum")
             || self.is("use")
             || self.is("type")
+            || self.library_crate_ahead().is_some()
         {
             let start = self.token().span;
             let public = self.visibility()?;
@@ -4520,6 +4569,11 @@ impl Parser {
                 return Ok(self.add_finished_expr(Expr::MacroInvocation(invocation), span));
             }
             if path.name == "macro_rules" && self.tokens[path_start].text == "macro_rules" { return Err(Diagnostic::new(span, "E_UNSUPPORTED_MACRO", "block-local macro definitions are not supported")); }
+            if self.program.core_prelude(self.scope)
+                && matches!(path.name.as_str(), "vec" | "format" | "print" | "println" | "eprint" | "eprintln") {
+                return Err(Diagnostic::new(span, "E_NAME",
+                    &format!("{}! is unavailable in the core prelude", path.name)));
+            }
             if path.name == "println"
                 || path.name == "print"
                 || path.name == "eprintln"

@@ -294,6 +294,9 @@ impl<'a> Inspector<'a> {
             if value.statement.is_none() {
                 return Err(self.boundary("import statement has no authored extent"));
             }
+            // The crate declaration is itself the antecedent. Its exact
+            // statement and the subsequent module slot reads replay below.
+            if value.library_crate.is_some() { continue; }
             let module = self.declaration_scope(&value.module)?;
             let scope = value.block.map(|block| self.program.scopes.len() + block).unwrap_or(module);
             let written = if value.glob {
@@ -309,7 +312,9 @@ impl<'a> Inspector<'a> {
             let Some((target, item)) = trace.result else {
                 return Err(self.boundary("import antecedent is unresolved"));
             };
-            if !matches!(&read.binding, Some((name, expected)) if name == &target && Some(*expected) == item) {
+            let intrinsic_alias = item.is_none() && matches!(target.as_str(), "Vec" | "Box")
+                && matches!(&read.binding, Some((name, a::Item::Use(_))) if name == &target);
+            if !intrinsic_alias && !matches!(&read.binding, Some((name, expected)) if name == &target && Some(*expected) == item) {
                 return Err(self.boundary("import antecedent differs from its selected slot"));
             }
             self.record_imports(&trace.reads, plan)?;
@@ -2361,6 +2366,8 @@ fn same_item(expected: Option<a::Item>, actual: Option<a::Item>,
         (Some(a::Item::Module(a)), Some(a::Item::Module(b))) =>
             original.modules[a].scope == replayed.modules[b].scope
                 && original.modules[a].span == replayed.modules[b].span,
+        (Some(a::Item::Use(a)), Some(a::Item::Use(b))) =>
+            same_use(&original.uses[a], &replayed.uses[b], original, replayed),
         _ => false,
     }
 }
@@ -2648,6 +2655,16 @@ fn replay(source: &SourceReport, original: &a::Program, selected: &[usize],
     projected.files = original.files.clone();
     projected.scopes = original.scopes.clone();
     projected.loaded_modules = original.loaded_modules.clone();
+    let mut headers = BTreeSet::new();
+    for (scope, span) in &original.no_std {
+        if !headers.insert((span.file, span.start, span.end)) { continue; }
+        if !parse_extent(source, &mut projected, *span, &original.scopes[*scope].path)?.is_empty() {
+            return Err("crate prelude attribute replay produced an item".to_string());
+        }
+    }
+    if projected.no_std != original.no_std {
+        return Err("crate prelude selection changed during replay".to_string());
+    }
     let mut scopes = BTreeSet::new();
     let mut declarations = Vec::new();
     let mut expansions = support.map(|value| value.expansions.clone()).unwrap_or(Vec::new());

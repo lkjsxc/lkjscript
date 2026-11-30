@@ -269,6 +269,7 @@ pub struct Use {
     pub module: String,
     pub block: Option<BlockId>,
     pub path: String,
+    pub library_crate: Option<LibraryCrate>,
     pub alias: String,
     /// True even when `as` repeats the original spelling.
     pub explicit_alias: bool,
@@ -278,6 +279,27 @@ pub struct Use {
     pub public: Visibility,
     pub span: Span,
     pub statement: Option<Span>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum LibraryCrate { Core, Alloc, Std }
+
+impl LibraryCrate {
+    pub fn named(name: &str) -> Option<Self> {
+        match name {
+            "core" => Some(Self::Core),
+            "alloc" => Some(Self::Alloc),
+            "std" => Some(Self::Std),
+            _ => None,
+        }
+    }
+    pub fn module(self) -> &'static str {
+        match self {
+            Self::Core => "$std::core",
+            Self::Alloc => "$std::alloc",
+            Self::Std => "$std",
+        }
+    }
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -597,6 +619,8 @@ impl Default for BuildConfiguration {
 #[derive(Clone, Default, PartialEq, Eq)]
 pub struct Program {
     pub configuration: BuildConfiguration,
+    /// Selected, authored crate attributes, with their complete wrapper extents.
+    pub no_std: Vec<(ModuleId, Span)>,
     pub macro_input: Option<Box<Program>>,
     pub macro_aliases: Vec<MacroAlias>,
     pub macro_pattern_aliases: Vec<macros::MacroPatternAlias>,
@@ -649,6 +673,15 @@ pub struct Program {
 }
 
 impl Program {
+    pub fn core_prelude(&self, scope: ModuleId) -> bool {
+        let root = self.scopes[scope].crate_root;
+        self.no_std.iter().any(|(owner, _)| *owner == root)
+    }
+
+    pub fn generated_library_root(&self, scope: ModuleId) -> &'static str {
+        if self.core_prelude(scope) { "$std" } else { "std" }
+    }
+
     /// The caller supplies a resolved program, whose owner table covers every function.
     pub fn function_owner(&self, function: FunctionId) -> FunctionOwner {
         self.function_owners[function.index]

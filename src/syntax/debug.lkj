@@ -71,7 +71,8 @@ impl Parser {
         if requested != 1usize {
             return Err(Diagnostic::new(span, "E_TRAIT", "duplicate derive Debug"));
         }
-        let bound = self.add_type(Type::Path(debug_path("std::fmt::Debug", Vec::new())), span);
+        let root = self.program.generated_library_root(self.scope);
+        let bound = self.add_type(Type::Path(debug_path(&format!("{root}::fmt::Debug"), Vec::new())), span);
         let mut arguments = Vec::new();
         let mut parameter_index = 0usize;
         while parameter_index < generics.len() {
@@ -89,11 +90,11 @@ impl Parser {
             mutable: false, lifetime: String::new(), inner: target,
         }, span);
         let formatter_type = self.add_type(
-            Type::Path(debug_path("std::fmt::Formatter", Vec::new())), span);
+            Type::Path(debug_path(&format!("{root}::fmt::Formatter"), Vec::new())), span);
         let formatter_type = self.add_type(Type::Ref {
             mutable: true, lifetime: String::new(), inner: formatter_type,
         }, span);
-        let result = self.add_type(Type::Path(debug_path("std::fmt::Result", Vec::new())), span);
+        let result = self.add_type(Type::Path(debug_path(&format!("{root}::fmt::Result"), Vec::new())), span);
         let value = match item {
             Item::Struct(index) => {
                 let definition = self.program.structs[index].clone();

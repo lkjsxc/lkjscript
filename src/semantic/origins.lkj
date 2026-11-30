@@ -115,8 +115,9 @@ fn field_value(program: &a::Program, resolver: &crate::resolve::Resolver<'_>, fi
         Ok(path) => path,
         Err(_) => return Err(failure("source", "generated field helper does not resolve")),
     };
+    let root = program.generated_library_root(crate::resolve::module_scope(program, called.scope));
     let expected_path = a::Path { qualification: None, bindings: Vec::new(), declaration: None,
-        name: "std::default::__lkjscript_default".to_string(), args: Vec::new() };
+        name: format!("{root}::default::__lkjscript_default"), args: Vec::new() };
     let expected = match resolver.value_path(called.scope, &expected_path, called.span) {
         Ok(path) => path,
         Err(_) => return Err(failure("source", "canonical Default helper does not resolve")),
@@ -171,8 +172,9 @@ fn derived_default(program: &a::Program, resolver: &crate::resolve::Resolver<'_>
     let Some(bound) = value.trait_ty else { return Err(failure(&identity, "generated Default trait is absent")); };
     let Some(bound_node) = program.types.get(bound) else { return Err(failure(&identity, "generated Default bound type is absent")); };
     let a::Type::Path(bound_name) = &bound_node.kind else { return Err(failure(&identity, "generated Default bound is not a resolved trait path")); };
+    let root = program.generated_library_root(crate::resolve::module_scope(program, bound_node.scope));
     let expected_bound = match crate::resolve::semantic_type_path(
-        resolver, bound_node.scope, "std::default::Default", bound_node.span) {
+        resolver, bound_node.scope, &format!("{root}::default::Default"), bound_node.span) {
         Ok(path) => path,
         Err(_) => return Err(failure(&identity, "canonical Default trait does not resolve")),
     };

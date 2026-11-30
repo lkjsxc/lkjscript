@@ -397,14 +397,6 @@ unsupported payloads retain conservative refusals and producer footprints;
 inner cfg, conditional fields/variants and unsupported derive forms keep their
 existing boundaries.
 
-`#![no_std]`, including a selected no_std payload, explicitly refuses with
-`E_UNSUPPORTED`. The selected lkjscript capability library and its std prelude
-remain the source model. Rust's [no_std](https://doc.rust-lang.org/reference/names/preludes.html#the-no_std-attribute)
-changes automatic linkage and selects a core prelude; lkjscript does not implement
-that switch and does not treat the attribute as an inert capability declaration.
-An inactive no_std payload has no effect. This boundary applies generally, including
-`#![cfg_attr(not(feature = "std"), no_std)]` when features are unset.
-
 Excluded declarations never enter resolution. Disabled declarations check recognized
 syntax with speculative syntax, token and macro state rolled back; unsupported grammar
 retains its balanced-token boundary. Disabled statements must parse as
@@ -416,6 +408,36 @@ attributes remain unsupported.
 Match arms accept outer `#[cfg(...)]` with the same predicates. Disabled arms
 must parse as arms and contribute no names, macro expansions or pattern coverage.
 Enabled arms keep their source order and ordinary guard, ownership and exhaustiveness rules.
+
+### Core prelude and allocation
+
+An authored `#![no_std]` in the crate header selects the core prelude for that
+crate and its modules. A selected `cfg_attr` payload has the same effect,
+including `#![cfg_attr(not(feature = "std"), no_std)]` when features are unset.
+The supported core traits, `Option`, `Result` and their variants retain the same
+declarations as their standard-library reexports. The implicit `std` name,
+`Vec`, `Box`, `String`, `ToOwned` and allocation/output macros are absent.
+Ordinary local declarations and imports can supply their own names.
+
+`core::` and `::core::` select the embedded core namespace. An authored
+`extern crate alloc;` exposes `alloc` with checked `vec`, `boxed`, `string`,
+`borrow` and ordered collection items. Import these explicitly, for example
+`use alloc::vec::Vec;`. An `as` clause sets the exposed name. Crate-root
+declarations also contribute that name to the crate's external prelude, so
+child modules can use it directly or with an initial `::`. Nested module and
+block declarations use their ordinary lexical scope and visibility. An explicit
+`extern crate std;` or renamed declaration restores that namespace without
+changing the core prelude. The embedded-crate declarations here expose ordinary
+items. Importing their macros, including via `#[macro_use]`, remains a separate
+language boundary.
+
+These namespaces share the checked source library and existing IR operations.
+An entry still declares each capability in its signature. A missing external
+name refuses at the use site. An explicit std alias retains the capability
+diagnostic for ambient operations. Partial checking replays the exact crate
+attribute wrappers and selected import statements before checking a dependency
+closure. Compiler-owned Default, Debug and Hash derive paths continue to select
+their canonical library declarations under either prelude.
 
 ## Ownership, storage and views
 

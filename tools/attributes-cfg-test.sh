@@ -55,7 +55,7 @@ for source in "$cases"/*.lkj; do
     rust_expected=${oracle%% *}
     rust_code=
     [[ $oracle != *' '* ]] || rust_code=${oracle#* }
-    { cat "$source"; printf '\nfn main() { println!("{}", probe()); }\n'; } > "$work/rust/$name.rs"
+    { cat "$source"; printf '\nfn main() { ::std::println!("{}", probe()); }\n'; } > "$work/rust/$name.rs"
     for setting in on off; do
         for optimization in 0 3; do
             status=0
@@ -351,7 +351,7 @@ partial_check() {
 for setting in on off; do
     # An unsupported qualified attribute may be an arbitrary item producer.
     for specimen in unknown_function unknown_inner \
-        leading_tool qualified_doc qualified_cfg qualified_tool_extra cfg_attr_unknown cfg_attr_inner_unknown no_std_boundary cfg_attr_no_std_boundary; do
+        leading_tool qualified_doc qualified_cfg qualified_tool_extra cfg_attr_unknown cfg_attr_inner_unknown; do
         cp "$cases/$specimen.lkj" "$work/source/partial.lkj"
         partial_check global E_UNSUPPORTED
     done

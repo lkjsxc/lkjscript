@@ -5,9 +5,11 @@ mod trait_constants;
 mod import_scopes;
 mod iteration;
 mod primitive_limits;
+mod library_crates;
 use crate::ast::*;
 use crate::names::qualified;
 use import_scopes::ImportScopes;
+use library_crates::{core_borrow_name, core_prelude_name, library_intrinsic};
 use std::collections::{BTreeMap, BTreeSet};
 
 type Result<T> = std::result::Result<T, Diagnostic>;
@@ -41,18 +43,24 @@ struct Binding {
 struct Resolved {
     name: String,
     binding: Option<Binding>,
+    importable_intrinsic: bool,
+    intrinsic_source: Option<Binding>,
 }
 impl Resolved {
     fn intrinsic(name: String) -> Self {
         Self {
             name,
             binding: None,
+            importable_intrinsic: false,
+            intrinsic_source: None,
         }
     }
     fn item(binding: Binding) -> Self {
         Self {
             name: binding.target.clone(),
             binding: Some(binding),
+            importable_intrinsic: false,
+            intrinsic_source: None,
         }
     }
 }
@@ -89,6 +97,7 @@ pub struct Resolver<'a> {
     declarations: Vec<Declaration>,
     names: BTreeMap<(ModuleId, String, Namespace), Binding>,
     modules: BTreeMap<String, ModuleId>,
+    library_imports: BTreeMap<usize, DeclarationId>,
     alternatives: BTreeMap<(ModuleId, String, Namespace), Vec<Binding>>,
     generic_ranges: BTreeMap<(FileId, String), Vec<Span>>,
     generic_value_ranges: BTreeMap<(FileId, String), Vec<Span>>,
@@ -267,6 +276,7 @@ impl<'a> Resolver<'a> {
             declarations: Vec::new(),
             names: BTreeMap::new(),
             modules: BTreeMap::new(),
+            library_imports: BTreeMap::new(),
             alternatives: BTreeMap::new(),
             generic_ranges: BTreeMap::new(),
             generic_value_ranges: BTreeMap::new(),
@@ -371,7 +381,8 @@ impl<'a> Resolver<'a> {
                 declaration_namespaces(program, Item::Module(id)),
             )?;
         }
-        let problems = result.imports();
+        let mut problems = result.library_declarations();
+        for problem in result.imports() { problems.push(problem); }
         // Freeze each block's hoisted value slots after explicit/glob selection.
         // Ambiguous slots still hide inherited locals; access reports ambiguity
         // only when an expression actually selects the import.
@@ -732,12 +743,15 @@ impl<'a> Resolver<'a> {
                 return Ok(Some(limit));
             }
         }
-        if provider.is_none() && namespace == Namespace::Value && scalar_size_path(path)
+        let core_only = self.core_prelude(scope);
+        let absolute = parts[0].is_empty();
+        let ordinary_intrinsics = !core_only || !(path.starts_with("std::") || path.starts_with("::std::"));
+        if provider.is_none() && ordinary_intrinsics && namespace == Namespace::Value && scalar_size_path(path)
             && (path.starts_with("::")
                 || self.lexical_path_reads(scope, parts[0].as_str(), Namespace::Type, span, reads).is_none()) {
             return Ok(Some(Resolved::intrinsic(SCALAR_SIZE_OF.to_string())));
         }
-        if provider.is_none() && matches!(
+        if provider.is_none() && !core_only && matches!(
             path,
             "std::mem::replace"
                 | "std::fmt::__lkjscript_invoke"
@@ -761,6 +775,13 @@ impl<'a> Resolver<'a> {
                 return Err(Diagnostic::new(span, "E_MACRO_PROVIDER",
                     "importing a selected provider root as an ordinary module is not implemented"));
             }
+        } else if absolute {
+            at = 1;
+        } else if parts[0] == "$std" {
+            let Some(root) = self.modules.get(&"$std".to_string()) else { return Ok(None); };
+            current = *root;
+            at = 1;
+            rooted = true;
         } else if parts[0].as_str() == "crate" {
             current = self.program.scopes[current].crate_root;
             at = 1;
@@ -794,61 +815,44 @@ impl<'a> Resolver<'a> {
         };
         let mut binding = if rooted {
             self.path_read(current, parts[at].as_str(), first_namespace, reads)
+        } else if absolute {
+            None
         } else {
             self.lexical_path_reads(scope, parts[at].as_str(), first_namespace, span, reads)
         };
-        let standard_root = if parts[at].as_str() == "core" { "$std::core" } else { "$std" };
-        if binding.is_none()
-            && !rooted
-            && matches!(parts[at].as_str(), "std" | "core")
-            && self.modules.contains_key(&standard_root.to_string())
-        {
-            let core = parts[at].as_str() == "core";
-            current = *self.modules.get(&standard_root.to_string()).unwrap();
-            at += 1;
-            rooted = true;
-            if at == parts.len() {
-                return Ok(None);
+        if binding.is_none() && !rooted {
+            if first_namespace == Namespace::Type {
+                binding = self.declared_library(scope, parts[at].as_str(), reads);
             }
-            let remaining = join_parts(&parts[at..]);
-            let intrinsic = match remaining.as_str() {
-                "vec::Vec" if !core => Some("Vec"),
-                "boxed::Box" if !core => Some("Box"),
-                "fmt::__lkjscript_invoke" if !core => Some("std::fmt::__lkjscript_invoke"),
-                "mem::replace" if !core => Some("std::mem::replace"),
-                "mem::drop" if !core => Some("std::mem::drop"),
-                "str::from_utf8" if !core => Some("std::str::from_utf8"),
-                "marker::Sized" => Some("Sized"),
-                "marker::Copy" => Some("Copy"),
-                "marker::Clone" => Some("Clone"),
-                "marker::Send" => Some("Send"),
-                "marker::Sync" => Some("Sync"),
-                "cmp::PartialEq" => Some("PartialEq"),
-                "cmp::Eq" => Some("Eq"),
-                "cmp::PartialOrd" => Some("PartialOrd"),
-                "cmp::Ord" => Some("Ord"),
-                _ => None,
-            };
-            if let Some(name) = intrinsic {
-                return Ok(Some(Resolved::intrinsic(name.to_string())));
+            if !absolute && (binding.is_some() || core_only && parts[at] == "core") {
+                self.defer_library_fallback(scope, &parts[at], span)?;
             }
-            if !core && remaining.starts_with("vec::Vec::") {
-                return Ok(Some(Resolved::intrinsic(remaining[5..].to_string())));
+            if binding.is_none() {
+                if let Some(krate) = self.implicit_library(scope, &parts[at]) {
+                    if let Some(root) = self.modules.get(&krate.module().to_string()).copied() {
+                        if at + 1usize == parts.len() {
+                            if first_namespace == Namespace::Type && krate == LibraryCrate::Core {
+                                return Ok(self.path_read(self.program.scopes[root].parent.unwrap(),
+                                    "core", Namespace::Type, reads).map(|binding| Resolved::item(binding)));
+                            }
+                            return Ok(None);
+                        }
+                        let tail = join_parts(&parts[at + 1usize..]);
+                        if let Some(intrinsic) = library_intrinsic(krate.module(), &tail) {
+                            return Ok(Some(intrinsic));
+                        }
+                        current = root;
+                        at += 1usize;
+                        rooted = true;
+                        let ns = if parts.len() - at > 1usize { Namespace::Type } else { namespace };
+                        binding = self.library_path_read(current, parts[at].as_str(), ns, core_only, reads);
+                    }
+                } else if core_only && parts[at] == "std" {
+                    return Err(Diagnostic::new(span, "E_NAME", "std is unavailable in this no_std crate"));
+                }
             }
-            if !core && remaining.starts_with("boxed::Box::") {
-                return Ok(Some(Resolved::intrinsic(remaining[7..].to_string())));
-            }
-            binding = self.path_read(
-                current,
-                parts[at].as_str(),
-                if parts.len() - at > 1 {
-                    Namespace::Type
-                } else {
-                    namespace
-                }, reads,
-            );
         }
-        if binding.is_none() && !rooted && prelude {
+        if binding.is_none() && !rooted && !absolute && prelude {
             if parts.len() == 1
                 && namespace == Namespace::Value
                 && matches!(parts[0].as_str(), "None" | "Some" | "Ok" | "Err")
@@ -858,7 +862,13 @@ impl<'a> Resolver<'a> {
                 } else {
                     "Result"
                 };
-                if let Some(mut owner) = self.path_traced(scope, owner, Namespace::Type, span, true, reads)? {
+                let resolved_owner = if core_only {
+                    self.modules.get(&"$std::prelude".to_string()).and_then(|owner_scope|
+                        self.path_read(*owner_scope, owner, Namespace::Type, reads).map(|binding| Resolved::item(binding)))
+                } else {
+                    self.path_traced(scope, owner, Namespace::Type, span, true, reads)?
+                };
+                if let Some(mut owner) = resolved_owner {
                     owner.name = format!("{}::{}", owner.name, parts[0].as_str());
                     if let Some(binding) = &mut owner.binding {
                         binding.target = owner.name.clone();
@@ -866,20 +876,24 @@ impl<'a> Resolver<'a> {
                     return Ok(Some(owner));
                 }
             }
-            binding = if let Some(scope) = self.modules.get(&"$std::prelude".to_string()) {
-                self.path_read(*scope, parts[at].as_str(), first_namespace, reads)
-            } else { None };
-            if binding.is_none() && parts[0].as_str() == "String" {
+            if !core_only || core_prelude_name(parts[at].as_str()) {
+                if let Some(scope) = self.modules.get(&"$std::prelude".to_string()) {
+                    binding = self.path_read(*scope, parts[at].as_str(), first_namespace, reads);
+                }
+            }
+            if binding.is_none() && !core_only && parts[0].as_str() == "String" {
                 if let Some(std_scope) = self.modules.get(&"$std::string".to_string()) {
                     binding = self.path_read(*std_scope, "String", Namespace::Type, reads);
                 }
             }
             if binding.is_none()
-                && (builtin(parts[0].as_str())
+                && (builtin(parts[0].as_str()) && (!core_only || !matches!(parts[0].as_str(), "Vec" | "Box"))
                     || matches!(
                         path,
                         "drop"
-                            | "std::mem::replace"
+                    ) || !core_only && matches!(
+                        path,
+                        "std::mem::replace"
                             | "mem::replace"
                             | "std::mem::drop"
                             | "scope"
@@ -899,25 +913,34 @@ impl<'a> Resolver<'a> {
         at += 1;
         while at < parts.len() {
             let declaration = &self.declarations[binding.declaration];
-            match declaration.item {
-                Item::Module(index) => {
-                    current = self.program.modules[index].scope;
-                    let ns = if parts.len() - at > 1 {
-                        Namespace::Type
-                    } else {
-                        namespace
-                    };
-                    binding = match self.path_read(current, parts[at].as_str(), ns, reads) {
-                        Some(b) => b,
-                        None => {
-                            let qualified = format!("{}::{}", self.program.scopes[current].path, join_parts(&parts[at..]));
-                            if let Some(error) = crate::syntax::capability_error(&qualified, span) { return Err(error); }
-                            return Ok(None);
-                        },
-                    };
-                    self.access(&binding, scope, span)?;
-                    at += 1;
+            if let Some(module) = self.binding_module(&binding) {
+                if binding.target == "$std::core::borrow" && !core_borrow_name(&parts[at]) {
+                    return Ok(None);
                 }
+                current = module;
+                let owner = &self.program.scopes[current].path;
+                if matches!(owner.as_str(), "$std" | "$std::core" | "$std::alloc"
+                    | "$std::alloc::vec" | "$std::alloc::boxed") {
+                    if let Some(intrinsic) = library_intrinsic(owner, &join_parts(&parts[at..])) {
+                        return Ok(Some(intrinsic));
+                    }
+                }
+                let ns = if parts.len() - at > 1 { Namespace::Type } else { namespace };
+                binding = match self.library_path_read(current, parts[at].as_str(), ns, core_only, reads) {
+                    Some(b) => b,
+                    None => {
+                        let qualified = format!("{owner}::{}", join_parts(&parts[at..]));
+                        if let Some(error) = crate::syntax::capability_error(&qualified, span) { return Err(error); }
+                        return Ok(None);
+                    },
+                };
+                self.access(&binding, scope, span)?;
+                at += 1;
+                continue;
+            }
+            match declaration.item {
+                Item::Use(_) if matches!(binding.target.as_str(), "Vec" | "Box") =>
+                    return Ok(Some(Resolved::intrinsic(format!("{}::{}", binding.target, join_parts(&parts[at..]))))),
                 Item::Struct(_) | Item::Enum(_) | Item::Alias(_) | Item::Trait(_) => {
                     if namespace == Namespace::Value && parts.len() - at == 1usize {
                         if let Some(member) = self.associated_constant(binding.declaration, &parts[at], scope, span)? {
@@ -935,6 +958,11 @@ impl<'a> Resolver<'a> {
                 }
                 _ => return Ok(None),
             }
+        }
+        if matches!(self.declarations[binding.declaration].item, Item::Use(_))
+            && matches!(binding.target.as_str(), "Vec" | "Box") {
+            return Ok(Some(Resolved { name: binding.target.clone(), binding: None,
+                importable_intrinsic: true, intrinsic_source: Some(binding) }));
         }
         Ok(Some(Resolved::item(binding)))
     }
@@ -966,10 +994,7 @@ impl<'a> Resolver<'a> {
         if let Some(module) = self.module_anchor(scope, name, span)? { return Ok(Some(module)); }
         let Some(binding) = self.path(scope, name, Namespace::Type, span, false)?
             .and_then(|resolved| resolved.binding) else { return Ok(None); };
-        match self.declarations[binding.declaration].item {
-            Item::Module(index) => Ok(Some(self.program.modules[index].scope)),
-            _ => Ok(None),
-        }
+        Ok(self.binding_module(&binding))
     }
     fn exact_trait(&self, declaration: DeclarationId, target: &str, span: Span) -> Result<Option<usize>> {
         let entry = &self.declarations[declaration];
@@ -1191,11 +1216,23 @@ impl<'a> Resolver<'a> {
             return Ok(self.modules.get(&path.to_string()).copied().filter(|id|
                 self.program.macro_providers.iter().any(|provider| provider.root == Some(*id))));
         }
-        if matches!(path, "std" | "core")
-            && self.lookup_lexical(scope, path, Namespace::Type, span).is_none()
-        {
-            let root = if path == "core" { "$std::core" } else { "$std" };
-            return Ok(self.modules.get(&root.to_string()).copied());
+        let external = if parts.len() == 2usize && parts[0].is_empty() { Some(parts[1].as_str()) }
+            else if parts.len() == 1usize && self.lookup_lexical(scope, path, Namespace::Type, span).is_none() { Some(path) }
+            else { None };
+        if let Some(name) = external {
+            if let Some(binding) = self.declared_library(scope, name, &mut None) {
+                if !path.starts_with("::") {
+                    self.defer_library_fallback(scope, name, span)?;
+                }
+                self.access(&binding, scope, span)?;
+                return Ok(self.binding_module(&binding));
+            }
+            if let Some(krate) = self.implicit_library(scope, name) {
+                if self.core_prelude(scope) && !path.starts_with("::") {
+                    self.defer_library_fallback(scope, name, span)?;
+                }
+                return Ok(self.modules.get(&krate.module().to_string()).copied());
+            }
         }
         if !path.is_empty() && path.split("::").all(|part| part == "super") {
             let mut current = module;
@@ -1210,6 +1247,7 @@ impl<'a> Resolver<'a> {
     }
     fn import_one(&mut self, index: usize) -> Result<(bool, bool)> {
         let import = self.program.uses[index].clone();
+        if import.library_crate.is_some() { return Ok((false, true)); }
         let module = *self.modules.get(&import.module).unwrap();
         let scope = self.import_scopes.import_owner(&import, module);
         let mut changed = false;
@@ -1217,6 +1255,7 @@ impl<'a> Resolver<'a> {
         if import.glob {
             let mut target = self.module_anchor(scope, &import.path, import.span)?;
             let mut enum_target: Option<(usize, Binding)> = None;
+            let mut core_borrow = false;
             if target.is_none() {
                 let resolved =
                     self.path(scope, &import.path, Namespace::Type, import.span, false)?;
@@ -1225,17 +1264,21 @@ impl<'a> Resolver<'a> {
                     None => return Ok((false, false)),
                 };
                 let declaration = &self.declarations[binding.declaration];
-                match declaration.item {
-                    Item::Module(index) => target = Some(self.program.modules[index].scope),
-                    Item::Enum(index) if binding.target == declaration.name => {
-                        enum_target = Some((index, binding));
-                    }
-                    _ => {
-                        return Err(Diagnostic::new(
-                            import.span,
-                            "E_IMPORT",
-                            "glob import requires a module or enum",
-                        ));
+                if let Some(module) = self.binding_module(&binding) {
+                    target = Some(module);
+                    core_borrow = binding.target == "$std::core::borrow";
+                } else {
+                    match declaration.item {
+                        Item::Enum(index) if binding.target == declaration.name => {
+                            enum_target = Some((index, binding));
+                        }
+                        _ => {
+                            return Err(Diagnostic::new(
+                                import.span,
+                                "E_IMPORT",
+                                "glob import requires a module or enum",
+                            ));
+                        }
                     }
                 }
             }
@@ -1267,7 +1310,19 @@ impl<'a> Resolver<'a> {
                 return Ok((false, false));
             };
             for (name, namespace, binding) in entries {
+                if core_borrow && !core_borrow_name(&name) { continue; }
                 changed |= self.import_binding(index, &import, module, &name, namespace, &binding)?;
+            }
+            if let Some(target) = target {
+                let container = match self.program.scopes[target].path.as_str() {
+                    "$std::alloc::vec" => Some("Vec"),
+                    "$std::alloc::boxed" => Some("Box"),
+                    _ => None,
+                };
+                if let Some(name) = container {
+                    let binding = self.library_import_binding(index, module, name);
+                    changed |= self.import_binding(index, &import, module, name, Namespace::Type, &binding)?;
+                }
             }
             Ok((changed, true))
         } else {
@@ -1279,7 +1334,14 @@ impl<'a> Resolver<'a> {
                     Err(problem) if macro_found && problem.code == "E_PRIVACY" => None,
                     result => result?,
                 };
-                if let Some(binding) = resolved.and_then(|resolved| resolved.binding) {
+                if let Some(binding) = resolved.and_then(|resolved| {
+                    if resolved.intrinsic_source.is_some() { return resolved.intrinsic_source; }
+                    if resolved.importable_intrinsic && ns == Namespace::Type
+                        && matches!(resolved.name.as_str(), "Vec" | "Box") {
+                        return Some(self.library_import_binding(index, module, &resolved.name));
+                    }
+                    resolved.binding
+                }) {
                     if macro_found && import.alias != "_" {
                         if let Some(previous) = self.lookup(scope, &import.alias, ns) {
                             if !previous.glob && previous.import != Some(index) {
@@ -1398,7 +1460,7 @@ fn resolve_nodes(result: &mut Program, resolver: &Resolver<'_>) -> Result<()> {
                 &format!("unresolved generic argument owner {owner}")));
         };
         if let Some(binding) = resolved.binding {
-            if matches!(resolver.declarations[binding.declaration].item, Item::Module(_)) {
+            if resolver.binding_module(&binding).is_some() {
                 return Err(Diagnostic::new(node.span, "E_TYPE",
                     "generic arguments cannot be applied to a module"));
             }
@@ -1519,7 +1581,9 @@ impl Resolver<'_> {
         let Expr::Call { callee, args } = &node.kind else { return Ok(None); };
         let target = &program.exprs[*callee];
         let Expr::Path(path) = &target.kind else { return Ok(None); };
-        if path.qualification.is_some() || !scalar_size_path(&path.name) {
+        if path.qualification.is_some()
+            || (!scalar_size_path(&path.name)
+                && !(self.core_prelude(target.scope) && path.name.ends_with("::size_of"))) {
             return Ok(None);
         }
         if !self.path(target.scope, &path.name, Namespace::Value, target.span, true)?
@@ -1561,7 +1625,7 @@ impl Resolver<'_> {
             if self.module_anchor(scope, owner, span)?.is_none() {
                 let module = self.path(scope, owner, Namespace::Type, span, false)?
                     .and_then(|path| path.binding)
-                    .is_some_and(|binding| matches!(self.declarations[binding.declaration].item, Item::Module(_)));
+                    .is_some_and(|binding| self.binding_module(&binding).is_some());
                 if !module { return Ok(None); }
             }
         }

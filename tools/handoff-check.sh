@@ -169,6 +169,7 @@ compiler=$work/generation-2
 # Longest measured independent suites first. Every process pool is included in
 # its declared weight; the remaining shell suites use one worker each.
 launch 1 attributes-cfg bash tools/attributes-cfg-test.sh "$compiler"
+launch 1 no-std bash tools/no-std-test.sh "$compiler"
 launch 1 macro-patterns env LKJSCRIPT_MACRO_PATTERN_JOBS=1 bash tools/macro-pattern-parity.sh "$compiler"
 launch 1 macro-imports bash -euc 'handoff_macro_imports "$@"' -- "$compiler"
 launch 1 qualified-recovery bash tools/qualified-recovery-test.sh "$compiler"

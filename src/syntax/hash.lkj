@@ -92,7 +92,8 @@ impl Parser {
         }
         let Some(request_span) = requested else { return Ok(()); };
         let method_span = request_span;
-        let bound = self.add_type(Type::Path(hash_path("std::hash::Hash", Vec::new())), span);
+        let root = self.program.generated_library_root(self.scope);
+        let bound = self.add_type(Type::Path(hash_path(&format!("{root}::hash::Hash"), Vec::new())), span);
         let mut arguments = Vec::new();
         let mut parameter_index = 0usize;
         while parameter_index < generics.len() {
@@ -106,7 +107,7 @@ impl Parser {
         }
         let target = self.add_type(Type::Path(hash_path(&name, arguments)), span);
         let self_type = self.add_type(Type::Ref { mutable: false, lifetime: String::new(), inner: target }, span);
-        let hasher_bound = self.add_type(Type::Path(hash_path("std::hash::Hasher", Vec::new())), span);
+        let hasher_bound = self.add_type(Type::Path(hash_path(&format!("{root}::hash::Hasher"), Vec::new())), span);
         let hasher_type = self.add_type(Type::Path(hash_path("$hash_hasher", Vec::new())), request_span);
         let state_type = self.add_type(Type::Ref { mutable: true, lifetime: String::new(), inner: hasher_type }, span);
         let result = self.add_type(Type::Tuple(Vec::new()), span);

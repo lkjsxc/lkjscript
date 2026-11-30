@@ -24,11 +24,12 @@ impl Parser {
             ));
         }
         let span = definition.span;
+        let root = self.program.generated_library_root(self.scope);
         let bound = self.add_type(
             Type::Path(Path {
                 qualification: None, bindings: Vec::new(),
                 declaration: None,
-                name: "std::default::Default".to_string(),
+                name: format!("{root}::default::Default"),
                 args: Vec::new(),
             }),
             span,
@@ -66,7 +67,7 @@ impl Parser {
                 Expr::Path(Path {
                     qualification: None, bindings: Vec::new(),
                     declaration: None,
-                    name: "std::default::__lkjscript_default".to_string(),
+                    name: format!("{root}::default::__lkjscript_default"),
                     args: vec![field.ty],
                 }),
                 field.span,

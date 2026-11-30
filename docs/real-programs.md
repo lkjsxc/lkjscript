@@ -3200,3 +3200,29 @@ accepted by ordinary lkjscript and change the result on both engines. With
 the module missing, item checking preserves the receiver boundary and whole
 source execution and artifact publication refuse. Certifying either call in
 an open root requires exact evidence that excludes such a competing provider.
+
+## Core prelude selection in nom
+
+The [core prelude](language.md#core-prelude-and-allocation) admits the authored
+`#![cfg_attr(not(feature = "std"), no_std)]` directly on the pinned nom root.
+The cfg-disabled alloc declaration stays excluded. Core paths use the same
+checked library declarations as their standard reexports, including the
+compiler-owned derive dependencies.
+
+Each nom configuration checks the same eight of 661 items as `8acfe5b01`.
+The crate refusal and its skipped-item record disappear, removing four
+ordinary diagnostic records across both configurations. The crate-level
+refusal no longer supplies 504 tombstones. Of the 18 tracked observations,
+ten reach refused implementation coherence and eight reach generic or
+qualified selection. The unchanged nom roots and a private copy with only
+the wrapper blanked each admit zero new rows.
+
+The full paired census preserves all 7,304 ordered item identities and 88
+prior checked records. Ordinary diagnostics decrease from 4,740 to 4,736,
+with all four removals in nom. Tombstones decrease from 5,445 to 4,941.
+The paired census admits zero new rows.
+
+The next measured dependency is the refused implementation closure, starting
+with the exact `branch::permutation` reduction and its aggregate transfer.
+The four byte constructors in both modes need their generic or qualified
+selection contracts before the ordinary opaque parser result can be checked.

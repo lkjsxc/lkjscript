@@ -65,4 +65,5 @@ bash tools/module-path-test.sh target/lkjscript "$witness_rustc"
 bash tools/temporary-files-test.sh target/lkjscript --witness "$witness_rustc"
 bash tools/type-defaults-origins-test.sh target/lkjscript --witness "$witness_rustc"
 bash tools/real-programs-rust.sh "$witness_rustc"
+bash tools/no-std-test.sh target/lkjscript "$witness_rustc"
 printf 'ok optional Rust witness and compiler byte identity\n'

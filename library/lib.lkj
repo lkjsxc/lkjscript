@@ -97,3 +97,19 @@ pub mod result {
 pub mod default {
     pub use crate::prelude::{__lkjscript_default, Default};
 }
+
+mod alloc {
+    pub mod borrow {
+        pub use crate::borrow::{Borrow, BorrowMut, Cow, ToOwned};
+    }
+    pub mod boxed {}
+    pub mod vec {
+        pub use crate::vec::IntoIter;
+    }
+    pub mod string {
+        pub use crate::string::{FromUtf8Error, String};
+    }
+    pub mod collections {
+        pub use crate::collections::{BTreeMap, BTreeSet, VecDeque, btree_map, btree_set, vec_deque};
+    }
+}
