@@ -310,8 +310,8 @@ JSON
 release_row='require "value@release" predicate=same-effect-summary verdict=VIOLATED level=checked-ir instance="ir:release" before="" after="directory_close"'
 "$compiler" ir main.lkj --source-dir "$directory" "${libraries[@]}" --no-store -o "$fixture/control.lkjir"
 release=$(function_index release) || fail 'release is not one checked function'
-mutant '                cleanup(program, ty, &mut calls, &mut operations);' \
-    "                if index != ${release}usize { cleanup(program, ty, &mut calls, &mut operations); }" \
+mutant '                cleanup(program, owned, ty, &mut calls, &mut operations);' \
+    "                if index != ${release}usize { cleanup(program, owned, ty, &mut calls, &mut operations); }" \
     "$fixture/cleanup-mutant"
 false_proof "$fixture/cleanup-mutant" \
     'require "value@release" predicate=same-effect-summary verdict=PROVEN level=checked-ir instances=1'
