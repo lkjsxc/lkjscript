@@ -75,7 +75,7 @@ pub fn parse_bundle_report(bundle: &SourceBundle) -> SourceReport {
             report.recovery.push(Recovery {
                 span: Span::default(), scope: 0usize, block: None,
                 kind: "source bundle".to_string(), names: Vec::new(),
-                namespace: true, coherence: true, diagnostic: diagnostic.clone(),
+                namespace: true, coherence: true, declarations: None, diagnostic: diagnostic.clone(),
             });
         }
         let mut diagnostics = duplicates;
@@ -431,7 +431,7 @@ fn complete_recovery(program: &Program, texts: &[String], diagnostics: &[Diagnos
             scope = 0usize; block = None; names.clear();
             namespace = true; coherence = true; kind = "source input".to_string();
         }
-        recovery.push(Recovery { span, scope, block, kind, names, namespace, coherence,
+        recovery.push(Recovery { span, scope, block, kind, names, namespace, coherence, declarations: None,
             diagnostic: diagnostic.clone() });
     }
 }
@@ -876,7 +876,7 @@ fn unloaded_module(program: &Program, index: usize, error: &Diagnostic) -> Recov
     let module = &program.modules[index];
     Recovery { span: module.span, scope: program.scopes[module.scope].parent.unwrap(),
         block: None, kind: "module".to_string(), names: vec![module.name.clone()],
-        namespace: true, coherence: true, diagnostic: error.clone() }
+        namespace: true, coherence: true, declarations: None, diagnostic: error.clone() }
 }
 
 fn load_error(program: &Program, span: Span, code: &str, message: &str) -> Diagnostic {

@@ -100,7 +100,7 @@ impl<'a, F: FnMut(&str) -> Result<Option<Vec<u8>>, String>> Loader<'a, F> {
         self.blocked.push(BlockedRegion { path: diagnostic.path.clone(), span: invocation.span,
             kind: "macro invocation".to_string(), reason: message.to_string() });
         self.recovery.push(Recovery { span: invocation.span, scope: invocation.scope, block: invocation.block,
-            kind: "macro invocation".to_string(), names: Vec::new(), namespace: true, coherence: true,
+            kind: "macro invocation".to_string(), names: Vec::new(), namespace: true, coherence: true, declarations: None,
             diagnostic: diagnostic.clone() });
         self.diagnostics.push(diagnostic);
     }

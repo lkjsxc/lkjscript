@@ -193,7 +193,9 @@ fn main(mut world: World) {
                 assert_eq!(text(failure, "kind"), "item");
                 assert_eq!(text(failure, "module"), unit.module);
                 assert!(matches!(failure.get("namespace").unwrap(), Value::Bool(true)));
-                assert!(matches!(failure.get("coherence").unwrap(), Value::Bool(true)));
+                let declaration_empty = matches!(name.as_str(), "module" | "nested" | "visibility" | "statics" | "broken_signature")
+                    || name == "qualifiers" && unit.code != "E_PARSE";
+                assert!(matches!(failure.get("coherence").unwrap(), Value::Bool(value) if *value == !declaration_empty));
                 assert!(failure.get("names").unwrap().as_array().unwrap().is_empty());
                 let owner = failure.get("owner").unwrap();
                 assert_eq!(text(owner, "kind"), unit.owner);

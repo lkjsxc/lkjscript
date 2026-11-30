@@ -91,7 +91,10 @@ pub fn main(mut world: World) {
     let before = args[2usize] == b"before"[..].to_vec();
     let source = String::from_utf8(args[3usize].clone()).unwrap();
     let proven = !before && matches!(name.as_str(), "simple" | "empty" | "trailing" | "raw_name"
-        | "strings" | "ordinary_comments" | "five_tables" | "block");
+        | "strings" | "ordinary_comments" | "five_tables" | "block" | "documentation"
+        | "explicit_lifetime" | "interior_mutable" | "known_attribute" | "mutable"
+        | "nonliteral_block" | "nonliteral_call" | "nonliteral_path" | "nonstring"
+        | "repeat" | "scalar" | "unsafe_initializer" | "visibility");
     let wildcard = matches!(name.as_str(), "mutable" | "visibility" | "unknown_attribute"
         | "generated" | "malformed_tail" | "unsafe_qualifier");
     let expected = units(&source, &name);

@@ -146,8 +146,8 @@ engines=(native)
 for engine in "${engines[@]}"; do
     "$compiler" run src/match_footprint_main.lkj --source-dir "$work/tree" --library-dir "$work/tree/library" \
         --no-store --engine "$engine" > "$work/internal-output" 2> "$work/internal-error" || fail "internal rollback and lexical contexts $engine"
-    [[ $(<"$work/internal-output") == 20 ]] || fail 'internal control count'
-    printf 'ok match footprint internal: 20 complete rollback, lexical context and precision controls (%s)\n' "$engine"
+    [[ $(<"$work/internal-output") == 22 ]] || fail 'internal control count'
+    printf 'ok match footprint internal: 22 rollback, lexical context and declaration controls (%s)\n' "$engine"
 done
 printf 'ok match footprint: %s exact inventories, %s source/IR values and %s execution/publication/edit refusals; both configurations\n' "$inventories" "$values" "$refusals"
 [[ -z $baseline ]] || printf 'ok match footprint baseline: exact authored identities, owners, causes and accepted IR retained\n'

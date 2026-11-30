@@ -17,7 +17,7 @@ fn blocked(program: &Program, regions: &mut Vec<BlockedRegion>, span: Span, kind
 }
 fn incomplete_recovery(problem: Diagnostic) -> Recovery {
     Recovery { span: Span::default(), scope: 0usize, block: None, kind: "source input".to_string(),
-        names: Vec::new(), namespace: true, coherence: true, diagnostic: problem }
+        names: Vec::new(), namespace: true, coherence: true, declarations: None, diagnostic: problem }
 }
 
 // A local textual definition can establish its own selection. Any intervening
@@ -141,7 +141,7 @@ pub(super) fn refused_call(report: &mut ExpansionReport, program: &Program, call
     }
     report.recovery.push(Recovery { span: owner.span, scope: owner.destination, block,
         kind: "macro invocation".to_string(), names: footprint.unwrap_or(Vec::new()),
-        namespace, coherence, diagnostic: problem });
+        namespace, coherence, declarations: None, diagnostic: problem });
     Ok(())
 }
 pub(super) fn run(program: &mut Program, mut report: ExpansionReport) -> ExpansionReport {
@@ -174,7 +174,7 @@ pub(super) fn run(program: &mut Program, mut report: ExpansionReport) -> Expansi
         let def = &program.macro_definitions[*id];
         report.recovery.push(Recovery { span: def.span, scope: def.scope, block: None,
             kind: "macro definition".to_string(), names: vec![def.name.clone()],
-            namespace: false, coherence: false, diagnostic: located(program, problem.clone()) });
+            namespace: false, coherence: false, declarations: None, diagnostic: located(program, problem.clone()) });
     }
     let mut expander = Expander::new(rules, invalid, Some(report));
     let result = expander.program(program).and_then(|_| stable_selections(program));

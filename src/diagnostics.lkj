@@ -6,6 +6,7 @@ mod site_edits;
 mod iterator_edits;
 use crate::ast::{Span, Type};
 use crate::source::SourceReport;
+use crate::syntax::footprint::DeclarationFootprint;
 use std::collections::BTreeSet;
 
 #[derive(Clone)]
@@ -30,6 +31,7 @@ pub struct Recovery {
     pub names: Vec<String>,
     pub namespace: bool,
     pub coherence: bool,
+    pub(crate) declarations: Option<DeclarationFootprint>,
     pub diagnostic: crate::ast::Diagnostic,
 }
 

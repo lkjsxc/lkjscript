@@ -326,15 +326,11 @@ fn survey_trait_contract(inspector: &Inspector<'_>, facts: &mut Facts, owner: us
     }
 }
 fn survey_coherence(inspector: &Inspector<'_>, facts: &mut Facts, receiver: Option<Receiver>, application: Option<(TraitIdentity, Vec<String>)>,
-    derives: &[String], contract: &str, abstract_dispatch: bool) {
+    derives: &[String], contract: &str, member: Option<&str>, abstract_dispatch: bool) {
     for failure in inspector.failures {
         if !failure.coherence { continue; }
-        let applicable = if abstract_dispatch { true } else {
-            match (inspector.recovery_owner(failure), &receiver) {
-                (Some(owner), Some(receiver)) => inspector.possibly_applicable(owner, receiver, application.as_ref(), derives),
-                _ => true,
-            }
-        };
+        let applicable = if abstract_dispatch { inspector.refused_abstract(failure, member) }
+            else { inspector.refused_concrete(failure, receiver.as_ref(), application.as_ref(), derives, member) };
         if applicable {
             let problem = inspector.refused_coherence(failure);
             facts.add(Observation { kind: "coherence".to_string(), span: failure.span,
@@ -410,7 +406,8 @@ fn survey_implementation(inspector: &Inspector<'_>, facts: &mut Facts, owner: us
         }
         for method in &implementation.methods { if *method != selected { facts.dependency(*method); } }
     }
-    survey_coherence(inspector, facts, receiver, application, &derives, &contract, false);
+    let member = if implementation.trait_ty.is_none() { Some(inspector.program.functions[selected].name.as_str()) } else { None };
+    survey_coherence(inspector, facts, receiver, application, &derives, &contract, member, false);
     survey_open(inspector, facts, implementation.span, &contract, "unknown receiver, competing implementations or destruction after owner refusal");
 }
 fn survey_macros(inspector: &Inspector<'_>, facts: &mut Facts, function: &a::Function, contract: &str) {
@@ -529,7 +526,7 @@ fn survey_dispatch(inspector: &Inspector<'_>, facts: &mut Facts, parameter: &str
             if matches > 1usize { survey_open(inspector, facts, declaration.span, parameter, "unknown selected trait among multiple bound method owners"); }
             let contract = crate::names::qualified(&declaration.module, &declaration.name);
             let derives: Vec<String> = Vec::new();
-            survey_coherence(inspector, facts, None, None, &derives, &contract, true);
+            survey_coherence(inspector, facts, None, None, &derives, &contract, Some(member), true);
         }
     }
 }

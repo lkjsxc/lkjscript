@@ -97,7 +97,8 @@ fn main(mut world: World) {
         assert_eq!(string(tombstone, "kind"), if constant { "statement" } else { "macro invocation" });
         assert_eq!(tombstone.get("namespace").unwrap().as_bool().unwrap(),
             !matches!(name.as_str(), "expression" | "block_capture" | "expr_capture"));
-        assert!(tombstone.get("coherence").unwrap().as_bool().unwrap());
+        let declaration_empty = phase != "before" && matches!(name.as_str(), "const_unit" | "const_attribute");
+        assert_eq!(tombstone.get("coherence").unwrap().as_bool().unwrap(), !declaration_empty);
         let names = tombstone.get("names").unwrap().as_array().unwrap();
         if index == 1usize {
             assert_eq!(names.len(), 1usize);

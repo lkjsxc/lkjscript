@@ -233,7 +233,7 @@ pub fn main(mut world: World) {
     position += 1usize;
     if name == "coherence" {
         let at = source.find("static TABLE").unwrap();
-        tombstone(&failures[position], &path, &source, "item", at, source.len(), None, true, "TABLE",
+        tombstone(&failures[position], &path, &source, "item", at, source.len(), None, false, "TABLE",
             at, "E_UNSUPPORTED", "unsupported construct: static", false);
         position += 1usize;
     }

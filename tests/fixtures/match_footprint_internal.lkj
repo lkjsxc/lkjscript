@@ -12,12 +12,35 @@ fn footprint_control(body: &str, empty: bool, expected: usize, debug: bool) -> u
     for failure in &report.recovery {
         if failure.kind != "statement" || !text[failure.span.start..].starts_with("match ") { continue; }
         matched += 1usize;
-        assert_eq!(failure.namespace, !empty); assert_eq!(failure.coherence, !empty);
+        assert_eq!(failure.namespace, !empty);
+        if empty { assert!(!failure.coherence); }
+        else if !failure.coherence { assert!(failure.declarations.is_some()); }
         assert!(failure.names.is_empty()); assert_eq!(failure.diagnostic.code, "E_CAPABILITY");
         assert!(failure.block.is_some());
         assert!(text[failure.span.start..failure.span.end].ends_with('}'));
     }
     assert_eq!(matched, expected);
+    1usize
+}
+fn authored_declarations(debug: bool) -> usize {
+    let text = "trait Marker {}\nstruct Other;\nfn denied(_value: &dyn Marker) {\n    trait Hidden { type Probe; fn measure(&self); }\n    impl Other { const VALUE: i64 = 9; fn sibling(&self) {} }\n}";
+    let report = footprint_source(text, debug);
+    assert_eq!(report.recovery.len(), 1usize);
+    let failure = &report.recovery[0usize];
+    assert!(failure.coherence && failure.namespace);
+    let footprint = failure.declarations.as_ref().unwrap();
+    assert_eq!(footprint.implementations.len(), 1usize);
+    let implementation = &footprint.implementations[0usize];
+    let receiver = &implementation.receiver;
+    assert_eq!(&text[receiver.span.start..receiver.span.end], "Other");
+    assert_eq!(receiver.path.as_ref().unwrap().as_str(), "Other");
+    assert!(implementation.trait_head.is_none());
+    assert_eq!(implementation.members, vec!["sibling".to_string(), "VALUE".to_string()]);
+    assert_eq!(footprint.traits.len(), 1usize);
+    let declaration = &footprint.traits[0usize];
+    assert!(text[declaration.span.start..declaration.span.end].starts_with("trait Hidden"));
+    assert_eq!(declaration.name, "Hidden");
+    assert_eq!(declaration.members, vec!["measure".to_string(), "Probe".to_string()]);
     1usize
 }
 pub fn main() -> usize {
@@ -31,6 +54,7 @@ pub fn main() -> usize {
         count += footprint_control("match value { 0 => print!(\"x\"), _ => print!(\"{}\", panic!()), }", true, 1usize, debug);
         count += footprint_control("match value { 0 => print!(\"x\"), _ => { let bad = (1]; }, }", false, 1usize, debug);
         count += footprint_control("if let Some(bound) = value { match bound { 0 => print!(\"x\"), _ => (), } }", false, 1usize, debug);
+        count += authored_declarations(debug);
         let text = "struct Item;\nimpl Item { fn value(&self) -> i64 { 42 } }\nfn denied(value: i64) { match value { 0 => print!(\"x\"), _ => (), } }\nfn probe() -> i64 { 42 }\n";
         let mut report = footprint_source(text, debug);
         assert_eq!(report.recovery.len(), 1usize);

@@ -12,6 +12,7 @@ fn parser(text: &str) -> Parser {
         block: None, macro_scope: None, macro_carriers: Vec::new(), diagnostics: Vec::new(),
         blocked: Vec::new(), recovery: Vec::new(), qualified_recovery: Vec::new(), diagnostic_keys: BTreeSet::new(),
         self_context: None, expansion: None, probing: false, fragment: false,
+        declaration_probe: false, member_refusals: Vec::new(),
     };
     parser.add_type(Type::Infer, Span::default());
     parser.add_type(Type::Tuple(Vec::new()), Span::default());

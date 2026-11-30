@@ -3226,3 +3226,37 @@ The next measured dependency is the refused implementation closure, starting
 with the exact `branch::permutation` reduction and its aggregate transfer.
 The four byte constructors in both modes need their generic or qualified
 selection contracts before the ordinary opaque parser result can be checked.
+
+## Authored declaration footprints for implementation coherence
+
+The [refused-source inventory](language.md#item-diagnostics-after-a-source-refusal)
+includes authored implementations and traits even inside function bodies and
+parser-owned macro arguments. A complete token probe keeps lexical declarations,
+member names and receiver paths separate from ordinary name poison. Canonical
+type-slot traces and member comparisons can exclude a disjoint implementation.
+A matching implementation inside a refused output argument blocks an independent
+method and its caller. Both engines still refuse the original unit as a whole.
+
+The ten captures against `5272c0fcf` retain 7,304 ordered IDs, all 88 checked
+objects and all 4,736 ordinary diagnostic records byte for byte. There are zero
+new checked rows. Of 4,941 tombstones, 102 lose coherence poison, retaining their
+names, namespace flags, extents, owners and causes. The first-reason coherence
+cohort grows from 2,084 to 2,178 when 94 observations advance past a refused
+member boundary. Another 668 observations retain the coherence reason with a
+different first producer.
+
+| Inherent receiver producer | Baseline row incidences | Candidate row incidences |
+| --- | ---: | ---: |
+| Raw pointer syntax | 3,236 | 172 |
+| Static declaration | 3,236 | 0 |
+| Unsupported implementation member | 3,236 | 920 |
+| Dynamic trait syntax | 3,236 | 2,316 |
+| `Instant::now` | 2,892 | 920 |
+| Missing command module | 1,972 | 1,972 |
+
+These overlapping observations retain open dependency frontiers. The highest
+remaining first producers are Sōzu's `ready_inner` with dynamic trait syntax
+and unresolved logging macros (642 rows), the DOM tokenizer's cfg-dependent
+unsafe SIMD member (584), Sōzu's unresolved external crate binding (382), and
+nom's higher-ranked trait bound at `src/number/mod.lkj:1356:6` (374).
+All 18 tracked nom observations retain their preceding first reasons.

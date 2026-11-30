@@ -107,6 +107,16 @@ impl<'a> Inspector<'a> {
         // the ordinary open-provider audit can reach. The shared predicate keeps
         // unrelated Option<T>/Result<T, E> providers outside this footprint.
         let mut audit = false;
+        for failure in self.failures {
+            if let Some(footprint) = &failure.declarations {
+                // A declaration that the probe found is a known candidate. The
+                // open-provider audit cannot erase a matching refused receiver.
+                if footprint.implementations.iter().any(|implementation|
+                    self.refused_library_candidate(implementation, plan)) {
+                    return Err(self.refused_coherence(failure));
+                }
+            }
+        }
         for (owner, implementation) in self.program.impls.iter().enumerate() {
             if library_scope(self.program, implementation.span.file) || plan.complete_impls.contains(&owner)
                 || plan.derived_impls.contains(&owner) { continue; }
@@ -270,6 +280,12 @@ impl<'a> Inspector<'a> {
         if plan.library_support {
             for failure in self.failures {
                 if !failure.coherence { continue; }
+                if let Some(footprint) = &failure.declarations {
+                    if footprint.implementations.iter().any(|implementation| self.refused_library(implementation, plan)) {
+                        return Err(self.refused_coherence(failure));
+                    }
+                    continue;
+                }
                 let Some(owner) = self.recovery_owner(failure) else { return Err(self.refused_coherence(failure)); };
                 let mut target = owner.target;
                 while let a::Type::Ref { inner, .. } = &self.program.types[target].kind { target = *inner; }

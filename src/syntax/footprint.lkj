@@ -2,6 +2,48 @@
 //! These are syntax facts, never admission of static storage or expressions.
 use super::*;
 
+/// Authored syntax collected by a complete isolated parse of the refused extent.
+/// Path identities still need the ordinary resolver before comparison.
+#[derive(Clone)]
+pub(crate) struct DeclarationFootprint {
+    pub implementations: Vec<RefusedImplementation>,
+    pub traits: Vec<RefusedTrait>,
+    pub type_names: Vec<String>,
+    pub open_type_names: bool,
+}
+
+#[derive(Clone)]
+pub(crate) struct RefusedImplementation {
+    pub span: Span,
+    pub receiver: RefusedHead,
+    pub trait_head: Option<RefusedHead>,
+    pub members: Vec<String>,
+}
+
+#[derive(Clone)]
+pub(crate) struct RefusedTrait {
+    pub span: Span,
+    pub name: String,
+    pub members: Vec<String>,
+}
+
+#[derive(Clone)]
+pub(crate) struct RefusedHead {
+    pub span: Span,
+    pub path: Option<String>,
+    pub scope: Option<usize>,
+    pub block: Option<usize>,
+    pub reference: bool,
+    pub concrete_shape: bool,
+    pub indirect_path: bool,
+    pub binding: Option<(String, Option<crate::ast::Item>)>,
+}
+
+enum RefusedMemberOwner {
+    Impl(usize),
+    Trait(usize),
+}
+
 fn plain(path: &Path) -> bool {
     path.qualification.is_none() && path.args.is_empty() && path.bindings.is_empty()
         && path.declaration.is_none()
@@ -15,6 +57,268 @@ fn literal_symbol(token: &Token, spelling: &str) -> bool {
 }
 
 impl Parser {
+    pub(super) fn declaration_probe_function(&self) -> bool {
+        let mut at = self.at;
+        if self.authored_keyword(at, "const") { at += 1usize; }
+        if self.authored_keyword(at, "async") { at += 1usize; }
+        if self.authored_keyword(at, "unsafe") { at += 1usize; }
+        if self.authored_keyword(at, "extern") {
+            at += 1usize;
+            if self.tokens.get(at).is_some_and(|token| token.kind == TokenKind::String) { at += 1usize; }
+        }
+        self.authored_keyword(at, "fn")
+    }
+
+    fn authored_keyword(&self, at: usize, spelling: &str) -> bool {
+        self.tokens.get(at).is_some_and(|token| token.kind == TokenKind::Ident && token.text == spelling)
+    }
+
+    pub(super) fn declaration_probe_item(&self) -> bool {
+        self.declaration_probe_function()
+            || matches!(self.token().kind, TokenKind::Ident)
+                && matches!(self.token().text.as_str(), "impl" | "trait" | "mod" | "pub" | "static")
+            || self.is("unsafe") && self.tokens.get(self.at + 1usize).is_some_and(|token|
+                token.kind == TokenKind::Ident && matches!(token.text.as_str(), "impl" | "trait"))
+    }
+
+    pub(super) fn declaration_probe_attribute(&self, input: &AttributeInput, inner: bool, span: Span)
+        -> Result<(), Diagnostic> {
+        let name = input.attribute.name.as_str();
+        // Only compiler-known inert wrappers and active supported cfg predicates
+        // can be erased. A derive, an inactive branch or a tool producer can
+        // otherwise make the probe's declaration population differ from source.
+        if !inner && (matches!(name, "allow" | "warn" | "deny" | "forbid" | "inline" | "cold"
+                | "must_use" | "deprecated" | "rustfmt::skip") && input.value.is_none()
+            || name == "cfg" && input.parentheses
+                && cfg_value(&input.attribute.args, span, self.program.configuration) == Ok(true)) {
+            return Ok(());
+        }
+        Err(Diagnostic::new(span, "E_UNSUPPORTED", "attribute has an open declaration footprint"))
+    }
+
+    fn refused_member_owner(&self, refusal: &Recovery) -> Option<RefusedMemberOwner> {
+        let mut owner = None;
+        let mut width = usize::MAX;
+        for (index, implementation) in self.program.impls.iter().enumerate() {
+            let Some(authored) = &implementation.authored else { continue; };
+            if contains(implementation.span, refusal.span)
+                && authored.header.end <= refusal.span.start && refusal.span.end <= authored.close.start
+                && self.program.types[implementation.target].block == refusal.block {
+                let size = implementation.span.end - implementation.span.start;
+                if size < width { width = size; owner = Some(RefusedMemberOwner::Impl(index)); }
+            }
+        }
+        for (index, declaration) in self.program.traits.iter().enumerate() {
+            if contains(declaration.span, refusal.span) {
+                let size = declaration.span.end - declaration.span.start;
+                if size < width { width = size; owner = Some(RefusedMemberOwner::Trait(index)); }
+            }
+        }
+        owner
+    }
+
+    pub(super) fn complete_declaration_footprints(&mut self, source: &str, file: FileId) {
+        let eligible = |failure: &Recovery| failure.coherence
+            && matches!(failure.kind.as_str(), "item" | "statement")
+            && matches!(failure.diagnostic.code.as_str(), "E_UNSUPPORTED" | "E_CAPABILITY");
+        if !self.recovery.iter().any(eligible) { return; }
+        // The ordinary parser may split compound punctuation in-place. Read the
+        // exact authored lexemes again before choosing any probe boundary.
+        let mut lexer = Lexer { source, documentation: BTreeMap::new(), at: 0usize, line: 1usize, column: 1usize };
+        let Ok(mut authored) = lexer.lex() else { return; };
+        let mut starts: BTreeMap<usize, usize> = BTreeMap::new();
+        let mut ends: BTreeMap<usize, usize> = BTreeMap::new();
+        for index in 0usize..authored.len() {
+            let token = &mut authored[index];
+            token.span.file = file;
+            token.origin.file = file;
+            if token.kind == TokenKind::End { continue; }
+            starts.insert(token.span.start, index);
+            if let Some(doc) = lexer.documentation.get(&token.span.start) { starts.insert(doc.start, index); }
+            ends.insert(token.span.end, index + 1usize);
+        }
+        let mut members = BTreeSet::new();
+        for index in &self.member_refusals { members.insert(*index); }
+        let ordinary_tokens = std::mem::replace(&mut self.tokens, Vec::new());
+        for index in 0usize..self.recovery.len() {
+            let refusal = self.recovery[index].clone();
+            if !eligible(&refusal) || refusal.span.file != file { continue; }
+            let Some(start) = starts.get(&refusal.span.start).copied() else { continue; };
+            let Some(end) = ends.get(&refusal.span.end).copied() else { continue; };
+            if start >= end { continue; }
+            // The lexer stores doc comments as trivia. Inside the slice we
+            // cannot prove that every comment is attached to a declaration.
+            if authored[start + 1usize..end].iter().any(|token|
+                lexer.documentation.contains_key(&token.span.start)) { continue; }
+            // Recovery may preserve an ordinary suffix after an opaque wrapper
+            // or cut just before its first keyword. The suffix alone does not
+            // authenticate the complete authored producer.
+            let mut preceding_end = None;
+            if start > 0usize {
+                let token = &authored[start - 1usize];
+                if !literal_symbol(token, ";") && !literal_symbol(token, "}") { preceding_end = Some(token.span.end); }
+            }
+            let mut opaque_prefix = false;
+            for prior in &self.recovery[..index] {
+                if prior.coherence && prior.declarations.is_none() && prior.scope == refusal.scope
+                    && prior.block == refusal.block && prior.span.file == file && prior.span.start < refusal.span.start
+                    && (prior.span.end >= refusal.span.end || preceding_end == Some(prior.span.end)) {
+                    opaque_prefix = true;
+                    break;
+                }
+            }
+            if opaque_prefix { continue; }
+            let owner = if members.contains(&index) {
+                let Some(owner) = self.refused_member_owner(&refusal) else { continue; };
+                Some(owner)
+            } else { None };
+            let closing = literal_symbol(&authored[end], "}");
+            if let Some(footprint) = self.probe_declarations(&refusal, &authored[start..end], closing, owner) {
+                if footprint.implementations.is_empty() && footprint.traits.is_empty() {
+                    self.recovery[index].coherence = false;
+                }
+                self.recovery[index].declarations = Some(footprint);
+            }
+        }
+        self.tokens = ordinary_tokens;
+    }
+
+    fn probe_declarations(&mut self, refusal: &Recovery, tokens: &[Token], followed_by_close: bool,
+        owner: Option<RefusedMemberOwner>) -> Option<DeclarationFootprint> {
+        let saved = ParserCheckpoint::new(self);
+        let implementations = self.program.impls.len();
+        let traits = self.program.traits.len();
+        let structs = self.program.structs.len();
+        let enums = self.program.enums.len();
+        let aliases = self.program.aliases.len();
+        let types = self.program.types.len();
+        let scopes = self.program.scopes.len();
+        let uses = self.program.uses.len();
+        let modules = self.program.modules.len();
+        let blocks = self.program.blocks.len();
+        let definitions = self.program.macro_definitions.len();
+        let invocations = self.program.macro_invocations.len();
+        let mut boundary = tokens.last().unwrap().span;
+        boundary.start = boundary.end;
+        self.tokens = tokens.to_vec();
+        self.tokens.push(Token { kind: TokenKind::End, text: String::new(), literal_spelling: String::new(),
+            span: boundary, origin: boundary, context: 0usize });
+        self.at = 0usize;
+        self.scope = refusal.scope;
+        self.module = self.program.scopes[self.scope].path.clone();
+        self.block = refusal.block;
+        self.probing = true;
+        self.declaration_probe = true;
+        let mut methods = Vec::new();
+        let mut associated = Vec::new();
+        let mut constants = Vec::new();
+        let mut required_constants = Vec::new();
+        let parsed = match &owner {
+            Some(RefusedMemberOwner::Impl(index)) => {
+                let implementation = &self.program.impls[*index];
+                let target = implementation.target;
+                let trait_impl = implementation.trait_ty.is_some();
+                self.implementation_member(&mut methods, &mut associated, &mut constants, Some(target), trait_impl).is_ok()
+            }
+            Some(RefusedMemberOwner::Trait(_)) =>
+                self.trait_member(&mut methods, &mut associated, &mut required_constants).is_ok(),
+            None if refusal.kind == "statement" => match self.block_part() {
+                Ok(BlockPart::Tail(_)) => followed_by_close,
+                Ok(BlockPart::Statement(_)) => true,
+                _ => false,
+            },
+            None => matches!(self.next_item(&mut false), Ok(Some(_))),
+        };
+        let complete = parsed && self.token().kind == TokenKind::End
+            && self.diagnostics.len() == saved.diagnostics && self.blocked.len() == saved.blocked
+            && self.recovery.len() == saved.recovery
+            && self.program.macro_definitions.len() == definitions
+            && self.program.macro_invocations.len() == invocations
+            && self.program.modules[modules..].iter().all(|module| !module.external);
+        let footprint = if complete {
+            let mut type_names = Vec::new();
+            for item in &self.program.structs[structs..] { type_names.push(item.name.clone()); }
+            for item in &self.program.enums[enums..] { type_names.push(item.name.clone()); }
+            for item in &self.program.aliases[aliases..] { type_names.push(item.name.clone()); }
+            for item in &self.program.traits[traits..] { type_names.push(item.name.clone()); }
+            for item in &self.program.modules[modules..] { type_names.push(item.name.clone()); }
+            for item in &self.program.uses[uses..] { type_names.push(item.alias.clone()); }
+            let open_type_names = self.program.uses[uses..].iter().any(|item| item.glob);
+            let mut footprint = DeclarationFootprint { implementations: Vec::new(), traits: Vec::new(),
+                type_names, open_type_names };
+            for implementation in &self.program.impls[implementations..] {
+                let members = self.declaration_members(&implementation.methods, &implementation.associated, &implementation.constants);
+                footprint.implementations.push(self.refused_implementation(implementation, members, scopes, blocks, types, &footprint));
+            }
+            for declaration in &self.program.traits[traits..] {
+                let mut members = self.declaration_members(&declaration.methods, &declaration.associated, &[0usize; 0]);
+                for constant in &declaration.constants { members.push(constant.name.clone()); }
+                footprint.traits.push(RefusedTrait { span: declaration.span, name: declaration.name.clone(), members });
+            }
+            let mut members = self.declaration_members(&methods, &associated, &constants);
+            for constant in required_constants { members.push(constant.name); }
+            match owner {
+                Some(RefusedMemberOwner::Impl(index)) => {
+                    let implementation = &self.program.impls[index];
+                    footprint.implementations.push(self.refused_implementation(implementation, members, scopes, blocks, 0usize, &footprint));
+                }
+                Some(RefusedMemberOwner::Trait(index)) => {
+                    footprint.traits.push(RefusedTrait { span: self.program.traits[index].span,
+                        name: self.program.traits[index].name.clone(), members });
+                }
+                None => (),
+            }
+            Some(footprint)
+        } else { None };
+        saved.restore(self);
+        footprint
+    }
+
+    fn declaration_members(&self, methods: &[usize], associated: &[AssociatedType], constants: &[usize]) -> Vec<String> {
+        let mut members = Vec::new();
+        for method in methods { members.push(self.program.functions[*method].name.clone()); }
+        for item in associated { members.push(item.name.clone()); }
+        for constant in constants { members.push(self.program.constants[*constant].name.clone()); }
+        members
+    }
+
+    fn refused_implementation(&self, implementation: &Impl, members: Vec<String>, scopes: usize,
+        blocks: usize, types: usize, footprint: &DeclarationFootprint) -> RefusedImplementation {
+        let receiver = self.refused_head(implementation.target, &implementation.generics, scopes, blocks, types, footprint);
+        let trait_head = implementation.trait_ty.map(|id| ->
+            RefusedHead { self.refused_head(id, &implementation.generics, scopes, blocks, types, footprint) });
+        RefusedImplementation { span: implementation.span, receiver, trait_head, members }
+    }
+
+    fn refused_head(&self, mut id: usize, generics: &[GenericParam], scopes: usize, blocks: usize,
+        types: usize, footprint: &DeclarationFootprint) -> RefusedHead {
+        let span = self.program.types[id].span;
+        let mut reference = false;
+        while let Type::Ref { inner, .. } = &self.program.types[id].kind { reference = true; id = *inner; }
+        let node = &self.program.types[id];
+        let mut block = node.block;
+        while let Some(current) = block {
+            if current < blocks { break; }
+            block = self.program.blocks[current].parent;
+        }
+        let concrete_shape = id >= types && matches!(&node.kind,
+            Type::Tuple(_) | Type::Slice(_) | Type::Array { .. } | Type::Never | Type::Function { .. });
+        let mut head = RefusedHead { span, path: None, scope: None, block, reference,
+            concrete_shape, indirect_path: false, binding: None };
+        if let Type::Path(path) = &node.kind {
+            if !path.name.starts_with('$') { head.path = Some(path.name.clone()); }
+            let root = path.name.as_str().split("::").next().unwrap_or("");
+            head.indirect_path = path.qualification.is_some() || !path.bindings.is_empty() || root == "Self"
+                || generics.iter().any(|parameter| parameter.name.as_str() == root);
+            if id >= types && node.scope < scopes && !head.indirect_path && head.path.is_some()
+                && !footprint.open_type_names && !path.name.as_str().split("::").any(|part|
+                    footprint.type_names.iter().any(|name| name.as_str() == part)) {
+                head.scope = Some(node.scope);
+            }
+        }
+        head
+    }
+
     // This is only a declaration-coherence proof. Unsafe source stays refused,
     // with the entire owner and namespace poison intact. Inspect every authored
     // token before using a transactional ordinary block parse for completeness:

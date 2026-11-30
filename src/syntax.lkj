@@ -2,7 +2,7 @@
 mod default;
 mod debug;
 mod hash;
-mod footprint;
+pub(crate) mod footprint;
 pub(crate) mod integer_literals;
 pub(crate) mod macros;
 mod impl_trait;
@@ -621,6 +621,7 @@ pub(crate) fn parse_expression_unexpanded_configured(source: &str, configuration
         tokens, documentation: lexer.documentation, at: 0, program, module: String::new(), scope: 0,
         diagnostics: Vec::new(), blocked: Vec::new(), recovery: Vec::new(), qualified_recovery: Vec::new(), diagnostic_keys: BTreeSet::new(),
         self_context: None, expansion: None, probing: false, fragment: false,
+        declaration_probe: false, member_refusals: Vec::new(),
         block: None, macro_scope: None, macro_carriers: Vec::new(),
     };
     parser.add_type(Type::Infer, Span::default());
@@ -709,7 +710,7 @@ pub fn parse_file_report(
                 recovery: vec![Recovery {
                     span: Span { file, start: 0usize, end: source.len(), line: 1usize, column: 1usize },
                     scope, block: None, kind: "file".to_string(), names: Vec::new(),
-                    namespace: true, coherence: true, diagnostic: error.clone(),
+                    namespace: true, coherence: true, declarations: None, diagnostic: error.clone(),
                 }],
                 diagnostics: vec![error],
                 blocked: vec![BlockedRegion {
@@ -743,6 +744,8 @@ pub fn parse_file_report(
         expansion: None,
         probing: false,
         fragment: false,
+        declaration_probe: false,
+        member_refusals: Vec::new(),
         block: None,
         macro_scope: None,
         macro_carriers: Vec::new(),
@@ -757,7 +760,7 @@ pub fn parse_file_report(
             parser.recovery.push(Recovery {
                 span: Span { file, start: 0usize, end: source.len(), line: 1usize, column: 1usize },
                 scope, block: None, kind: "file".to_string(), names: Vec::new(),
-                namespace: true, coherence: true, diagnostic: error.clone(),
+                namespace: true, coherence: true, declarations: None, diagnostic: error.clone(),
             });
             parser.record(error);
             Vec::new()
@@ -765,6 +768,7 @@ pub fn parse_file_report(
     };
     parser.complete_qualified_recovery();
     parser.complete_match_footprints();
+    parser.complete_declaration_footprints(source, file);
     *program = parser.program;
     ParseReport {
         items,
@@ -865,6 +869,7 @@ enum TypeFrame {
         lifetime: String,
         span: Span,
     },
+    ProbePointer { span: Span },
     Array {
         span: Span,
     },
@@ -921,11 +926,13 @@ struct Parser {
     blocked: Vec<BlockedRegion>,
     recovery: Vec<Recovery>,
     qualified_recovery: Vec<(Span, usize, usize)>,
+    member_refusals: Vec<usize>,
     diagnostic_keys: BTreeSet<(FileId, usize, usize, String, String)>,
     self_context: Option<usize>,
     expansion: Option<usize>,
     probing: bool,
     fragment: bool,
+    declaration_probe: bool,
 }
 
 // Syntax probes restore parser context and token occurrence identity together.
@@ -943,11 +950,13 @@ struct ParserCheckpoint {
     blocked: usize,
     recovery: usize,
     qualified_recovery: usize,
+    member_refusals: usize,
     diagnostic_keys: BTreeSet<(FileId, usize, usize, String, String)>,
     self_context: Option<usize>,
     expansion: Option<usize>,
     probing: bool,
     fragment: bool,
+    declaration_probe: bool,
 }
 
 impl ParserCheckpoint {
@@ -959,8 +968,10 @@ impl ParserCheckpoint {
             macro_scope: parser.macro_scope, carriers: parser.macro_carriers.len(),
             diagnostics: parser.diagnostics.len(), blocked: parser.blocked.len(), recovery: parser.recovery.len(),
             qualified_recovery: parser.qualified_recovery.len(),
+            member_refusals: parser.member_refusals.len(),
             diagnostic_keys: parser.diagnostic_keys.clone(), self_context: parser.self_context,
             expansion: parser.expansion, probing: parser.probing, fragment: parser.fragment,
+            declaration_probe: parser.declaration_probe,
         }
     }
     fn restored_cursor(&self, parser: &Parser) -> Option<usize> {
@@ -989,11 +1000,13 @@ impl ParserCheckpoint {
         parser.blocked.truncate(self.blocked);
         parser.recovery.truncate(self.recovery);
         parser.qualified_recovery.truncate(self.qualified_recovery);
+        parser.member_refusals.truncate(self.member_refusals);
         parser.diagnostic_keys = self.diagnostic_keys;
         parser.self_context = self.self_context;
         parser.expansion = self.expansion;
         parser.probing = self.probing;
         parser.fragment = self.fragment;
+        parser.declaration_probe = self.declaration_probe;
         self.program.rollback(&mut parser.program);
     }
 }
@@ -1165,7 +1178,8 @@ impl Parser {
             return (Vec::new(), true, true);
         }
         // An unknown statement macro may declare local bindings or implementations.
-        // Known ambient output forms fail before any such producer is invoked.
+        // Ambient output has no binding of its own, but its arguments can contain
+        // declaration blocks. The authored probe accounts for those separately.
         let ambient = matches!(head, "print" | "println" | "eprint" | "eprintln");
         let mut cursor = at;
         while cursor < end && (self.tokens[cursor].kind == TokenKind::Ident
@@ -1173,7 +1187,7 @@ impl Parser {
         if !ambient && cursor < end && self.tokens[cursor].text == "!" {
             return (Vec::new(), true, true);
         }
-        if ambient { (Vec::new(), false, false) }
+        if ambient { (Vec::new(), false, true) }
         else { (Vec::new(), true, true) }
     }
 
@@ -1388,9 +1402,10 @@ impl Parser {
                     self.qualified_recovery.push((self.tokens[head].span, self.recovery.len(), self.blocked.len()));
                 }
             }
+            if member && !self.fragment { self.member_refusals.push(self.recovery.len()); }
             self.recovery.push(Recovery {
                 span: extent, scope: self.scope, block: self.block, kind: kind.to_string(),
-                names, namespace, coherence: coherence || member, diagnostic,
+                names, namespace, coherence: coherence || member, declarations: None, diagnostic,
             });
         }
         // The recovery retains attached docs, but ordinary diagnostics retain
@@ -1737,6 +1752,10 @@ impl Parser {
             let mut input = self.attribute_meta()?;
             self.expect("]")?;
             let extent = self.finish_span(span);
+            if self.declaration_probe {
+                self.declaration_probe_attribute(&input, inner, extent)?;
+                continue;
+            }
             let mut expanded = Vec::new();
             input.diagnostic = extent;
             // Inner attributes belong to their enclosing module, not the next
@@ -2031,7 +2050,7 @@ impl Parser {
             return Ok(None);
         }
         let public = self.visibility()?;
-        if !self.program.macro_providers.is_empty() && self.is("extern")
+        if !self.declaration_probe && !self.program.macro_providers.is_empty() && self.is("extern")
             && self.macro_provider_declaration(&attrs, &public)? {
             *disabled = true;
             return Ok(None);
@@ -2098,6 +2117,11 @@ impl Parser {
     }
 
     fn item(&mut self, attrs: Vec<Attribute>, public: Visibility, start: Span) -> Result<Item, Diagnostic> {
+        if self.declaration_probe && self.is("unsafe")
+            && self.tokens.get(self.at + 1usize).is_some_and(|token|
+                token.kind == TokenKind::Ident && matches!(token.text.as_str(), "impl" | "trait")) {
+            self.at += 1usize;
+        }
         if let Some(library_crate) = self.library_crate_ahead() {
             return self.library_crate_item(library_crate, &attrs, public, start);
         }
@@ -2115,7 +2139,8 @@ impl Parser {
             self.macro_terminator(braces)?;
             return Ok(Item::MacroInvocation(invocation));
         }
-        if self.is("fn") || (self.is("const") && self.tokens[self.at + 1].text == "fn") {
+        if self.is("fn") || (self.is("const") && self.tokens[self.at + 1].text == "fn")
+            || self.declaration_probe && self.declaration_probe_function() {
             return Ok(Item::Function(self.function(attrs, public)?));
         }
         if self.is("struct") {
@@ -2211,11 +2236,15 @@ impl Parser {
         if self.is("const") {
             return Ok(Item::Constant(self.constant(public, None)?));
         }
+        if self.declaration_probe && self.is("static") {
+            return Ok(Item::Constant(self.constant(public, None)?));
+        }
         Err(self.unsupported(&self.token().text))
     }
     fn constant(&mut self, public: Visibility, owner: Option<TypeId>) -> Result<usize, Diagnostic> {
         let span = self.token().span;
-        self.expect("const")?;
+        if self.declaration_probe && self.take("static") { self.take("mut"); }
+        else { self.expect("const")?; }
         let name = self.ident()?;
         self.expect(":")?;
         let ty = self.ty()?;
@@ -2582,12 +2611,16 @@ impl Parser {
                     } else if self.lt() {
                         frames.push(TypeFrame::QualifiedReceiver { span });
                         frames.push(TypeFrame::Parse);
-                    } else if self.take("impl") {
+                    } else if self.take("impl") || self.declaration_probe && self.take("dyn") {
                         frames.push(TypeFrame::ImplTrait {
                             span: self.tokens[self.at - 1usize].span,
                             bounds: Vec::new(),
                             pending: false,
                         });
+                    } else if self.declaration_probe && self.take("*") {
+                        if !self.take("const") && !self.take("mut") { return Err(self.err("expected raw pointer qualifier")); }
+                        frames.push(TypeFrame::ProbePointer { span });
+                        frames.push(TypeFrame::Parse);
                     } else if self.take("_") {
                         value = 0;
                     } else if self.take("!") {
@@ -2694,6 +2727,10 @@ impl Parser {
                         },
                         span,
                     );
+                }
+                TypeFrame::ProbePointer { span } => {
+                    // The isolated declaration probe only needs the concrete outer shape.
+                    value = self.add_finished_type(Type::Tuple(vec![value]), span);
                 }
                 TypeFrame::Array { span } => {
                     if self.take(";") {
@@ -2955,6 +2992,11 @@ impl Parser {
     fn function(&mut self, attrs: Vec<Attribute>, public: Visibility) -> Result<usize, Diagnostic> {
         let span = self.token().span;
         let const_qualified = self.take("const");
+        if self.declaration_probe {
+            self.take("async");
+            self.take("unsafe");
+            if self.take("extern") && self.token().kind == TokenKind::String { self.at += 1usize; }
+        }
         self.expect("fn")?;
         let name = self.ident()?;
         let mut generics = self.generics()?;
@@ -3254,7 +3296,8 @@ impl Parser {
             self.skip_disabled()?;
             return Ok(());
         }
-        if self.is("fn") || (self.is("const") && self.tokens[self.at + 1].text == "fn") {
+        if self.is("fn") || (self.is("const") && self.tokens[self.at + 1].text == "fn")
+            || self.declaration_probe && self.declaration_probe_function() {
             methods.push(self.function(attrs, Visibility::Private)?);
         } else if self.is("type") {
             associated.push(self.associated_type()?);
@@ -3264,7 +3307,11 @@ impl Parser {
             let name = self.ident()?;
             self.expect(":")?;
             let ty = self.ty()?;
-            if self.is("=") { return Err(self.unsupported("trait constant defaults require per-receiver selection")); }
+            if self.is("=") {
+                if !self.declaration_probe { return Err(self.unsupported("trait constant defaults require per-receiver selection")); }
+                self.at += 1usize;
+                self.expr(true)?;
+            }
             self.expect(";")?;
             constants.push(AssociatedConstant { name, ty, span: self.finish_span(span) });
         } else {
@@ -3298,7 +3345,7 @@ impl Parser {
             }
         }
         self.expect("}")?;
-        if !constants.is_empty() && (!generics.is_empty() || !predicates.is_empty()) {
+        if !self.declaration_probe && !constants.is_empty() && (!generics.is_empty() || !predicates.is_empty()) {
             return Err(Diagnostic::new(constants[0usize].span, "E_UNSUPPORTED", "associated constants require a nongeneric trait"));
         }
         let id = self.program.traits.len();
@@ -3330,7 +3377,8 @@ impl Parser {
             return Ok(());
         }
         let public = self.visibility()?;
-        if self.is("fn") || (self.is("const") && self.tokens[self.at + 1].text == "fn") {
+        if self.is("fn") || (self.is("const") && self.tokens[self.at + 1].text == "fn")
+            || self.declaration_probe && self.declaration_probe_function() {
             methods.push(self.function(attrs, public)?);
         } else if self.is("type") {
             associated.push(self.associated_type()?);
@@ -3406,7 +3454,7 @@ impl Parser {
         let mut refused = Vec::new();
         let mut associated = Vec::new();
         let mut constants = Vec::new();
-        let constant_owner = if generics.is_empty() && predicates.is_empty() {
+        let constant_owner = if self.declaration_probe || generics.is_empty() && predicates.is_empty() {
             Some(target)
         } else { None };
         while !self.is("}") {
@@ -3617,6 +3665,7 @@ impl Parser {
             // Declaration attributes keep their existing item rules. Other outer
             // cfg attributes select one ordinary statement, including macro splices.
             let declaration = self.is_macro_rules_definition()
+                || self.declaration_probe && self.declaration_probe_item()
                 || (self.token().kind == TokenKind::Ident && matches!(self.token().text.as_str(),
                     "fn" | "const" | "struct" | "enum" | "use" | "type" | "mod"
                     | "trait" | "impl" | "pub" | "extern" | "static" | "union"));
@@ -3846,6 +3895,7 @@ impl Parser {
             || self.is("use")
             || self.is("type")
             || self.library_crate_ahead().is_some()
+            || self.declaration_probe && self.declaration_probe_item()
         {
             let start = self.token().span;
             let public = self.visibility()?;
@@ -3880,7 +3930,8 @@ impl Parser {
             || self.is("while")
             || self.is("loop")
             || self.is("for")
-            || self.is("match");
+            || self.is("match")
+            || self.declaration_probe && self.is("unsafe");
         if block {
             let expression = self.atom(true)?;
             if self.is("as") {
@@ -4209,8 +4260,9 @@ impl Parser {
         }
         if self.probing && (self.is("unsafe") || self.is("async")) {
             let span = self.token().span;
+            let unsafe_block = self.is("unsafe");
             self.at += 1usize;
-            self.take("move");
+            if !self.declaration_probe || !unsafe_block { self.take("move"); }
             let block = self.block()?;
             return Ok(self.add_finished_expr(Expr::Block(block), span));
         }
@@ -4563,7 +4615,7 @@ impl Parser {
                 return Err(Diagnostic::new(span, "E_PARSE", "cfg! requires an unqualified macro name"));
             }
             // Fragment matching recognizes syntax without executing any nested producer.
-            if self.probing {
+            if self.probing && !self.declaration_probe {
                 let name_span = self.tokens[self.at - 2usize].span;
                 let invocation = self.macro_invocation(path.name, span, name_span, MacroPosition::Expression)?;
                 return Ok(self.add_finished_expr(Expr::MacroInvocation(invocation), span));
@@ -4574,10 +4626,10 @@ impl Parser {
                 return Err(Diagnostic::new(span, "E_NAME",
                     &format!("{}! is unavailable in the core prelude", path.name)));
             }
-            if path.name == "println"
+            if !self.declaration_probe && (path.name == "println"
                 || path.name == "print"
                 || path.name == "eprintln"
-                || path.name == "eprint"
+                || path.name == "eprint")
             {
                 let receiver = if path.name == "eprintln" || path.name == "eprint" {
                     "stderr"

@@ -104,6 +104,30 @@ sed 's/> {})+/> { impl receiver::Ready { fn exact(\&self) -> u8 { 0 } } })+/' \
     "$footprint" > "$work/macro_footprint_implementation.lkj"
 sed '14s/}/} missing!();/' "$footprint" > "$work/macro_footprint_intervening.lkj"
 sed 's/pub fn \$name/pub(in ::receiver) fn $name/' "$footprint" > "$work/macro_footprint_malformed.lkj"
+declarations="$work/cases/declared_coherence.lkj"
+cp "$declarations" "$work/declaration-distinct.lkj"
+sed 's/impl Other/impl Wanted/' "$declarations" > "$work/declaration-competing.lkj"
+sed '6s/measured/sibling/' "$work/declaration-competing.lkj" > "$work/declaration-sibling.lkj"
+sed '/^    impl Other/i\    use crate::Wanted as Other;' "$declarations" > "$work/declaration-alias.lkj"
+sed 's/^    impl Other.*/    missing!();/' "$declarations" > "$work/declaration-opaque.lkj"
+sed '6s/{ 0 }/{ 0 + }/' "$declarations" > "$work/declaration-invalid.lkj"
+sed 's/\&dyn Marker/*const i64/' "$declarations" > "$work/declaration-pointer.lkj"
+sed '/^fn denied/,/^}/d' "$declarations" > "$work/declaration-valid.lkj"
+sed '5s/(_value: \&dyn Marker)/()/; 6s/^    \(.*\)$/    println!("{}", { \1 0 });/' \
+    "$work/declaration-competing.lkj" > "$work/declaration-ambient.lkj"
+sed '6s/measured/sibling/' "$work/declaration-ambient.lkj" > "$work/declaration-ambient-sibling.lkj"
+cat > "$work/declaration-trait-distinct.lkj" <<'EOF'
+struct Wanted;
+trait Marker {}
+trait Measured { fn measured(&self) -> i64; }
+trait Other { fn measured(&self) -> i64; }
+impl Measured for Wanted { fn measured(&self) -> i64 { 42 } }
+fn denied(_value: &dyn Marker) {
+    impl Other for Wanted { fn measured(&self) -> i64 { 0 } }
+}
+fn probe() -> i64 { 42 }
+EOF
+sed '7s/impl Other/impl Measured/' "$work/declaration-trait-distinct.lkj" > "$work/declaration-trait-competing.lkj"
 mkdir "$work/receiver-edit"
 cp "$work/cases/receiver.lkj" "$work/receiver-edit/main.lkj"
 head -c 32 /dev/urandom > "$work/receiver-edit-key"
@@ -169,6 +193,41 @@ for mode in on off; do
         [[ $status == 1 && ! -s $work/output ]] || fail "scoped coherence $variant $mode kept no source refusal"
         "$work/verify" "$source" "scoped_coherence_$variant" < "$work/error" 2> "$work/verifier-error" ||
             fail "scoped coherence $variant $mode item check"
+    done
+    for variant in distinct sibling competing alias opaque invalid pointer ambient ambient-sibling; do
+        source="$work/declaration-$variant.lkj"
+        status=0
+        "$compiler" check "$source" --library-dir "$library" --debug-assertions "$mode" --no-store \
+            > "$work/output" 2> "$work/error" || status=$?
+        [[ $status == 1 && ! -s $work/output ]] || fail "declaration $variant/$mode lost the source refusal"
+        item_status=blocked
+        case "$variant" in distinct|sibling|pointer|ambient-sibling) item_status=checked;; esac
+        grep -Fq "\"name\":\"measured\",\"status\":\"$item_status\"" "$work/error" ||
+            fail "declaration $variant/$mode competing member"
+        grep -Fq "\"name\":\"probe\",\"status\":\"$item_status\"" "$work/error" ||
+            fail "declaration $variant/$mode method selection"
+    done
+    for variant in trait-distinct trait-competing; do
+        status=0
+        "$compiler" check "$work/declaration-$variant.lkj" --library-dir "$library" --debug-assertions "$mode" --no-store \
+            > "$work/output" 2> "$work/error" || status=$?
+        [[ $status == 1 && ! -s $work/output ]] || fail "declaration $variant/$mode lost the source refusal"
+        item_status=blocked
+        if [[ $variant == trait-distinct ]]; then item_status=checked; fi
+        grep -Fq "\"name\":\"measured\",\"status\":\"$item_status\"" "$work/error" ||
+            fail "declaration $variant/$mode competing trait"
+    done
+    for engine in native interpreter; do
+        actual=$("$compiler" run "$work/declaration-valid.lkj" --library-dir "$library" --debug-assertions "$mode" \
+            --engine "$engine" --no-store 2> "$work/error")
+        [[ $actual == 42 ]] || fail "declaration valid $mode/$engine value"
+        checks=$((checks + 1))
+        status=0
+        "$compiler" run "$work/declaration-distinct.lkj" --library-dir "$library" --debug-assertions "$mode" \
+            --engine "$engine" --no-store > "$work/output" 2> "$work/error" || status=$?
+        [[ $status == 1 && ! -s $work/output ]] || fail "declaration distinct $mode/$engine admitted a refused root"
+        grep -Fq 'E_UNSUPPORTED unsupported construct: dyn' "$work/error" || fail 'declaration lost the refusal cause'
+        refusals=$((refusals + 1))
     done
     for variant in collision nested implementation intervening malformed; do
         name="macro_footprint_$variant"

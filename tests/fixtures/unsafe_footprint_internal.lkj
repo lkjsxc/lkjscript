@@ -40,12 +40,12 @@ pub fn main() -> usize {
             && !failure.namespace && failure.diagnostic.message == "unsupported construct: unsafe"));
         count += 1usize;
         // Recovery can cut a bare block before a postfix/operator continuation.
-        // The following unproved producer must still poison coherence.
+        // A competing declaration inside the continuation still blocks the method.
         for body in vec![
-            "unsafe { 9i64 }.method() + { impl Item { fn hidden(&self) {} } 0i64 };".to_string(),
-            "unsafe { 9i64 }? + { impl Item { fn hidden(&self) {} } 0i64 };".to_string(),
-            "unsafe { 9i64 } + { impl Item { fn hidden(&self) {} } 0i64 };".to_string(),
-            "let result = unsafe { 9i64 } else { impl Item { fn hidden(&self) {} } };".to_string(),
+            "unsafe { 9i64 }.method() + { impl Item { fn value(&self) {} } 0i64 };".to_string(),
+            "unsafe { 9i64 }? + { impl Item { fn value(&self) {} } 0i64 };".to_string(),
+            "unsafe { 9i64 } + { impl Item { fn value(&self) {} } 0i64 };".to_string(),
+            "let result = unsafe { 9i64 } else { impl Item { fn value(&self) {} } };".to_string(),
         ] {
             let text = format!("struct Item; impl Item {{ fn value(&self) -> i64 {{ 42 }} }} fn denied() -> i64 {{ {body} 0i64 }} fn probe() -> i64 {{ 42 }}");
             let report = unsafe_footprint_source(&text, debug);

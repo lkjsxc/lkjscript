@@ -2,6 +2,7 @@
 //! A recovered arena is never admitted. Independently complete item closures
 //! are replayed from the exact loaded text and checked normally.
 mod blockers;
+mod coherence;
 mod derives;
 use crate::ast as a;
 use crate::diagnostics::Recovery;
@@ -908,7 +909,7 @@ impl<'a> Inspector<'a> {
             return Err(self.boundary("method selection needs additional trait or implementation contracts"));
         }
         for failure in self.failures {
-            if failure.coherence { return Err(self.refused_coherence(failure)); }
+            if self.refused_abstract(failure, Some(name)) { return Err(self.refused_coherence(failure)); }
         }
         for implementation in &self.program.impls {
             match self.abstract_impl_target(implementation.target) {
@@ -938,7 +939,7 @@ impl<'a> Inspector<'a> {
         // The replay checks a rigid definition. Omitted blanket or unresolved
         // receivers can still supply implicit operations, including cleanup.
         for failure in self.failures {
-            if failure.coherence { return Err(self.refused_coherence(failure)); }
+            if self.refused_abstract(failure, None) { return Err(self.refused_coherence(failure)); }
             if global(failure) || library_scope(self.program, failure.span.file) {
                 return Err(Failure { nominal: true, cause: located(self.program, failure.diagnostic.clone()),
                     reason: "applied contract depends on refused library or source input".to_string() });
@@ -1346,8 +1347,7 @@ impl<'a> Inspector<'a> {
         }
         if !matches!(item, a::Item::Alias(_)) {
             for failure in self.failures {
-                if failure.coherence && self.recovery_owner(failure)
-                    .is_none_or(|owner| !self.nominal_disjoint(owner.target, item)) {
+                if self.refused_nominal(failure, item) {
                     return Err(self.refused_coherence(failure));
                 }
             }
@@ -1486,6 +1486,9 @@ impl<'a> Inspector<'a> {
         result
     }
     fn nominal_method(&self, item: a::Item, name: &str, scope: usize, span: a::Span, plan: &mut Plan) -> Result<(), Failure> {
+        for failure in self.failures {
+            if self.refused_method(failure, item, name) { return Err(self.refused_coherence(failure)); }
+        }
         // This only selects a possible complete inherent source member. If the
         // provider population is open, ordinary checked call and cleanup facts
         // must prove that omitted implementations cannot change its meaning.
@@ -1811,6 +1814,7 @@ impl<'a> Inspector<'a> {
                 *other != selected && self.program.functions[*other].body.is_some_and(|body|
                     contains(self.program.blocks[body].span, failure.span))
             }) { continue; }
+            if self.refused_selected_member(failure, implementation, &method.name) { continue; }
             return Err(Failure { nominal: false, cause: located(self.program, failure.diagnostic.clone()),
                 reason: "the implementation has a refused header or member boundary".to_string() });
         }
@@ -1823,7 +1827,7 @@ impl<'a> Inspector<'a> {
         } else if let Some(refusal) = self.overlap(implementation.span) { return Err(refusal); }
         // A missing implementation can change receiver selection or destruction.
         for failure in self.failures {
-            if failure.coherence && self.recovery_owner(failure).is_none() {
+            if failure.coherence && failure.declarations.is_none() && self.recovery_owner(failure).is_none() {
                 return Err(self.refused_coherence(failure));
             }
         }
@@ -1861,8 +1865,8 @@ impl<'a> Inspector<'a> {
             return Err(self.boundary("scalar receiver needs a declared trait"));
         }
         for failure in self.failures {
-            if failure.coherence && self.recovery_owner(failure).is_some_and(|owner|
-                self.possibly_applicable(owner, &receiver, application.as_ref(), &derives)) {
+            if self.refused_concrete(failure, Some(&receiver), application.as_ref(), &derives,
+                Some(&self.program.functions[selected].name)) {
                 return Err(self.refused_coherence(failure));
             }
         }
@@ -2160,7 +2164,7 @@ fn import_failures(program: &a::Program, problems: &[(usize, a::Diagnostic)], in
         let names = if item.glob { Vec::new() } else { vec![item.alias.clone()] };
         failures.push(Recovery { span: item.span,
             scope: crate::resolve::module(program, &item.module), block: item.block,
-            kind: "import".to_string(), names, namespace: true, coherence: false,
+            kind: "import".to_string(), names, namespace: true, coherence: false, declarations: None,
             diagnostic: located(program, problem.clone()) });
     }
 }
@@ -2195,7 +2199,7 @@ fn propagate_import_poison(program: &a::Program, resolver: &Resolver<'_>,
             if let Some(diagnostic) = cause {
                 let names = if item.glob { Vec::new() } else { vec![item.alias.clone()] };
                 failures.push(Recovery { span: item.span, scope, block: item.block,
-                    kind: "dependent import".to_string(), names, namespace: true, coherence: false,
+                    kind: "dependent import".to_string(), names, namespace: true, coherence: false, declarations: None,
                     diagnostic });
                 marked.insert(index); changed = true;
             }
@@ -3097,6 +3101,7 @@ fn analyze_mode(source: &SourceReport, measurement: bool) -> Report {
     propagate_import_poison(&program, &resolver, &mut failures, &mut inherited);
     import_failures(&program, &imported, &inherited, &mut failures);
     propagate_import_poison(&program, &resolver, &mut failures, &mut inherited);
+    coherence::authenticate(&program, &resolver, &mut failures);
     let mut module_paths: BTreeSet<String> = BTreeSet::new();
     let mut ambiguous_modules: BTreeSet<String> = BTreeSet::new();
     for scope in &program.scopes {

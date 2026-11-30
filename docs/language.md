@@ -1625,6 +1625,16 @@ separately narrowed.
 An authored implementation's member/header extent retains the complete prefix.
 This does not prove a scoped-coherence exemption or authorize a recovered suffix.
 
+For a refused authored item or statement, the compiler can separately inventory
+declarations by parsing its complete original token extent in a restored parser
+context. The inventory includes impl receivers, trait paths and member names,
+including declarations inside function bodies and parser-owned macro arguments.
+Ordinary type lookup must establish canonical identities before a path can
+exclude competition. Unknown expansions, incomplete syntax and missing files
+retain their conservative coherence effects. Namespace poison and refusal
+overlap still apply, and every independent fact requires ordinary replay and
+checking.
+
 A tombstone's additive owner object identifies the innermost containing authored
 implementation or trait by exact source span, otherwise its module scope or block.
 It is diagnostic metadata, not permission to omit an owner. The tombstone extent

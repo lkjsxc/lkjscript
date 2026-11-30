@@ -158,10 +158,11 @@ for mutation in namespace coherence names owner; do
     [[ ! -s $work/output ]] || fail 'failed oracle published partial verification'
     oracle_mutants=$((oracle_mutants + 1))
 done
-sed 's/"coherence":true/"coherence":false/g' "$work/scalar-on.check" > "$work/mutant"
-if "$work/verify" "$work/cases/scalar.lkj" scalar after "$(<"$work/cases/scalar.lkj")" \
-    < "$work/mutant" > "$work/output" 2> "$work/verifier-error"; then fail 'excluded scalar coherence mutant accepted'; fi
-[[ ! -s $work/output ]] || fail 'failed scalar oracle published partial verification'
+sed 's/"coherence":true/"coherence":false/g' "$work/opaque_type-on.check" > "$work/mutant"
+! cmp -s "$work/opaque_type-on.check" "$work/mutant" || fail 'opaque type mutant did not change diagnostic input'
+if "$work/verify" "$work/cases/opaque_type.lkj" opaque_type after "$(<"$work/cases/opaque_type.lkj")" \
+    < "$work/mutant" > "$work/output" 2> "$work/verifier-error"; then fail 'opaque type coherence mutant accepted'; fi
+[[ ! -s $work/output ]] || fail 'failed opaque type oracle published partial verification'
 oracle_mutants=$((oracle_mutants + 1))
 : > "$work/verifier-error"
 [[ $inventories == 64 && $refusals == 396 && $values == 16 && $boundary_checks == 2 && $oracle_mutants == 5 ]] \

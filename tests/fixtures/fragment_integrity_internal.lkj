@@ -99,7 +99,8 @@ fn fragment_authored(debug: bool) -> usize {
         assert_eq!(first.scope, 0usize);
         assert_eq!(first.block, Some(0usize));
         assert_eq!(first.kind, "statement");
-        assert!(first.namespace && first.coherence);
+        assert!(first.namespace);
+        assert_eq!(first.coherence, !matches!(shape, 0usize | 1usize | 8usize | 9usize));
         assert!(first.names.is_empty());
         fragment_cause(&first.diagnostic, cause, code, message);
         assert_eq!(report.blocked[0usize].span.end, expected.end);
