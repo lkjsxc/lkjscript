@@ -47,8 +47,8 @@ associated-no-implicit-sized|4:1: E_TYPE this source position requires Sized; ?S
 associated-other-relaxation|3:27: E_UNSUPPORTED relaxed bounds require the builtin Sized trait
 associated-retain-default-sized|5:22: E_TRAIT associated type must establish its implicit Sized bound
 associated-self-boundary|3:13: E_UNSUPPORTED ?Sized is supported on named type parameters and plain trait associated types; other relaxations remain unsupported
-constructor-reference-impl-boundary|5:15: E_UNSUPPORTED lifetime-bearing positional trait arguments require region-aware witness identity
-constructor-reference-bound-only|4:24: E_UNSUPPORTED lifetime-bearing positional trait arguments require region-aware witness identity
+constructor-reference-impl-boundary|5:10: E_UNSUPPORTED regional trait arguments require independent trait parameters and no associated members or supertraits
+constructor-reference-bound-only|4:19: E_UNSUPPORTED regional trait arguments require independent trait parameters and no associated members or supertraits
 constructor-missing-borrow|5:40: E_TYPE type mismatch: expected &i64, found i64; help: make the expression and its declared context use the same type
 inherited-associated-mismatch|7:25: E_TRAIT implementation method type differs from trait signature
 inherited-associated-wrong-application|8:25: E_TRAIT implementation method type differs from trait signature
