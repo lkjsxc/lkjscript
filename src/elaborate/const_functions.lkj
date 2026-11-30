@@ -5,7 +5,7 @@ use crate::generics::TraitIdentity;
 use std::collections::{BTreeMap, BTreeSet};
 
 impl Compiler<'_> {
-    pub(super) fn check_associated_constants(&mut self) -> Result<()> {
+    pub(super) fn check_associated_constants(&mut self, all_library: bool) -> Result<()> {
         for index in 0usize..self.source.impls.len() {
             let implementation = self.source.impls[index].clone();
             let Some(trait_ty) = implementation.trait_ty else { continue; };
@@ -35,7 +35,8 @@ impl Compiler<'_> {
         for index in 0usize..self.source.constants.len() {
             let constant = self.source.constants[index].clone();
             let scope = self.names.scope(&constant.module);
-            if constant.owner.is_none() && scope < self.source.scopes.len() { continue; }
+            if constant.owner.is_none() && (scope < self.source.scopes.len()
+                || !all_library && super::library_file(self.source, constant.span.file)) { continue; }
             let mut scratch = ir::Function {
                 file: constant.span.file, name: constant.name.clone(), params: 0,
                 result: ir::UNIT, return_source: None, locals: Vec::new(), body: Vec::new(), test: false,

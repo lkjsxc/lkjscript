@@ -442,9 +442,12 @@ pub mod scope {
     pub fn initializer() -> i64 { let target = target(); target }
     pub fn nested_block() -> i64 { { let target = 1i64; let _ = target; } target() }
     pub fn closure_shadow(target: i64) -> i64 { (|target: i64| -> i64 { target })(1i64) }
-    pub fn outer(target: i64) -> i64 { fn inner() -> i64 { target() } inner() + target }
+    pub fn outer(target: i64) -> i64 { fn inner() -> i64 { self::target() } inner() + target }
     pub const SOURCE: i64 = 9i64;
-    pub fn item_boundary(SOURCE: i64) -> i64 { const N: i64 = SOURCE; N + SOURCE }
+    pub mod nested {
+        pub fn item_boundary(SOURCE: i64) -> i64 { const N: i64 = super::SOURCE; N + SOURCE }
+    }
+    pub fn latent_capture(source: i64) -> i64 { const CAPTURED: i64 = source; CAPTURED }
 }
 SOURCE
 untyped_common=(main.lkj --source-dir "$fixture/untyped" --library-dir "$fixture/untyped-library" --store "$fixture/untyped-store" --store-key "$fixture/key")
@@ -470,6 +473,13 @@ untyped_query uses std::scope::target > "$fixture/untyped-inner"
 grep -Eq 'inner".*kind=value' "$fixture/untyped-inner" || fail 'nested function captured the outer parameter'
 untyped_query uses std::scope::SOURCE > "$fixture/untyped-item"
 grep -Eq '::N".*kind=value' "$fixture/untyped-item" || fail 'nested constant captured the outer parameter'
+printf '%s\n' 'fn main() -> i64 { std::scope::latent_capture(42i64) }' > "$fixture/untyped/demanded.lkj"
+if "$compiler" check demanded.lkj --source-dir "$fixture/untyped" --library-dir "$fixture/untyped-library" \
+      --no-store > "$fixture/untyped-demanded.out" 2> "$fixture/untyped-demanded.err"; then
+    fail 'a demanded block constant captured the outer parameter'
+fi
+grep -Fq 'E_NAME a block item cannot capture local source' "$fixture/untyped-demanded.err" ||
+    { cat "$fixture/untyped-demanded.err" >&2; fail 'missing demanded capture refusal'; }
 cat > "$fixture/untyped-refuse.json" <<'REQUEST'
 {"version":1,"operations":[{"op":"rename","id":"std::scope::target","name":"renamed"}]}
 REQUEST
@@ -523,18 +533,25 @@ cat > "$fixture/self-library/lib.lkj" <<'SOURCE'
 pub struct Actual { pub value: i64 }
 impl Actual {
     pub fn construct() -> Self { Self { value: 1i64 } }
-    pub fn outer() -> i64 { fn nested_self_constructor() -> i64 { let _ = Self { value: 2i64 }; 0i64 } 0i64 }
+    pub fn outer() -> i64 { fn nested_self_constructor() -> i64 { let _ = Self { value: 2i64 }; 0i64 } nested_self_constructor() }
 }
 pub trait Abstract { fn make() -> Self { Self { value: 3i64 } } }
 SOURCE
 self_untyped_common=(main.lkj --source-dir "$fixture/self-untyped" --library-dir "$fixture/self-library" --store "$fixture/self-untyped-store" --store-key "$fixture/key")
 "$compiler" build "${self_untyped_common[@]}" --index -o "$fixture/self-untyped-image" > "$fixture/self-untyped-build.log" 2>&1 || { cat "$fixture/self-untyped-build.log" >&2; fail 'undemanded Self index'; }
 self_untyped_snapshot=$(sed -n 's/^LKJSCRIPT_SNAPSHOT \([0-9a-f]*\) .*/\1/p' "$fixture/self-untyped-build.log")
-for identity in std::nested_self_constructor std::Abstract::make; do
+for identity in 'std::$block0::nested_self_constructor' std::Abstract::make; do
     "$compiler" query "${self_untyped_common[@]}" --snapshot "$self_untyped_snapshot" --kind references --id "$identity" > "$fixture/self-unresolved"
     grep -Eq 'kind=constructor claim=partial' "$fixture/self-unresolved" || fail "Self borrowed an unproved nominal owner: $identity"
     if grep -Eq 'kind=alias-constructor' "$fixture/self-unresolved"; then fail "Self acquired an enclosing implementation: $identity"; fi
 done
+printf '%s\n' 'fn main() -> i64 { std::Actual::outer() }' > "$fixture/self-untyped/demanded.lkj"
+if "$compiler" check demanded.lkj --source-dir "$fixture/self-untyped" --library-dir "$fixture/self-library" \
+      --no-store > "$fixture/self-demanded.out" 2> "$fixture/self-demanded.err"; then
+    fail 'a demanded block function captured the enclosing Self'
+fi
+grep -Eq 'E_TYPE|E_NAME' "$fixture/self-demanded.err" ||
+    { cat "$fixture/self-demanded.err" >&2; fail 'missing demanded Self refusal'; }
 "$compiler" query "${self_untyped_common[@]}" --snapshot "$self_untyped_snapshot" --kind references --id std::Actual::construct > "$fixture/self-resolved"
 grep -Eq '^"type@std::Actual".*kind=alias-constructor$' "$fixture/self-resolved" || fail 'resolved owner missing from an undemanded inherent method'
 

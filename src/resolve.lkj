@@ -1691,6 +1691,10 @@ fn resolve_nodes(result: &mut Program, resolver: &Resolver<'_>) -> Result<()> {
         let scope = node.scope;
         let span = node.span;
         if let Expr::Struct { path, .. } = &mut node.kind {
+            // A source-only library body still exposes the authored spelling.
+            // Demand checks the constructor in the nested item's own context.
+            if path.qualification.is_none() && first_name(&path.name) == "Self"
+                && resolver.check_block_self(span).is_err() { continue; }
             resolver.resolve_path(scope, path, Namespace::Type, span)?;
         }
     }

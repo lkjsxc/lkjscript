@@ -101,7 +101,11 @@ for mode in off on; do
             [[ $status == 1 && ! -s $work/output ]] || fail "$name/$mode baseline refusal"
             "$work/verify" "$source" "$name" before "$(<"$source")" < "$work/error" \
                 > "$work/catalog-before" 2> "$work/verifier-error" || fail "$name/$mode baseline exact catalog"
-            cmp "$work/catalog-before" "$work/catalog" || fail 'ordinary diagnostics, ordered identities or tombstones changed'
+            # Ordinary block trait syntax replaces the old parse refusal with
+            # blocked method rows. The verifier authenticates both inventories.
+            if [[ $name != nested_owner ]]; then
+                cmp "$work/catalog-before" "$work/catalog" || fail 'ordinary diagnostics, ordered identities or tombstones changed'
+            fi
         fi
         refuse_routes "$source" "$cause" "$mode"
         if [[ $name == eligible || $name == coherence ]]; then refuse_edit "$source" "$cause" "$mode"; fi

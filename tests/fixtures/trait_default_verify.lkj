@@ -91,11 +91,12 @@ pub fn main(mut world: World) {
         | "associated_bound" | "associated_default" | "gat" | "duplicate_method"
         | "duplicate_type" | "opaque_member" | "unsafe_member" | "poisoned_owner"
         | "scalar_shadow" | "cfg_disabled" | "generated_owner" | "nested_owner" | "direct_calls" | "const_owner" | "nested_retained_owner" | "qualified_calls" | "self_types" | "inherited_caller"));
-    let retained = name == "const_owner" || name == "nested_retained_owner";
-    let inherited = name == "inherited_caller";
-    let no_import = retained || inherited;
-    let generated = name == "generated_owner";
     let nested = name == "nested_owner";
+    let old_nested = before && nested;
+    let retained = name == "const_owner" || name == "nested_retained_owner" || nested && !before;
+    let inherited = name == "inherited_caller";
+    let no_import = retained && !nested || inherited;
+    let generated = name == "generated_owner";
     let calls = name == "direct_calls";
     let opaque = name == "opaque_member" || name == "unsafe_member";
     let eligible = !before && matches!(name.as_str(),
@@ -104,9 +105,9 @@ pub fn main(mut world: World) {
     let unsafe_at = source.rfind("unsafe {").unwrap();
     let original_at = if name == "opaque_member" { source.find("unknown!").unwrap() }
         else if name == "unsafe_member" { source.find("unsafe fn").unwrap() }
-        else if nested { source.find("trait Events").unwrap() } else { unsafe_at };
-    let original_code = if nested { "E_PARSE" } else { "E_UNSUPPORTED" };
-    let original_message = if nested { "keyword cannot begin this expression" }
+        else if old_nested { source.find("trait Events").unwrap() } else { unsafe_at };
+    let original_code = if old_nested { "E_PARSE" } else { "E_UNSUPPORTED" };
+    let original_message = if old_nested { "keyword cannot begin this expression" }
         else if opaque { "unsupported construct: trait item" } else { "unsupported construct: unsafe" };
     let input = String::from_utf8(world.stdin().read_to_end().unwrap()).unwrap();
     let mut encoded = String::new(); let mut output = String::new(); let mut catalogs = 0usize;
@@ -120,12 +121,12 @@ pub fn main(mut world: World) {
     let (line, column) = coordinates(&source, original_at);
     let (unsafe_line, unsafe_column) = coordinates(&source, unsafe_at);
     let mut expected = String::new();
-    if opaque || nested { expected.push_str(&format!("{path}:{line}:{column}: {original_code} {original_message}\n")); }
+    if opaque || old_nested { expected.push_str(&format!("{path}:{line}:{column}: {original_code} {original_message}\n")); }
     expected.push_str(&format!("{path}:{unsafe_line}:{unsafe_column}: E_UNSUPPORTED unsupported construct: unsafe\n"));
     if name == "coherence" { expected.push_str(&format!("{path}:16:1: E_UNSUPPORTED unsupported construct: static\n")); }
     if !no_import { expected.push_str(&format!("{path}:1:1: E_IMPORT unresolved or cyclic import crate::missing::{imported}\n")); }
     if opaque { expected.push_str(&format!("{path}:{line}:{column}: E_BLOCKED item: not analyzed after E_UNSUPPORTED\n")); }
-    if nested { expected.push_str(&format!("{path}:{line}:{column}: E_BLOCKED statement: not analyzed after E_PARSE\n")); }
+    if old_nested { expected.push_str(&format!("{path}:{line}:{column}: E_BLOCKED statement: not analyzed after E_PARSE\n")); }
     expected.push_str(&format!("{path}:{unsafe_line}:{unsafe_column}: E_BLOCKED statement: not analyzed after E_UNSUPPORTED\n"));
     if name == "coherence" { expected.push_str(&format!("{path}:16:1: E_BLOCKED item: not analyzed after E_UNSUPPORTED\n")); }
     expected.push_str(&format!("{path}:0:0: E_BLOCKED semantic phase: source errors prevent complete name resolution and semantic checking\n"));
@@ -192,7 +193,7 @@ pub fn main(mut world: World) {
                 reason = "complete context required: generic or qualified selection".to_string();
             } else if retained && names[index] == "container" {
                 reason = "complete context required: local declarations or incomplete statement expansion".to_string();
-            } else if nested {
+            } else if old_nested {
                 reason = "the authored item overlaps a refused source region".to_string();
                 at = original_at; code = original_code; message = original_message;
             } else if opaque {
@@ -212,7 +213,7 @@ pub fn main(mut world: World) {
         output.push_str(&format!("{id} {start} {end} {}\n", names[index]));
     }
     let failures = report.get("tombstones").unwrap().as_array().unwrap();
-    assert_eq!(failures.len(), if no_import { 1usize } else if opaque || nested || name == "coherence" { 3usize } else { 2usize });
+    assert_eq!(failures.len(), if no_import { 1usize } else if opaque || old_nested || name == "coherence" { 3usize } else { 2usize });
     let mut position = 0usize;
     if opaque {
         let end = original_at + source[original_at..].find(';').unwrap() + 1usize;
@@ -220,7 +221,7 @@ pub fn main(mut world: World) {
             original_at, original_code, original_message, true);
         position += 1usize;
     }
-    if nested {
+    if old_nested {
         tombstone(&failures[position], &path, &source, "statement", original_at,
             body_end(&source, original_at), Some(0usize), true, "Events",
             original_at, original_code, original_message, false);

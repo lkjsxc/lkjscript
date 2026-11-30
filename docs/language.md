@@ -171,8 +171,9 @@ capture those of its enclosing function or item. A block implementation takes
 part in crate-wide coherence and method selection even in an unreachable block
 or an unused function. Named traits still have their lexical scope. A disabled
 declaration contributes no name or implementation. Block constants use the
-ordinary constant initializer rules and check in their declaring context even
-when unused. Source-unit projections retain active block implementations and
+ordinary constant initializer rules in their declaring context. User constants
+check even when unused, and library constants follow ordinary library demand.
+Source-unit projections retain active block implementations and
 their lexical declarations. Static storage remains outside the source subset.
 
 An inherent implementation on a nongeneric struct or enum may declare `const`

@@ -109,7 +109,7 @@ fn fragment_authored(debug: bool) -> usize {
         fragment_owner(&result, 0usize, expected, Some(0usize), "statement");
         fragment_row(&result, "sibling", "checked", cause, code, message, "ordinary checked independent function closure");
         fragment_row(&result, "probe", "checked", cause, code, message, "ordinary checked independent function closure");
-        if matches!(shape, 0usize | 1usize | 2usize | 8usize | 9usize) {
+        if matches!(shape, 0usize | 1usize | 2usize | 3usize | 4usize | 8usize | 9usize) {
             assert_eq!(report.program.functions.len(), 3usize);
             fragment_row(&result, "denied", "blocked", cause, code, message, "the authored item overlaps a refused source region");
         } else {
