@@ -18,12 +18,11 @@
   method edit now elaborates one definition and rechecks one IR body in 9.52 s,
   down from 42.03 s for the matched baseline. Warm and cold IR exports agree.
   [Unit contracts](units.md), [warm re-check](../bench/compiler-warm-check.md), [unit scale](../bench/unit-scale.md#at-fixed-checking-frontier)
-- Checked edits include authored call replacement, and file outlines resolve
-  directly to checked declaration identities. The twenty-case
-  stranger baselines produced 51 submissions across 49 distinct gate inputs.
-  Changed first proposals in the files and commands arms were 15 and zero for
-  Luna, and 20 and 13 for Astra. [Checked editing](structure.md),
-  [Stranger benchmark](../bench/compiler-stranger.md)
+- Checked edits include authored call replacement and statement insertion. File outlines resolve to checked identities.
+  The twenty-case stranger baselines had 51 submissions across 49 gate inputs. Changed files/commands proposals were
+  15/0 for Luna and 20/13 for Astra. Case 06's replay request shrank from 7,526 to 998 bytes. Both fresh 06 first proposals passed checking.
+  Cohort scores were 2/3 and 1/3 against 1/3 before. Fresh 07 submitted no changed proposal. The retained 07 edit still checks.
+  [Checked editing](structure.md), [Stranger benchmark](../bench/compiler-stranger.md#statement-insertion-in-case-06)
 - The unchanged-source census is an integration measurement. Checked cells
   preserve 112 checked objects and 7,352 item identities. Recovery inside
   refused roots is frozen at its existing guarantees.

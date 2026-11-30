@@ -147,6 +147,26 @@ operations used 94 bytes of exact anchor text in a 998-byte request. Both edits
 produced byte-identical replacements for the two files, and both complete roots
 passed checking. The anchor size measures the source copied into the request.
 
+Two fresh seed-fixed Luna cohorts used the same three cases, adapter, checker
+and allowances. Each cell counts a changed first proposal that passed checking.
+
+| Luna commands case | File-outline baseline | Insertion repeat | Insertion replication |
+| --- | --- | --- | --- |
+| 06 | no | yes | yes |
+| 07 | yes | no | no |
+| 19 | no | yes | no |
+
+Both case 06 trials used `insert-statements` in both files and recovered from a
+literal `--request` argument rejected by the adapter. Neither matched the exact
+historical target. Case 07 first stopped while investigating parser spans. In the
+replication, its dry-run edit checked, and the common gate received an unchanged
+tree. Replaying the earlier passing case 07 request on the candidate reproduced
+the submitted source bytes and passed checking. Applying the new dry-run request
+in a separate copy produced a changed file and also passed. The first case 19
+proposal passed checking and missed exact historical equality. The replication
+stopped before an edit. Both fresh cohorts fell short of the case 07
+non-regression criterion for submitted proposals.
+
 ## Run the fixed population
 
 Use an already built compiler. The runner freezes its exact bytes once per output
