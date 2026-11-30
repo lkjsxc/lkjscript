@@ -37,6 +37,11 @@ pub mod compiler {
 
 pub use language::interpreter;
 
+/// Preserve the driver's access to the crate-local integer formatter.
+pub fn wide_integer_text(low: u64, high: u64, signed: bool) -> String {
+    interpreter::wide_integer_text(low, high, signed)
+}
+
 /// Rust bootstrap preparation of the declared runtime source.
 /// The backend itself only seals already checked IR.
 pub mod runtime {
