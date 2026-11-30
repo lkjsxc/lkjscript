@@ -240,6 +240,7 @@ fn place(value: &Place, mapping: &[usize]) -> Place {
 fn remap(op: &Op, mapping: &[usize]) -> Op {
     match op {
         Op::Text { dst, bytes } => Op::Text { dst: mapping[*dst], bytes: bytes.clone() },
+        Op::ImageRef { dst, name, bytes } => Op::ImageRef { dst: mapping[*dst], name: name.clone(), bytes: bytes.clone() },
         Op::Int { dst, value } => Op::Int { dst: mapping[*dst], value: *value },
         Op::Float { dst, bits } => Op::Float { dst: mapping[*dst], bits: *bits },
         Op::Unit { dst } => Op::Unit { dst: mapping[*dst] },

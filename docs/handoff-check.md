@@ -31,8 +31,8 @@ Temporary compiler copies are removed when the command exits.
 Native driver-root registration is checked before bootstrap. After the fixed
 point, independent suites run within the total worker allowance. The default is
 four workers; two and three are also supported. Import precedence reserves two
-slots for its existing pool; macro-pattern and macro-import case runners
-explicitly use one slot each. Timing is measured, not an admission deadline.
+slots for its existing pool. Macro-pattern parity reserves two slots and the
+macro-import case runner uses one slot. Timings record wall-clock duration.
 The outer nontermination watchdog allows twenty minutes, including the parser,
 cache, edit and unit controls after a configuration matrix; individual inner
 suite limits remain intact.
@@ -52,9 +52,9 @@ suite limits remain intact.
 | declarative-macros; macro-statements; macro-pattern-recovery | Expansion, scope, statement placement and recovery contracts. |
 | independence | Checker/interpreter/backend dependency boundaries. |
 
-The complete macro provider/origin matrix, all other language/runtime suites,
-and IR mutation remain in tools/check.sh. Lead runs that gate on the integration
-tree. The handoff command does not confer a full-gate result.
+The complete macro provider/origin matrix, the remaining language/runtime suites,
+and IR mutation run in tools/check.sh. The landing worker runs that gate on the
+commit published to main.
 
 ## Fragment interpreter witness
 

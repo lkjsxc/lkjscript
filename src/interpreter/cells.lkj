@@ -21,6 +21,7 @@ impl<H: Host> Interpreter<'_, H> {
     fn payload_access(&self, payload: Location, ty: usize) -> Access {
         Access {
             callable: None,
+            witness: None,
             extent: None,
             cell: payload,
             ty,
@@ -55,6 +56,7 @@ impl<H: Host> Interpreter<'_, H> {
         result.ty = payload_ty;
         result.extent = None;
         result.callable = None;
+        result.witness = None;
         Ok(result)
     }
     /// Destroy a guard: its lease must have no surviving view, and the borrow

@@ -74,7 +74,7 @@ Reference examples are executable cases; language.md stays below 500 lines with
 form, meaning, lowering, rejection and rewrite. Port language/IR contracts; drop host tests.
 Holder liveness is conservative; its rejection names the lexical-scope rewrite.
 borrowed_closure_escape remains pending; obsolete prose about three absent scoped-concurrency cases is not a contract.
-Before handoff, run the four-worker [focused fixed-point check](handoff-check.md); lead runs the complete integration gate. Embedded library changes also exercise ordinary checkpoint reuse and closed semantic bundles. Fragment integrity keeps all public/native controls required and its complete interpreter/Rust matrix in witness/. Cargo, bridge and rustc shim stay in witness/. The native gate bootstraps from an empty store and runs without Cargo, rustc or Node. Some gate shell fixtures still invoke Perl.
+Before handoff, run the four-worker [focused fixed-point check](handoff-check.md). The landing worker runs targeted checks before pushing a bundle to main, then runs the complete gate on that published commit and fixes any failures forward. Embedded library changes also exercise ordinary checkpoint reuse and closed semantic bundles. Fragment integrity keeps all public/native controls required and its complete interpreter/Rust matrix in witness/. Cargo, bridge and rustc shim stay in witness/. The native gate bootstraps from an empty store and runs without Cargo, rustc or Node. Some gate shell fixtures still invoke Perl.
 The required real-program host-tool job uses Node. Release requires both jobs on the same check attempt.
 The advisory witness must never constrain language design. Accepted programs agree; delete the witness when it blocks needed forms or ceases to find useful differences. Source uses .lkj to identify lkjscript before reading; only actual Rust witness code uses .rs. Retain Rust shape; child.lkj/child/mod.lkj and program.lkj have no .rs alias or fallback.
 
@@ -145,6 +145,6 @@ its separate worktree, consumers and new capabilities. Preserve its additions.
 Only compiler refreshes seed, in its own commit. Do not move/reformat whole files.
 Preserve .generation-one, other projects, services and data. No Python, WebAssembly,
 Node execution host, releases, tags or backward compatibility. Delete replacements.
-Fetch/rebase, bootstrap, four-worker gate, push, inspect CI; retry refused pushes.
+Fetch, check fast-forward ancestry, bootstrap and run targeted checks, push, run the four-worker gate on the published commit, and inspect CI.
 No force pushes, ledgers or background jobs. Prefix gateway IDs with the stream. Publish source changes through checked operations wherever they fit; handwritten bootstrap work earns no operation credit.
 Keep status within 60 lines (Programs owns at most 28), direction within 150. At most six desk notes a day: one plain Japanese line about a new capability or a found wall; detailed evidence belongs in bench.

@@ -29,6 +29,9 @@ fn rich() -> ir::Program {
         ir::TypeKind::Image, ir::TypeKind::Channel, ir::TypeKind::Worker, ir::TypeKind::ReadRegion, ir::TypeKind::F32,
         ir::TypeKind::Cell { inner: 3 }, ir::TypeKind::RefCell { inner: 4 },
         ir::TypeKind::Guard { reference: 8, mutable: false }, ir::TypeKind::Guard { reference: 8, mutable: true },
+        ir::TypeKind::Dyn { slots: vec![ir::DynSlot {
+            name: "read".to_string(), mutable: false, params: vec![4], result: 4, return_source: None,
+        }] },
     ];
     let mut types = Vec::new();
     for (index, kind) in kinds.into_iter().enumerate() {
@@ -40,6 +43,9 @@ fn rich() -> ir::Program {
     ] };
     let mut operations = vec![
         ir::Op::Text { dst: 0, bytes: vec![0u8, 255, 0xc3, 0xa9] },
+        ir::Op::ImageRef { dst: 6, name: "crate::VALUE".to_string(), bytes: vec![42u8, 0] },
+        ir::Op::DynBind { dst: 6, witness: 0, source: 5 },
+        ir::Op::DynCall { dst: 7, callee: 6, slot: 0, args: vec![1] },
         ir::Op::Int { dst: 1, value: -9223372036854775808i64 },
         ir::Op::Int { dst: 1, value: 9223372036854775807i64 },
         ir::Op::Float { dst: 2, bits: 0x7ff8000000000042u64 },
@@ -109,7 +115,11 @@ fn rich() -> ir::Program {
             body: if index == 0 { body.clone() } else { Vec::new() },
         });
     }
-    ir::Program { sources: vec!["root.lkj".to_string(), "control\n:雪.lkj".to_string()], types, functions, dyn_witnesses: Vec::new(), destructors: vec![(0usize, 1usize), (128, 16384)] }
+    let dyn_witnesses = vec![ir::DynWitness {
+        interface: types.len() - 1, payload: 6, methods: vec![0], drop: Some(1),
+    }];
+    ir::Program { sources: vec!["root.lkj".to_string(), "control\n:雪.lkj".to_string()],
+        types, functions, dyn_witnesses, destructors: vec![(0usize, 1usize), (128, 16384)] }
 }
 fn exact_representation_and_text_oracle() {
     let original = rich();

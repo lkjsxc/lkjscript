@@ -15,7 +15,8 @@ fn sized(types: &[Type], first: usize) -> bool {
             TypeKind::Enum { variants, .. } => {
                 for variant in variants { for field in &variant.fields { pending.push((field.ty, ancestors.clone())); } }
             }
-            TypeKind::Array { inner, .. } => pending.push((*inner, ancestors)),
+            TypeKind::Array { inner, .. } | TypeKind::Cell { inner } | TypeKind::RefCell { inner } =>
+                pending.push((*inner, ancestors)),
             _ => {}
         }
     }

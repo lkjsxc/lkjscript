@@ -2,7 +2,7 @@
 use super::{Access, Host, Interpreter, Location, RunError, TypeKind, Value, ir, scalar};
 
 pub(super) fn image_access(cell: Location, ty: usize) -> Access {
-    Access { callable: None, extent: None, cell, ty, permissions: Vec::new(), writable: false }
+    Access { callable: None, witness: None, extent: None, cell, ty, permissions: Vec::new(), writable: false }
 }
 
 impl<H: Host> Interpreter<'_, H> {

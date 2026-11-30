@@ -16,7 +16,8 @@ impl<H: Host> Interpreter<'_, H> {
                 TypeKind::Enum { variants, .. } => {
                     for variant in variants { for field in &variant.fields { pending.push((field.ty, ancestors.clone())); } }
                 }
-                TypeKind::Array { inner, .. } => pending.push((*inner, ancestors)),
+                TypeKind::Array { inner, .. } | TypeKind::Cell { inner } | TypeKind::RefCell { inner } =>
+                    pending.push((*inner, ancestors)),
                 _ => {}
             }
         }
@@ -35,7 +36,12 @@ impl<H: Host> Interpreter<'_, H> {
                 // are validated globally, not traversed as owned payload fields.
                 TypeKind::Dyn { .. } => {}
                 TypeKind::Ref { inner, .. } | TypeKind::Slice { inner, .. } | TypeKind::Array { inner, .. }
-                | TypeKind::Vec { inner } | TypeKind::Box { inner } => pending.push(*inner),
+                | TypeKind::Vec { inner } | TypeKind::Box { inner }
+                | TypeKind::Cell { inner } | TypeKind::RefCell { inner } => pending.push(*inner),
+                TypeKind::Guard { reference, .. } => {
+                    self.guard_types(ty)?;
+                    pending.push(*reference);
+                }
                 TypeKind::Struct { fields, .. } => { for field in fields { pending.push(field.ty); } }
                 TypeKind::Enum { variants, .. } => {
                     for variant in variants { for field in &variant.fields { pending.push(field.ty); } }
@@ -53,6 +59,12 @@ impl<H: Host> Interpreter<'_, H> {
             ancestors.push(ty);
             match self.kind(ty)? {
                 TypeKind::Ref { mutable, .. } => result.push((path, *mutable)),
+                TypeKind::Guard { .. } => {
+                    self.guard_types(ty)?;
+                    let mut leaf = path;
+                    leaf.push(Projection::Field(0));
+                    result.push((leaf, false));
+                }
                 TypeKind::Struct { fields, .. } => {
                     for (index, field) in fields.iter().enumerate() {
                         let mut next = path.clone(); next.push(Projection::Field(index));
@@ -77,6 +89,7 @@ impl<H: Host> Interpreter<'_, H> {
             ty = match (projection, self.kind(ty)?) {
                 (Projection::Field(index), TypeKind::Struct { fields, .. }) =>
                     fields.get(*index).ok_or_else(|| self.invalid("dynamic returned field is absent"))?.ty,
+                (Projection::Field(0), TypeKind::Guard { reference, .. }) => *reference,
                 (Projection::VariantField(variant, index), TypeKind::Enum { variants, .. }) =>
                     variants.get(*variant).and_then(|value| value.fields.get(*index))
                         .ok_or_else(|| self.invalid("dynamic returned variant field is absent"))?.ty,
@@ -101,6 +114,7 @@ impl<H: Host> Interpreter<'_, H> {
                     (Projection::Deref, TypeKind::Ref { inner, .. }) => { borrowed = true; *inner }
                     (Projection::Field(index), TypeKind::Struct { fields, .. }) =>
                         fields.get(*index).ok_or_else(|| self.invalid("dynamic origin field is absent"))?.ty,
+                    (Projection::Field(0), TypeKind::Guard { reference, .. }) => *reference,
                     (Projection::VariantField(variant, index), TypeKind::Enum { variants, .. }) =>
                         variants.get(*variant).and_then(|value| value.fields.get(*index))
                             .ok_or_else(|| self.invalid("dynamic origin variant field is absent"))?.ty,
