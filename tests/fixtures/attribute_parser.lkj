@@ -1,5 +1,5 @@
 // The production parser is copied unchanged; its child tests can inspect private cursors.
-mod ast; mod diagnostic; mod names; mod syntax; mod resolve; mod source;
+mod ast; mod diagnostic; mod ir; mod names; mod syntax; mod resolve; mod source;
 mod diagnostics {
     #[derive(Clone)]
     pub struct BlockedRegion { pub path: String, pub span: crate::ast::Span, pub kind: String, pub reason: String }

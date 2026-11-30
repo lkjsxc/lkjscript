@@ -5,7 +5,7 @@ compiler=$(realpath "${1:-target/lkjscript}")
 mkdir -p target
 work=$(mktemp -d "$PWD/target/generated-provider-origins.XXXXXX")
 trap 'rm -rf "$work"' EXIT
-for module in ast diagnostic names syntax resolve source; do cp "src/$module.lkj" "$work/"; done
+for module in ast diagnostic ir names syntax resolve source; do cp "src/$module.lkj" "$work/"; done
 cp -R src/ast src/syntax src/resolve src/source "$work/"
 cp tests/fixtures/generated_provider_origins.lkj "$work/main.lkj"
 for engine in native interpreter; do

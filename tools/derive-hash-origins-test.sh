@@ -90,7 +90,7 @@ if "$compiler" edit "${common[@]}" --request "$work/request" > "$work/plan" 2> "
 cmp "$work/unchanged" "$project/main.lkj" || fail 'invalid replacement changed source'
 [[ ! -e $project/.lkjscript-edit.pending ]] || fail 'invalid replacement pending file'
 value 42
-for source in ast diagnostic names syntax resolve source; do cp "src/$source.lkj" "$work/contracts/$source.lkj"; done
+for source in ast diagnostic ir names syntax resolve source; do cp "src/$source.lkj" "$work/contracts/$source.lkj"; done
 cp -R src/ast src/syntax src/resolve src/source "$work/contracts/"
 cp src/semantic/origins.lkj "$work/contracts/origins.lkj"
 cp -R src/semantic/origins "$work/contracts/"

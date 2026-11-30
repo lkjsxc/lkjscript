@@ -157,7 +157,7 @@ for target in Packet 'Wrapper<T>' 'Choice<T>'; do
 done
 
 mkdir "$fixture/contracts"
-for source in ast diagnostic names syntax resolve source; do cp "src/$source.lkj" "$fixture/contracts/$source.lkj"; done
+for source in ast diagnostic ir names syntax resolve source; do cp "src/$source.lkj" "$fixture/contracts/$source.lkj"; done
 cp -R src/ast src/syntax src/resolve src/source "$fixture/contracts/"
 cp src/semantic/origins.lkj "$fixture/contracts/origins.lkj"
 cp -R src/semantic/origins "$fixture/contracts/"

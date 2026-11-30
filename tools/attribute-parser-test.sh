@@ -33,7 +33,7 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' HUP TERM
 mkdir "$fixture/contracts"
-for source in ast diagnostic names syntax resolve source; do
+for source in ast diagnostic ir names syntax resolve source; do
     cp "src/$source.lkj" "$fixture/contracts/$source.lkj"
 done
 cp -R src/ast src/syntax src/resolve src/source "$fixture/contracts/"
