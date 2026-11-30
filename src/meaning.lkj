@@ -32,6 +32,7 @@ pub fn projection(program: &ir::Program) -> ir::Program {
     for index in 0usize..value.functions.len() {
         let function = &mut value.functions[index];
         function.file = 0usize;
+        if let Some(bound) = &mut function.authority { bound.erase_location(); }
         function.name = String::new();
         for local in 0usize..function.locals.len() { function.locals[local].name = String::new(); }
         for at in 0usize..function.body.len() {
@@ -290,6 +291,7 @@ pub(crate) mod verified {
         for name in witness_names { text(&mut bytes, &name); let at = witness_ids.len(); witness_ids.insert(name, at); }
         let mut value = original.clone();
         value.name = String::new(); value.file = 0usize;
+        if let Some(bound) = &mut value.authority { bound.erase_location(); }
         value.result = *type_ids.get(&shapes[value.result]).unwrap();
         for at in 0usize..value.locals.len() {
             value.locals[at].name = String::new();
@@ -721,9 +723,17 @@ pub fn closure_identity(checked: &ir::CheckedProgram, entry: usize, diagnostic_m
                 projected.sources.push(program.sources[function.file].clone());
             }
             function.file = *source_ids.get(&function.file).unwrap();
+            if let Some(bound) = &mut function.authority {
+                if !source_ids.contains_key(&bound.file) {
+                    source_ids.insert(bound.file, projected.sources.len());
+                    projected.sources.push(program.sources[bound.file].clone());
+                }
+                bound.file = *source_ids.get(&bound.file).unwrap();
+            }
         } else {
             function.file = 0usize;
             function.name = String::new();
+            if let Some(bound) = &mut function.authority { bound.erase_location(); }
         }
         function.result = types[function.result].unwrap();
         for index in 0usize..function.locals.len() {

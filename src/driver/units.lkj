@@ -415,8 +415,20 @@ fn admit(
         let display = display_path(plan, unit, &mut display_sources, root, &program.sources[index], manifest)?;
         if let Some(path) = display { program.sources[index] = path; }
     }
-    let unit = crate::check::units::check_unit_with_exports(&unit.name, &input, program, &imported, &exports, &types)
-        .map_err(|problems: Vec<ast::Diagnostic>| -> String { ir_failure(manifest, problems) })?;
+    let diagnostic_sources = program.sources.clone();
+    let unit = match crate::check::units::check_unit_with_exports(&unit.name, &input, program, &imported, &exports, &types) {
+        Ok(unit) => unit,
+        Err(problems) => {
+            let mut located: Vec<ast::Diagnostic> = Vec::new();
+            for mut problem in problems {
+                if problem.path.is_empty() {
+                    if let Some(path) = diagnostic_sources.get(problem.file) { problem.path = path.clone(); }
+                }
+                located.push(problem);
+            }
+            return Err(ir_failure(manifest, located));
+        }
+    };
     stats.mark("unit_check")?;
     if unit.interface().dependencies() != expected { return Err(problem("checked import closure differs from the manifest")); }
     let sources = if unit.program().sources.is_empty() { vec!["<ir>".to_string()] } else { unit.program().sources.clone() };

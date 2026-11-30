@@ -7,7 +7,7 @@ fn local(name: &str, ty: usize) -> ir::Local {
 fn function(name: &str, params: usize, result: usize, locals: Vec<ir::Local>, ops: Vec<ir::Op>) -> ir::Function {
     let mut body = Vec::new();
     for op in ops { body.push(ir::Instruction { file: None, line: 1, column: 1, op }); }
-    ir::Function { file: 0, name: name.to_string(), params, result, return_source: None,
+    ir::Function { authority: None, file: 0, name: name.to_string(), params, result, return_source: None,
         locals, body, test: false }
 }
 fn literal(name: &str, value: i64) -> ir::Function {

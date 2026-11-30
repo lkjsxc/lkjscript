@@ -154,7 +154,7 @@ impl Compiler<'_> {
         }
         let (return_source, infer_return) = self.return_source(source_index, &source, &locals, hidden, &substitutions)?;
         let index = self.functions.len();
-        self.functions.push(ir::Function { file: source.span.file,
+        self.functions.push(ir::Function { authority: None, file: source.span.file,
             name: format!("$opaque-definition:{source_index}:{index}"), params: locals.len(),
             locals, result: hidden, return_source, body: Vec::new(), test: false });
         if infer_return { self.return_inference.insert(index); }

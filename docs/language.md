@@ -1633,6 +1633,44 @@ The conformance cases distinguish non-Copy element types, absent Send/Sync
 obligations, whole-value outlives requirements, destruction, region boundaries
 and attempts to use the physical array representation as source authority.
 
+## Declared authority ceilings
+
+A function can bound the host operations that it and every callee may reach:
+
+```rust
+#[authority()]
+fn answer() -> i64 { let mut values = vec![40i64]; values.push(2i64); values[0] + values[1] }
+
+#[authority(stdout_write)]
+fn announce(out: &mut Stdout) { let _ = out.write(b"ready\n"); }
+```
+
+The set is an upper bound, not a required operation list. An absent attribute is
+unbounded; an empty set permits allocation, mutation, traps and nontermination
+but no host operation. Names use the checked operation vocabulary, including
+owned cleanup such as `file_close`. Order and repeated names do not change the set.
+The checker includes every local IR operation, even unreachable text, transitive
+calls, recursive cycles and structural/custom destruction. A call consumes the
+callee's declared set when present, or its derived set otherwise. Thus a caller
+must allow the entire callee contract even if the current callee body uses less;
+changing that body within its contract preserves the caller's host summary.
+The function's own body-derived set must fit its declaration. A generic declaration
+holds for each monomorphic instance in the program; refusal names that instance.
+
+Free and block functions and methods in inherent or trait implementations accept
+the attribute. Trait declarations/defaults, other items, fields, inner attributes
+and repeated authority attributes refuse. Selected `cfg_attr` payloads use the same
+rule. `E_AUTHORITY` locates an unknown name at its token, or an exceeded bound at its
+attribute, with the first forbidden operation and one finite call path. Independent
+units carry the bound in authenticated exported signatures and apply the same rule.
+A path may end at a callee's declared ceiling even when its body uses no host
+operation. Borrowed callables and dyn witnesses still require an empty host
+contract, so a target declaring a nonempty ceiling cannot enter those interfaces.
+`query --kind authority` reports `declared-bound` beside conservative
+`reachable-effects`. Bound presence and set are checked meaning; source position is
+metadata. A checked edit that exceeds any bound publishes no source. Trait-method
+contracts, dyn/callable ceilings and effect-polymorphic bounds remain separate work.
+
 ## Checked IR and execution
 
 IR has explicit types, signatures, locals, places, copy/move/borrow/drop and

@@ -3900,6 +3900,7 @@ fn check_types(types: &[Type]) -> Result<(), Diagnostic> {
 }
 
 fn check_structure(program: &Program) -> Result<(), Diagnostic> {
+    units::effects::validate(program)?;
     for path in &program.sources {
         if path.is_empty() { return Err(error(1, "E_IR", "source path is empty")); }
     }
@@ -4211,10 +4212,8 @@ fn check_bind_effects(program: &Program, operations: &[Vec<String>]) -> Result<(
     for function in &program.functions {
         for instruction in &function.body {
             if let Op::Bind { function: target, .. } = instruction.op {
-                for operation in &operations[target] {
-                    if !IntrinsicOp::parse(operation).is_some_and(|op| op.pure()) {
-                        return Err(error(instruction.line, "E_CAPABILITY", "borrowed callable target has capability effects"));
-                    }
+                if units::effects::call_has_authority(&program.functions[target], &operations[target]) {
+                    return Err(error(instruction.line, "E_CAPABILITY", "borrowed callable target has capability effects"));
                 }
             }
         }
@@ -4222,9 +4221,18 @@ fn check_bind_effects(program: &Program, operations: &[Vec<String>]) -> Result<(
     dyn_objects::check_effects(program, operations)
 }
 fn check_pure_bindings(program: &Program) -> Result<(), Diagnostic> {
-    if program.dyn_witnesses.is_empty() && !program.functions.iter().any(|function| function.body.iter().any(|instruction| matches!(instruction.op, Op::Bind { .. }))) { return Ok(()); }
+    if program.dyn_witnesses.is_empty() && !program.functions.iter().any(|function| function.authority.is_some() || function.body.iter().any(|instruction| matches!(instruction.op, Op::Bind { .. }))) { return Ok(()); }
     let operations = units::effects::derive(program, &vec![false; program.functions.len()], vec![Vec::new(); program.functions.len()]);
-    check_bind_effects(program, &operations)
+    check_bind_effects(program, &operations)?;
+    units::effects::check(program, &vec![false; program.functions.len()], &operations)
+}
+/// Conservative checked operation closures, including unreachable text and cleanup.
+pub fn authority_summaries(checked: &CheckedProgram) -> Vec<Vec<String>> {
+    let program = checked.program();
+    units::effects::derive(program, &vec![false; program.functions.len()], vec![Vec::new(); program.functions.len()])
+}
+pub fn authority_fact(function: &Function, operations: &[String]) -> String {
+    units::effects::describe(function, operations)
 }
 
 /// The shared type/signature graph must be valid before independent body checks.

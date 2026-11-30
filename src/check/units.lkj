@@ -1,7 +1,7 @@
 //! Independently admitted IR units. Imported signatures are authenticated facts;
 //! their empty bodies never acquire CheckedProgram authority.
 mod encoding;
-pub(super) mod effects;
+pub(crate) mod effects;
 pub(super) mod layout;
 mod projection;
 use crate::{ir, ir_binary, reuse, sha256};
@@ -172,6 +172,7 @@ fn same_signature(
 ) -> Result<bool, Diagnostic> {
     if imported.name != candidate.name || imported.params != candidate.params
         || imported.test != candidate.test || imported.return_source != candidate.return_source
+        || !ir::same_authority(&imported.authority, &candidate.authority)
         || mapped(types, imported.result)? != candidate.result
         || candidate.locals.len() != candidate.params || !candidate.body.is_empty() {
         return Ok(false);
@@ -204,7 +205,7 @@ fn header(program: &ir::Program) -> ir::Program {
     for function in &program.functions {
         let mut parameters = Vec::new();
         for parameter in &function.locals[..function.params] { parameters.push(parameter.clone()); }
-        functions.push(ir::Function {
+        functions.push(ir::Function { authority: function.authority.clone(),
             file: function.file, name: function.name.clone(), params: function.params,
             result: function.result, return_source: function.return_source.clone(),
             locals: parameters, body: Vec::new(), test: function.test,
@@ -327,6 +328,7 @@ fn check_unit_inner(
     }
     let operations = effects::derive(&program, &imported, known_effects);
     super::check_bind_effects(&program, &operations)?;
+    effects::check(&program, &imported, &operations)?;
     let mut dependency_list = Vec::new();
     for (name, identity) in dependencies { dependency_list.push(Dependency { name, identity }); }
     let mut defined = Vec::new();

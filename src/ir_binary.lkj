@@ -168,6 +168,14 @@ fn op(out: &mut Vec<u8>, value: &ir::Op) {
 fn function(out: &mut Vec<u8>, value: &ir::Function) {
     word(out, value.file); text(out, &value.name); word(out, value.params); word(out, value.result);
     returns(out, &value.return_source); boolean(out, value.test);
+    match &value.authority {
+        None => out.push(0),
+        Some(bound) => {
+            out.push(1); word(out, bound.file); word(out, bound.line); word(out, bound.column);
+            word(out, bound.operations.len());
+            for operation in &bound.operations { text(out, operation); }
+        }
+    }
     word(out, value.locals.len());
     for local in &value.locals { text(out, &local.name); word(out, local.ty); boolean(out, local.mutable); }
     word(out, value.body.len());
@@ -178,11 +186,11 @@ fn function(out: &mut Vec<u8>, value: &ir::Function) {
 }
 
 pub fn write_function(value: &ir::Function) -> Vec<u8> {
-    let mut out = b"LKJIRF01"[..].to_vec();
+    let mut out = b"LKJIRF02"[..].to_vec();
     function(&mut out, value); out
 }
 pub fn write(program: &ir::Program) -> Vec<u8> {
-    let mut out = b"LKJIRB03"[..].to_vec();
+    let mut out = b"LKJIRB04"[..].to_vec();
     word(&mut out, program.sources.len());
     for source in &program.sources { text(&mut out, source); }
     word(&mut out, program.types.len());
@@ -409,6 +417,16 @@ impl<'a> Reader<'a> {
     fn function(&mut self) -> Option<ir::Function> {
         let file = self.word()?; let name = self.text()?; let params = self.word()?; let result = self.word()?;
         let return_source = self.returns()?; let test = self.boolean()?;
+        let authority = match self.byte()? {
+            0 => None,
+            1 => {
+                let file = self.word()?; let line = self.word()?; let column = self.word()?;
+                let count = self.count(1)?; let mut operations = Vec::new();
+                for _ in 0..count { operations.push(self.text()?); }
+                Some(ir::AuthorityCeiling { operations, file, line, column })
+            }
+            _ => return None,
+        };
         let count = self.count(3)?; let mut locals = Vec::new();
         for _ in 0..count { locals.push(ir::Local { name: self.text()?, ty: self.word()?, mutable: self.boolean()? }); }
         let count = self.count(4)?; let mut body = Vec::new();
@@ -417,19 +435,19 @@ impl<'a> Reader<'a> {
             let line = self.word()?; let column = self.word()?; let op = self.op()?;
             body.push(ir::Instruction { file, line, column, op });
         }
-        Some(ir::Function { file, name, params, result, return_source, test, locals, body })
+        Some(ir::Function { authority, file, name, params, result, return_source, test, locals, body })
     }
     fn done(&self) -> bool { self.at == self.data.len() }
 }
 
 pub fn read_function(data: &[u8]) -> Option<ir::Function> {
-    if !data.starts_with(b"LKJIRF01") { return None; }
+    if !data.starts_with(b"LKJIRF02") { return None; }
     let mut input = Reader::new(&data[8..]);
     let function = input.function()?;
     if input.done() { Some(function) } else { None }
 }
 pub fn read(data: &[u8]) -> Option<ir::Program> {
-    if !data.starts_with(b"LKJIRB03") { return None; }
+    if !data.starts_with(b"LKJIRB04") { return None; }
     let mut input = Reader::new(&data[8..]);
     let count = input.count(1)?; let mut sources = Vec::new();
     for _ in 0..count { sources.push(input.text()?); }

@@ -1765,9 +1765,38 @@ impl Parser {
         }
         Ok(())
     }
+    fn no_authority(&self, attrs: &[Attribute]) -> Result<(), Diagnostic> {
+        for attribute in attrs {
+            if attribute.name == "authority" {
+                return Err(Diagnostic::new(attribute.span, "E_AUTHORITY", "authority requires a function or implementation method"));
+            }
+        }
+        Ok(())
+    }
     fn admit_attribute(&self, input: &AttributeInput, crate_header: bool) -> Result<(), Diagnostic> {
         let name = input.attribute.name.as_str();
         let span = input.diagnostic;
+        if name == "authority" {
+            let Some((start, end)) = input.arguments.filter(|_| input.parentheses) else {
+                return Err(Diagnostic::new(span, "E_AUTHORITY", "authority requires a parenthesized operation set"));
+            };
+            let mut at = start;
+            while at < end {
+                let token = &self.tokens[at];
+                let name = identifier_name(&token.text);
+                if token.kind != TokenKind::Ident || !crate::ir::authority_operation(name) {
+                    return Err(Diagnostic::new(token.span, "E_AUTHORITY", &format!("unknown authority operation {name}")));
+                }
+                at += 1usize;
+                if at < end {
+                    if self.tokens[at].kind != TokenKind::Symbol || self.tokens[at].text != "," {
+                        return Err(Diagnostic::new(self.tokens[at].span, "E_AUTHORITY", "expected a comma between authority operations"));
+                    }
+                    at += 1usize;
+                }
+            }
+            return Ok(());
+        }
         if name == "no_std" {
             if !crate_header || self.block.is_some() || self.fragment
                 || self.scope != self.program.scopes[self.scope].crate_root {
@@ -1869,6 +1898,9 @@ impl Parser {
                     continue;
                 }
                 if inner {
+                    if input.attribute.name == "authority" {
+                        return Err(Diagnostic::new(extent, "E_AUTHORITY", "authority requires an outer function attribute"));
+                    }
                     if input.attribute.name == "cfg" {
                         return Err(Diagnostic::new(extent, "E_UNSUPPORTED",
                             "inner cfg attributes are not supported; help: put #[cfg(...)] on an enclosing module or declaration"));
@@ -2158,9 +2190,11 @@ impl Parser {
             return Ok(None);
         }
         if self.token().kind == TokenKind::End {
+            self.no_authority(&attrs)?;
             return Ok(None);
         }
         let public = self.visibility()?;
+        if self.is("extern") { self.no_authority(&attrs)?; }
         if !self.declaration_probe && !self.program.macro_providers.is_empty() && self.is("extern")
             && self.macro_provider_declaration(&attrs, &public)? {
             *disabled = true;
@@ -2228,6 +2262,9 @@ impl Parser {
     }
 
     fn item(&mut self, attrs: Vec<Attribute>, public: Visibility, start: Span) -> Result<Item, Diagnostic> {
+        if !self.is("fn") && !(self.is("const") && self.tokens[self.at + 1usize].text == "fn") {
+            self.no_authority(&attrs)?;
+        }
         if self.declaration_probe && self.is("unsafe")
             && self.tokens.get(self.at + 1usize).is_some_and(|token|
                 token.kind == TokenKind::Ident && matches!(token.text.as_str(), "impl" | "trait")) {
@@ -3129,6 +3166,13 @@ impl Parser {
         Ok(value)
     }
     fn function(&mut self, attrs: Vec<Attribute>, public: Visibility, require_body: bool) -> Result<usize, Diagnostic> {
+        let mut bounded = false;
+        for attribute in &attrs {
+            if attribute.name == "authority" {
+                if bounded { return Err(Diagnostic::new(attribute.span, "E_AUTHORITY", "repeated authority attribute")); }
+                bounded = true;
+            }
+        }
         let span = self.token().span;
         let const_qualified = self.take("const");
         if self.declaration_probe {
@@ -3255,6 +3299,9 @@ impl Parser {
         while !self.is(end) {
             let span = self.token().span;
             for attr in self.attrs(false)? {
+                if attr.name == "authority" {
+                    return Err(Diagnostic::new(attr.span, "E_AUTHORITY", "authority requires a function or implementation method"));
+                }
                 if attr.name == "cfg" {
                     return Err(Diagnostic::new(
                         attr.span,
@@ -3342,6 +3389,9 @@ impl Parser {
         while !self.is("}") {
             let start = self.token().span;
             for attr in self.attrs(false)? {
+                if attr.name == "authority" {
+                    return Err(Diagnostic::new(attr.span, "E_AUTHORITY", "authority requires a function or implementation method"));
+                }
                 if attr.name == "cfg" {
                     return Err(Diagnostic::new(attr.span, "E_UNSUPPORTED",
                         "conditional variants are not supported; help: put #[cfg(...)] on the whole enum declaration"));
@@ -3439,6 +3489,7 @@ impl Parser {
             self.skip_disabled()?;
             return Ok(());
         }
+        self.no_authority(&attrs)?;
         if self.is("fn") || (self.is("const") && self.tokens[self.at + 1].text == "fn")
             || self.declaration_probe && self.declaration_probe_function() {
             methods.push(self.function(attrs, Visibility::Private, false)?);
@@ -3517,6 +3568,9 @@ impl Parser {
             return Ok(None);
         }
         let public = self.visibility()?;
+        if !self.is("fn") && !(self.is("const") && self.tokens[self.at + 1usize].text == "fn") {
+            self.no_authority(&attrs)?;
+        }
         if self.is("fn") || (self.is("const") && self.tokens[self.at + 1].text == "fn")
             || self.declaration_probe && self.declaration_probe_function() {
             Ok(Some(ImplementationMember::Method(self.function(attrs, public, false)?)))

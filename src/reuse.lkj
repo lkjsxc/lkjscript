@@ -29,7 +29,7 @@ impl Keys {
             for local in function.locals.iter().take(function.params) {
                 parameters.push(local.clone());
             }
-            signatures.push(ir::Function {
+            signatures.push(ir::Function { authority: function.authority.clone(),
                 file: function.file,
                 name: function.name.clone(),
                 params: function.params,
@@ -97,7 +97,7 @@ pub(crate) fn same_check_graph(left: &ir::Program, right: &ir::Program) -> bool 
     for (left, right) in left.functions.iter().zip(right.functions.iter()) {
         if left.file != right.file || left.name != right.name || left.test != right.test
             || left.params != right.params || left.result != right.result
-            || left.return_source != right.return_source
+            || left.return_source != right.return_source || left.authority != right.authority
             || left.locals[..left.params] != right.locals[..right.params] {
             return false;
         }

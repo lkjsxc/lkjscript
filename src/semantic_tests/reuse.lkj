@@ -13,7 +13,7 @@ fn hex(bytes: &[u8]) -> String {
 fn small() -> ir::Program {
     let mut functions = Vec::new();
     for index in 0..2 {
-        functions.push(ir::Function {
+        functions.push(ir::Function { authority: None,
             file: 0, name: if index == 0 { "probe".to_string() } else { "other".to_string() },
             params: 0, result: ir::I64, return_source: None, test: false,
             locals: vec![ir::Local { name: "value".to_string(), ty: ir::I64, mutable: false }],

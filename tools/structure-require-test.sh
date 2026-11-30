@@ -268,9 +268,9 @@ function_index() {
 # mutant OLD NEW OUTPUT: build a compiler whose fact source differs in one line.
 mutant() {
     awk -v old="$1" -v new="$2" '$0 == old { print new; count++; next } { print }
-        END { if (count != 1) exit 1 }' src/semantic_facts.lkj > "$fixture/mutant/src/semantic_facts.lkj" \
+        END { if (count != 1) exit 1 }' src/check/units/effects.lkj > "$fixture/mutant/src/check/units/effects.lkj" \
         || fail 'mutation anchor is not unique'
-    cmp -s src/semantic_facts.lkj "$fixture/mutant/src/semantic_facts.lkj" && fail 'mutation changed no byte'
+    cmp -s src/check/units/effects.lkj "$fixture/mutant/src/check/units/effects.lkj" && fail 'mutation changed no byte'
     (cd "$fixture/mutant" && "$compiler" build src/main.lkj --library-dir library \
         --runtime-source library/runtime.lkj -o "$3" "${reuse[@]}") > "$fixture/out" 2> "$fixture/error" \
         || fail 'mutant compiler build failed'
@@ -288,8 +288,8 @@ callee_request | request
 "$compiler" ir main.lkj --source-dir "$directory" "${libraries[@]}" --no-store -o "$fixture/control.lkjir"
 relay=$(function_index relay) || fail 'relay is not one checked function'
 leaf=$(function_index leaf) || fail 'leaf is not one checked function'
-mutant '        for (callee, _) in &relation.calls { parents[*callee].push(index); }' \
-    "        for (callee, _) in &relation.calls { if index != ${relay}usize || *callee != ${leaf}usize { parents[*callee].push(index); } }" \
+mutant '            for called in calls { callers[called].push(index); }' \
+    "            for called in calls { if index != ${relay}usize || called != ${leaf}usize { callers[called].push(index); } }" \
     "$fixture/edge-mutant"
 false_proof "$fixture/edge-mutant" \
     'require "value@relay" predicate=same-effect-summary verdict=PROVEN level=checked-ir instances=1'
@@ -310,8 +310,8 @@ JSON
 release_row='require "value@release" predicate=same-effect-summary verdict=VIOLATED level=checked-ir instance="ir:release" before="" after="directory_close"'
 "$compiler" ir main.lkj --source-dir "$directory" "${libraries[@]}" --no-store -o "$fixture/control.lkjir"
 release=$(function_index release) || fail 'release is not one checked function'
-mutant '        for operation in &relation.operations { names.insert(operation.name.clone()); }' \
-    "        for operation in &relation.operations { if index != ${release}usize || !operation.cleanup { names.insert(operation.name.clone()); } }" \
+mutant '                cleanup(program, ty, &mut calls, &mut operations);' \
+    "                if index != ${release}usize { cleanup(program, ty, &mut calls, &mut operations); }" \
     "$fixture/cleanup-mutant"
 false_proof "$fixture/cleanup-mutant" \
     'require "value@release" predicate=same-effect-summary verdict=PROVEN level=checked-ir instances=1'

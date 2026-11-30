@@ -58,7 +58,7 @@ fn fixture(twin: usize) -> Program {
         let line = if matches!(op, Op::Trap { .. }) { 90usize } else { index + 1usize };
         body.push(Instruction { op, file: None, line, column: 1usize });
     }
-    let target = Function { file: 0usize, name: "UnaryOp::as_str".to_string(),
+    let target = Function { authority: None, file: 0usize, name: "UnaryOp::as_str".to_string(),
         params: 2usize, result: 9usize, return_source: Some(ir::ReturnSource::Static),
         locals: vec![local(7usize, true), local(7usize, false), local(ir::BOOL, false),
             local(9usize, false), local(ir::BOOL, false), local(ir::BOOL, true)],
@@ -74,7 +74,7 @@ fn fixture(twin: usize) -> Program {
         Op::Return { src: 3usize },
     ];
     for op in entry_ops { entry_body.push(Instruction { op, file: None, line: 100usize, column: 1usize }); }
-    let entry = Function { file: 0usize, name: "probe".to_string(), params: 0usize,
+    let entry = Function { authority: None, file: 0usize, name: "probe".to_string(), params: 0usize,
         result: ir::I64, return_source: None,
         locals: vec![local(7usize, false), local(7usize, false), local(9usize, false), local(ir::I64, false)],
         body: entry_body, test: false,

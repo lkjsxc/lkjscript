@@ -70,32 +70,17 @@ fn edge(result: &mut Facts, kind: &str, from: &str, to: &str, level: &str, detai
     result.add(kind, from, fact(to, level, kind, detail));
     result.add(&format!("@{kind}"), from, to.to_string());
 }
-/// Reachable effect names of every checked function, including ownership cleanup.
-pub fn reachable_effects(relations: &[authority::Relations]) -> Vec<BTreeSet<String>> {
-    let mut effects: Vec<BTreeSet<String>> = Vec::new();
-    let mut parents: Vec<Vec<usize>> = vec![Vec::new(); relations.len()];
-    for (index, relation) in relations.iter().enumerate() {
+/// Conservative host operations of each admitted instance, including cleanup.
+pub fn reachable_effects(checked: &ir::CheckedProgram) -> Vec<BTreeSet<String>> {
+    let mut result = Vec::new();
+    for operations in crate::check::authority_summaries(checked) {
         let mut names = BTreeSet::new();
-        for operation in &relation.operations { names.insert(operation.name.clone()); }
-        effects.push(names);
-        for (callee, _) in &relation.calls { parents[*callee].push(index); }
-    }
-    // Effects form a finite set; propagate changed summaries to immediate users.
-    // This stores no transitive all-pairs function relation.
-    let mut pending: Vec<usize> = Vec::new();
-    for index in 0usize..relations.len() { pending.push(index); }
-    let mut queued = vec![true; relations.len()];
-    while let Some(index) = pending.pop() {
-        queued[index] = false;
-        let mut inherited: Vec<String> = Vec::new();
-        for effect in &effects[index] { inherited.push(effect.clone()); }
-        for parent in &parents[index] {
-            let mut changed = false;
-            for effect in &inherited { if effects[*parent].insert(effect.clone()) { changed = true; } }
-            if changed && !queued[*parent] { queued[*parent] = true; pending.push(*parent); }
+        for operation in operations {
+            if ir::authority_operation(&operation) { names.insert(operation); }
         }
+        result.push(names);
     }
-    effects
+    result
 }
 
 /// The exact checked contract of one function instance. Types compare by
@@ -111,7 +96,7 @@ pub struct Contracts { instances: BTreeMap<String, (String, Contract)> }
 pub fn contracts(catalog: &semantic::Catalog, checked: &ir::CheckedProgram) -> Result<Contracts, String> {
     let program = checked.program();
     let type_ids = crate::meaning::verified::type_identities(checked)?;
-    let effects = reachable_effects(&authority::relations(checked));
+    let effects = reachable_effects(checked);
     let mut instances: BTreeMap<String, (String, Contract)> = BTreeMap::new();
     for (index, function) in program.functions.iter().enumerate() {
         let mut parameters: Vec<String> = Vec::new();
@@ -287,7 +272,7 @@ pub fn build_emitted(catalog: &semantic::Catalog, checked: &ir::CheckedProgram, 
     }
     let program = checked.program();
     let relations = authority::relations(checked);
-    let effects = reachable_effects(&relations);
+    let effects = crate::check::authority_summaries(checked);
     for (index, function) in program.functions.iter().enumerate() {
         let identity = &catalog.instance_ids[index];
         let source = &catalog.instance_sources[index];
@@ -309,7 +294,7 @@ pub fn build_emitted(catalog: &semantic::Catalog, checked: &ir::CheckedProgram, 
                 &format!("name={} type={} mutable={} parameter={}", semantic::quote(&local.name),
                     semantic::quote(&semantic::ir_type_name(program, local.ty)), local.mutable, local_index < function.params)));
         }
-        let summary = fact(identity, "checked-ir", "authority", &format!("reachable-effects={} ownership-cleanup=included", semantic::quote(&join(&effects[index]))));
+        let summary = fact(identity, "checked-ir", "authority", &crate::check::authority_fact(function, &effects[index]));
         result.add("authority", identity, summary.clone());
         if !source.is_empty() { result.add("authority", source, summary); }
         for (callee, cleanup) in &relations[index].calls {

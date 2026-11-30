@@ -892,8 +892,35 @@ pub struct DynWitness {
     /// Exact registered custom destructor; borrowed objects never dispatch it.
     pub drop: Option<usize>,
 }
+/// An untrusted upper bound on host operations, with its diagnostic anchor.
+#[derive(Clone, PartialEq)]
+pub struct AuthorityCeiling {
+    pub operations: Vec<String>,
+    pub file: usize,
+    pub line: usize,
+    pub column: usize,
+}
+impl AuthorityCeiling {
+    pub fn erase_location(&mut self) { self.file = 0; self.line = 0; self.column = 0; }
+}
+/// Host-operation vocabulary shared as data, never as evidence of admission.
+pub fn authority_operation(name: &str) -> bool {
+    IntrinsicOp::parse(name).is_some_and(|operation| !operation.pure())
+        || matches!(name, "file_close" | "directory_close" | "image_close" | "channel_close"
+            | "worker_kill_reap_close" | "read_region_unmap_close" | "foreign_command_close"
+            | "foreign_session_kill_reap_close" | "null_device_close" | "listener_close"
+            | "readiness_close" | "stop_close")
+}
+pub fn same_authority(left: &Option<AuthorityCeiling>, right: &Option<AuthorityCeiling>) -> bool {
+    match (left, right) {
+        (None, None) => true,
+        (Some(left), Some(right)) => left.operations == right.operations,
+        _ => false,
+    }
+}
 #[derive(Clone, PartialEq)]
 pub struct Function {
+    pub authority: Option<AuthorityCeiling>,
     pub file: usize,
     pub name: String,
     pub params: usize,

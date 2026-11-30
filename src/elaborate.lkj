@@ -1344,7 +1344,22 @@ impl Compiler<'_> {
                 break;
             }
         }
-        self.functions.push(ir::Function {
+        let mut authority = None;
+        // Rigid generic verification uses abstract callee stubs. The ceiling is
+        // checked on every real monomorphic instance, with its complete closure.
+        if self.contracts.is_none() {
+            for attribute in &source.attrs {
+                if attribute.name == "authority" {
+                    let mut names = BTreeSet::new();
+                    for name in &attribute.args { names.insert(name.clone()); }
+                    let mut operations = Vec::new();
+                    for name in names { operations.push(name); }
+                    authority = Some(ir::AuthorityCeiling { operations, file: attribute.span.file,
+                        line: attribute.span.line, column: attribute.span.column });
+                }
+            }
+        }
+        self.functions.push(ir::Function { authority,
             file: source.span.file,
             name,
             params: locals.len(),

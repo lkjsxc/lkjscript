@@ -173,7 +173,7 @@ impl Compiler<'_> {
             None
         };
         let index = self.functions.len();
-        self.functions.push(ir::Function {
+        self.functions.push(ir::Function { authority: None,
             file: span.file,
             name: format!("$builtin:{}:t{receiver}", method.name()),
             params: locals.len(),

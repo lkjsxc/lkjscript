@@ -28,7 +28,7 @@ pub(super) fn signature(slot: &DynSlot, receiver: usize) -> Function {
     for parameter in &slot.params {
         locals.push(Local { name: String::new(), ty: *parameter, mutable: false });
     }
-    Function { file: 0, name: slot.name.clone(), params: locals.len(), result: slot.result,
+    Function { authority: None, file: 0, name: slot.name.clone(), params: locals.len(), result: slot.result,
         return_source: slot.return_source.clone(), locals, body: Vec::new(), test: false }
 }
 
@@ -201,10 +201,8 @@ pub(super) fn check_effects(program: &Program, operations: &[Vec<String>]) -> Re
         let mut targets = witness.methods.clone();
         if let Some(drop) = witness.drop { targets.push(drop); }
         for target in targets {
-            for operation in &operations[target] {
-                if !IntrinsicOp::parse(operation).is_some_and(|op| op.pure()) {
-                    return Err(error(1, "E_CAPABILITY", "dynamic witness target has capability effects"));
-                }
+            if super::units::effects::call_has_authority(&program.functions[target], &operations[target]) {
+                return Err(error(1, "E_CAPABILITY", "dynamic witness target has capability effects"));
             }
         }
     }

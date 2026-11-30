@@ -117,10 +117,48 @@ invoke destructor functions directly.
 
 ```text
 fn NAME PARAMETER_COUNT RESULT_TYPE [file FILE_INDEX] [test]
+[authority @FILE_INDEX/LINE:COLUMN OPERATION ...]
 local NAME TYPE let|mut
 ...
 endfn
 ```
+
+The optional authority field is an upper bound on the function's conservative
+transitive host-operation set. An absent field is unbounded; a present empty
+field forbids host operations. The source producer and text reader canonicalize
+names as a sorted distinct set. The independent checker validates the vocabulary
+and canonical representation, then derives all local operations, including
+unreachable instructions, transitive calls and structural/custom cleanup.
+Each call edge consumes the callee's declared host set when present, otherwise its
+derived set; this also applies to recursive and custom-destructor edges. The
+function's own derived host set must be a subset of its declaration. A callee body
+change within its declared ceiling leaves callers' host summaries unchanged.
+Borrowed-callable and dyn-witness coercions likewise use the target's declared set
+when present, and their current implicit empty contract rejects nonempty sets.
+Pure intrinsics do not consume authority. Cleanup names such as `file_close` are host
+operations even though they are not intrinsic instructions.
+The capability-free intrinsic set is `char_from_u32`, `f32_from_bits`,
+`f32_to_bits`, `f64_from_bits`, `f64_to_bits`, `array_repeat`, `str_len`,
+`str_as_bytes`, `str_from_utf8`, `assert`, `vec_new`, `vec_len`, `vec_push`,
+`vec_pop`, `replace`, `box_new`, `cast`, `clone`, `cell_new`, `cell_into_inner`,
+`cell_get`, `cell_replace`, `refcell_try_borrow` and `refcell_try_borrow_mut`.
+Their native and interpreter implementations have no user allocator or trap
+hooks; allocation and trapping remain outside host-authority accounting.
+
+`E_AUTHORITY` locates the declaration and names the first forbidden operation
+in lexical order plus a finite call path from the bounded instance. An imported
+callee's authenticated summary is terminal evidence when its body is unavailable.
+A call charged to a declared ceiling terminates there with `(declared ceiling)`,
+or `(authenticated import; declared ceiling)` for an imported callee, without
+claiming the operation occurs in the current callee body.
+Source-less text IR locates the declaration at its actual directive; explicit
+source records preserve the supplied file/line/column. Function binary framing
+(`LKJIRF02`, full program `LKJIRB04`) includes the optional bound and position.
+Decoding supplies no admission. Exported unit headers carry the same field;
+imports match bound presence and set, and independently checked local closures
+use authenticated dependency summaries. Reused body proofs do not skip this
+transitive check. Checked-meaning and instance identities retain the bound while
+erasing its diagnostic location.
 
 A `test` function takes no parameters and returns unit. Control cannot fall
 through endfn. Slice, str, function and dyn cannot be direct local/result types.
@@ -904,6 +942,11 @@ type, layout, authority and dependents; meta/signature/references expose detail.
 Every fact starts with its quoted identity and declares source-claim, checked-ir
 or protocol. Layout uses the native target's actual checked-IR layout; reachable
 effects include destruction and work for ordinary functions with scalar inputs.
+Function authority facts use the checker's all-instruction conservative closure,
+including structurally unreachable text and the declared contracts of callees
+(which can exceed their current bodies), and include `declared-bound=unbounded`
+or a quoted canonical set (empty quotes mean no host operations). This function
+fact is distinct from the entry traversal described above.
 
 A captured source signature exceeding 1,024 bytes is split at UTF-8 boundaries.
 Its facts carry zero-based fixed-width hexadecimal `chunk`, decimal `chunks`

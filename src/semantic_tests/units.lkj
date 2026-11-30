@@ -48,7 +48,7 @@ mod check_tests {
         Program {
             sources: Vec::new(), dyn_witnesses: Vec::new(), destructors: Vec::new(),
             types,
-            functions: vec![Function {
+            functions: vec![Function { authority: None,
                 file: 0,
                 return_source,
                 name: "probe".to_string(),
@@ -144,7 +144,7 @@ mod check_tests {
                 Op::Return { src: 0 },
             ],
         );
-        p.functions.push(Function {
+        p.functions.push(Function { authority: None,
             file: 0,
             return_source: None,
             name: "bad".to_string(),
@@ -179,7 +179,7 @@ mod check_tests {
                 Op::Return { src: 2 },
             ],
         );
-        p.functions.push(Function {
+        p.functions.push(Function { authority: None,
             file: 0,
             return_source: None,
             name: "take".to_string(),
@@ -760,7 +760,7 @@ mod check_tests {
                 Op::Return { src: 2 },
             ],
         );
-        p.functions.push(Function {
+        p.functions.push(Function { authority: None,
             file: 0,
             return_source: None,
             name: "mutate".to_string(),
@@ -1169,7 +1169,7 @@ mod check_tests {
             ],
         );
         p.destructors.push((8, 1));
-        p.functions.push(Function {
+        p.functions.push(Function { authority: None,
             file: 0,
             name: "drop".to_string(),
             params: 1,
@@ -1342,7 +1342,7 @@ mod check_tests {
             I64,
             body,
         );
-        p.functions.push(Function {
+        p.functions.push(Function { authority: None,
             file: 0,
             name: "mutate_packet".to_string(),
             params: 1,
@@ -2191,7 +2191,7 @@ mod ir_text_tests {
         let p = Program {
             sources: Vec::new(), dyn_witnesses: Vec::new(), destructors: Vec::new(),
             types: primitives(),
-            functions: vec![Function {
+            functions: vec![Function { authority: None,
                 file: 7,
                 return_source: None,
                 name: "probe".to_string(),

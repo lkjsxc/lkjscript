@@ -12,7 +12,7 @@ fn local(ty: usize) -> Local { Local { name:String::new(),ty,mutable:true } }
 fn make(types: Vec<Type>, locals: Vec<Local>, params: usize, result: usize, operations: Vec<Op>) -> Program {
     let mut body=Vec::new();
     for op in operations { body.push(Instruction{file:None,line:1usize,column:1usize,op}); }
-    Program { sources:Vec::new(),dyn_witnesses: Vec::new(), destructors: Vec::new(),types,functions:vec![Function{file:0usize,name:"probe".to_string(),params,result,return_source:None,locals,body,test:false}] }
+    Program { sources:Vec::new(),dyn_witnesses: Vec::new(), destructors: Vec::new(),types,functions:vec![Function{ authority: None,file:0usize,name:"probe".to_string(),params,result,return_source:None,locals,body,test:false}] }
 }
 fn add(types: &mut Vec<Type>, kind: TypeKind) -> usize { let index=types.len(); types.push(Type{name:String::new(),kind}); index }
 fn start() -> Program {

@@ -12,7 +12,7 @@ fn cyclic_reference_program(depth: usize) -> crate::ir::Program {
         },
     });
     let projections = vec![ir::Projection::Deref; depth];
-    let function = ir::Function {
+    let function = ir::Function { authority: None,
         file: 0,
         name: "cyclic".to_string(),
         params: 1,

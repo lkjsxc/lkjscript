@@ -38,7 +38,7 @@ impl Compiler<'_> {
             let scope = self.names.scope(&constant.module);
             if constant.owner.is_none() && (scope < self.source.scopes.len()
                 || !all_library && super::library_file(self.source, constant.span.file)) { continue; }
-            let mut scratch = ir::Function {
+            let mut scratch = ir::Function { authority: None,
                 file: constant.span.file, name: constant.name.clone(), params: 0,
                 result: ir::UNIT, return_source: None, locals: Vec::new(), body: Vec::new(), test: false,
             };

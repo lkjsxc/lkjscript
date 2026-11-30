@@ -226,7 +226,7 @@ fn raw(types: Vec<ir::Type>, locals: &[usize], result: usize, ops: Vec<ir::Op>) 
     }
     ir::Program {
         sources: Vec::new(), types: primitives,
-        functions: vec![ir::Function {
+        functions: vec![ir::Function { authority: None,
             file: 0,
             name: "probe".to_string(),
             params: 0,

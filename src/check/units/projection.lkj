@@ -77,6 +77,9 @@ pub(super) fn project(
     if !program.sources.is_empty() {
         for index in &function_order {
             named_sources.insert(program.sources[program.functions[*index].file].clone(), 0usize);
+            if let Some(bound) = &program.functions[*index].authority {
+                named_sources.insert(program.sources[bound.file].clone(), 0usize);
+            }
         }
     }
     let mut source_names = Vec::new();
@@ -98,6 +101,9 @@ pub(super) fn project(
         for index in 0usize..function.locals.len() { function.locals[index].ty = super::mapped(&type_map, function.locals[index].ty)?; }
         if !program.sources.is_empty() {
             function.file = *named_sources.get(&program.sources[function.file]).expect("selected source has an index");
+            if let Some(bound) = &mut function.authority {
+                bound.file = *named_sources.get(&program.sources[bound.file]).expect("selected source has an index");
+            }
         }
         projected_functions.push(function);
         defined.push(interface.defined[*source]);

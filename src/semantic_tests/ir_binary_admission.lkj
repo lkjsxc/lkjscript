@@ -2,7 +2,7 @@
 use crate::{check, ir, ir_binary};
 
 pub fn run() -> usize {
-    let function = ir::Function {
+    let function = ir::Function { authority: None,
         file: 0, name: "bad".to_string(), params: 0, result: ir::I64,
         return_source: None, locals: Vec::new(), test: false,
         body: vec![ir::Instruction { op: ir::Op::Return { src: 19 }, file: None, line: 1, column: 2 }],

@@ -373,7 +373,7 @@ fn invalid_shared_signatures_block_semantic_recovery_before_body_checks() {
 
 fn uninitialized_function(name: &str, file: usize, line: usize) -> crate::ir::Function {
     use crate::ir;
-    ir::Function {
+    ir::Function { authority: None,
         file,
         name: name.to_string(),
         params: 0,
