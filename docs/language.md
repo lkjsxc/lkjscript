@@ -462,6 +462,26 @@ their canonical library declarations under either prelude.
 
 ## Ownership, storage and views
 
+### Immutable statics
+
+`static NAME: Type = initializer;` declares a typed immutable object in the
+program image. The initializer is evaluated at compile time from closed data
+expressions. Scalars, fixed arrays, tuples and inert structs are supported,
+along with literal `&'static str`, byte arrays, byte slices and string tables
+such as `static NAMES: &[&str] = &["one", "two"];`. Scalar static values can
+initialize constants. A literal `usize` static can supply an array length.
+
+Reading a Copy static copies its value. `&NAME` and shared references to its
+fields borrow image storage and can be returned as `'static`. Reading a
+non-Copy static by value would move out of immutable storage and is refused.
+Borrowed string and byte tables use immutable backing storage in the image.
+References to another static in an initializer require checked relocation
+support.
+
+`static mut`, statics with interior-mutable types such as `Cell`, `RefCell`
+and atomics, and `thread_local!` are refused. Pass mutable module state
+explicitly through function signatures.
+
 Scalars/shared references are Copy. Nominal types require a valid Copy derive;
 otherwise even scalar-only aggregates move. Box/Vec own contents. Arrays have fixed
 length: repeats evaluate the seed once, copy it without Clone for counts >=2,
@@ -1760,19 +1780,10 @@ arena and prior provenance state is restored before publishing that diagnostic
 fact. This does not grant static storage, unsafe code, ambient output, unchecked
 IR, execution or checked editing of the whole refused source.
 
-Source `static` declarations remain unsupported. A complete bare declaration
-`static NAME: &[&str] = &[string literals];` can nevertheless prove an empty
-coherence footprint. Its exact name remains namespace poison, its original cause
-and owner span remain, and references to it stay blocked. The compiler inspects
-real token kinds through the final semicolon without parsing, expanding or
-resolving anything. Empty arrays, ordinary comments, raw binding names, escaped
-strings and a single trailing comma fit this syntax fact. Attributes, attached
-outer documentation, visibility/qualifiers, opaque fragments, other types,
-nonliteral initializers and malformed boundaries retain uncertainty. An unclosed
-previous refusal prevents treating its following static suffix as a fresh owner.
-Block-local tables retain lexical poison and unconditional containing-function
-overlap; trait/implementation members remain conservative. This proves absence
-of competing implementations, not type validity or static storage.
+For a refused static owner, recovery retains the authored name, owner and exact
+cause. The literal table footprint probe uses complete authored tokens through
+the final semicolon and records only empty declaration coherence. Unfinished
+prefixes, opaque producers and unproved boundaries retain uncertainty.
 
 Unsafe blocks remain unsupported. A complete authored `unsafe { ... }` block or
 `let [mut] NAME = unsafe { ... };` statement can prove only an empty declaration

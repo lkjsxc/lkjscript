@@ -386,7 +386,7 @@ for configuration in off on; do
 { unsafe fn denied() {} 1i64 }|unsupported construct: unsafe
 { #[cfg(all())] unsafe fn denied() {} 1i64 }|unsupported construct: unsafe
 { #[doc = "["] unsafe fn denied() {} 1i64 }|ordinary statements support only cfg or rustfmt::skip attributes
-{ pub static SLOT: fn() = sibling; fn sibling() {} 1i64 }|keyword cannot begin this expression
+{ pub static SLOT: fn() = sibling; fn sibling() {} 1i64 }|static type requires storage outside immutable image data
 { unsafe impl Marker { fn denied() {} } 1i64 }|unsupported construct: unsafe
 { unsafe trait Guard { fn denied() {} } 1i64 }|unsupported construct: unsafe
 { unsafe fn malformed(value: ) {} fn sibling() {} 1i64 }|unsupported construct: unsafe

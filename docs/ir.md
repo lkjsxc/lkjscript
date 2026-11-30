@@ -514,10 +514,29 @@ once. `exact` preserves the selected referent; `bound` permits a descendant.
 actual arguments' provenance through the declared contract. A local owner or
 temporary reference carrier cannot become an escaping view's origin.
 
-This is an origin contract, not a general module-data declaration. The current
-`text` operation creates immutable UTF-8 text or an exact-length byte array;
-there is no typed static-cell/aggregate-data operation. Constant expansion cannot
-provide a unique static address or promote a local array of references.
+`text` produces a shared loan of immutable UTF-8 text or an exact-length byte
+array. `image-ref DST NAME HEX` produces a shared loan of named image storage.
+The destination's shared-reference type determines the object's type. Every
+occurrence of a name in one program must declare the same type and initializer,
+including occurrences in unreachable instructions.
+
+An initializer contains only data. Scalars carry one little-endian 64-bit word,
+or two low-word-first words for 128-bit integers. Narrow signed integers are sign
+extended. Unit, fixed arrays and structs begin with a zero byte. Arrays contain
+exactly their declared number of elements and structs contain fields in declaration
+order. A shared text reference carries a 64-bit byte length and UTF-8 bytes. A
+shared byte-array reference carries the array encoding. A shared slice of bytes
+or shared text references carries a 64-bit element count and its encoded elements.
+The checker validates scalar representations, exact decoding, storage types and
+layout. Callable, mutable, destructible and capability-bearing storage rejects.
+The producer supplies neither native addresses nor instructions to run at startup.
+
+Native image objects and their literal backing storage occupy the read-only
+segment. Fixed-image addresses for embedded literals are filled by the emitter.
+The interpreter independently materializes immutable cells with the same named
+object identity. General references from one image declaration to another
+require checked relocations. Source-unit native linking currently requires
+pointer-free image data.
 
 An opaque source callable returning argument-derived views lowers to ordinary
 closure storage and calls with these same leaf contracts. The frontend checks

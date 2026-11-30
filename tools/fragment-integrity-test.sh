@@ -77,7 +77,10 @@ for mode in off on; do
             [[ $status == 1 && ! -s $work/output ]] || fail "$name baseline refusal"
             "$work/verify" "$source" "$name" before "$(<"$source")" < "$work/error" \
                 > "$work/catalog-before" 2> "$work/verifier-error" || fail "$name baseline exact inventory"
-            if [[ $name == const_attribute ]]; then
+            if [[ $name == const_static ]]; then
+                cmp <(head -n 2 "$work/catalog-before") <(head -n 2 "$work/catalog") ||
+                    fail "$name changed catalog identities"
+            elif [[ $name == const_attribute || $name == item_static || $name == mutable_static ]]; then
                 # The verifier checks both primary diagnostics. The admitted
                 # lint exposes the underlying unsafe refusal on the same item.
                 cmp <(head -n -1 "$work/catalog-before") <(head -n -1 "$work/catalog") ||

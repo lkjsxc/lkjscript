@@ -41,7 +41,7 @@ fn fields(
     }
     Ok((align(extent.max(1u64), alignment)?, alignment, offsets, cleanup))
 }
-pub(super) fn derive(program: &Program) -> Result<Vec<Layout>, Diagnostic> {
+pub(crate) fn derive(program: &Program) -> Result<Vec<Layout>, Diagnostic> {
     let mut values = Vec::new();
     let mut custom = vec![false; program.types.len()];
     for (ty, _) in &program.destructors { custom[*ty] = true; }

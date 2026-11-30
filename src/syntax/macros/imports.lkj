@@ -536,6 +536,10 @@ pub(super) fn resolve(program: &Program, invocation: &MacroInvocation) -> Result
     if let Some(binding) = binding {
         if let Target::Macro(id) = binding.target { return Ok(id); }
     }
+    if matches!(invocation.name.as_str(), "thread_local" | "std::thread_local" | "::std::thread_local") {
+        return Err(error(invocation.span, "E_UNSUPPORTED_MACRO",
+            "thread-local storage requires an explicit context"));
+    }
     Err(error(invocation.span, "E_UNSUPPORTED_MACRO",
         &format!("unsupported macro: {}!; no visible declarative definition", invocation.name)))
 }

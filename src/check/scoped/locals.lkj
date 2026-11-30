@@ -906,7 +906,8 @@ impl LocalPass<'_> {
                     | Op::Invoke { dst, .. }
                     | Op::DynBind { dst, .. }
                     | Op::DynCall { dst, .. }
-                    | Op::Text { dst, .. } => Some(*dst),
+                    | Op::Text { dst, .. }
+                    | Op::ImageRef { dst, .. } => Some(*dst),
                     Op::Intrinsic { dst, name, args } => {
                         if *name == IntrinsicOp::Replace && state.views.at(function.locals[*dst].ty) {
                             for target in storage(

@@ -123,7 +123,10 @@ pub fn main(mut world: World) {
     let mut expected = String::new();
     if opaque || old_nested { expected.push_str(&format!("{path}:{line}:{column}: {original_code} {original_message}\n")); }
     expected.push_str(&format!("{path}:{unsafe_line}:{unsafe_column}: E_UNSUPPORTED unsupported construct: unsafe\n"));
-    if name == "coherence" { expected.push_str(&format!("{path}:16:1: E_UNSUPPORTED unsupported construct: static\n")); }
+    if name == "coherence" {
+        if before { expected.push_str(&format!("{path}:16:1: E_UNSUPPORTED unsupported construct: static\n")); }
+        else { expected.push_str(&format!("{path}:16:15: E_UNSUPPORTED static type requires storage outside immutable image data\n")); }
+    }
     if !no_import { expected.push_str(&format!("{path}:1:1: E_IMPORT unresolved or cyclic import crate::missing::{imported}\n")); }
     if opaque { expected.push_str(&format!("{path}:{line}:{column}: E_BLOCKED item: not analyzed after E_UNSUPPORTED\n")); }
     if old_nested { expected.push_str(&format!("{path}:{line}:{column}: E_BLOCKED statement: not analyzed after E_PARSE\n")); }
@@ -234,8 +237,10 @@ pub fn main(mut world: World) {
     position += 1usize;
     if name == "coherence" {
         let at = source.find("static TABLE").unwrap();
+        let static_message = if before { "unsupported construct: static" } else { "static type requires storage outside immutable image data" };
+        let static_cause = if before { at } else { at + 14usize };
         tombstone(&failures[position], &path, &source, "item", at, source.len(), None, false, "TABLE",
-            at, "E_UNSUPPORTED", "unsupported construct: static", false);
+            static_cause, "E_UNSUPPORTED", static_message, false);
         position += 1usize;
     }
     if !no_import {

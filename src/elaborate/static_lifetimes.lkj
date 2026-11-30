@@ -35,6 +35,9 @@ pub(super) fn annotations(source: &a::Program) -> Result<()> {
     for function in &source.functions {
         pending.push(function.result);
     }
+    for constant in &source.constants {
+        if constant.image_storage { pending.push(constant.ty); }
+    }
     while let Some(id) = pending.pop() {
         if outputs[id] {
             continue;

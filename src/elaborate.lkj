@@ -23,6 +23,7 @@ mod where_predicates;
 mod inference;
 pub mod incremental;
 mod integers;
+mod image_data;
 mod methods;
 mod primitive_methods;
 pub(crate) mod numeric_operators;
@@ -129,6 +130,8 @@ struct Compiler<'a> {
     type_keys: BTreeMap<TypeKey, usize>,
     declaration_names: BTreeMap<String, a::DeclarationId>,
     functions: Vec<ir::Function>,
+    has_image_storage: bool,
+    image_values: BTreeMap<usize, (usize, Vec<u8>)>,
     pending_functions: Vec<(usize, PendingFunction)>,
     derived_functions: BTreeMap<(usize, generic_check::BuiltinMethod), usize>,
     instance_names: BTreeMap<(usize, Vec<(String, usize)>), usize>,
@@ -189,6 +192,7 @@ fn unsized_local_problem(
         for instruction in &function.body {
             let destination = match &instruction.op {
                 ir::Op::Text { dst, .. }
+                | ir::Op::ImageRef { dst, .. }
                 | ir::Op::Int { dst, .. }
                 | ir::Op::Float { dst, .. }
                 | ir::Op::Unit { dst }
@@ -351,6 +355,9 @@ pub(crate) fn infer_resolved_report_with_source_paths<'source>(
     };
     compiler.file_paths = paths.to_vec();
     if let std::result::Result::Err(error) = compiler.check_associated_constants(all_library) {
+        return std::result::Result::Err(vec![error]);
+    }
+    if let std::result::Result::Err(error) = compiler.check_image_statics(all_library) {
         return std::result::Result::Err(vec![error]);
     }
     let mut selected = Vec::new();
@@ -767,6 +774,8 @@ impl<'a> Compiler<'a> {
             type_keys: BTreeMap::new(),
             declaration_names,
             functions: Vec::new(),
+            has_image_storage: source.constants.iter().any(|constant| constant.image_storage),
+            image_values: BTreeMap::new(),
             pending_functions: Vec::new(),
             derived_functions: BTreeMap::new(),
             instance_names: BTreeMap::new(),
@@ -1998,6 +2007,7 @@ impl Builder<'_, '_> {
             }
             ir::Op::Int { dst, .. }
             | ir::Op::Text { dst, .. }
+            | ir::Op::ImageRef { dst, .. }
             | ir::Op::Float { dst, .. }
             | ir::Op::Unit { dst }
             | ir::Op::Borrow { dst, .. }
@@ -2304,9 +2314,12 @@ impl Builder<'_, '_> {
         match node.kind {
             a::Expr::Path(path) => {
                 if let Some(place) = self.guard_binding(&path.name) {
-                    Ok(place.clone())
-                } else if let Some(local) = self.binding(&path.name) {
+                    return Ok(place.clone());
+                }
+                if let Some(local) = self.binding(&path.name) {
                     Ok(ir::Place::local(local))
+                } else if let Some(place) = self.image_place(id, mutable)? {
+                    Ok(place)
                 } else {
                     Err(err(
                         node.span,
@@ -2438,6 +2451,8 @@ impl Builder<'_, '_> {
         };
         if place {
             self.place_with_mutability(id, mutable)
+        } else if let Some(place) = self.image_place(id, mutable)? {
+            Ok(place)
         } else {
             let v = self.expr(id, None)?;
             // Value expressions create writable temporary storage. This
@@ -3166,6 +3181,10 @@ impl Builder<'_, '_> {
                     }
                     container_replay::path(&mut self.compiler.container_evidence, self.source_function, id, &path);
                     let constant = self.compiler.source.constants[index].clone();
+                    if constant.image_storage {
+                        let place = self.load_image_place(index, false, node.span)?;
+                        return self.read(place, line);
+                    }
                     if constant.owner.is_some() || self.compiler.names.scope(&constant.module) >= self.compiler.source.scopes.len() {
                         return self.associated_constant(index);
                     }
@@ -3216,6 +3235,8 @@ impl Builder<'_, '_> {
                 };
                 let place = if is_place {
                     self.place_with_mutability(value, mutable)?
+                } else if let Some(place) = self.image_place(value, mutable)? {
+                    place
                 } else {
                     let inner = expected.and_then(|t| match self.compiler.types[t].kind {
                         ir::TypeKind::Ref { inner, .. } if !matches!(self.compiler.types[inner].kind, ir::TypeKind::Dyn { .. }) => Some(inner),

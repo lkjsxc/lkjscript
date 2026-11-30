@@ -94,7 +94,7 @@ impl Registers {
                 Op::Int { dst, .. }
                 | Op::Float { dst, .. }
                 | Op::Unit { dst }
-                | Op::Text { dst, .. } => spans.access(*dst, write, &loops, &ends),
+                | Op::Text { dst, .. } | Op::ImageRef { dst, .. } => spans.access(*dst, write, &loops, &ends),
                 Op::Read { dst, place, .. } => {
                     spans.place(place, read, &loops, &ends, false);
                     spans.access(*dst, write, &loops, &ends);

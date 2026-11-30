@@ -1067,6 +1067,18 @@ enum BlockPart {
     Tail(ExprId),
 }
 
+fn interior_mutable_static_type(name: &str) -> bool {
+    let name = name.strip_prefix("::").unwrap_or(name);
+    if matches!(name, "std::cell::Cell" | "std::cell::RefCell" | "std::cell::UnsafeCell"
+        | "core::cell::Cell" | "core::cell::RefCell" | "core::cell::UnsafeCell") {
+        return true;
+    }
+    let atomic = name.strip_prefix("std::sync::atomic::").or_else(|| name.strip_prefix("core::sync::atomic::"));
+    atomic.is_some_and(|name| matches!(name, "AtomicBool" | "AtomicPtr" | "AtomicI8" | "AtomicI16"
+        | "AtomicI32" | "AtomicI64" | "AtomicI128" | "AtomicIsize" | "AtomicU8" | "AtomicU16"
+        | "AtomicU32" | "AtomicU64" | "AtomicU128" | "AtomicUsize"))
+}
+
 impl Parser {
     fn record(&mut self, mut error: Diagnostic) {
         if error.path.is_empty() {
@@ -2326,27 +2338,35 @@ impl Parser {
             });
             return Ok(Item::Alias(id));
         }
-        if self.is("const") {
-            return Ok(Item::Constant(self.constant(public, None)?));
-        }
-        if self.declaration_probe && self.is("static") {
+        if self.is("const") || self.is("static") {
             return Ok(Item::Constant(self.constant(public, None)?));
         }
         Err(self.unsupported(&self.token().text))
     }
     fn constant(&mut self, public: Visibility, owner: Option<TypeId>) -> Result<usize, Diagnostic> {
         let span = self.token().span;
-        if self.declaration_probe && self.take("static") { self.take("mut"); }
-        else { self.expect("const")?; }
+        let image_storage = self.take("static");
+        if image_storage {
+            if self.take("mut") && !self.declaration_probe {
+                return Err(Diagnostic::new(span, "E_UNSUPPORTED", "mutable statics require an explicit context"));
+            }
+        } else { self.expect("const")?; }
         let name = self.ident()?;
         self.expect(":")?;
-        let ty = self.ty()?;
+        let check_storage = image_storage && !self.declaration_probe;
+        let ty = self.type_with_storage(check_storage)?;
+        if image_storage && !self.declaration_probe {
+            if matches!(self.program.types[ty].kind, Type::Function { .. }) {
+                return Err(Diagnostic::new(self.program.types[ty].span, "E_UNSUPPORTED",
+                    "static type requires storage outside immutable image data"));
+            }
+        }
         self.expect("=")?;
         let value = self.expr(true)?;
         self.expect(";")?;
         let id = self.program.constants.len();
         self.program.constants.push(Constant {
-            name, module: self.module.clone(), owner, ty, value, public, span: self.finish_span(span),
+            name, module: self.module.clone(), owner, ty, value, public, image_storage, span: self.finish_span(span),
         });
         Ok(id)
     }
@@ -2676,6 +2696,10 @@ impl Parser {
 
     // Type parsing returns arena indices between explicit continuation frames.
     fn ty(&mut self) -> Result<TypeId, Diagnostic> {
+        self.type_with_storage(false)
+    }
+
+    fn type_with_storage(&mut self, image_storage: bool) -> Result<TypeId, Diagnostic> {
         let mut frames = vec![TypeFrame::Parse];
         let mut value = 0;
         while let Some(frame) = frames.pop() {
@@ -2992,6 +3016,9 @@ impl Parser {
                             });
                         }
                         continue;
+                    }
+                    if image_storage && interior_mutable_static_type(&path.name) {
+                        return Err(Diagnostic::new(span, "E_UNSUPPORTED", "static type has interior mutability"));
                     }
                     self.capability_path(&path.name)?;
                     if (path.name == "Fn" || path.name == "FnMut" || path.name == "FnOnce")
@@ -3776,7 +3803,7 @@ impl Parser {
         // declaration forms. Other qualified refusals keep their original site.
         let item = self.visibility().is_ok() && (self.library_crate_ahead().is_some()
             || self.token().kind == TokenKind::Ident && matches!(self.token().text.as_str(),
-                "fn" | "const" | "struct" | "enum" | "use" | "type" | "trait" | "impl"));
+                "fn" | "const" | "static" | "struct" | "enum" | "use" | "type" | "trait" | "impl"));
         self.at = start;
         item
     }

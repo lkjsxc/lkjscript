@@ -1,5 +1,6 @@
 //! x86-64 encoding and relative relocation. No IR operation is selected here.
 use crate::diagnostic::{Diagnostic, Span};
+use std::collections::BTreeMap;
 mod units;
 pub(crate) use units::{displacement, Linkable, SymbolReference, ImmediateReference};
 
@@ -171,6 +172,7 @@ pub struct Assembler {
     immediate_references: Vec<ImmediateReference>,
     labels: Vec<Option<usize>>,
     references: Vec<Reference>,
+    image_labels: BTreeMap<(usize, String), Label>,
     site: Span,
     problem: Option<Diagnostic>,
     profile: bool,
@@ -194,6 +196,7 @@ impl Assembler {
             immediate_references: Vec::new(),
             labels: Vec::new(),
             references: Vec::new(),
+            image_labels: BTreeMap::new(),
             site: Span {
                 file: 0,
                 start: 0,
@@ -511,6 +514,16 @@ impl Assembler {
         let label = self.labels.len();
         self.labels.push(None);
         label
+    }
+    pub(crate) fn image_label(&mut self, namespace: usize, name: &str) -> Label {
+        let key = (namespace, name.to_string());
+        if let Some(label) = self.image_labels.get(&key) { return *label; }
+        let label = self.label();
+        self.image_labels.insert(key, label);
+        label
+    }
+    pub(crate) fn used_image_label(&self, namespace: usize, name: &str) -> Option<Label> {
+        self.image_labels.get(&(namespace, name.to_string())).copied()
     }
     pub fn position(&self, label: Label) -> Option<usize> {
         self.labels[label]

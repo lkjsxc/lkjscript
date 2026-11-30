@@ -68,7 +68,7 @@ impl Uses {
                 self.local(*dst, at); self.local(*callee, at);
                 for arg in args { self.local(*arg, at); }
             }
-            Op::Text { dst, .. } | Op::Int { dst, .. } | Op::Float { dst, .. }
+            Op::Text { dst, .. } | Op::ImageRef { dst, .. } | Op::Int { dst, .. } | Op::Float { dst, .. }
                 | Op::Unit { dst } => self.local(*dst, at),
             Op::Read { dst, place, .. } => { self.local(*dst, at); self.place(place, at); }
             Op::Borrow { dst, place, .. } | Op::SliceBorrow { dst, place, .. } => {
@@ -108,7 +108,7 @@ impl Uses {
 fn destination(op: &Op) -> Option<usize> {
     match op {
         Op::Bind { dst, .. } | Op::Invoke { dst, .. } | Op::DynBind { dst, .. } | Op::DynCall { dst, .. } => Some(*dst),
-        Op::Text { dst, .. } | Op::Int { dst, .. } | Op::Float { dst, .. }
+        Op::Text { dst, .. } | Op::ImageRef { dst, .. } | Op::Int { dst, .. } | Op::Float { dst, .. }
             | Op::Unit { dst } | Op::Read { dst, .. } | Op::Borrow { dst, .. }
             | Op::SliceBorrow { dst, .. } | Op::ViewRange { dst, .. }
             | Op::Array { dst, .. } | Op::Unary { dst, .. } | Op::Binary { dst, .. }
@@ -134,7 +134,7 @@ fn reads(op: &Op, local: usize) -> bool {
     match op {
         Op::Bind { environment, .. } | Op::DynBind { source: environment, .. } => *environment == local,
         Op::Invoke { callee, args, .. } | Op::DynCall { callee, args, .. } => *callee == local || args.contains(&local),
-        Op::Text { .. } | Op::Int { .. } | Op::Float { .. } | Op::Unit { .. } => false,
+        Op::Text { .. } | Op::ImageRef { .. } | Op::Int { .. } | Op::Float { .. } | Op::Unit { .. } => false,
         Op::Read { place, .. } | Op::Borrow { place, .. } | Op::SliceBorrow { place, .. }
             | Op::Drop { place } | Op::DropIf { place } | Op::TagTest { place, .. } => place_reads(place, local),
         Op::ViewRange { place, start, end, .. } => place_reads(place, local) || *start == local || *end == local,

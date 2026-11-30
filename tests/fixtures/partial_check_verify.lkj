@@ -64,8 +64,8 @@ fn cases(name: &str) -> Vec<Expected> {
             expected(8, "probe", "checked", 0, 0, "", "good"),
         ],
         "global_static" => vec![
-            expected(2, "selected", "blocked", 1, 1, "E_UNSUPPORTED", "*"),
-            expected(3, "dependent", "blocked", 1, 1, "E_UNSUPPORTED", "*"),
+            expected(2, "selected", "blocked", 1, 18, "E_UNSUPPORTED", "*"),
+            expected(3, "dependent", "blocked", 1, 18, "E_UNSUPPORTED", "*"),
             expected(4, "probe", "checked", 0, 0, "", ""),
         ],
         "mutable_static" => vec![

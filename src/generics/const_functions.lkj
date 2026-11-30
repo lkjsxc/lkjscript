@@ -109,6 +109,7 @@ pub(super) fn validate(source: &Program) -> Result<(), Diagnostic> {
     let names = crate::resolve::Resolver::new(source)?;
     let mut edges = Vec::new();
     for (index, constant) in source.constants.iter().enumerate() {
+        if constant.image_storage { continue; }
         if constant.owner.is_some() {
             associated_initializer(source, &names, index, &mut edges)?;
             continue;

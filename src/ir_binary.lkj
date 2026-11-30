@@ -121,6 +121,7 @@ fn returns(out: &mut Vec<u8>, value: &Option<ir::ReturnSource>) {
 fn op(out: &mut Vec<u8>, value: &ir::Op) {
     match value {
         ir::Op::Text { dst, bytes: value } => { out.push(0); word(out, *dst); bytes(out, value); }
+        ir::Op::ImageRef { dst, name, bytes: value } => { out.push(35); word(out, *dst); text(out, name); bytes(out, value); }
         ir::Op::Int { dst, value } => { out.push(1); word(out, *dst); fixed(out, *value as usize); }
         ir::Op::Float { dst, bits } => { out.push(2); word(out, *dst); fixed(out, *bits as usize); }
         ir::Op::Unit { dst } => { out.push(3); word(out, *dst); }
@@ -355,6 +356,7 @@ impl<'a> Reader<'a> {
     fn op(&mut self) -> Option<ir::Op> {
         Some(match self.byte()? {
             0 => ir::Op::Text { dst: self.word()?, bytes: self.bytes()? },
+            35 => ir::Op::ImageRef { dst: self.word()?, name: self.text()?, bytes: self.bytes()? },
             1 => ir::Op::Int { dst: self.word()?, value: self.fixed()? as i64 },
             2 => ir::Op::Float { dst: self.word()?, bits: self.fixed()? as u64 },
             3 => ir::Op::Unit { dst: self.word()? },

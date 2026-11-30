@@ -33,6 +33,7 @@ const WORKERS: u64 = 1u64 << 15u32;
 const REGION: u64 = 1u64 << 16u32;
 const CONNECT_DEADLINE: u64 = 1u64 << 17u32;
 const UNIX: u64 = 1u64 << 18u32;
+const IMAGE_DATA: u64 = 1u64 << 19u32;
 
 fn error(message: &str) -> Diagnostic { Diagnostic::new(Span::default(), "E_UNIT_LINK", message) }
 fn io(operation: &str, errno: i64) -> Diagnostic { error(&format!("{operation}: errno {errno}")) }
@@ -140,6 +141,7 @@ fn features(program: &Program) -> u64 {
     }
     for function in &program.functions {
         for instruction in &function.body {
+            if matches!(instruction.op, Op::ImageRef { .. }) { flags |= IMAGE_DATA; }
             if let Op::Intrinsic { name, .. } = instruction.op {
                 flags |= match name {
                     IntrinsicOp::WorldListen => LISTENER,
@@ -261,7 +263,7 @@ impl Object {
         let stored_context = take_string(&bytes, &mut at)?;
         if stored_context != context.identity || take_word(&bytes, &mut at)? != source_base { return None; }
         let flags = take_word(&bytes, &mut at)? as u64;
-        if flags & !0x7ffffu64 != 0u64 { return None; }
+        if flags & !0xfffffu64 != 0u64 { return None; }
         let count = take_word(&bytes, &mut at)?;
         if count != sources.len() || count > (bytes.len() - at) / 8usize { return None; }
         let mut own_sources = Vec::new();
@@ -392,6 +394,7 @@ pub fn emit(unit: &CheckedUnit, context: &Context<'_>, source_base: usize) -> Re
         }
         if !progress { break; }
     }
+    if !functions.is_empty() { super::image_data::emit(&mut a, program, &layout, functions[0], false)?; }
     for (bytes, label) in &literals { a.bind(*label); a.raw(bytes); }
     let mut code = a.linkable(&names)?;
     let claim = claim(unit.interface());
@@ -611,6 +614,11 @@ impl Linker {
             if *name != object.claim.definitions[index] || *offset >= object.bytes() {
                 return Err(error("unit object export differs from checked interface"));
             }
+        }
+        if object.flags & IMAGE_DATA != 0u64 {
+            // Local image offsets are aligned relative to the object base.
+            self.position = self.position.checked_add(15usize)
+                .ok_or_else(|| error("unit image data alignment overflow"))? & !15usize;
         }
         let base = self.position;
         let code_length = object.bytes();
