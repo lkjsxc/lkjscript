@@ -826,7 +826,73 @@ impl Body<'_> {
             }
             IntrinsicOp::Cast => self.scalar_cast(dst, args[0])?,
             IntrinsicOp::ArrayRepeat => self.intrinsic_array_repeat(dst, args[0])?,
-            IntrinsicOp::Replace => self.intrinsic_replace(dst, args),
+            // A cell's address is its payload's address, so the exchange is
+            // the same machine step as replace through an exclusive reference.
+            IntrinsicOp::Replace | IntrinsicOp::CellReplace => self.intrinsic_replace(dst, args),
+            IntrinsicOp::CellNew => {
+                let ty = self.ty(dst);
+                let inner = self.ty(args[0]);
+                self.local_address(dst, DI);
+                if matches!(self.program.types[ty].kind, TypeKind::RefCell { .. }) {
+                    self.a.immediate(A, 0);
+                    self.a.store(DI, 0, A);
+                }
+                self.a.lea(DI, DI, self.layout.field_offset(ty, None, 0) as i64);
+                self.copy_from_local(DI, args[0], inner, 0usize);
+                self.mark(dst);
+            }
+            IntrinsicOp::CellIntoInner => {
+                let cell = self.ty(args[0]);
+                let ty = self.ty(dst);
+                let bytes = self.layout.storage(ty).bytes;
+                let scalar = self.layout.storage(ty).scalar;
+                let signed = self.layout.storage(ty).signed;
+                self.local_address(args[0], SI);
+                self.a.lea(SI, SI, self.layout.field_offset(cell, None, 0) as i64);
+                if bytes == 0 {
+                    self.mark(dst);
+                } else if scalar {
+                    self.a.load_width(A, SI, 0, bytes as u8, signed);
+                    self.write(dst, A);
+                } else {
+                    self.local_address(dst, DI);
+                    self.copy_value(DI, SI, ty, 0usize);
+                    self.mark(dst);
+                }
+            }
+            IntrinsicOp::RefCellTryBorrow | IntrinsicOp::RefCellTryBorrowMut => {
+                let ty = self.ty(dst);
+                let field = self.layout.field_offset(ty, Some(1), 0);
+                let refused = self.a.label();
+                let done = self.a.label();
+                self.read(args[0], R8);
+                self.local_address(dst, R9);
+                self.a.load(A, R8, 0);
+                if name == IntrinsicOp::RefCellTryBorrowMut {
+                    // Exclusive acquisition needs an unused word.
+                    self.a.test(A, true);
+                    self.a.condition(5, refused);
+                    self.a.immediate(A, !0u64);
+                } else {
+                    // Unsigned comparison refuses both an exclusive holder
+                    // (negative word) and a reader count at its maximum.
+                    self.a.immediate(C, 0x7fff_ffff_ffff_ffff);
+                    self.a.compare(A, C);
+                    self.a.condition(3, refused);
+                    self.a.immediate(C, 1);
+                    self.a.rr(0x01, A, C, true);
+                }
+                self.a.store(R8, 0, A);
+                self.a.immediate(C, 1);
+                self.a.store(R9, 0, C);
+                self.a.store(R9, field as i64, R8);
+                self.a.jump(done);
+                self.a.bind(refused);
+                self.a.immediate(C, 0);
+                self.a.store(R9, 0, C);
+                self.a.bind(done);
+                self.mark(dst);
+            }
             IntrinsicOp::BoxNew => {
                 let inner = self.ty(args[0]);
                 self.a.immediate(DI, self.layout.storage(inner).bytes);
@@ -864,7 +930,8 @@ impl Body<'_> {
                 }
                 self.write(dst, A);
             }
-            IntrinsicOp::Clone => {
+            // cell_get copies the payload whole, as clone copies a Copy referent.
+            IntrinsicOp::Clone | IntrinsicOp::CellGet => {
                 self.read(args[0], SI);
                 let ty = self.ty(dst);
                 let bytes = self.layout.storage(ty).bytes;

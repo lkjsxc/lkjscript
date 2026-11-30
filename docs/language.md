@@ -493,8 +493,9 @@ zero still evaluates/destroys the seed.
 Partial moves can be reinitialized. Custom Drop excludes Copy/partial moves,
 runs before owned fields and executes on normal early return/break. Source cannot
 call Drop directly. Fields/elements destroy in declaration order; moved fields skip.
-Owned temporaries last through their statement; loop temporaries end before edges,
-including indexed locals and owned receivers. Traps bypass all cleanup.
+Owned temporaries last through their statement; loop and `if` condition
+temporaries end before the body, branch or exit, including indexed locals and
+owned receivers. Traps bypass all cleanup.
 
 References have local, parameter or immutable-static origins. Mutable references
 are exclusive; proven distinct fields may be borrowed together. View structs/enums
@@ -1259,6 +1260,60 @@ removed elements in forward logical order. It shares the existing heap-element
 and view restrictions. The qualified intrinsic `std::vec::Vec<T>` path keeps
 its existing behavior; importing the intrinsic `Vec` with a use alias remains
 a located refusal.
+
+### Checked interior mutation
+
+`std::cell::Cell<T>` and `std::cell::RefCell<T>` (also under `core::cell`) are
+sealed library values with independently checked storage. Through a shared
+reference, `Cell` offers `get` (Copy payloads), `set`, `replace`, `take`
+(Default payloads) and `update`. `into_inner` consumes the owned cell. It never
+lends its payload, so each primitive transition copies or exchanges it whole. `RefCell` offers `borrow`,
+`borrow_mut`, `try_borrow`, `try_borrow_mut`, `replace`, `replace_with`,
+`take` and `into_inner`. Both implement Clone, Default, PartialEq, Eq and
+Debug under Rust's bounds, with `RefCell { value: <borrowed> }` while an
+exclusive borrow is live.
+
+`Ref<'b, T>` and `RefMut<'b, T>` are affine guards. They dereference to the
+payload wherever a reference or Box would: `*guard`, field and index
+selection, method calls and formatting; a `RefMut` in a mutable binding or
+behind `&mut` also assigns. A guard releases its borrow when it is destroyed,
+at the same point Rust destroys it: the end of its binding's scope, the end of
+the statement that created a temporary guard, or `drop(guard)`. A match,
+`if let` or `while let` scrutinee keeps its temporaries through the arms; an
+`if` or `while` condition and a match guard release theirs first. Guards
+move into and out of functions and view aggregates under ordinary per-leaf
+origin contracts. Explicit guard lifetime annotations and declared outlives
+relations preserve those contracts; an unrelated longer lifetime is rejected.
+A returned payload view must borrow the guard itself, including when the guard
+arrived as a function argument.
+
+Multiple shared borrows may overlap. A conflicting `borrow` or
+`borrow_mut` traps where Rust panics; there is no unwinding, so no destructor
+runs afterwards. `try_borrow` and `try_borrow_mut` return `BorrowError` or
+`BorrowMutError` instead. A view of the payload cannot outlive its guard, and a
+cell cannot move or be destroyed while a guard exists: both refuse with
+`E_BORROW`, as Rust refuses them.
+
+Neither cell type is Sync. A cell is Send when its payload is Send; guards
+are neither Send nor Sync. A shared reference to a cell therefore cannot
+satisfy a Send requirement.
+
+| Form | Meaning | Rejection or rewrite |
+| --- | --- | --- |
+| Shared mutation | A shared reference no longer implies that the bytes inside a cell are unchanged across a call or a cell operation. Bytes outside cells keep that guarantee. | None. |
+| Payloads | Any sized owned value, including Vec, String, Box and nominal types with destructors. Each owned payload is moved out or destroyed once, including custom cleanup during replacement and cell destruction. | A cell cannot store a view, including `Cell<&T>` and a guard: `E_BORROW`. Store an owned value or an owner index. |
+| Guards in storage | Locals, parameters, results and view aggregates. | Guards are views, so `Vec<Ref<T>>` and `Box<RefMut<T>>` refuse with `E_BORROW`. Keep each guard in a local. |
+| Tail expressions | A temporary guard in a block's tail expression is released before the block's locals, so `cell.borrow().len()` may end a function that owns `cell`. | Rust 2021 refuses that form (E0597); bind the value to a local first for a program both accept. |
+| Other cell forms | None. | `get_mut`, `swap`, `Ref::map`, `Ref::clone`, `Ref::leak` and a source `DerefMut` trait are not implemented. `UnsafeCell`, `OnceCell`, `LazyCell` and interior-mutable statics keep `E_CAPABILITY` or the static refusal. Unsized payloads refuse. |
+
+Cases: [cells](../tests/conformance/cells/cell_values.lkj),
+[aliasing writes](../tests/conformance/cells/cell_shared_alias.lkj),
+[guards as values](../tests/conformance/cells/refcell_guard_contracts.lkj),
+[named guard regions](../tests/conformance/cells/refcell_annotated_guard.lkj),
+[payload destruction](../tests/conformance/cells/cell_payload_drop.lkj),
+[temporaries](../tests/conformance/cells/temporaries.lkj),
+[conflict trap](../tests/conformance/cells/refcell_conflict_writer.lkj). The
+[representation](ir.md#interior-mutation) is part of the checked IR.
 
 ### Deterministic hashing and hash collections
 
@@ -2502,7 +2557,7 @@ Generated `$crate` paths can reach checked ordinary items in their defining
 crate. The crate name and alias `std` remain reserved on every selected root and
 dependency edge because this interface does not replace the implicit standard
 crate or prelude. Source selection never runs build scripts or reads an ambient
-`OUT_DIR`; unsafe operations, shared interior mutation and ambient effects keep
+`OUT_DIR`; unsafe operations, unchecked cells and ambient effects keep
 their existing refusals.
 
 Use these selectors with source `check`, `build` without `--index`, `run`,

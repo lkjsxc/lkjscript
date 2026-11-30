@@ -170,6 +170,19 @@ impl Layouts {
                 value.scalar = false;
                 value.cleanup = true;
             }
+            // A cell is its payload inline; a refcell prefixes one borrow word.
+            TypeKind::Cell { inner } | TypeKind::RefCell { inner } => {
+                let start = if matches!(program.types[ty].kind, TypeKind::RefCell { .. }) { 8 } else { 0 };
+                let member = vec![ir::Field { name: String::new(), ty: inner }];
+                let (bytes, alignment, offsets) = self.fields(program, &member, start, visited)?;
+                value.bytes = bytes;
+                value.alignment = alignment;
+                value.fields = offsets;
+                value.scalar = false;
+            }
+            TypeKind::Guard { .. } => {
+                value.cleanup = true;
+            }
             TypeKind::Box { .. }
             | TypeKind::File
             | TypeKind::Directory
@@ -238,7 +251,9 @@ impl Layouts {
                     }
                 }
             }
-            TypeKind::Array { inner, .. } => cleanup = self.cleanup(program, inner, visited),
+            TypeKind::Array { inner, .. } | TypeKind::Cell { inner } | TypeKind::RefCell { inner } => {
+                cleanup = self.cleanup(program, inner, visited)
+            }
             _ => {}
         }
         self.types[ty].cleanup = cleanup;

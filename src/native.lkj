@@ -596,6 +596,14 @@ impl<'a> Body<'a> {
         for projection in &place.projections {
             match projection {
                 Projection::Deref => {
+                    // A guard holds its cell's address; the payload follows
+                    // the borrow word at the cell's checked field offset.
+                    if let Some((cell, payload, _)) = ir::guard_target(&self.program.types, ty) {
+                        self.a.load(R10, R10, 0);
+                        self.a.lea(R10, R10, self.layout.field_offset(cell, None, 0) as i64);
+                        ty = payload;
+                        continue;
+                    }
                     let inner = match self.program.types[ty].kind {
                         TypeKind::Ref { inner, .. } | TypeKind::Box { inner } => inner,
                         _ => return Err(self.problem("checked dereference has no address")),
@@ -1654,6 +1662,27 @@ fn emit_drop(
                 a.load(DI, BP, -16);
                 a.call(runtime.release);
             }
+        }
+        TypeKind::Cell { inner } | TypeKind::RefCell { inner } => {
+            if layout.storage(*inner).cleanup {
+                a.load(DI, BP, -8);
+                a.lea(DI, DI, layout.field_offset(ty, None, 0) as i64);
+                drop_child(a, layout, drops, needed_drops, *inner);
+            }
+        }
+        // Release: a shared guard removes one reader; an exclusive guard
+        // returns the borrow word to unused.
+        TypeKind::Guard { mutable, .. } => {
+            a.load(DI, BP, -8);
+            a.load(DI, DI, 0);
+            if *mutable {
+                a.immediate(A, 0);
+            } else {
+                a.load(A, DI, 0);
+                a.immediate(C, 1);
+                a.rr(0x29, A, C, true);
+            }
+            a.store(DI, 0, A);
         }
         TypeKind::ForeignSession => { a.load(DI, BP, -8); a.load(DI, DI, 0); a.call(p.foreign_session_drop); }
         TypeKind::ReadRegion => {

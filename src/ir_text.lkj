@@ -748,13 +748,21 @@ pub fn read(text: &str) -> Result<Program> {
                             len: number(&words, 4, line)?,
                         }
                     }
-                    "vec" | "box" => {
+                    "vec" | "box" | "cell" | "refcell" => {
                         exact(&words, 4, line)?;
                         let inner = number(&words, 3, line)?;
-                        if words[2] == "vec" {
-                            TypeKind::Vec { inner }
-                        } else {
-                            TypeKind::Box { inner }
+                        match words[2].as_str() {
+                            "vec" => TypeKind::Vec { inner },
+                            "box" => TypeKind::Box { inner },
+                            "cell" => TypeKind::Cell { inner },
+                            _ => TypeKind::RefCell { inner },
+                        }
+                    }
+                    "guard" => {
+                        exact(&words, 5, line)?;
+                        TypeKind::Guard {
+                            mutable: flag(&words, 3, "mut", "shared", line)?,
+                            reference: number(&words, 4, line)?,
                         }
                     }
                     "struct" => TypeKind::Struct {
@@ -1159,6 +1167,12 @@ pub fn write(program: &Program) -> String {
             TypeKind::Array { inner, len } => text.push_str(&format!("array {inner} {len}")),
             TypeKind::Vec { inner } => text.push_str(&format!("vec {inner}")),
             TypeKind::Box { inner } => text.push_str(&format!("box {inner}")),
+            TypeKind::Cell { inner } => text.push_str(&format!("cell {inner}")),
+            TypeKind::RefCell { inner } => text.push_str(&format!("refcell {inner}")),
+            TypeKind::Guard { reference, mutable } => text.push_str(&format!(
+                "guard {} {reference}",
+                if *mutable { "mut" } else { "shared" }
+            )),
             TypeKind::Struct { fields, copy } => {
                 text.push_str(if *copy { "struct copy" } else { "struct move" });
                 write_fields(&mut text, fields);

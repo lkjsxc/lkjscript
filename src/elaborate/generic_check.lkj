@@ -1149,7 +1149,10 @@ impl Compiler<'_> {
                 | ir::TypeKind::Slice { inner, .. }
                 | ir::TypeKind::Vec { inner }
                 | ir::TypeKind::Box { inner }
+                | ir::TypeKind::Cell { inner }
+                | ir::TypeKind::RefCell { inner }
                 | ir::TypeKind::Array { inner, .. } => pending.push(*inner),
+                ir::TypeKind::Guard { reference, .. } => pending.push(*reference),
                 ir::TypeKind::Struct { fields, .. } => {
                     for field in fields {
                         pending.push(field.ty);

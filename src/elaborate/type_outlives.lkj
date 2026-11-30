@@ -97,6 +97,7 @@ impl Compiler<'_> {
                     for variant in variants { for field in &variant.fields { pending.push(field.ty); } }
                 }
                 ir::TypeKind::Vec { inner } | ir::TypeKind::Box { inner }
+                | ir::TypeKind::Cell { inner } | ir::TypeKind::RefCell { inner }
                 | ir::TypeKind::Array { inner, .. } | ir::TypeKind::Slice { inner, .. } => pending.push(*inner),
                 // The scoped value proof visits reference leaves, including
                 // preserved references behind borrowed mutable storage.

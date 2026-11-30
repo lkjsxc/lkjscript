@@ -100,6 +100,15 @@ pub(crate) fn derive(program: &Program) -> Result<Vec<Layout>, Diagnostic> {
                 TypeKind::Vec { .. } => {
                     value.bytes = 24; value.scalar = false; value.cleanup = true;
                 }
+                // A cell is its payload inline; a refcell prefixes one borrow word.
+                TypeKind::Cell { inner } | TypeKind::RefCell { inner } => {
+                    let start = if matches!(program.types[index].kind, TypeKind::RefCell { .. }) { 8u64 } else { 0u64 };
+                    let member = vec![ir::Field { name: String::new(), ty: *inner }];
+                    let (bytes, alignment, offsets, cleanup) = fields(&values, &member, start)?;
+                    value.bytes = bytes; value.alignment = alignment; value.fields = offsets;
+                    value.scalar = false; value.cleanup = cleanup;
+                }
+                TypeKind::Guard { .. } => { value.cleanup = true; }
                 TypeKind::Box { .. } | TypeKind::File | TypeKind::ReadFile
                 | TypeKind::Directory | TypeKind::ReadDirectory | TypeKind::Image
                 | TypeKind::Channel | TypeKind::Worker | TypeKind::ReadRegion

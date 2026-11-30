@@ -141,8 +141,8 @@ launch() {
     begin=$(date +%s%N)
     # setsid makes cancellation reach the whole suite; timeout is a generous
     # nontermination watchdog, not the measured ten-minute performance target.
-    # Full matrix/parser suites can exceed ten minutes on the shared host;
-    # matched baseline/candidate matrix costs agree. Narrower limits remain.
+    # Keep it above the longest inner watchdog (900 s); configuration matrices
+    # also include parser, cache, edit and unit controls after their case runs.
     setsid timeout --kill-after=10s 1200s bash -c '
         timing=$1
         shift
@@ -173,6 +173,7 @@ compiler=$work/generation-2
 launch 1 attributes-cfg bash tools/attributes-cfg-test.sh "$compiler"
 launch 1 block-items timeout --kill-after=10s 270s bash tools/block-items-test.sh "$compiler"
 launch 1 inherent-locality bash tools/inherent-locality-test.sh "$compiler"
+launch 1 cells timeout --kill-after=10s 600s bash tools/cells-test.sh "$compiler"
 launch 1 no-std bash tools/no-std-test.sh "$compiler"
 launch 1 immutable-statics bash tools/immutable-statics-test.sh "$compiler"
 launch 2 macro-patterns env LKJSCRIPT_MACRO_PATTERN_JOBS=2 bash tools/macro-pattern-parity.sh "$compiler"

@@ -449,6 +449,11 @@ impl Compiler<'_> {
                         // and ownership arguments; no array operation is exposed.
                         self.types[id].kind = ir::TypeKind::Array { inner: ir::UNIT, len: 0usize };
                         self.phantom_spans.insert(id, span);
+                    } else if let Some(storage) = super::cells::storage(&super::qualified(&definition.module, &definition.name)) {
+                        // Authenticated library declarations select sealed storage;
+                        // the nominal key and application keep their source identity.
+                        let kind = self.cell_kind(storage, &fields, span)?;
+                        self.types[id].kind = kind;
                     } else {
                         self.types[id].kind = ir::TypeKind::Struct { fields, copy: requested_copy && fields_copy };
                     }

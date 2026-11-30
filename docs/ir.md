@@ -79,6 +79,9 @@ The first seven types must match this primitive prefix exactly, including names.
 | `slice shared\|mut TYPE` | Unsized sequence shape; values require a reference type. |
 | `array TYPE LENGTH` | Fixed-length owned elements. |
 | `vec TYPE`, `box TYPE` | Owned growable sequence or owned indirection. |
+| `cell TYPE` | Sealed inline storage with its payload's layout. The payload is copied or exchanged whole through a shared reference; no place projection enters it. |
+| `refcell TYPE` | One signed 64-bit borrow word followed by the payload. Only a guard reaches the payload. |
+| `guard shared\|mut REF` | Affine borrow guard. REF must be `ref shared C` with C a `refcell`. It is one address, and its only reference leaf is that sealed REF. |
 | `str` | Unsized immutable UTF-8 text; values require a shared reference. |
 | `dyn` ... `endtype` | Sealed unsized interface with ordered monomorphic method slots; only shared or exclusive references carry it. |
 | `function RESULT PARAM ...` | Unsized borrowed-call signature. Parameters must be sized values and the result must be owned, sized and contain no views. Only shared references may carry this type. |
@@ -88,7 +91,9 @@ All type indices must exist. Recursive by-value layouts reject; introduce Box or
 another indirection. Unsized text cannot be stored by value or as a container
 element. Mutable text references reject. Box, Vec and owned arrays cannot
 contain views, including nested reference-bearing aggregates. Struct/enum views
-may live in locals, parameters and results.
+may live in locals, parameters and results. Cell and refcell payloads are sized
+and contain no views either; a guard is itself a view. Cells and guards are
+never Copy, and a Copy aggregate cannot contain one.
 
 The 128-bit integer types use the existing integer shape; the seven-type
 primitive prefix and IR version are unchanged. On the native x86-64 target,
@@ -125,7 +130,7 @@ A place is `LOCAL` followed by zero or more projections:
 
 | Projection | Meaning |
 | --- | --- |
-| `deref` | Referent of a reference or owned box. |
+| `deref` | Referent of a reference or owned box, or the payload of the refcell a guard holds. |
 | `field INDEX` | Struct field. |
 | `variant TAG FIELD` | Enum payload field, requiring a checked active-tag fact. |
 | `index LOCAL` | Sequence element at the initialized index local. |
@@ -217,6 +222,9 @@ The intrinsic signatures are checked in `src/check.lkj` and `src/check/io.lkj`:
 | `array_repeat` | Copy one element into a declared array of length at least two. |
 | `vec_new vec_len vec_push vec_pop` | Typed array/slice/vector length and vector ownership operations; mutation requires an exclusive vector reference. |
 | `box_new` | Consume one value into Box of that exact type. |
+| `cell_new cell_into_inner` | Consume a payload into `cell` or `refcell` storage of that exact type, with an unused borrow word; or consume the owned storage and return its payload. |
+| `cell_get cell_replace` | `(&cell T) -> T` copies a Copy payload; `(&cell T, T) -> T` exchanges it. Both take a shared reference. |
+| `refcell_try_borrow refcell_try_borrow_mut` | `(&refcell T) -> Option<guard>`: a non-Copy enum `None`, `Some(guard)` whose guard has the matching exclusivity and exactly the argument's reference type. |
 | `replace` | Exchange through an exclusive reference and return the old owned value. |
 | `clone` | Copy a Copy referent; general source Clone dispatch is an ordinary call. |
 | `str_len str_as_bytes str_from_utf8` | Byte length, immutable byte view, or UTF-8 validation preserving the source lifetime. |
@@ -423,6 +431,53 @@ storage. Replacing an enum or its witness invalidates that fact. Moves or writes
 to an index used by a witness also invalidate it. Joins retain only common facts.
 Instruction shapes and type indices are validated even on unreachable paths.
 
+## Interior mutation
+
+A shared reference freezes only the bytes outside cells. `cell_get` and
+`cell_replace` are single steps that never produce a view of the payload, so
+no loan can observe the exchange. A cell's payload has no place at all: a place
+projection through `cell` or directly through `refcell` is invalid IR.
+
+A refcell's borrow word counts live shared guards, or is -1 while its one
+exclusive guard lives. `refcell_try_borrow` yields `Some` and adds a reader
+when the word is nonnegative and below the 64-bit signed maximum.
+`refcell_try_borrow_mut` yields `Some` and stores -1 when the word is zero.
+Both otherwise yield `None` and change nothing. A guard is released by the
+ordinary `drop` instruction, directly or through structural destruction of an
+aggregate that holds it: a shared guard subtracts one reader, an exclusive
+guard stores zero. There is no other way to construct, copy or discard a
+guard, so the word is zero whenever no guard exists. The reader bound is
+implemented by both engines but cannot be reached: every live guard occupies
+distinct storage. Conflict is a value; a trapping acquisition is source code
+that matches `None` and executes `trap`.
+
+The guard's sealed leaf carries the shared loan of the consumed reference, also
+for an exclusive guard. The existing loan rules therefore reject moving,
+dropping, assigning or exclusively borrowing the refcell, or an owner that
+contains it, while any guard exists. The leaf has a holder identity for
+provenance and returned-view contracts (`field 0` of the guard) but is no
+place: it can be neither read nor overwritten. Source-region transport checks
+use the same provenance-only leaf type and propagate acquisition origins;
+accepting that leaf as region evidence never permits an instruction projection.
+
+`GUARD deref` is the payload. Its origin is the guard's own storage, as for the
+payload of a Box held there, never the refcell's origin. A view derived from it
+is a loan on the guard: the guard cannot be moved or released while that view
+lives, and the view cannot be returned unless the guard itself is behind a
+parameter reference under an ordinary returned-view contract. The payload is
+read-only through a shared guard. Through an exclusive guard it is writable
+only by a writable path to that guard. Moving out of or dropping the payload
+through a guard is rejected exactly as through a reference. Exclusion between
+guards of one refcell is the borrow word's runtime property; the static rules
+above bound every payload view by one guard's lifetime.
+
+Native storage places a cell's payload at offset zero and a refcell's payload
+after its eight-byte word at the payload's alignment; unit claims derive the
+same layout independently. The interpreter keeps each payload as a separate
+storage root and gives each guard a lease on it, so it independently refuses a
+guard released under a live view, a refcell consumed or destroyed while
+borrowed, and a release that disagrees with the word.
+
 ## Borrowed calls
 
 A shared function reference is a two-word descriptor: the environment address
@@ -444,7 +499,9 @@ metadata, actual environment cells, target signatures and target effects before
 execution. The native emitter and unit linker preserve the target relocation.
 
 Pure calls may allocate while rendering, trap or fail to terminate. They receive
-no ambient capability, and their results cannot return views. An Invoke retains
+no ambient capability, and their results cannot return views. Pure means
+capability-free: a pure call may still change cell contents reachable through
+its shared environment or arguments. An Invoke retains
 a borrowed-call residual; the effect restriction is not a termination proof.
 There is no general source syntax for constructing these callables in this slice.
 
@@ -635,7 +692,9 @@ running an unconfined substitute.
 
 A backend may assume valid indices and operation shapes, matched types,
 initialized reads, legal moves/destruction, checked loans, valid return origins,
-and authority values supplied through verified capability operations.
+and authority values supplied through verified capability operations. It may
+not assume that storage behind a shared reference is unchanged across a call
+or a cell operation: every read of a place is a load.
 It must preserve value, destruction, trap and effect behavior. Admission does
 not remove language-defined runtime checks: bounds, arithmetic/division, UTF-8
 boundaries, required tag tests and allocation/stack failure remain.
@@ -1152,7 +1211,7 @@ representation exhaustion in the interpreter.
 | Intrinsics `world_arg_len`, `world_arg_copy` | `argument-bounds` | Invocation argument index is out of bounds. |
 | Intrinsics `stdout_write`, `stderr_write` | `host-write` | A strict output write fails. Other fallible host operations return error values. |
 | `call`; owned `drop` and `drop-if` | Follow callee/destructor instructions | The authority graph supplies edges; do not count a call again as a trap site. Structural host-handle cleanup itself returns no language trap. |
-| `text`, `int`, `float`, `unit`, `array`, `struct`, `variant`, `discriminant`; non-indexed place operations; remaining unary/binary operations; `if`, `else`, `end`, `loop`, `break`, `continue`, depth-selecting transfers, `return`; remaining intrinsics | None outside resource exclusions and followed cleanup/calls | Wrapping, bitwise and floating arithmetic, comparisons and casts add no language trap. Invalid UTF-8/character construction and empty-vector pop return values. |
+| `text`, `int`, `float`, `unit`, `array`, `struct`, `variant`, `discriminant`; non-indexed place operations; remaining unary/binary operations; `if`, `else`, `end`, `loop`, `break`, `continue`, depth-selecting transfers, `return`; remaining intrinsics | None outside resource exclusions and followed cleanup/calls | Wrapping, bitwise and floating arithmetic, comparisons and casts add no language trap. Invalid UTF-8/character construction, empty-vector pop and a refused refcell acquisition return values. |
 
 Rows count instruction/class pairs: one instruction may contribute several
 classes, but multiple index projections contribute one index class. `kind` rows

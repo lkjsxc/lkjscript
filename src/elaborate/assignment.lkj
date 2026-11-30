@@ -39,14 +39,9 @@ impl Builder<'_, '_> {
         };
         while let Some(step) = steps.pop() {
             ty = match step {
-                HintStep::Deref => match self.compiler.types[ty].kind {
-                    ir::TypeKind::Ref { inner, .. } | ir::TypeKind::Box { inner } => inner,
-                    _ => return None,
-                },
+                HintStep::Deref => self.compiler.pointee(ty)?,
                 HintStep::Field(name) => {
-                    while let ir::TypeKind::Ref { inner, .. } | ir::TypeKind::Box { inner } =
-                        self.compiler.types[ty].kind
-                    {
+                    while let Some(inner) = self.compiler.pointee(ty) {
                         ty = inner;
                     }
                     match &self.compiler.types[ty].kind {

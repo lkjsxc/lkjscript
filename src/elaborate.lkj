@@ -4,6 +4,7 @@ mod associated_bindings;
 mod borrow_cleanup;
 mod borrow_order;
 mod capabilities;
+mod cells;
 mod closures;
 mod constructors;
 pub(crate) mod container_replay;
@@ -1057,7 +1058,9 @@ impl Compiler<'_> {
                 continue;
             }
             match &self.types[t].kind {
-                ir::TypeKind::Ref { .. } | ir::TypeKind::Slice { .. } => return true,
+                ir::TypeKind::Ref { .. } | ir::TypeKind::Slice { .. } | ir::TypeKind::Guard { .. } => {
+                    return true
+                }
                 ir::TypeKind::Struct { fields, .. } => {
                     for f in fields {
                         todo.push(f.ty);
@@ -1529,6 +1532,9 @@ impl Compiler<'_> {
     }
     #[allow(clippy::mem_replace_with_default)]
     fn compile_function_body(&mut self, index: usize, instance: &Instance) -> Result<ir::Function> {
+        if let Some(function) = self.cell_primitive(index, instance) {
+            return Ok(function);
+        }
         let definition = match self.definition_types.remove(&instance.source) {
             Some(definition) => definition,
             None => definition_types::infer(
@@ -2261,6 +2267,7 @@ impl Builder<'_, '_> {
                 let ty = self.hint(value)?;
                 match self.compiler.types[ty].kind {
                     ir::TypeKind::Ref { inner, .. } | ir::TypeKind::Box { inner } => Some(inner),
+                    ir::TypeKind::Guard { .. } => self.compiler.pointee(ty),
                     _ => {
                         let span = self.compiler.source.exprs[id].span;
                         let function = self.compiler.deref_instance(ty, span).ok()?;
@@ -2273,9 +2280,7 @@ impl Builder<'_, '_> {
             }
             a::Expr::Field { value, name } => {
                 let mut t = self.hint(value)?;
-                while let ir::TypeKind::Ref { inner, .. } | ir::TypeKind::Box { inner } =
-                    self.compiler.types[t].kind
-                {
+                while let Some(inner) = self.compiler.pointee(t) {
                     t = inner;
                 }
                 let index = self.compiler.field_index(t, &name)?;
@@ -2286,7 +2291,7 @@ impl Builder<'_, '_> {
             }
             a::Expr::Index { value, index } => {
                 let mut t = self.hint(value)?;
-                while let ir::TypeKind::Ref { inner, .. } = self.compiler.types[t].kind {
+                while let Some(inner) = self.compiler.borrowed_pointee(t) {
                     t = inner;
                 }
                 if self.is_range(index) {
@@ -2338,7 +2343,7 @@ impl Builder<'_, '_> {
                     None => return Err(err(node.span, "E_TYPE", "invalid dereference receiver")),
                 };
                 if !matches!(self.compiler.types[receiver].kind,
-                    ir::TypeKind::Ref { .. } | ir::TypeKind::Box { .. }) {
+                    ir::TypeKind::Ref { .. } | ir::TypeKind::Box { .. } | ir::TypeKind::Guard { .. }) {
                     let function = self.compiler.deref_instance(receiver, node.span)?;
                     let input = self.borrow(place, false, node.span.line)?.0;
                     let result = self.compiler.functions[function].result;
@@ -2355,9 +2360,7 @@ impl Builder<'_, '_> {
                     Some(ty) => ty,
                     None => return Err(err(node.span, "E_TYPE", "invalid field base")),
                 };
-                while let ir::TypeKind::Ref { inner, .. } | ir::TypeKind::Box { inner } =
-                    self.compiler.types[ty].kind
-                {
+                while let Some(inner) = self.compiler.pointee(ty) {
                     place.projections.push(ir::Projection::Deref);
                     ty = inner;
                 }
@@ -2383,7 +2386,7 @@ impl Builder<'_, '_> {
                     Some(ty) => ty,
                     None => return Err(err(node.span, "E_TYPE", "invalid index base")),
                 };
-                while let ir::TypeKind::Ref { inner, .. } = self.compiler.types[ty].kind {
+                while let Some(inner) = self.compiler.borrowed_pointee(ty) {
                     place.projections.push(ir::Projection::Deref);
                     ty = inner;
                 }
@@ -3648,7 +3651,12 @@ impl Builder<'_, '_> {
         line: usize,
     ) -> Result<(usize, usize)> {
         let expected = context.ty();
+        let temporaries = self.live.len();
         let (condition, _) = self.expr(condition, Some(ir::BOOL))?;
+        // Condition temporaries finish before either branch, as for a loop
+        // condition: a borrow guard taken to test a cell must be released
+        // before the selected block acquires that cell again.
+        self.cleanup(temporaries, Some(condition), line);
         self.emit(ir::Op::If { condition }, line);
         let state = self.snapshot();
         let before = self.live.len();
@@ -4726,7 +4734,7 @@ impl Builder<'_, '_> {
             }
         }
         let mut dereferences = 0;
-        while let ir::TypeKind::Ref { inner, .. } = self.compiler.types[base].kind {
+        while let Some(inner) = self.compiler.borrowed_pointee(base) {
             if selection
                 .as_ref()
                 .is_some_and(|selected| dereferences == selected.dereferences)

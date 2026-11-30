@@ -33,6 +33,7 @@ mod io_values;
 pub mod iter;
 pub mod core;
 pub mod borrow;
+pub mod cell;
 pub mod cmp;
 pub mod marker;
 pub mod mem;

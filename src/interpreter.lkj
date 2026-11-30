@@ -4,6 +4,7 @@ mod io;
 mod diagnostics;
 mod callable;
 mod dyn_objects;
+mod cells;
 mod scalar;
 mod image_data;
 use crate::ir::{self, Op, Place, Program, Projection, TypeKind};
@@ -434,6 +435,11 @@ enum Value {
     Sequence(Vec<Location>),
     Box(Location),
     Reference(Reference),
+    /// Interior payloads are separate storage roots, not children.
+    Cell(Location),
+    RefCell { word: i64, payload: Location },
+    /// The shared reference to the refcell and the lease on its payload.
+    Guard { cell: Reference, lease: Reference },
     World,
     Arguments,
     Environment(Option<Vec<u8>>),
@@ -927,6 +933,9 @@ impl<H: Host> Interpreter<'_, H> {
             Value::Aggregate { .. }
             | Value::Sequence(_)
             | Value::Box(_)
+            | Value::Cell(_)
+            | Value::RefCell { .. }
+            | Value::Guard { .. }
             | Value::Directory(_)
             | Value::ReadDirectory(_)
             | Value::ReadFile(_)
@@ -995,6 +1004,9 @@ impl<H: Host> Interpreter<'_, H> {
                         access.extent = None;
                         access.cell = *child;
                         access.ty = *inner;
+                    }
+                    (TypeKind::Guard { .. }, Value::Guard { .. }) => {
+                        access = self.guard_access(&access)?;
                     }
                     _ => return Err(self.invalid("dereference requires a reference or Box")),
                 },
@@ -1181,6 +1193,16 @@ impl<H: Host> Interpreter<'_, H> {
             }
             (TypeKind::Str, Value::Sequence(values)) => self.element_types(values, ir::U8),
             (TypeKind::Box { inner }, Value::Box(value)) => self.cell(*value)?.ty == *inner,
+            (TypeKind::Cell { inner }, Value::Cell(payload))
+            | (TypeKind::RefCell { inner }, Value::RefCell { payload, .. }) => {
+                self.cell(*payload)?.ty == *inner
+            }
+            (TypeKind::Guard { reference, mutable }, Value::Guard { cell, lease }) => {
+                !cell.mutable
+                    && lease.mutable == *mutable
+                    && matches!(self.kind(*reference)?,
+                        TypeKind::Ref { inner, mutable: false } if *inner == cell.referent)
+            }
             _ => false,
         };
         if valid {
@@ -1627,6 +1649,17 @@ impl<H: Host> Interpreter<'_, H> {
         let mut children = Self::children(&value);
         match value {
             Value::Reference(reference) => self.release_reference(&reference)?,
+            Value::Guard { cell, lease } => self.release_guard(&cell, &lease)?,
+            Value::Cell(payload) => children.push(payload),
+            Value::RefCell { word, payload } => {
+                if word != 0i64 {
+                    return Err(self.error(
+                        InterpreterError::ConflictingAccess,
+                        "refcell destroyed while borrowed",
+                    ));
+                }
+                children.push(payload);
+            }
             Value::ReadRegion {handle,..} => self.host.close_handle(handle),
             Value::Image(handle) => self.host.close_image(handle),
             Value::Worker(handle) => self.host.close_worker(handle),
@@ -1932,6 +1965,14 @@ impl<H: Host> Interpreter<'_, H> {
                     && matches!(self.kind(destination.ty)?, TypeKind::Vec { .. }) =>
             {
                 Value::Sequence(Vec::new())
+            }
+            ir::IntrinsicOp::CellNew
+            | ir::IntrinsicOp::CellIntoInner
+            | ir::IntrinsicOp::CellGet
+            | ir::IntrinsicOp::CellReplace
+            | ir::IntrinsicOp::RefCellTryBorrow
+            | ir::IntrinsicOp::RefCellTryBorrowMut => {
+                self.cell_intrinsic(destination.ty, name, &mut values)?
             }
             ir::IntrinsicOp::BoxNew if values.len() == 1 => {
                 let inner = match self.kind(destination.ty)? {

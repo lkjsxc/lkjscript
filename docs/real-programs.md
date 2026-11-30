@@ -1528,8 +1528,10 @@ existing atom-macro pattern refusal inside `elem_require_linebreak` survives
 at 127:19 after its const header at 124:7 disappears. The 22 macro sites retain
 exact source accounting; only the atom-pattern site needs a current explicit
 review now that the lifetime predicate is absent. The original nine shared-
-mutation sites remain an ownership/representation port cost. The following table
-preserves the original inventory; its Debug row is historical, not a current refusal count.
+mutation sites are historical refusals. [Checked cells](#checked-cells-in-the-pinned-census)
+now provide Cell, RefCell and affine borrow guards; heap-held views remain a
+separate representation boundary. The following table preserves the original
+inventory; its Debug and cell rows are historical, not current refusal counts.
 
 | Rank | Cause | Sites | Affected file lines | Owner / next route |
 | --- | --- | ---: | ---: | --- |
@@ -1541,17 +1543,18 @@ preserves the original inventory; its Debug row is historical, not a current ref
 | 6 | Expression-statement cfg | 1 | 510 | Language/configuration |
 | 7 | rustfmt::skip; static CONTENTS | 1 + 1 | 692 each | Language; test-only |
 | 8 | std::io imported as io::Result | 1 | 115 | Library data facade; not an ambient-I/O proof |
-| 9 | Ref / RefCell / Cell | 9 | 4,073 | Refused by design; explicit ownership/tree port |
+| 9 | Ref / RefCell / Cell | 9 | 4,073 | Historical cell refusal; [checked cells](#checked-cells-in-the-pinned-census) now supported; heap-held views remain separate |
 
 The original 24 Debug-format sites were direct producer refusals. Ordinary `?`,
 `#?`, derive(Debug) and source builders now work; map/set builders and ordered
 collection Debug also have focused Rust witnesses. This does not establish DOM
 root admission or a new whole-root refusal count. At that earlier checkpoint, borrowed `format_args!` remained
-a separate representation boundary. RefCell supports upstream's shared mutable
-tree, and `Vec<NodeRef>` forms support heap-held views. The latter have
+a separate representation boundary. The upstream tree uses RefCell, now provided
+by the checked-cell surface. Its `Vec<NodeRef>` forms store heap-held views,
+which remain outside the language's storage rule. The original inventory records
 20 lexical occurrences on 19 lines, but no additional heap-view semantic-refusal
-count is claimed before parsing succeeds. An eventual handle-based rewrite must
-count both representation and API/test adaptation.
+count is claimed before parsing succeeds. Any handle-based rewrite of those
+stored views must count both representation and API/test adaptation.
 
 #### Sōzu: concurrent network service
 
@@ -3333,3 +3336,44 @@ The TCP invocation expands its inherent members. In the HTTP trait impl,
 `_fn_impl!` reaches the dynamic trait types in the `ready` method signature.
 The 102 HTTPS observations still reach the opaque outer expression captured
 by the generated definition.
+
+## Checked cells in the pinned census
+
+`Cell<T>` and `RefCell<T>` introduce sealed checked storage and affine borrow
+guards. Their focused matrix passes 63 cases on both engines in both debug
+modes and at inline limits 0 and 64: 504 engine checks. Eighteen forged direct
+IR programs are refused by the independent checker: fourteen also refuse when
+executed by the unchecked interpreter, while four contain unused malformed
+types and return 42 without executing them. Six valid IR controls pass both
+checks. Embedded-library use and authenticated
+cold/warm source-unit builds pass. Rust 2021 opt0/opt3 in both debug modes
+agrees on 19 returned values, one exact destructor-output case, seven runtime
+conflicts and nine shared type refusals per configuration. Three further
+fixtures document the existing stronger storage/unchecked-cell restrictions.
+The complete focused check, including Rust, takes 135.36 seconds on the shared
+host; this is a correctness measurement, not a performance comparison.
+
+Reusing the frozen generated-macro baseline, the ten reports for unchanged
+program inputs retain all 7,352 ordered item identities and all 112 complete checked objects
+byte for byte. Ordinary diagnostic records fall from 4,652 to 4,620: 110 old
+records disappear and 78 new records become visible. Zero rows newly check.
+Per configuration, Sōzu-lib rises from 1,148 to 1,158 ordinary records while DOM
+falls from 183 to 157; other root counts are unchanged. The aggregate decreases
+by 32 across both configurations.
+The library comparison adds only the cell module and its lib/core exports to
+the frozen library; all other library files and all program inputs stay fixed.
+
+| Previous first-cause group | Observations | Current first cause |
+| --- | ---: | --- |
+| RefCell | 360 | Instant requires explicit time authority |
+| RefCell | 38 | Unresolved mio import |
+| RefCell | 8 | Ambient environment access |
+| RefCell | 6 | Missing command module |
+| Ref | 254 | Unsupported dyn surface on this parent |
+
+These are first-cause movements, not demonstrated admissions. The borrowed
+interface sibling can be combined with this representation and the same rows
+measured again. Shared owning graphs such as `Rc<RefCell<T>>` remain a separate
+representation decision; Rc is not added by this slice. Guard projection and
+clone helpers also require explicit lifetime and counter contracts. Ambient
+time/environment operations retain their capability boundaries.

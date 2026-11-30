@@ -212,9 +212,7 @@ impl Builder<'_, '_> {
         let mut place = self.addressable(expression)?;
         let mut ty = place_type(&self.compiler.types, self.function, &place)
             .ok_or_else(|| err(span, "E_TYPE", "format argument is not addressable"))?;
-        while let ir::TypeKind::Ref { inner, .. } | ir::TypeKind::Box { inner } =
-            self.compiler.types[ty].kind
-        {
+        while let Some(inner) = self.compiler.pointee(ty) {
             place.projections.push(ir::Projection::Deref);
             ty = inner;
         }

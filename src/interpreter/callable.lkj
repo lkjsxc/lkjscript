@@ -29,10 +29,14 @@ impl<H: Host> Interpreter<'_, H> {
         while let Some(ty) = pending.pop() {
             if !seen.insert(ty) { continue; }
             match self.kind(ty)? {
-                TypeKind::Ref { .. } | TypeKind::Slice { .. } | TypeKind::Function { .. } | TypeKind::Dyn { .. } | TypeKind::Str => return Err(self.invalid("callable result must be owned and sized")),
+                TypeKind::Ref { .. } | TypeKind::Slice { .. } | TypeKind::Guard { .. }
+                | TypeKind::Function { .. } | TypeKind::Dyn { .. } | TypeKind::Str => {
+                    return Err(self.invalid("callable result must be owned and sized"));
+                }
                 TypeKind::Struct { fields, .. } => { for field in fields { pending.push(field.ty); } }
                 TypeKind::Enum { variants, .. } => { for variant in variants { for field in &variant.fields { pending.push(field.ty); } } }
-                TypeKind::Vec { inner } | TypeKind::Box { inner } | TypeKind::Array { inner, .. } => pending.push(*inner),
+                TypeKind::Vec { inner } | TypeKind::Box { inner } | TypeKind::Array { inner, .. }
+                | TypeKind::Cell { inner } | TypeKind::RefCell { inner } => pending.push(*inner),
                 _ => {}
             }
         }
@@ -57,7 +61,8 @@ impl<H: Host> Interpreter<'_, H> {
                     TypeKind::Struct { fields, .. } => { for field in fields { cleanup.push(field.ty); } }
                     TypeKind::Enum { variants, .. } => { for variant in variants { for field in &variant.fields { cleanup.push(field.ty); } } }
                     TypeKind::Array { inner, len } => { if *len != 0usize { cleanup.push(*inner); } }
-                    TypeKind::Vec { inner } | TypeKind::Box { inner } => cleanup.push(*inner),
+                    TypeKind::Vec { inner } | TypeKind::Box { inner }
+                    | TypeKind::Cell { inner } | TypeKind::RefCell { inner } => cleanup.push(*inner),
                     _ => {}
                 }
             }

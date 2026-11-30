@@ -107,7 +107,7 @@ fn cases(name: &str) -> Vec<Expected> {
         "qualified_import" => vec![
             // The declaration has a concrete lexical owner; only outside lookup traverses the refused alias.
             at(expected(3, "a::target::pick", "checked", 0, 0, "", ""), 13),
-            expected(7, "probe", "blocked", 5, 37, "E_CAPABILITY", "*"),
+            expected(7, "probe", "blocked", 5, 35, "E_CAPABILITY", "*"),
             expected(8, "good", "checked", 0, 0, "", ""),
         ],
         // Keep the normalized-self control on a refused module; io is a pure namespace.

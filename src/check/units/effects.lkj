@@ -42,7 +42,8 @@ fn cleanup(
                 for variant in variants { for field in &variant.fields { pending.push(field.ty); } }
             }
             TypeKind::Array { inner, len } => { if *len != 0 { pending.push(*inner); } }
-            TypeKind::Vec { inner } | TypeKind::Box { inner } => { pending.push(*inner); }
+            TypeKind::Vec { inner } | TypeKind::Box { inner }
+            | TypeKind::Cell { inner } | TypeKind::RefCell { inner } => { pending.push(*inner); }
             _ => {}
         }
     }
