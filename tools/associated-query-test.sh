@@ -159,16 +159,22 @@ impl Fixed { fn make() -> i64 { 5i64 } }
 struct Family<T> { value: T }
 impl<T> Family<T> {
     fn selected() -> i64 {
+        #[allow(clippy::all, reason = "nested declaration")]
         fn nested() -> i64 { Fixed::make() }
+        #[allow(clippy::all, reason = "nested call")]
         nested()
     }
 }
 fn main() -> i64 { Family::<i64>::selected() }
 SOURCE
-if "$compiler" check "${common[@]}" --no-store > "$fixture/rejected" 2> "$fixture/error"; then
-    echo 'local-function admission unexpectedly changed' >&2; exit 1
-fi
-grep -q 'E_UNSUPPORTED local declarations are not implemented yet' "$fixture/error"
+publish
+make=$(identity '::make')
+uses "$make" 1
+rename "$make" make_nested_value
+value 5
+grep -Fq 'fn nested() -> i64 { Fixed::make_nested_value() }' "$fixture/project/main.lkj"
+grep -Fq '#[allow(clippy::all, reason = "nested declaration")]' "$fixture/project/main.lkj"
+grep -Fq '#[allow(clippy::all, reason = "nested call")]' "$fixture/project/main.lkj"
 
 cat > "$fixture/project/main.lkj" <<'SOURCE'
 struct Fixed {}

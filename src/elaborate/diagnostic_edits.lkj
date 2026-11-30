@@ -276,64 +276,6 @@ impl Builder<'_, '_> {
         problem
     }
 
-    pub(super) fn local_constant_diagnostic(&mut self, index: usize) -> a::Diagnostic {
-        let constant = self.compiler.source.constants[index].clone();
-        let mut problem = err(
-            constant.span,
-            "E_UNSUPPORTED",
-            "local const declarations are unsupported; help: move the declaration to its containing module (docs/language.md, Statements, control and patterns)",
-        );
-        let source = self.compiler.source;
-        let function = &source.functions[self.source_function()];
-        let module = crate::resolve::module_scope(source, self.scope);
-        if module != source.files[self.file].crate_root
-            || constant.span.file != self.file || constant.module != function.module
-            || !function.generics.is_empty()
-            || source.function_owner(a::FunctionId { index: self.source_function() }) != a::FunctionOwner::Free
-            || self.binding(&constant.name).is_some()
-            || source.attrs.iter().any(|attribute| attribute.span.file == self.file)
-        {
-            return problem;
-        }
-        for declaration in &source.declarations {
-            if declaration.scope == module && declaration.name == constant.name
-                && declaration.item != a::Item::Constant(index)
-            {
-                return problem;
-            }
-        }
-        let ty = match self.compiler.resolve(constant.ty, &self.sub) {
-            Ok(ty) => ty,
-            Err(_) => return problem,
-        };
-        let Some(annotation) = self.primitive_edit_type(ty) else { return problem; };
-        let value = match (&self.compiler.types[ty].kind, &self.compiler.source.exprs[constant.value].kind) {
-            (ir::TypeKind::Int { .. }, a::Expr::Int(text))
-            | (ir::TypeKind::F32 | ir::TypeKind::F64, a::Expr::Float(text)) => text.clone(),
-            (ir::TypeKind::Bool, a::Expr::Bool(value)) => {
-                if *value { "true".to_string() } else { "false".to_string() }
-            },
-            (ir::TypeKind::Char, a::Expr::Char(value)) => format!("'\\u{{{:x}}}'", *value as u32),
-            _ => return problem,
-        };
-        // No source text or effectful initializer is moved speculatively.
-        // The root-module restriction keeps names in their existing module,
-        // and insertion before the file preserves function visibility/attributes.
-        problem.edits = vec![
-            Edit {
-                start: 0usize,
-                end: 0usize,
-                replacement: format!("const {}: {annotation} = {value};\n", constant.name),
-            },
-            Edit {
-                start: constant.span.start,
-                end: constant.span.end,
-                replacement: String::new(),
-            },
-        ];
-        problem
-    }
-
     pub(super) fn iterator_diagnostic(
         &self,
         target: usize,

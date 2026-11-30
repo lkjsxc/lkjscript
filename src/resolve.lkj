@@ -1,5 +1,6 @@
 //! Module and declaration identity. Later phases consume resolved paths, never bare-name guesses.
 mod associated_constants;
+mod block_items;
 mod higher_ranked;
 pub(crate) mod trait_regions;
 mod trait_constants;
@@ -9,6 +10,7 @@ mod primitive_limits;
 mod library_crates;
 use crate::ast::*;
 use crate::names::qualified;
+use block_items::{ItemBoundary, ValueContexts};
 use import_scopes::ImportScopes;
 use library_crates::{core_borrow_name, core_prelude_name, library_intrinsic};
 use std::collections::{BTreeMap, BTreeSet};
@@ -98,10 +100,15 @@ pub struct Resolver<'a> {
     declarations: Vec<Declaration>,
     names: BTreeMap<(ModuleId, String, Namespace), Binding>,
     modules: BTreeMap<String, ModuleId>,
+    block_modules: BTreeMap<String, ModuleId>,
+    block_paths: BTreeMap<BlockId, String>,
+    block_items: BTreeMap<Item, BlockId>,
     library_imports: BTreeMap<usize, DeclarationId>,
     alternatives: BTreeMap<(ModuleId, String, Namespace), Vec<Binding>>,
     generic_ranges: BTreeMap<(FileId, String), Vec<Span>>,
     generic_value_ranges: BTreeMap<(FileId, String), Vec<Span>>,
+    item_boundaries: BTreeMap<FileId, Vec<ItemBoundary>>,
+    value_contexts: ValueContexts,
     import_scopes: ImportScopes,
     block_values: BTreeMap<BlockId, Vec<String>>,
     trait_names: BTreeMap<(usize, DeclarationId), BTreeSet<String>>,
@@ -144,6 +151,10 @@ fn join_parts(parts: &[String]) -> String {
 pub(crate) fn module_scope(program: &Program, scope: ModuleId) -> ModuleId {
     if scope < program.scopes.len() { scope }
     else { program.blocks[scope - program.scopes.len()].scope }
+}
+
+fn in_span(outer: Span, inner: Span) -> bool {
+    outer.file == inner.file && outer.start <= inner.start && inner.end <= outer.end
 }
 fn within(program: &Program, mut scope: ModuleId, ancestor: ModuleId) -> bool {
     scope = module_scope(program, scope);
@@ -277,10 +288,15 @@ impl<'a> Resolver<'a> {
             declarations: Vec::new(),
             names: BTreeMap::new(),
             modules: BTreeMap::new(),
+            block_modules: BTreeMap::new(),
+            block_paths: BTreeMap::new(),
+            block_items: BTreeMap::new(),
             library_imports: BTreeMap::new(),
             alternatives: BTreeMap::new(),
             generic_ranges: BTreeMap::new(),
             generic_value_ranges: BTreeMap::new(),
+            item_boundaries: BTreeMap::new(),
+            value_contexts: ValueContexts::default(),
             import_scopes: ImportScopes::default(),
             block_values: BTreeMap::new(),
             trait_names: BTreeMap::new(),
@@ -292,6 +308,8 @@ impl<'a> Resolver<'a> {
             result.modules.insert(scope.path.clone(), id);
         }
         result.import_scopes = ImportScopes::new(program, &result.modules)?;
+        result.index_block_items()?;
+        if !result.block_items.is_empty() { result.value_contexts = ValueContexts::new(program); }
         for item in &program.impls {
             result.generics(item.span, &item.generics);
             for member in &item.associated { result.generics(member.span, &member.generics); }
@@ -419,6 +437,72 @@ impl<'a> Resolver<'a> {
     pub(crate) fn block_value_imports(&self, block: BlockId) -> Vec<String> {
         match self.block_values.get(&block) { Some(names) => names.clone(), None => Vec::new() }
     }
+    fn index_block_items(&mut self) -> Result<()> {
+        let mut next_in_module: BTreeMap<ModuleId, usize> = BTreeMap::new();
+        for (block, owner) in self.program.blocks.iter().enumerate() {
+            for statement in &owner.statements {
+                let Stmt::Item(item) = statement else { continue; };
+                let span = match *item {
+                    Item::Function(id) => self.program.functions[id].span,
+                    Item::Struct(id) => self.program.structs[id].span,
+                    Item::Enum(id) => self.program.enums[id].span,
+                    Item::Trait(id) => self.program.traits[id].span,
+                    Item::Impl(id) => self.program.impls[id].span,
+                    Item::Alias(id) => self.program.aliases[id].span,
+                    Item::Constant(id) => self.program.constants[id].span,
+                    _ => continue,
+                };
+                if self.block_items.insert(*item, block).is_some() {
+                    return Err(Diagnostic::new(span, "E_NAME", "a declaration cannot have more than one block owner"));
+                }
+                if !self.item_boundaries.contains_key(&span.file) {
+                    self.item_boundaries.insert(span.file, Vec::new());
+                }
+                self.item_boundaries.get_mut(&span.file).unwrap().push(ItemBoundary { span, block, item: *item });
+                if !self.block_paths.contains_key(&block) {
+                    // Resolve through the block owner. Linkage names count only
+                    // declaration-owning blocks within each containing module.
+                    let ordinal = next_in_module.get(&owner.scope).copied().unwrap_or(0usize);
+                    next_in_module.insert(owner.scope, ordinal + 1usize);
+                    let path = qualified(&self.program.scopes[owner.scope].path, &format!("$block{ordinal}"));
+                    self.block_modules.insert(path.clone(), self.program.scopes.len() + block);
+                    self.block_paths.insert(block, path);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn bind_block_item_names(&self, program: &mut Program) {
+        for (item, block) in &self.block_items {
+            let module = self.block_paths.get(block).unwrap().clone();
+            match *item {
+                Item::Function(id) => program.functions[id].module = module,
+                Item::Struct(id) => program.structs[id].module = module,
+                Item::Enum(id) => program.enums[id].module = module,
+                Item::Trait(id) => {
+                    for method in &program.traits[id].methods { program.functions[*method].module = module.clone(); }
+                    program.traits[id].module = module;
+                }
+                Item::Alias(id) => program.aliases[id].module = module,
+                Item::Constant(id) => program.constants[id].module = module,
+                _ => {}
+            }
+        }
+        for id in 0usize..program.impls.len() {
+            let implementation = &mut program.impls[id];
+            let block = if implementation.authored.is_some() {
+                self.block_items.get(&Item::Impl(id)).copied()
+            } else { program.types[implementation.target].block };
+            if let Some(block) = block {
+                let Some(module) = self.block_paths.get(&block) else { continue; };
+                for method in &implementation.methods { program.functions[*method].module = module.clone(); }
+                for constant in &implementation.constants { program.constants[*constant].module = module.clone(); }
+                implementation.module = module.clone();
+            }
+        }
+    }
+
     pub(crate) fn block_value_imported(&self, scope: ModuleId, name: &str, span: Span) -> bool {
         self.lookup_owner(scope, crate::ast::macros::source_name(name), Namespace::Value, span)
             .is_some_and(|owner| owner >= self.program.scopes.len())
@@ -442,20 +526,33 @@ impl<'a> Resolver<'a> {
             }
         }
     }
+    fn item_boundary(&self, span: Span) -> Option<ItemBoundary> {
+        let mut best: Option<ItemBoundary> = None;
+        for owner in self.item_boundaries.get(&span.file)? {
+            if in_span(owner.span, span) && best.is_none_or(|previous: ItemBoundary|
+                owner.span.end - owner.span.start < previous.span.end - previous.span.start) {
+                best = Some(*owner);
+            }
+        }
+        best
+    }
+    fn generic_range(&self, ranges: &[Span], span: Span) -> bool {
+        let boundary = self.item_boundary(span);
+        ranges.iter().any(|range| in_span(*range, span)
+            && boundary.is_none_or(|owner: ItemBoundary| in_span(owner.span, *range)))
+    }
     pub(crate) fn generic(&self, span: Span, name: &str) -> bool {
         if name == "Self" || name.starts_with('\'') {
             return true;
         }
         match self.generic_ranges.get(&(span.file, name.to_string())) {
-            Some(ranges) => ranges
-                .iter()
-                .any(|range| range.start <= span.start && span.end <= range.end),
+            Some(ranges) => self.generic_range(ranges, span),
             None => false,
         }
     }
     fn generic_value(&self, span: Span, name: &str) -> bool {
         match self.generic_value_ranges.get(&(span.file, name.to_string())) {
-            Some(ranges) => ranges.iter().any(|range| range.start <= span.start && span.end <= range.end),
+            Some(ranges) => self.generic_range(ranges, span),
             None => false,
         }
     }
@@ -480,10 +577,15 @@ impl<'a> Resolver<'a> {
         namespaces: (bool, bool),
     ) -> Result<()> {
         let (ty, value) = namespaces;
-        let scope = *self.modules.get(&path.to_string()).unwrap();
+        let local = self.block_items.get(&item).copied();
+        let scope = local.map(|block| self.program.scopes.len() + block).unwrap_or_else(|| self.scope(path));
+        let target = match local {
+            Some(block) => qualified(self.block_paths.get(&block).unwrap(), name),
+            None => qualified(path, name),
+        };
         let declaration = self.declarations.len();
         self.declarations.push(Declaration {
-            name: qualified(path, name),
+            name: target.clone(),
             scope,
             item,
             public,
@@ -514,7 +616,7 @@ impl<'a> Resolver<'a> {
                         key,
                         Binding {
                             declaration,
-                            target: qualified(path, name),
+                            target: target.clone(),
                             scope,
                             public,
                             glob: false,
@@ -525,10 +627,11 @@ impl<'a> Resolver<'a> {
                     )
                     .is_some()
                 {
+                    let label = if local.is_some() { name.to_string() } else { target.clone() };
                     return Err(Diagnostic::new(
                         span,
                         "E_NAME",
-                        &format!("duplicate declaration: {}", qualified(path, name)),
+                        &format!("duplicate declaration: {label}"),
                     ));
                 }
             }
@@ -725,19 +828,24 @@ impl<'a> Resolver<'a> {
             return Ok(None);
         }
         if parts[0].as_str() == "Self" {
+            self.check_block_self(span)?;
             if let Some(resolved) = self.constant_self(scope, &parts, namespace, span)? {
                 return Ok(Some(resolved));
             }
         }
         let first_namespace = if parts.len() > 1usize { Namespace::Type } else { namespace };
-        let local_item = self
-            .lookup_owner(scope, parts[0].as_str(), first_namespace, span)
-            .is_some_and(|owner| owner >= self.program.scopes.len());
-        if !local_item && self.generic(span, parts[0].as_str())
+        let owner = self.lookup_owner(scope, parts[0].as_str(), first_namespace, span);
+        let block_item = owner
+            .is_some_and(|owner| owner >= self.program.scopes.len()
+                && (self.item_boundary(span).is_none_or(|boundary: ItemBoundary|
+                    owner > self.program.scopes.len() + boundary.block)
+                    || self.lookup(owner, parts[0].as_str(), first_namespace).is_some_and(|binding| binding.import.is_some())));
+        if !block_item && self.generic(span, parts[0].as_str())
             && (namespace == Namespace::Type || parts[0] == "Self" || parts.len() > 1usize || self.generic_value(span, parts[0].as_str())) {
             if reads.is_some() { self.lexical_path_reads(scope, parts[0].as_str(), first_namespace, span, reads); }
             return Ok(Some(Resolved::intrinsic(path.to_string())));
         }
+        self.check_block_generic(&parts[0], first_namespace, owner, span)?;
         let provider = self.provider_ordinary_path(scope, path, &parts, namespace, span, reads)?;
         if provider.is_none() {
             if let Some(limit) = self.primitive_limit(scope, path, &parts, namespace, span)? {
@@ -1438,6 +1546,7 @@ pub fn resolve(source: &Program) -> Result<Program> {
     let mut result = source.clone();
     bind_lexical_scopes(&mut result);
     resolve_nodes(&mut result, &resolver)?;
+    resolver.bind_block_item_names(&mut result);
     result.declarations = resolver.declarations;
     result.function_owners = resolver
         .function_owners
@@ -1676,6 +1785,9 @@ impl Resolver<'_> {
             return Ok(path.clone());
         }
         let mut path = path.clone();
+        if path.qualification.is_none() && !path.name.contains("::") {
+            self.check_block_capture(scope, &path.name, span)?;
+        }
         if path.name.starts_with("__macro$") { let marked = path.name.clone(); path.name = crate::ast::macros::source_name(&marked).to_string(); }
         self.resolve_path(scope, &mut path, Namespace::Value, span)?;
         if !path.args.is_empty() && path.declaration.is_some_and(|declaration|
@@ -1686,7 +1798,12 @@ impl Resolver<'_> {
         Ok(path)
     }
     pub fn scope(&self, path: &str) -> ModuleId {
-        *self.modules.get(&path.to_string()).unwrap()
+        let key = path.to_string();
+        if let Some(scope) = self.modules.get(&key) { *scope }
+        else { *self.block_modules.get(&key).unwrap() }
+    }
+    pub(crate) fn block_path(&self, block: BlockId) -> Option<&String> {
+        self.block_paths.get(&block)
     }
     pub fn type_name(&self, scope: ModuleId, name: &str, span: Span) -> Result<String> {
         self.path(scope, name, Namespace::Type, span, true)?

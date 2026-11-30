@@ -44,6 +44,7 @@ the normal suite watchdog remains generous enough to diagnose slower hosts.
 | fragment-integrity | Exact public inventories, valid source/IR values on both engines, refused execution/publication/edits, and all native internal rollback controls. |
 | match-footprint | Exact inventories and causes, execution/publication/edit refusals, and native internal rollback/precision controls. |
 | attributes-cfg | Both configurations and inline limits, source/IR engine routes, doc inputs/reuse/units, and attribute-parser's 48 controls per engine plus two native depth controls. |
+| block-items | Lexical item lookup, crate-wide block implementations, inert lint attributes, exact refusals, and cold/warm source-unit projection. |
 | macro-patterns; macro-imports | Ordinary pattern and import conformance on both engines, debug off/on and inline limits 0/64. |
 | declarative-macros; macro-statements; macro-pattern-recovery | Expansion, scope, statement placement and recovery contracts. |
 | independence | Checker/interpreter/backend dependency boundaries. |

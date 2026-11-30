@@ -158,9 +158,21 @@ calls remain outside the supported const-function contract.
 
 ## Statements, control and patterns
 
-Functions, structs, enums, module constants, aliases, generics, trait implementations,
+Functions, structs, enums, constants, aliases, generics, trait implementations,
 match, if, while, loop and for are implemented. Assertions, panic and vec forms
-are fixed syntax. Literal panic messages and plain named captures of unique immutable outer-block literal bindings become static trap text. Other panic payloads are not evaluated: write format!(...) bytes through an already granted output capability before panic!(). Local const declarations reject; move the declaration to its containing module.
+are fixed syntax. Literal panic messages and plain named captures of unique immutable outer-block literal bindings become static trap text. Other panic payloads are not evaluated. Write format!(...) bytes through an already granted output capability before panic!().
+
+Blocks accept functions, structs, enums, type aliases, constants, imports, traits
+and implementations. Named items are visible throughout their enclosing block
+and its descendants. Ordinary module qualifiers still start at the containing
+module. A block item can use other visible items and imports. Each item's
+generic parameters and runtime bindings belong to that item, so it cannot
+capture those of its enclosing function or item. A block implementation takes
+part in crate-wide coherence and method selection even in an unreachable block
+or an unused function. Named traits still have their lexical scope. A disabled
+declaration contributes no name or implementation. Block constants use the
+ordinary constant initializer rules and check in their declaring context even
+when unused. Static storage remains outside the source subset.
 
 An inherent implementation on a nongeneric struct or enum may declare `const`
 members. A value path such as `Ready::EMPTY` selects the member of that exact
@@ -403,8 +415,12 @@ retains its balanced-token boundary. Disabled statements must parse as
 statements, but contribute no bindings, macro expansions or source loads. Removing
 a final statement can expose a preceding block expression as the block's value;
 a surviving semicolon still discards that value, including across macro splices.
-The inert rustfmt::skip attribute is also accepted; other surviving statement
-attributes remain unsupported.
+Statements also accept inert `rustfmt::skip` and lint attributes. The
+`allow`, `warn`, `deny`, `forbid` and `expect` lists can contain lint
+names, tool paths such as `clippy::or_fun_call`, and a final string
+`reason = "..."`. They are also accepted on expressions, match arms, fields,
+variants and items. Selected lint attributes retain their authored extent and
+do not change emitted IR. Unknown non-lint attribute refusals are unchanged.
 Match arms accept outer `#[cfg(...)]` with the same predicates. Disabled arms
 must parse as arms and contribute no names, macro expansions or pattern coverage.
 Enabled arms keep their source order and ordinary guard, ownership and exhaustiveness rules.

@@ -242,9 +242,16 @@ pub(super) fn validate(program: &a::Program, resolver: &crate::resolve::Resolver
         a::Item::Enum(index) => written.enumeration_blocks.get(&index).copied(),
         _ => None,
     };
-    ensure(program.scopes.get(declaration_value.scope).is_some_and(|scope| scope.path == *module),
-        "defining declaration module context differs")?;
-    let expected_scope = owner_block.map(|block| program.scopes.len() + block).unwrap_or(declaration_value.scope);
+    let expected_scope = if let Some(block) = owner_block {
+        ensure(resolver.block_path(block) == Some(module),
+            "defining declaration block context differs")?;
+        program.scopes.len() + block
+    } else {
+        ensure(program.scopes.get(declaration_value.scope).is_some_and(|scope| scope.path == *module),
+            "defining declaration module context differs")?;
+        declaration_value.scope
+    };
+    ensure(declaration_value.scope == expected_scope, "defining declaration scope differs")?;
     ensure(target.scope == expected_scope && target.block == owner_block,
         "generated target differs from its parsed item container")?;
     let expected_target = crate::resolve::semantic_type_path(resolver, target.scope, name, span)

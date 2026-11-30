@@ -1294,7 +1294,8 @@ impl<'a> Inspector<'a> {
         for attr in &attrs {
             if attr.name == "derive" && attr.args.iter().all(|name| matches!(name.as_str(),
                 "Copy" | "Clone" | "PartialEq" | "Eq" | "PartialOrd" | "Ord" | "Default" | "Debug" | "Hash")) { continue; }
-            if !matches!(attr.name.as_str(), "cfg" | "allow" | "doc" | "deprecated" | "rustfmt::skip" | "repr") {
+            if !crate::syntax::lint_attribute(&attr.name)
+                && !matches!(attr.name.as_str(), "cfg" | "doc" | "deprecated" | "rustfmt::skip" | "repr") {
                 return Err(self.boundary("nominal attribute needs additional generated declaration evidence"));
             }
         }
@@ -1592,7 +1593,8 @@ impl<'a> Inspector<'a> {
             if attr.name == "derive" && attr.args.iter().all(|name| matches!(name.as_str(),
                 "Copy" | "Clone" | "PartialEq" | "Eq" | "PartialOrd" | "Ord")) {
                 derives.extend_from_slice(&attr.args);
-            } else if !matches!(attr.name.as_str(), "cfg" | "allow" | "doc" | "deprecated" | "rustfmt::skip") {
+            } else if !crate::syntax::lint_attribute(&attr.name)
+                && !matches!(attr.name.as_str(), "cfg" | "doc" | "deprecated" | "rustfmt::skip") {
                 return Err(self.boundary("receiver attribute needs additional declaration evidence"));
             }
         }

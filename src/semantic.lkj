@@ -190,6 +190,22 @@ impl Catalog {
 fn root_parent(value: &str) -> String {
     if value.is_empty() { "crate".to_string() } else { source_identity(resolve::Namespace::Type, &declaration_path(value)) }
 }
+fn item_parent(program: &a::Program, resolver: &resolve::Resolver<'_>, functions: &[String], module: &str) -> String {
+    let scope = resolver.scope(module);
+    if scope < program.scopes.len() { return root_parent(module); }
+    let mut enclosing = Some(scope - program.scopes.len());
+    while let Some(block) = enclosing {
+        if let Some(index) = program.functions.iter().position(|value| value.body == Some(block)) {
+            return functions[index].clone();
+        }
+        if let Some(index) = program.constants.iter().position(|value|
+            matches!(program.exprs[value.value].kind, a::Expr::Block(body) if body == block)) {
+            return constant_identity(program, index);
+        }
+        enclosing = program.blocks[block].parent;
+    }
+    root_parent(&program.scopes[resolve::module_scope(program, scope)].path)
+}
 fn type_identity(module: &str, name: &str) -> String {
     source_identity(resolve::Namespace::Type, &qualified(module, name))
 }
@@ -798,7 +814,7 @@ fn catalog_mode(program: &a::Program, inputs: &[(String, Vec<u8>)], checked: &ir
     for (index, value) in program.functions.iter().enumerate() {
         let identity = result.function_ids[index].clone();
         let parent = match program.function_owner(a::FunctionId { index }) {
-            a::FunctionOwner::Free => root_parent(&value.module),
+            a::FunctionOwner::Free => item_parent(program, &resolver, &result.function_ids, &value.module),
             a::FunctionOwner::Implementation(owner) => implementation_identity(program, owner.index),
             a::FunctionOwner::Trait(owner) => type_identity(&program.traits[owner.index].module, &program.traits[owner.index].name),
         };
@@ -823,7 +839,8 @@ fn catalog_mode(program: &a::Program, inputs: &[(String, Vec<u8>)], checked: &ir
     }
     for value in &program.structs {
         let identity = type_identity(&value.module, &value.name);
-        append(&mut result, &files, identity.clone(), root_parent(&value.module), "struct",
+        let parent = item_parent(program, &resolver, &result.function_ids, &value.module);
+        append(&mut result, &files, identity.clone(), parent, "struct",
             &value.name, value.span, None, source_path(&identity).to_string(), true)?;
         append_generics(&mut result, &files, &identity, &value.generics)?;
         for field in &value.fields {
@@ -833,7 +850,8 @@ fn catalog_mode(program: &a::Program, inputs: &[(String, Vec<u8>)], checked: &ir
     }
     for value in &program.enums {
         let identity = type_identity(&value.module, &value.name);
-        append(&mut result, &files, identity.clone(), root_parent(&value.module), "enum",
+        let parent = item_parent(program, &resolver, &result.function_ids, &value.module);
+        append(&mut result, &files, identity.clone(), parent, "enum",
             &value.name, value.span, None, source_path(&identity).to_string(), true)?;
         append_generics(&mut result, &files, &identity, &value.generics)?;
         for variant in &value.variants {
@@ -848,7 +866,8 @@ fn catalog_mode(program: &a::Program, inputs: &[(String, Vec<u8>)], checked: &ir
     }
     for value in &program.traits {
         let identity = type_identity(&value.module, &value.name);
-        append(&mut result, &files, identity.clone(), root_parent(&value.module), "trait", &value.name,
+        let parent = item_parent(program, &resolver, &result.function_ids, &value.module);
+        append(&mut result, &files, identity.clone(), parent, "trait", &value.name,
             value.span, None, source_path(&identity).to_string(), true)?;
         append_generics(&mut result, &files, &identity, &value.generics)?;
         for constant in &value.constants {
@@ -863,7 +882,8 @@ fn catalog_mode(program: &a::Program, inputs: &[(String, Vec<u8>)], checked: &ir
     }
     for (index, value) in program.impls.iter().enumerate() {
         let identity = implementation_identity(program, index);
-        append_typed(&mut result, &files, program, identity.clone(), root_parent(&value.module), "implementation", "impl",
+        let parent = item_parent(program, &resolver, &result.function_ids, &value.module);
+        append_typed(&mut result, &files, program, identity.clone(), parent, "implementation", "impl",
             value.span, Some(value.target), true)?;
         if let Some(structure) = origins.implementations[index] {
             let signature = match value.trait_ty {
@@ -888,15 +908,17 @@ fn catalog_mode(program: &a::Program, inputs: &[(String, Vec<u8>)], checked: &ir
             value.span, None, source_path(&identity).to_string(), true)?;
     }
     for value in &program.aliases {
-        append_typed(&mut result, &files, program, type_identity(&value.module, &value.name), root_parent(&value.module), "alias",
+        let parent = item_parent(program, &resolver, &result.function_ids, &value.module);
+        append_typed(&mut result, &files, program, type_identity(&value.module, &value.name), parent, "alias",
             &value.name, value.span, Some(value.ty), true)?;
         append_generics(&mut result, &files, &type_identity(&value.module, &value.name), &value.generics)?;
     }
     for (index, value) in program.constants.iter().enumerate() {
         let implementation = program.constant_implementation(index)
             .filter(|owner| program.impls[*owner].trait_ty.is_some());
-        let owner = implementation.map_or_else(|| constant_owner(program, value).map_or_else(|| root_parent(&value.module),
-            |owner: String| source_identity(resolve::Namespace::Type, &owner)), |owner| implementation_identity(program, owner));
+        let owner = if let Some(implementation) = implementation { implementation_identity(program, implementation) }
+            else if let Some(owner) = constant_owner(program, value) { source_identity(resolve::Namespace::Type, &owner) }
+            else { item_parent(program, &resolver, &result.function_ids, &value.module) };
         let kind = if implementation.is_some() { "associated-constant" } else { "constant" };
         append_typed(&mut result, &files, program, constant_identity(program, index), owner, kind,
             &value.name, value.span, Some(value.ty), true)?;

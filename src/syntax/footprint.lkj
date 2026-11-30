@@ -87,8 +87,8 @@ impl Parser {
         // Only compiler-known inert wrappers and active supported cfg predicates
         // can be erased. A derive, an inactive branch or a tool producer can
         // otherwise make the probe's declaration population differ from source.
-        if !inner && (matches!(name, "allow" | "warn" | "deny" | "forbid" | "inline" | "cold"
-                | "must_use" | "deprecated" | "rustfmt::skip") && input.value.is_none()
+        if !inner && ((lint_attribute(name) || matches!(name, "inline" | "cold"
+                | "must_use" | "deprecated" | "rustfmt::skip")) && input.value.is_none()
             || name == "cfg" && input.parentheses
                 && cfg_value(&input.attribute.args, span, self.program.configuration) == Ok(true)) {
             return Ok(());

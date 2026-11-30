@@ -1023,6 +1023,10 @@ struct AttributeInput {
     value: Option<(usize, usize)>,
 }
 
+pub(crate) fn lint_attribute(name: &str) -> bool {
+    matches!(name, "allow" | "warn" | "deny" | "forbid" | "expect")
+}
+
 enum FormatOrigin { Literal(usize), Expansion, Other }
 
 enum BlockPart {
@@ -1056,8 +1060,9 @@ impl Parser {
             && self.tokens[at].kind == TokenKind::Symbol && self.tokens[at].text == "#"
             && self.tokens[at + 1usize].kind == TokenKind::Symbol && self.tokens[at + 1usize].text == "["
             && self.tokens[at + 2usize].kind == TokenKind::Ident
-            && (matches!(identifier_name(&self.tokens[at + 2usize].text), "cfg" | "derive" | "allow" | "doc"
-                | "deprecated" | "inline") && self.tokens[at + 3usize].text != "::"
+            && ((matches!(identifier_name(&self.tokens[at + 2usize].text), "cfg" | "derive" | "doc"
+                | "deprecated" | "inline") || lint_attribute(identifier_name(&self.tokens[at + 2usize].text)))
+                && self.tokens[at + 3usize].text != "::"
                 || at + 5usize < self.tokens.len()
                 && identifier_name(&self.tokens[at + 2usize].text) == "rustfmt"
                 && self.tokens[at + 3usize].kind == TokenKind::Symbol && self.tokens[at + 3usize].text == "::"
@@ -1680,6 +1685,42 @@ impl Parser {
         self.at = after;
         result
     }
+    fn lint_arguments(&self, start: usize, end: usize) -> Result<(), Diagnostic> {
+        let mut at = start;
+        while at < end {
+            let head = &self.tokens[at];
+            if head.kind != TokenKind::Ident {
+                return Err(Diagnostic::new(head.span, "E_PARSE", "expected a lint name"));
+            }
+            at += 1usize;
+            if identifier_name(&head.text) == "reason" && at < end
+                && self.tokens[at].kind == TokenKind::Symbol && self.tokens[at].text == "=" {
+                at += 1usize;
+                let reason = &self.tokens[at];
+                if at == end || reason.kind != TokenKind::String {
+                    return Err(Diagnostic::new(reason.span, "E_PARSE", "lint reason requires a string literal"));
+                }
+                at += 1usize;
+                if at == end || at + 1usize == end
+                    && self.tokens[at].kind == TokenKind::Symbol && self.tokens[at].text == "," { return Ok(()); }
+                return Err(Diagnostic::new(head.span, "E_PARSE", "lint reason must be last"));
+            }
+            while at < end && self.tokens[at].kind == TokenKind::Symbol && self.tokens[at].text == "::" {
+                at += 1usize;
+                if at == end || self.tokens[at].kind != TokenKind::Ident {
+                    return Err(Diagnostic::new(self.tokens[at].span, "E_PARSE", "expected a lint path segment"));
+                }
+                at += 1usize;
+            }
+            if at < end {
+                if self.tokens[at].kind != TokenKind::Symbol || self.tokens[at].text != "," {
+                    return Err(Diagnostic::new(self.tokens[at].span, "E_PARSE", "expected a comma between lint names"));
+                }
+                at += 1usize;
+            }
+        }
+        Ok(())
+    }
     fn admit_attribute(&self, input: &AttributeInput, crate_header: bool) -> Result<(), Diagnostic> {
         let name = input.attribute.name.as_str();
         let span = input.diagnostic;
@@ -1704,10 +1745,16 @@ impl Parser {
             }
             return Ok(());
         }
+        if lint_attribute(name) {
+            let Some((start, end)) = input.arguments.filter(|_| input.parentheses) else {
+                return Err(Diagnostic::new(span, "E_PARSE", "lint attributes require parentheses"));
+            };
+            return self.lint_arguments(start, end);
+        }
         // Retain existing consumed attributes and inert lint/documentation/codegen
         // hints. Path keeps its existing non-relocating module discovery contract.
         let supported = matches!(name, "cfg" | "derive" | "test" | "macro_use" | "macro_export"
-            | "allow" | "warn" | "deny" | "forbid" | "doc" | "deprecated" | "inline"
+            | "doc" | "deprecated" | "inline"
             | "cold" | "must_use" | "path");
         // Generic meta parsing must not broaden the existing non-doc value
         // boundary. Implemented conditional attributes use the same admission.
@@ -1796,6 +1843,9 @@ impl Parser {
             let after = self.at;
             for (input, inner) in selected {
                 if !inner && !enabled { continue; }
+                if !inner && lint_attribute(&input.attribute.name) {
+                    self.program.attrs.push(input.attribute.clone());
+                }
                 if input.attribute.name == "no_std" {
                     self.program.no_std.push((self.scope, input.attribute.span));
                 } else if input.attribute.name == "doc" {
@@ -1878,7 +1928,8 @@ impl Parser {
             let attrs: Vec<Attribute> = Vec::new();
             return self.macro_definition(&attrs, &public);
         }
-        if self.macro_item_ahead() || matches!(self.token().text.as_str(), "fn" | "const" | "struct" | "enum" | "trait" | "impl" | "mod") {
+        if self.macro_item_ahead() || matches!(self.token().text.as_str(),
+            "fn" | "const" | "struct" | "enum" | "trait" | "impl" | "mod" | "type" | "use") {
             self.item(Vec::new(), public, start)?;
         }
         Ok(())
@@ -2130,7 +2181,8 @@ impl Parser {
         if self.macro_item_ahead() {
             let span = self.token().span;
             if !matches!(public, Visibility::Private) { return Err(Diagnostic::new(span, "E_MACRO_RULE", "macro item visibility belongs to the expanded declarations")); }
-            if attrs.iter().any(|attribute| !matches!(attribute.name.as_str(), "allow" | "cfg" | "rustfmt::skip")) {
+            if attrs.iter().any(|attribute| !lint_attribute(&attribute.name)
+                && !matches!(attribute.name.as_str(), "cfg" | "rustfmt::skip")) {
                 return Err(Diagnostic::new(span, "E_UNSUPPORTED_MACRO", "attributes on declarative macro invocations are not supported"));
             }
             let path = self.value_path()?;
@@ -2143,7 +2195,8 @@ impl Parser {
         }
         if self.is("fn") || (self.is("const") && self.tokens[self.at + 1].text == "fn")
             || self.declaration_probe && self.declaration_probe_function() {
-            return Ok(Item::Function(self.function(attrs, public)?));
+            let require_body = self.block.is_some() && !self.probing;
+            return Ok(Item::Function(self.function(attrs, public, require_body)?));
         }
         if self.is("struct") {
             return Ok(Item::Struct(self.structure(attrs, public)?));
@@ -3007,7 +3060,7 @@ impl Parser {
         }
         Ok(value)
     }
-    fn function(&mut self, attrs: Vec<Attribute>, public: Visibility) -> Result<usize, Diagnostic> {
+    fn function(&mut self, attrs: Vec<Attribute>, public: Visibility, require_body: bool) -> Result<usize, Diagnostic> {
         let span = self.token().span;
         let const_qualified = self.take("const");
         if self.declaration_probe {
@@ -3096,6 +3149,9 @@ impl Parser {
         self.self_context = previous_self;
         let body = body?;
         if body.is_none() {
+            if require_body {
+                return Err(Diagnostic::new(span, "E_PARSE", "a block function requires a body"));
+            }
             for (_, pattern) in &patterns {
                 if !self.macro_pattern_pending(*pattern) && !matches!(self.program.patterns[*pattern].kind,
                     Pattern::Wild | Pattern::Bind { mutable: false, by_ref: false, .. }) {
@@ -3316,7 +3372,7 @@ impl Parser {
         }
         if self.is("fn") || (self.is("const") && self.tokens[self.at + 1].text == "fn")
             || self.declaration_probe && self.declaration_probe_function() {
-            methods.push(self.function(attrs, Visibility::Private)?);
+            methods.push(self.function(attrs, Visibility::Private, false)?);
         } else if self.is("type") {
             associated.push(self.associated_type()?);
         } else if self.is("const") {
@@ -3397,7 +3453,7 @@ impl Parser {
         let public = self.visibility()?;
         if self.is("fn") || (self.is("const") && self.tokens[self.at + 1].text == "fn")
             || self.declaration_probe && self.declaration_probe_function() {
-            methods.push(self.function(attrs, public)?);
+            methods.push(self.function(attrs, public, false)?);
         } else if self.is("type") {
             associated.push(self.associated_type()?);
         } else if self.is("const") {
@@ -3663,6 +3719,18 @@ impl Parser {
         Ok((statements, tail))
     }
 
+    fn block_item_ahead(&self) -> bool {
+        self.declaration_probe && self.declaration_probe_item() || self.library_crate_ahead().is_some()
+            || self.token().kind == TokenKind::Ident && matches!(self.token().text.as_str(),
+                "fn" | "const" | "struct" | "enum" | "use" | "type" | "trait" | "impl" | "pub")
+    }
+
+    fn block_item(&mut self, attrs: Vec<Attribute>, start: Span) -> Result<BlockPart, Diagnostic> {
+        let public = self.visibility()?;
+        let item = self.item(attrs, public, start)?;
+        Ok(BlockPart::Statement(Stmt::Item(item)))
+    }
+
     fn block_part(&mut self) -> Result<BlockPart, Diagnostic> {
         if self.probing && self.is_macro_rules_definition() {
             let attrs: Vec<Attribute> = Vec::new();
@@ -3683,23 +3751,21 @@ impl Parser {
             // Declaration attributes keep their existing item rules. Other outer
             // cfg attributes select one ordinary statement, including macro splices.
             let declaration = self.is_macro_rules_definition()
-                || self.declaration_probe && self.declaration_probe_item()
+                || self.block_item_ahead()
                 || (self.token().kind == TokenKind::Ident && matches!(self.token().text.as_str(),
-                    "fn" | "const" | "struct" | "enum" | "use" | "type" | "mod"
-                    | "trait" | "impl" | "pub" | "extern" | "static" | "union"));
+                    "mod" | "extern" | "static" | "union"));
             if attrs.is_empty() && self.program.attrs.len() != inner_attributes {
                 if self.is("}") { return Ok(BlockPart::Skipped); }
                 return self.block_part();
             }
             if declaration {
                 if !enabled { self.skip_disabled()?; return Ok(BlockPart::Skipped); }
-                let public = self.visibility()?;
                 let start = self.tokens[attribute_start].span;
-                let item = self.item(attrs, public, start)?;
-                return Ok(BlockPart::Statement(Stmt::Item(item)));
+                return self.block_item(attrs, start);
             }
             if enabled {
-                if let Some(attribute) = attrs.iter().find(|attribute| !matches!(attribute.name.as_str(), "cfg" | "rustfmt::skip")) {
+                if let Some(attribute) = attrs.iter().find(|attribute| !lint_attribute(&attribute.name)
+                    && !matches!(attribute.name.as_str(), "cfg" | "rustfmt::skip")) {
                     let macro_statement = self.macro_statement_ahead()?.is_some();
                     let code = if macro_statement { "E_UNSUPPORTED_MACRO" } else { "E_UNSUPPORTED" };
                     return Err(Diagnostic::new(attribute.span, code,
@@ -3906,19 +3972,9 @@ impl Parser {
                 span: self.finish_span(start),
             }));
         }
-        if self.is("fn")
-            || self.is("const")
-            || self.is("struct")
-            || self.is("enum")
-            || self.is("use")
-            || self.is("type")
-            || self.library_crate_ahead().is_some()
-            || self.declaration_probe && self.declaration_probe_item()
-        {
+        if self.block_item_ahead() {
             let start = self.token().span;
-            let public = self.visibility()?;
-            let item = self.item(Vec::new(), public, start)?;
-            return Ok(BlockPart::Statement(Stmt::Item(item)));
+            return self.block_item(Vec::new(), start);
         }
         let (expression, standalone) = self.statement_expr()?;
         if self.take(";") {
@@ -4257,7 +4313,7 @@ impl Parser {
         if self.is("#") {
             let attrs = self.attrs(false)?;
             for attr in &attrs {
-                if attr.name != "rustfmt::skip" {
+                if !lint_attribute(&attr.name) && attr.name != "rustfmt::skip" {
                     return Err(Diagnostic::new(attr.span, "E_UNSUPPORTED",
                         "expression attributes support only rustfmt::skip"));
                 }
@@ -4497,7 +4553,7 @@ impl Parser {
                 let start = self.token().span;
                 let attrs = self.attrs(false)?;
                 for attr in &attrs {
-                    if !matches!(attr.name.as_str(), "cfg" | "rustfmt::skip") {
+                    if !lint_attribute(&attr.name) && !matches!(attr.name.as_str(), "cfg" | "rustfmt::skip") {
                         return Err(Diagnostic::new(attr.span, "E_UNSUPPORTED", "match arms support only cfg or rustfmt::skip attributes"));
                     }
                 }

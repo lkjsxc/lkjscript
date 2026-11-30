@@ -33,9 +33,9 @@ impl Compiler<'_> {
             }
         }
         for index in 0usize..self.source.constants.len() {
-            if self.source.constants[index].owner.is_none() { continue; }
             let constant = self.source.constants[index].clone();
             let scope = self.names.scope(&constant.module);
+            if constant.owner.is_none() && scope < self.source.scopes.len() { continue; }
             let mut scratch = ir::Function {
                 file: constant.span.file, name: constant.name.clone(), params: 0,
                 result: ir::UNIT, return_source: None, locals: Vec::new(), body: Vec::new(), test: false,

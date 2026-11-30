@@ -2732,10 +2732,9 @@ impl Builder<'_, '_> {
                 a::Stmt::MacroInvocation(_) => {
                     return Err(err(block.span, "E_MACRO_EXPANSION", "an invocation remains in the expanded statement graph"));
                 }
-                a::Stmt::Item(a::Item::Use(_)) => {}
-                a::Stmt::Item(a::Item::Constant(index)) => {
-                    return Err(self.local_constant_diagnostic(index));
-                }
+                a::Stmt::Item(a::Item::Function(_) | a::Item::Struct(_) | a::Item::Enum(_)
+                    | a::Item::Trait(_) | a::Item::Impl(_) | a::Item::Alias(_)
+                    | a::Item::Constant(_) | a::Item::Use(_)) => {}
                 a::Stmt::Item(_) => {
                     return Err(err(
                         block.span,
@@ -3161,7 +3160,9 @@ impl Builder<'_, '_> {
                     }
                     container_replay::path(&mut self.compiler.container_evidence, self.source_function, id, &path);
                     let constant = self.compiler.source.constants[index].clone();
-                    if constant.owner.is_some() { return self.associated_constant(index); }
+                    if constant.owner.is_some() || self.compiler.names.scope(&constant.module) >= self.compiler.source.scopes.len() {
+                        return self.associated_constant(index);
+                    }
                     let t = self.compiler.resolve(constant.ty, &self.sub)?;
                     return self.expr(constant.value, Some(t));
                 }
