@@ -1,10 +1,13 @@
 //! The rustc-only conformance host. Source programs receive capabilities but
 //! cannot construct them; only the wrapper calls enter with the language entry.
 #![allow(unexpected_cfgs)]
+use std::boxed::Box;
 use std::cell::Cell;
 use std::os::fd::AsRawFd;
 use std::os::unix::ffi::OsStrExt;
 use std::rc::Rc;
+use std::string::ToString;
+use std::vec::Vec;
 
 pub struct TcpPort { port: u16 }
 /// Private affine entry authority; Rc also keeps the witness non-Send/non-Sync.
@@ -739,7 +742,7 @@ fn trap(code: &str) -> ! {
     control(number, 0);
     #[cfg(not(lkjscript_control))]
     {
-        let message = format!("LKJSCRIPT_RUST_TRAP {code}\n");
+        let message = std::format!("LKJSCRIPT_RUST_TRAP {code}\n");
         // Legacy Rust helpers have no control pipe. A closed stderr must not
         // turn the language trap into a second Rust panic.
         let _ = files::write_all(2, message.as_bytes());
@@ -813,6 +816,7 @@ pub(crate) mod files {
     use std::ffi::CStr;
     use std::os::fd::{AsRawFd, FromRawFd};
     use std::sync::atomic::{AtomicU8, Ordering};
+    use std::vec::Vec;
 
     unsafe extern "C" {
         fn syscall(number: i64, ...) -> i64;
@@ -1391,7 +1395,7 @@ pub(crate) mod files {
         readonly(&identity)
     }
     pub fn readonly(file: &std::fs::File) -> Result<std::fs::File, i64> {
-        let path = std::ffi::CString::new(format!("/proc/self/fd/{}", file.as_raw_fd())).unwrap();
+        let path = std::ffi::CString::new(std::format!("/proc/self/fd/{}", file.as_raw_fd())).unwrap();
         owned(retry(|| unsafe {
             syscall(257, -100_i64, path.as_ptr(), 0x80000_i64, 0_i64)
         })?)
@@ -1418,7 +1422,7 @@ pub(crate) mod files {
         let executable = duplicate(executable)?;
         let result = streams[3].map(duplicate).transpose()?;
         let mut command =
-            std::process::Command::new(format!("/proc/self/fd/{}", executable.as_raw_fd()));
+            std::process::Command::new(std::format!("/proc/self/fd/{}", executable.as_raw_fd()));
         command.arg0(&argv[0]).args(&argv[1..]).env_clear();
         command.stdin(match streams[0] {
             Some(file) => std::process::Stdio::from(duplicate(file)?),

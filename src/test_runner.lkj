@@ -1,6 +1,7 @@
 // Native case discovery, worker processes and expectation checks.
 // Case expectations live beside their source; worker output is kept private.
 use std::collections::BTreeMap;
+use std::json;
 
 pub struct Capture {
     pub status: i64,
@@ -915,6 +916,38 @@ fn witness_is_root(case: &Case) -> bool {
     case.witness.contains("\"root\":true")
 }
 
+// Rust resolves relative includes beside the generated crate root. Stage only
+// the sibling inputs listed by this case and remove them before the next case.
+fn witness_stage_files(world: &mut World, directory: &mut Directory, case: &Case) -> Result<Vec<String>, String> {
+    let metadata = json::parse(case.witness.as_bytes())
+        .map_err(|error: json::Error| -> String { format!("E_TEST {} Rust witness metadata {error}", case.path) })?;
+    let mut staged = Vec::new();
+    let Some(files) = metadata.get("files") else { return Ok(staged); };
+    if !witness_is_root(case) {
+        return Err(format!("E_TEST {} Rust witness files require a root case", case.path));
+    }
+    let files = files.as_array()
+        .ok_or_else(|| -> String { format!("E_TEST {} Rust witness files must be an array", case.path) })?;
+    let parent = match case.path.rfind('/') {
+        Some(0) => "/", Some(at) => &case.path[..at], None => ".",
+    };
+    let mut source = world.directory(parent).map_err(|e: i64| io("Rust witness source directory", e))?;
+    for file in files {
+        let name = file.as_str()
+            .ok_or_else(|| -> String { format!("E_TEST {} Rust witness file must be a name", case.path) })?;
+        if name.is_empty() || name.contains('/') || matches!(name,
+            "." | ".." | "root" | "root.rs" | "positive" | "positive.rs" | "rejection.rs" | "rejection.rmeta") {
+            return Err(format!("E_TEST {} invalid Rust witness file {name:?}", case.path));
+        }
+        let mut input = source.open_regular(name).map_err(|e: i64| io(name, e))?;
+        let bytes = input.read_to_end().map_err(|e: i64| io("Rust witness file read", e))?;
+        let mut output = directory.create_new(name).map_err(|e: i64| io(name, e))?;
+        output.write_all(&bytes).map_err(|e: i64| io("Rust witness file write", e))?;
+        staged.push(name.to_string());
+    }
+    Ok(staged)
+}
+
 fn witness_build(
     world: &mut World,
     shell: &File,
@@ -1027,6 +1060,7 @@ fn witness_inner(
     let mut negative = 0usize;
     let mut failures = 0usize;
     for (index, case) in cases.iter().enumerate() {
+        let files = witness_stage_files(world, directory, case)?;
         if case.kind != "reject" {
             let capture = if witness_is_root(case) {
                 witness_run_root(world, &shell, rustc, temporary, directory, case, &host, configuration)?
@@ -1076,6 +1110,9 @@ fn witness_inner(
                 world.stderr().write(format!("FAIL witness {}: unexpected Rust verdict {diagnostic}\n", case.path).as_bytes());
             }
             negative += 1;
+        }
+        for name in &files {
+            directory.remove(name).map_err(|e: i64| io("Rust witness file cleanup", e))?;
         }
     }
     if failures != 0 { return Err(format!("E_TEST Rust witness: {failures} failures")); }
