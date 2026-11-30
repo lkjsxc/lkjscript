@@ -2179,7 +2179,7 @@ impl Parser {
         let index = self.program.uses.len();
         self.program.uses.push(Use { module: self.module.clone(), block: self.block,
             path, library_crate: Some(library_crate), alias, explicit_alias, type_only: true,
-            glob: false, public, span, statement: Some(self.finish_span(start)) });
+            glob: false, public, span, statement: Some(self.finish_span(start)), generated_at: None });
         Ok(Item::Use(index))
     }
 
@@ -2228,7 +2228,9 @@ impl Parser {
             return Ok(Item::Use(self.use_item(public, start)?));
         }
         if self.take("mod") {
-            let span = self.tokens[self.at - 1].span;
+            let offset = self.at - 1usize;
+            let span = self.tokens[offset].span;
+            let generated_at = self.generated_macro_position(offset);
             let name_span = self.token().span;
             let raw = self.token().text.starts_with("r#");
             let name = self.ident()?;
@@ -2279,6 +2281,7 @@ impl Parser {
                 external,
                 public,
                 span: self.finish_span(span),
+                generated_at,
             });
             return Ok(Item::Module(id));
         }
@@ -3589,11 +3592,16 @@ impl Parser {
     }
     fn use_item(&mut self, public: Visibility, start: Span) -> Result<usize, Diagnostic> {
         let first = self.program.uses.len();
-        let span = self.tokens[self.at - 1].span;
+        let offset = self.at - 1usize;
+        let span = self.tokens[offset].span;
+        let generated_at = self.generated_macro_position(offset);
         self.use_tree(String::new(), public, span)?;
         self.expect(";")?;
         let extent = self.finish_span(start);
-        for index in first..self.program.uses.len() { self.program.uses[index].statement = Some(extent); }
+        for index in first..self.program.uses.len() {
+            self.program.uses[index].statement = Some(extent);
+            self.program.uses[index].generated_at = generated_at;
+        }
         Ok(first)
     }
     fn use_tree(
@@ -3628,6 +3636,7 @@ impl Parser {
                 public,
                 span: self.finish_span(span),
                 statement: None,
+                generated_at: None,
             });
             return Ok(());
         }
@@ -3666,6 +3675,7 @@ impl Parser {
             public,
             span: self.finish_span(span),
             statement: None,
+            generated_at: None,
         });
         Ok(())
     }

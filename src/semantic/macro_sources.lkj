@@ -21,8 +21,17 @@ pub(super) fn append_entries(catalog: &mut Catalog, files: &[SourceText], progra
     -> Result<(), String> {
     for (index, definition) in program.macro_definitions.iter().enumerate() {
         let identity = origins::macros::definition_identity(program, index);
-        append(catalog, files, identity.clone(), root_parent(&program.scopes[definition.scope].path),
-            "macro-definition", &definition.name, definition.span, None, "macro_rules".to_string(), true)?;
+        let parent = match definition.generated_at {
+            Some((expansion, _)) => origins::macros::expansion_identity(expansion),
+            None => root_parent(&program.scopes[definition.scope].path),
+        };
+        append(catalog, files, identity.clone(), parent, "macro-definition", &definition.name,
+            definition.span, None, "macro_rules".to_string(), definition.generated_at.is_none())?;
+        if let Some((expansion, _)) = definition.generated_at {
+            generated_projection(catalog, files, program, &identity,
+                origins::Origin { declaration: None, expansion: origins::Expansion::Macro(expansion) },
+                "macro_rules".to_string(), false)?;
+        }
         let item = *catalog.by_identity.get(&identity).unwrap();
         catalog.items[item].references_complete = false;
     }
@@ -90,6 +99,9 @@ pub(super) fn epoch(epoch: &mut Vec<u8>, files: &[SourceText], program: &a::Prog
         calls.insert(value.invocation, index);
         if let Some(parent) = value.parent {
             epoch_edge(&mut edges, index, parent); epoch_edge(&mut edges, parent, index);
+        }
+        if let Some((producer, _)) = program.macro_definitions[value.definition].generated_at {
+            epoch_edge(&mut edges, index, producer); epoch_edge(&mut edges, producer, index);
         }
     }
     let mut aliases = BTreeMap::new();

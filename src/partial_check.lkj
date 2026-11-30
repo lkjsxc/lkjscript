@@ -1903,7 +1903,8 @@ impl<'a> Inspector<'a> {
         };
         let origin = &self.program.macro_expansions[index];
         let definition = &self.program.macro_definitions[origin.definition];
-        if definition.exported || definition.scope != scope || definition.span.file != function.span.file
+        if definition.generated_at.is_some() || definition.exported
+            || definition.scope != scope || definition.span.file != function.span.file
             || self.program.macro_expansions.iter().any(|nested| nested.parent == Some(index)) {
             return Err(self.boundary("macro expansion has external or nested producer dependencies"));
         }
@@ -2396,6 +2397,14 @@ fn same_lexical_scope(original: &a::Program, mut left: usize,
 fn same_use(left: &a::Use, right: &a::Use, original: &a::Program, replayed: &a::Program) -> bool {
     let mut expected = left.clone();
     expected.block = right.block;
+    if let Some((producer, offset)) = left.generated_at {
+        let Some((replayed_producer, replayed_offset)) = right.generated_at else { return false; };
+        if offset != replayed_offset || !same_expansion(original, replayed,
+            &original.macro_expansions[producer], &replayed.macro_expansions[replayed_producer]) {
+            return false;
+        }
+        expected.generated_at = right.generated_at;
+    }
     expected == *right && match (left.block, right.block) {
         (None, None) => true,
         (Some(left), Some(right)) => same_lexical_scope(original, original.scopes.len() + left,
@@ -2540,19 +2549,24 @@ fn replay_expansion_inputs(source: &SourceReport, original: &a::Program, project
     }
     Ok(())
 }
+fn same_expansion(original: &a::Program, projected: &a::Program,
+    old: &a::MacroExpansion, origin: &a::MacroExpansion) -> bool {
+    let call = &original.macro_invocations[old.invocation];
+    let invocation = &projected.macro_invocations[origin.invocation];
+    origin.parent.is_none() && old.parent.is_none() && origin.rule == old.rule
+        && invocation.span == call.span && invocation.name_span == call.name_span
+        && invocation.name == call.name && invocation.destination == call.destination
+        && invocation.scope == call.scope
+        && invocation.position == call.position && invocation.tokens == call.tokens
+        && projected.macro_definitions[origin.definition] == original.macro_definitions[old.definition]
+}
 fn same_expansions(original: &a::Program, projected: &a::Program, expected: &[usize]) -> bool {
     if expected.len() != projected.macro_expansions.len() { return false; }
     for index in expected {
         let old = &original.macro_expansions[*index];
-        let call = &original.macro_invocations[old.invocation];
         let mut matches = 0usize;
         for origin in &projected.macro_expansions {
-            let invocation = &projected.macro_invocations[origin.invocation];
-            if invocation.span == call.span && invocation.name_span == call.name_span
-                && invocation.name == call.name && invocation.destination == call.destination
-                && invocation.position == call.position
-                && invocation.tokens == call.tokens && origin.parent.is_none() && origin.rule == old.rule
-                && projected.macro_definitions[origin.definition] == original.macro_definitions[old.definition] {
+            if same_expansion(original, projected, old, origin) {
                 matches += 1usize;
             }
         }
@@ -2709,6 +2723,9 @@ fn replay(source: &SourceReport, original: &a::Program, selected: &[usize],
     for module in &original.modules {
         if scopes.contains(&module.scope) && !projected.modules.iter().any(|value| value.scope == module.scope) {
             let mut module = module.clone(); module.items.clear(); module.external = false;
+            // This synthetic namespace shell carries its source scope only.
+            // Its producing expansion belongs to the complete program.
+            module.generated_at = None;
             let index = projected.modules.len();
             projected.modules.push(module); projected.items.push(a::Item::Module(index));
         }

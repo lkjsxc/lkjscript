@@ -5,5 +5,5 @@ pub fn probe() -> i64 {
     #[derive(Hash)] enum Key { A = value, B }
     42
 }
-// exact: $SOURCE:5:36: E_NAME unresolved name value
-// diagnostics: 3
+// exact: $SOURCE:5:36: E_NAME a block item cannot capture local value
+// diagnostics: 2

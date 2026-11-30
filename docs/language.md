@@ -2264,7 +2264,8 @@ and `tt` captures preserve that distinction. Metavariable names and fragment
 specifier names normalize, so `$r#x:r#ident` binds the same variable as `$x`.
 Recursion fingerprints, semantic token digests, provenance replay and the unit
 token tape retain the complete token spelling.
-Generated macro definitions remain unsupported and retain wildcard recovery.
+An invalid generated definition rolls back its producing item invocation and
+retains wildcard recovery.
 
 A fragment that cannot begin at the next token lets matching try another arm.
 Once its parse starts, a parse error is fatal. A type or path fragment must end at the
@@ -2533,7 +2534,28 @@ positions reject empty or statement-list output with `E_MACRO_EXPANSION`.
 Expansion walks live syntax depth first, left to right, through one shared normal
 and replay traversal. Captured binders obey ordinary shadowing, block imports
 cover the destination block, and ownership, views and cleanup retain their ordinary
-rules. Local items and generated macro definitions keep their existing refusals.
+rules.
+
+A declarative item invocation can emit private `macro_rules!` definitions in
+its destination module. A definition takes effect at its position in the
+transcribed output. Later output and authored syntax can invoke it, including
+in child modules declared after the definition. Two definitions emitted by one
+expansion shadow in order. If the latest generated definition competes with
+one from outside its expansion, a use outside that expansion reports ambiguity.
+A later authored definition can shadow a generated one.
+
+The outer invocation can forward transparent captures into a definition and use
+a captured dollar token to write the inner matcher's metavariables and
+repetitions. The inner matcher uses ordinary rule validation, hygiene and
+fragment parsing. A malformed inner rule rolls back the producing invocation,
+including preceding definitions and ordinary items in the same output. Replay
+recreates the definition, its output position and each selection from authored
+tokens. A generated `$crate` retains the crate of its keyword token, including
+when a provider supplies that keyword and the consumer supplies the dollar.
+Queries attribute a generated definition to its producing expansion. Partial checking
+requires a complete producer closure before selecting a generated definition.
+Replayed imports compare the exact source expansion and its output offset across
+lexical projections that assign different internal expansion indices.
 
 Pattern invocations expand as exactly one complete pattern, including in match
 arms, `matches!`, let/let-else, if-let, while-let, for loops, and function or
@@ -2568,7 +2590,8 @@ roles, and changes to macro selection or another reference refuse without
 publishing files. Parameter ownership is recorded separately from lexical lookup.
 
 The current fragment set is deliberate. Other fragment kinds, procedural
-macros, block-local or generated macro definitions, selective `macro_use`
+macros, block-local macro definitions, generated macro exports, opaque outer
+captures inside generated definitions, selective `macro_use`
 imports, attributes on invocations, and expansion that discovers external
 source modules have located refusals. Built-in macro names remain reserved.
 Direct macro invocations in type positions remain unsupported. Captured types work in ordinary type positions,

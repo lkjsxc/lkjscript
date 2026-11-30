@@ -44,8 +44,13 @@ fn source_input(program: &Program) -> Result<(), Diagnostic> {
         }
     }
     for module in &program.modules {
-        if module.scope >= program.scopes.len() {
+        if module.scope >= program.scopes.len() || module.generated_at.is_some() {
             return Err(failure(module.span, "macro source module scope is absent"));
+        }
+    }
+    for import in &program.uses {
+        if import.generated_at.is_some() {
+            return Err(failure(import.span, "macro source import has a generated position"));
         }
     }
     crate::resolve::validate_import_scopes(program)
@@ -82,7 +87,8 @@ fn source_input(program: &Program) -> Result<(), Diagnostic> {
         }
     }
     for definition in &program.macro_definitions {
-        if definition.scope >= program.scopes.len() || definition.span.file >= program.files.len()
+        if definition.generated_at.is_some() || definition.scope >= program.scopes.len()
+            || definition.span.file >= program.files.len()
             || definition.name_span.file != definition.span.file
         {
             return Err(failure(definition.span, "macro definition has no source scope"));
@@ -95,7 +101,8 @@ fn source_input(program: &Program) -> Result<(), Diagnostic> {
     }
     for invocation in &program.macro_invocations {
         if invocation.scope >= program.scopes.len() || invocation.span.file >= program.files.len()
-            || invocation.parent.is_some() || invocation.destination != invocation.scope
+            || invocation.parent.is_some() || invocation.output_offset.is_some()
+            || invocation.destination != invocation.scope
             || (matches!(invocation.position, crate::ast::MacroPosition::Statement { .. }) && invocation.block.is_none())
             || invocation.block.is_some_and(|id| id >= program.blocks.len()
                 || program.blocks[id].scope != invocation.destination)

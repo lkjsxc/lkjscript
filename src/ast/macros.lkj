@@ -68,6 +68,7 @@ pub struct MacroDefinition {
     pub body: Vec<MacroToken>,
     pub exported: bool,
     pub local_inner: bool,
+    pub generated_at: Option<(usize, usize)>,
 }
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum MacroPosition { Item, Expression, Pattern, Statement { semicolon: bool, braces: bool } }
@@ -87,6 +88,7 @@ pub struct MacroInvocation {
     pub tokens: Vec<MacroToken>,
     pub self_context: Option<usize>,
     pub parent: Option<usize>,
+    pub output_offset: Option<usize>,
     pub position: MacroPosition,
 }
 #[derive(Clone, PartialEq, Eq)]

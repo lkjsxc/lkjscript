@@ -72,6 +72,22 @@ fn topology(program: &a::Program) -> String {
         word(&mut out, capture.materializations.len()); for value in &capture.materializations { word(&mut out, *value); }
         word(&mut out, capture.type_materializations.len()); for value in &capture.type_materializations { word(&mut out, *value); }
     }
+    if program.macro_definitions.iter().any(|definition| definition.generated_at.is_some()) {
+        bytes(&mut out, b"generated-textual-positions");
+        for definition in &program.macro_definitions {
+            optional(&mut out, definition.generated_at.map(|(expansion, _)| expansion));
+            optional(&mut out, definition.generated_at.map(|(_, offset)| offset));
+        }
+        for call in &program.macro_invocations { optional(&mut out, call.output_offset); }
+        for module in &program.modules {
+            optional(&mut out, module.generated_at.map(|(expansion, _)| expansion));
+            optional(&mut out, module.generated_at.map(|(_, offset)| offset));
+        }
+        for import in &program.uses {
+            optional(&mut out, import.generated_at.map(|(expansion, _)| expansion));
+            optional(&mut out, import.generated_at.map(|(_, offset)| offset));
+        }
+    }
     sha256::hex_digest(&out)
 }
 fn path_target(resolver: &resolve::Resolver<'_>, node: &a::ExprNode, path: &a::Path) -> Option<String> {

@@ -15,6 +15,7 @@ case "$mode:$#" in
             lexical_origins) cases=3 ;;
             statement_origins) cases=18 ;;
             pattern_origins) cases=25 ;;
+            generated_definition_origins) cases=3 ;;
             *) usage ;;
         esac ;;
     *) usage ;;
@@ -417,6 +418,17 @@ raw_rename_binding value r#value
 refuse E_EDIT_REFERENCES
 value 42
 
+cat > "$fixture/project/main.lkj" <<'SOURCE'
+macro_rules! install { () => { macro_rules! read { () => { 42i64 } } }; }
+install!();
+fn main() -> i64 { read!() }
+SOURCE
+publish
+value 42
+query meta 'macro-definition:1:read' > "$fixture/generated-definition-meta"
+grep -Fq 'expansion=macro-rules source-projection=false span=invocation-anchor' "$fixture/generated-definition-meta" \
+    || fail 'generated macro definition lost its producing expansion'
+
 phase contract-build
 prepare_contracts
 "$compiler" build "${contracts[@]}" -o "$fixture/contracts-image" > "$fixture/contracts-out" 2> "$fixture/contracts-error" || { cat "$fixture/contracts-error" >&2; fail 'origin contract build'; }
@@ -424,4 +436,4 @@ phase contracts-native
 "$fixture/contracts-image" >> "$fixture/contracts-out" 2>> "$fixture/contracts-error" || { cat "$fixture/contracts-error" >&2; fail 'origin contract execution'; }
 if [[ $mode == --native ]]; then exit; fi
 run_interpreter
-printf 'ok declarative macro origins: authenticated source/topology and include replay; generated item, field, import, call and strict derive queries; checked authored rename/body edits; projection/reference refusals; template/include epochs; 131 malformed origins; statement positions/splices/roles/rules; pattern aliases/captures/exports/parameters; typed capture queries/edits, structural block ownership and independent return-origin refusal; both engines\n'
+printf 'ok declarative macro origins: authenticated source/topology and include replay; generated item, field, import, call and strict derive queries; checked authored rename/body edits; projection/reference refusals; template/include epochs; 134 malformed origins; statement positions/splices/roles/rules; pattern aliases/captures/exports/parameters; typed capture queries/edits, structural block ownership and independent return-origin refusal; both engines\n'

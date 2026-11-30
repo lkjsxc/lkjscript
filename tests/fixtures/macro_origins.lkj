@@ -636,24 +636,27 @@ fn source() -> i64 { indirect!() }
 macro_rules! builder {
     (($d:tt) $name:ident) => {
         enum $name { Ready }
-        macro_rules! inner { ($value:expr) => { $value }; }
+        macro_rules! inner { ($value:invalid_fragment) => { $value }; }
     };
     ($name:ident) => { builder!(($) $name); };
 }
 builder!(State);
 thread_local! { static UNKNOWN: i64 = 0i64; }
-"#, "generated macro definitions are not supported");
+"#, "supported declarative fragments are expr, ty, block, ident, lifetime, tt, pat, pat_param, path, and literal");
     dollar_refusal(r#"
 macro_rules! builder {
     (($d:tt) $name:ident) => {
         enum $name { Ready }
-        macro_rules! inner { ($d($mut:ident)?) => {}; }
+        macro_rules! inner {
+            ($d($mut:ident)?) => {};
+            ($d value:invalid_fragment) => {};
+        }
     };
     ($name:ident) => { builder!(($) $name); };
 }
 builder!(State);
 thread_local! { static UNKNOWN: i64 = 0i64; }
-"#, "generated macro definitions are not supported");
+"#, "supported declarative fragments are expr, ty, block, ident, lifetime, tt, pat, pat_param, path, and literal");
     assert!(count == 8usize);
     count
 }
@@ -993,8 +996,32 @@ fn source(input: Choice) -> i64 {
     count as i64
 }
 
+fn generated_definition_origins() -> i64 {
+    let (program, inputs) = parsed_fixture(r#"
+macro_rules! install { () => { macro_rules! read { () => { 42i64 } } }; }
+install!();
+fn read_answer() -> i64 { read!() }
+"#);
+    let resolver = resolve::Resolver::new(&program).unwrap();
+    origins::collect(&program, &resolver).unwrap();
+    mounted_replay(&program, &inputs);
+    let generated = program.macro_definitions.iter().position(|definition| definition.name == "read").unwrap();
+    let (producer, offset) = program.macro_definitions[generated].generated_at.unwrap();
+    assert!(program.macro_expansions.iter().any(|expansion| expansion.definition == generated));
+    let mut changed = program.clone();
+    changed.macro_definitions[generated].generated_at = Some((producer, offset + 1usize));
+    let mut count = refused(&changed);
+    let mut removed = program.clone();
+    removed.macro_definitions[generated].generated_at = None;
+    count += refused(&removed);
+    let mut authored = program.clone();
+    authored.macro_input.as_mut().unwrap().macro_definitions[0usize].generated_at = Some((producer, offset));
+    count += unauthenticated(&authored, &inputs);
+    count as i64
+}
+
 fn main() {
     let count = expression_origins() + type_origins() + fragment_token_origins()
-        + lexical_origins() + statement_origins() + pattern_origins();
-    assert!(count == 131i64);
+        + lexical_origins() + statement_origins() + pattern_origins() + generated_definition_origins();
+    assert!(count == 134i64);
 }

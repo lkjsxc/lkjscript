@@ -3289,3 +3289,27 @@ is incomplete (40). All 18 previously tracked `combinator`, `branch`, and
 closures. The full nom root still refuses. Test the string split with ordinary
 checked slicing in a separate reduction and replay the exact affected owners
 before claiming additional unchanged-source admissions.
+
+## Generated macro definitions in Sōzu
+
+Private `macro_rules!` definitions emitted in module item position use the
+ordinary textual lookup and rule validator. The focused matrix checks 120
+native/interpreter routes at inline limits 0 and 64 in both debug modes,
+including eight cross-crate hygiene routes. Rust 2021 opt0/opt3 agrees on 36
+values and 24 located refusals across both debug modes. Stored-seed bootstrap reaches consecutive identical compiler images.
+
+The ten unchanged block-items inputs preserve all 7,352 ordered item
+identities, all 112 prior checked objects and the count of 4,652 ordinary
+records. Ten records are replaced at the existing Sōzu state-machine
+invocation sites. Zero rows newly check.
+
+| Prior first-cause site | Observations | Current first cause |
+| --- | ---: | --- |
+| TCP state machine | 96 | A macro invocation in impl member position |
+| HTTP state machine | 90 | A macro invocation in impl member position |
+| HTTPS state machine | 102 | An opaque outer expression captured into the definition |
+
+The HTTP and TCP branches establish the next first-cause group for ordinary
+impl-member macro expansion. HTTPS captures its `todo!("H2")` override as an
+expression before defining the inner helper. That expression needs defining
+and consuming scope evidence when carried through a generated definition.

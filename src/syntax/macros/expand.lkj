@@ -124,7 +124,7 @@ impl Expander {
         Ok(Some(id))
     }
     fn parse_item(&self, program: &mut Program, call: usize, footprint: &mut Option<Vec<String>>)
-        -> Result<Vec<Item>, Diagnostic> {
+        -> Result<(Vec<Item>, Vec<Vec<matcher::Rule>>), Diagnostic> {
         let invocation = self.invocation(program, call)?;
         if invocation.position != MacroPosition::Item { return Err(error(invocation.span, "E_MACRO_EXPANSION", "macro invocation is not an item")); }
         let (tokens, expansion) = self.begin(program, call, &invocation)?;
@@ -136,6 +136,11 @@ impl Expander {
             }
         }
         let expanded = parsed?;
+        let mut definitions = Vec::new();
+        let first_definition = program.macro_expansions[expansion].start.macro_definitions;
+        for definition in &program.macro_definitions[first_definition..] {
+            definitions.push(matcher::rules(definition)?);
+        }
         let end = crate::ast::macros::inventory(program);
         program.macro_expansions[expansion].end = end;
         for item in &expanded {
@@ -144,7 +149,7 @@ impl Expander {
                     "E_UNSUPPORTED_MACRO", "macro expansion cannot discover an external source module")); }
             }
         }
-        Ok(expanded)
+        Ok((expanded, definitions))
     }
     fn items(&mut self, program: &mut Program, input: Vec<Item>) -> Result<Vec<Item>, Diagnostic> {
         let mut output = Vec::new();
@@ -154,7 +159,8 @@ impl Expander {
                 let saved = self.attempt(program);
                 let mut footprint = None;
                 let parsed = self.parse_item(program, call, &mut footprint);
-                if let Some(items) = self.prepared(program, call, saved, parsed, footprint)? {
+                if let Some((items, definitions)) = self.prepared(program, call, saved, parsed, footprint)? {
+                    for definition in definitions { self.rules.push(definition); }
                     for item in self.items(program, items)? { output.push(item); }
                 } else { output.push(item); }
             } else { self.item_node(program, item)?; output.push(item); }

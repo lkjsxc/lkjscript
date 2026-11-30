@@ -50,6 +50,57 @@ fn before(program: &Program, mut left: Span, right: Span) -> bool {
         left = parent;
     }
 }
+#[derive(Clone, Copy)]
+struct TextSite {
+    span: Span,
+    generated: Option<(usize, usize)>,
+}
+impl TextSite {
+    fn invocation(call: &MacroInvocation) -> Self {
+        Self { span: call.span, generated: call.parent.zip(call.output_offset) }
+    }
+    fn module(module: &Module) -> Self {
+        Self { span: module.span, generated: module.generated_at }
+    }
+    fn definition(definition: &MacroDefinition) -> Self {
+        Self { span: definition.span, generated: definition.generated_at }
+    }
+    fn parent(program: &Program, expansion: usize) -> Self {
+        Self::invocation(&program.macro_invocations[program.macro_expansions[expansion].invocation])
+    }
+    fn ancestry(mut self, program: &Program, positions: &mut Vec<(usize, usize)>) -> Span {
+        while let Some((expansion, offset)) = self.generated {
+            positions.push((expansion, offset));
+            self = Self::parent(program, expansion);
+        }
+        self.span
+    }
+    fn within(mut self, program: &Program, issuer: usize) -> bool {
+        while let Some((expansion, _)) = self.generated {
+            if expansion == issuer { return true; }
+            self = Self::parent(program, expansion);
+        }
+        false
+    }
+}
+fn text_before(program: &Program, left: TextSite, right: TextSite) -> bool {
+    if left.generated.is_none() {
+        return before(program, left.span, right.span);
+    }
+    let mut left_positions = Vec::new();
+    let mut right_positions = Vec::new();
+    let left = left.ancestry(program, &mut left_positions);
+    let right = right.ancestry(program, &mut right_positions);
+    if left.file != right.file || left.start != right.start { return before(program, left, right); }
+    // Output tokens can share one authored anchor. Compare each common
+    // producing expansion's token offsets before looking into its children.
+    while let (Some((left_expansion, left_offset)), Some((right_expansion, right_offset))) =
+        (left_positions.pop(), right_positions.pop()) {
+        if left_expansion != right_expansion { return false; }
+        if left_offset != right_offset { return left_offset < right_offset; }
+    }
+    false
+}
 fn module_index(program: &Program, scope: ModuleId) -> Option<usize> {
     program.modules.iter().position(|module| module.scope == scope)
 }
@@ -60,48 +111,60 @@ fn source_context(program: &Program, file: FileId, mut at: FileId) -> bool {
         at = parent.file;
     }
 }
-fn textual_here(program: &Program, scope: ModuleId, cutoff: Span, name: &str) -> Result<Option<usize>, Diagnostic> {
-    let mut selected: Option<(usize, Span)> = None;
+fn textual_here(program: &Program, scope: ModuleId, cutoff: TextSite, name: &str) -> Result<Option<usize>, Diagnostic> {
+    let mut selected: Option<(usize, TextSite)> = None;
     let mut choices = Vec::new();
     for (id, definition) in program.macro_definitions.iter().enumerate() {
-        if definition.scope == scope && definition.name == name && before(program, definition.span, cutoff) {
+        if definition.scope != scope || definition.name != name { continue; }
+        let site = TextSite::definition(definition);
+        if text_before(program, site, cutoff) {
             choices.push(id);
-            if selected.is_none_or(|(_, position)| before(program, position, definition.span)) {
-                selected = Some((id, definition.span));
+            if selected.is_none_or(|(_, position)| text_before(program, position, site)) {
+                selected = Some((id, site));
             }
         }
     }
     for module in &program.modules {
+        let site = TextSite::module(module);
         if program.scopes[module.scope].parent == Some(scope) && program.macro_use_modules.contains(&module.scope)
-            && before(program, module.span, cutoff) {
+            && text_before(program, site, cutoff) {
             let file = program.loaded_modules.iter().find(|loaded| loaded.scope == module.scope)
                 .map(|loaded| loaded.file).unwrap_or(module.span.file);
             let end = Span { file, start: 18446744073709551615usize, end: 18446744073709551615usize, ..module.span };
+            let end = TextSite { span: end,
+                generated: module.generated_at.map(|(expansion, _)| (expansion, 18446744073709551615usize)) };
             if let Some(id) = textual_here(program, module.scope, end, name)? {
                 choices.push(id);
-                if selected.is_none_or(|(_, position)| before(program, position, module.span)) {
-                    selected = Some((id, module.span));
+                if selected.is_none_or(|(_, position)| text_before(program, position, site)) {
+                    selected = Some((id, site));
                 }
             }
         }
     }
     let Some((selected, _)) = selected else { return Ok(None); };
-    let file = program.macro_definitions[selected].span.file;
+    let definition = &program.macro_definitions[selected];
+    if let Some((issuer, _)) = definition.generated_at {
+        if !cutoff.within(program, issuer) && choices.iter().any(|id| *id != selected
+            && program.macro_definitions[*id].generated_at.is_none_or(|(other, _)| other != issuer)) {
+            return Err(error(cutoff.span, "E_NAME", &format!("ambiguous generated and outer textual macro {name}")));
+        }
+    }
+    let file = definition.span.file;
     // Rust refuses a later macro-expanded definition competing with a less-expanded
     // textual definition outside that expansion; ordinary later authored shadowing stays valid.
     if program.source_includes.iter().any(|included| included.file == file)
-        && !source_context(program, file, cutoff.file)
+        && !source_context(program, file, cutoff.span.file)
         && choices.iter().any(|id| *id != selected && program.macro_definitions[*id].span.file != file) {
-        return Err(error(cutoff, "E_NAME", &format!("ambiguous included and outer textual macro {name}")));
+        return Err(error(cutoff.span, "E_NAME", &format!("ambiguous included and outer textual macro {name}")));
     }
     Ok(Some(selected))
 }
-fn textual(program: &Program, mut scope: ModuleId, mut cutoff: Span, name: &str)
+fn textual(program: &Program, mut scope: ModuleId, mut cutoff: TextSite, name: &str)
     -> Result<Option<(usize, ModuleId)>, Diagnostic> {
     loop {
         if let Some(id) = textual_here(program, scope, cutoff, name)? { return Ok(Some((id, scope))); }
         let Some(parent) = program.scopes[scope].parent else { return Ok(None); };
-        if let Some(index) = module_index(program, scope) { cutoff = program.modules[index].span; }
+        if let Some(index) = module_index(program, scope) { cutoff = TextSite::module(&program.modules[index]); }
         scope = parent;
     }
 }
@@ -240,9 +303,10 @@ impl<'a> Lookup<'a> {
             match self.parent(owner) { Some(parent) => owner = parent, None => return Ok(None) }
         }
     }
-    fn unqualified(&mut self, owner: usize, name: &str, span: Span) -> Result<Option<Binding>, Diagnostic> {
+    fn unqualified(&mut self, owner: usize, name: &str, site: TextSite) -> Result<Option<Binding>, Diagnostic> {
         let module = self.module(owner);
-        let text = textual(self.program, module, span, name)?;
+        let span = site.span;
+        let text = textual(self.program, module, site, name)?;
         // Search inner blocks first. At the textual declaration's own module,
         // textual scope wins before even querying a possibly ambiguous glob set.
         let mut current = owner;
@@ -400,7 +464,8 @@ impl<'a> Lookup<'a> {
             if !visible(self.program, binding.scope, binding.public, scope) { return Ok(None); }
             binding
         } else if macros && !import.path.contains("::") {
-            let Some(binding) = self.unqualified(owner, &import.path, import.span)? else { return Ok(None); };
+            let site = TextSite { span: import.span, generated: import.generated_at };
+            let Some(binding) = self.unqualified(owner, &import.path, site)? else { return Ok(None); };
             binding
         } else {
             let Some(binding) = self.path(owner, &import.path, macros, import.span)? else { return Ok(None); };
@@ -453,7 +518,7 @@ pub(crate) fn imported(program: &Program, index: usize) -> Result<bool, Diagnost
 pub(crate) fn unbound_source_builtin(program: &Program, invocation: &MacroInvocation, name: &str, span: Span) -> bool {
     let mut lookup = Lookup::new(program);
     let owner = lookup.owner(invocation.scope, invocation.block);
-    matches!(lookup.unqualified(owner, name, span), Ok(None))
+    matches!(lookup.unqualified(owner, name, TextSite { span, ..TextSite::invocation(invocation) }), Ok(None))
 }
 pub(crate) fn unbound_include(program: &Program, invocation: &MacroInvocation) -> bool {
     if invocation.name != "include" || invocation.position != MacroPosition::Item { return false; }
@@ -467,7 +532,7 @@ pub(super) fn resolve(program: &Program, invocation: &MacroInvocation) -> Result
     let owner = lookup.owner(invocation.scope, block);
     let qualified = invocation.name.contains("::");
     let binding = if qualified { lookup.path(owner, &invocation.name, true, invocation.span)? }
-        else { lookup.unqualified(owner, &invocation.name, invocation.span)? };
+        else { lookup.unqualified(owner, &invocation.name, TextSite::invocation(invocation))? };
     if let Some(binding) = binding {
         if let Target::Macro(id) = binding.target { return Ok(id); }
     }

@@ -178,7 +178,12 @@ fn macro_recovery_rolls_back_failed_items() {
                 fn broken(value:) {}
             };
         }
-        macro_rules! generated_definition { () => { macro_rules! escaped { () => { 1i64 }; } }; }
+        macro_rules! generated_definition {
+            () => {
+                macro_rules! escaped { () => { 1i64 }; }
+                macro_rules! broken { ($value) => { $value }; }
+            };
+        }
         macro_rules! external { () => { mod hidden_external; }; }
         macro_rules! kept { () => { struct Kept; }; }
         failed!();
@@ -191,7 +196,7 @@ fn macro_recovery_rolls_back_failed_items() {
     let report = source::parse_bundle_report(&input);
     assert_eq!(report.diagnostics.len(), 4usize);
     assert_eq!(blocked_count(&report.blocked, "item"), 4usize);
-    assert!(report.diagnostics.iter().any(|problem| problem.message.contains("generated macro definitions")));
+    assert!(report.diagnostics.iter().any(|problem| problem.message == "expected $name:fragment in matcher"));
     assert!(report.diagnostics.iter().any(|problem| problem.message.contains("external source module")));
     assert_eq!(report.program.files.len(), 1usize);
     assert_eq!(report.program.macro_definitions.len(), 4usize);

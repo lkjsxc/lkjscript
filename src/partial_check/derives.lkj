@@ -436,6 +436,7 @@ pub(super) fn library(source: &SourceReport, original: &a::Program) -> Result<Su
         let root = original.scopes[module.scope].crate_root;
         if original.scopes.get(root).is_none_or(|scope| scope.path != "$std") { continue; }
         let mut copy = module.clone(); copy.items.clear(); copy.external = false;
+        copy.generated_at = None;
         let index = program.modules.len(); program.modules.push(copy); program.items.push(a::Item::Module(index));
     }
     let mut selected = original.items.clone();

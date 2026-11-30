@@ -453,9 +453,9 @@ pub fn probe() -> u64 {
     for value in [item(&mut calls, 1u64), item(&mut calls, 2u64)] { sum += value; }
     calls * 100u64 + sum
 }"#.to_string(), "probe".to_string(), "1203\n".to_string()),
-        ("const-π.lkj".to_string(), r#"// π: edits count bytes and preserve the public function and its attributes.
+        ("parse-π.lkj".to_string(), r#"// π: edits count bytes and preserve the public function and its attributes.
 #[allow(dead_code)]
-pub fn probe() -> i64 { const VALUE: i64 = 7; VALUE }
+pub fn probe() -> i64 { "7".to_string().parse::<i64>().unwrap() }
 "#.to_string(), "probe".to_string(), "7\n".to_string()),
         ("array-edit.lkj".to_string(), include_str!("../tests/diagnostics/array_to_vec.lkj").to_string(), "probe".to_string(), "4\n".to_string()),
         ("string-edit.lkj".to_string(), include_str!("../tests/diagnostics/string_parse.lkj").to_string(), "probe".to_string(), "123\n".to_string()),
@@ -495,6 +495,7 @@ pub fn main(mut world: World) { scenario(&mut world, false); scenario(&mut world
             "split-edit.lkj" => "String.split requires a str receiver",
             "empty-edit.lkj" => "empty array literal [] needs an element type",
             "iteration-edit.lkj" => "owned-array iteration requires an IntoIterator implementation",
+            "parse-π.lkj" => "String.parse requires a str receiver",
             _ => "",
         };
         report.require(
@@ -502,6 +503,12 @@ pub fn main(mut world: World) { scenario(&mut world, false); scenario(&mut world
             format!("diagnostic edit fixture {name} omitted its construct, rule or language reference"),
         );
         let rewritten = diagnostic_edits::apply(&source, &checked.errors, &path(config, &name))?;
+        if name == "parse-π.lkj" {
+            report.require(
+                rewritten.starts_with("// π: edits count bytes and preserve the public function and its attributes.\n#[allow(dead_code)]\npub fn probe() -> i64 {"),
+                "UTF-8 diagnostic rewrite changed the public function prefix".to_string(),
+            );
+        }
         write(directory, &name, rewritten.as_bytes())?;
         if name == "split-custom-count.lkj" {
             // Repair the String receiver without choosing between two count traits.
@@ -526,15 +533,18 @@ pub fn main(mut world: World) { scenario(&mut world, false); scenario(&mut world
             run_value(world, executable, config, report, &name, &entry, &expected)?;
         }
     }
-    let unchanged: Vec<(String, String)> = vec![
-        ("nested-const.lkj".to_string(), r#"mod nested {
+    write(directory, "nested-const.lkj", r#"mod nested {
     pub fn value() -> i64 { const VALUE: i64 = 7; VALUE }
 }
 pub fn probe() -> i64 { nested::value() }
-"#.to_string()),
+"#.as_bytes())?;
+    run_value(world, executable, config, report, "nested-const.lkj", "probe", "7\n")?;
+    write(directory, "shadowed-const.lkj", r#"fn shadowed(VALUE: i64) -> i64 { const VALUE: i64 = 7; VALUE }
+pub fn probe() -> i64 { shadowed(3) }
+"#.as_bytes())?;
+    run_value(world, executable, config, report, "shadowed-const.lkj", "probe", "7\n")?;
+    let unchanged: Vec<(String, String)> = vec![
         ("captured-const.lkj".to_string(), r#"pub fn probe(input: i64) -> i64 { const VALUE: i64 = input; VALUE }
-"#.to_string()),
-        ("shadowed-const.lkj".to_string(), r#"pub fn probe(VALUE: i64) -> i64 { const VALUE: i64 = 7; VALUE }
 "#.to_string()),
         ("array-place.lkj".to_string(), r#"pub fn probe() -> u64 {
     let values = [1u64, 2u64];

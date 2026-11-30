@@ -25,7 +25,8 @@ fn incomplete_recovery(problem: Diagnostic) -> Recovery {
 fn local_selection(program: &Program, report: &ExpansionReport, invocation: &MacroInvocation,
     definition: &MacroDefinition) -> bool {
     if invocation.parent.is_some() || invocation.block.is_some() || invocation.name != definition.name
-        || definition.exported || definition.scope != invocation.scope || invocation.scope != invocation.destination
+        || definition.generated_at.is_some() || definition.exported
+        || definition.scope != invocation.scope || invocation.scope != invocation.destination
         || definition.span.file != invocation.span.file || definition.span.end > invocation.span.start {
         return false;
     }

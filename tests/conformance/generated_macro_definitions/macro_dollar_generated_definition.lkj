@@ -1,5 +1,5 @@
-// expect: reject E_UNSUPPORTED_MACRO
-// witness: {"root":true,"rustAccept":true}
+// expect: value 42
+// witness: {"root":true}
 macro_rules! StateMachineBuilder {
     (($d:tt) $name:ident) => {
         enum $name { Ready }

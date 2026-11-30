@@ -290,6 +290,7 @@ pub struct Use {
     pub public: Visibility,
     pub span: Span,
     pub statement: Option<Span>,
+    pub generated_at: Option<(usize, usize)>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -322,6 +323,7 @@ pub struct Module {
     pub external: bool,
     pub public: Visibility,
     pub span: Span,
+    pub generated_at: Option<(usize, usize)>,
 }
 
 #[derive(Clone, PartialEq, Eq)]

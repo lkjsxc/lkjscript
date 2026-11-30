@@ -458,9 +458,9 @@ fn matches(program: &mut Program, invocation: &MacroInvocation, pattern: &[Macro
     }
     Ok(true)
 }
-fn root_name(program: &Program, definition: &MacroDefinition) -> String {
-    let root = &program.scopes[program.scopes[definition.scope].crate_root].path;
-    if root.is_empty() { "crate".to_string() } else { root.clone() }
+fn root_name(program: &Program, root: ModuleId) -> String {
+    let path = &program.scopes[root].path;
+    if path.is_empty() { "crate".to_string() } else { path.clone() }
 }
 fn projected(token: &MacroToken, invocation: &MacroInvocation, context: usize) -> MacroToken {
     let mut result = token.clone(); result.span = invocation.span; result.context = context; result
@@ -514,7 +514,14 @@ fn transcribe(program: &Program, definition: &MacroDefinition, invocation: &Macr
             }
             let name = identifier_name(&template[at + 1usize].text);
             if name == "crate" {
-                let mut token = projected(&template[at + 1usize], invocation, 0usize); token.text = root_name(program, definition); output.push(token);
+                let keyword = &template[at + 1usize];
+                // A generator can assemble $crate with a captured dollar. The
+                // keyword's source retains its crate even in the consumer's module.
+                let root = if definition.generated_at.is_some() { program.files[keyword.origin.file].crate_root }
+                    else { program.scopes[definition.scope].crate_root };
+                let mut token = projected(keyword, invocation, 0usize);
+                token.text = root_name(program, root);
+                output.push(token);
             } else {
                 let Some(binding) = bindings.iter().find(|binding| binding.name == name) else {
                     // Rust reconstructs an unknown metavariable from its symbol:
@@ -536,7 +543,9 @@ fn transcribe(program: &Program, definition: &MacroDefinition, invocation: &Macr
         } else {
             if definition.local_inner && template[at].kind == 0u8 && at + 1usize < template.len() && symbol(&template[at + 1usize], "!")
                 && (at == 0usize || !symbol(&template[at - 1usize], "::")) {
-                let mut root = projected(&template[at], invocation, 0usize); root.text = root_name(program, definition); output.push(root);
+                let mut root = projected(&template[at], invocation, 0usize);
+                root.text = root_name(program, program.scopes[definition.scope].crate_root);
+                output.push(root);
                 let mut separator = projected(&template[at], invocation, 0usize); separator.kind = 6u8; separator.text = "::".to_string(); output.push(separator);
             }
             output.push(projected(&template[at], invocation, context)); at += 1usize;
