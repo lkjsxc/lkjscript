@@ -92,6 +92,18 @@ for mutation in destructor layout use-after-move bypass-drop partial-payload; do
     grep -Fq -- "$reason" "$work/error" || fail "$mutation owned IR refusal reason"
     owned_refusals=$((owned_refusals + 1))
 done
+bounded_cleanup=$work/reject-owned-cleanup-ceiling.lkjir
+sed 's/^authority @0\/43:1$/& stdout_write/' "$owned_ir" > "$bounded_cleanup"
+cmp -s "$owned_ir" "$bounded_cleanup" && fail 'cleanup ceiling did not change the owned IR'
+status=0
+"$compiler" check "$bounded_cleanup" --no-store > "$work/output" 2> "$work/error" || status=$?
+[[ $status == 1 && ! -s $work/output ]] || fail 'owned cleanup ceiling checker status'
+grep -Fq 'E_CAPABILITY dynamic witness target has capability effects' "$work/error" || fail 'owned cleanup ceiling checker reason'
+status=0
+"$compiler" run "$bounded_cleanup" --unchecked-ir --engine interpreter --no-store \
+    > "$work/output" 2> "$work/error" || status=$?
+[[ $status == 1 && ! -s $work/output ]] || fail 'owned cleanup ceiling unchecked interpreter status'
+grep -Fq 'M_INVALID_IR callable target has a nonempty authority ceiling' "$work/error" || fail 'owned cleanup ceiling unchecked interpreter reason'
 drop_entries=(explicit_drop vector_first_drop vector_second_drop overwrite_drop early_return_drop scope_drop)
 drop_messages=('removed vector payload' 'first remaining vector payload' 'second remaining vector payload' 'overwritten payload' 'early return payload' 'scope payload')
 drop_routes=0
@@ -184,5 +196,5 @@ RUST
 fi
 [[ $exports == 50 && $values == 100 && $refusals == 40 && $exact == 26 && $unchecked == 7 && $owned_refusals == 5 && $drop_routes == 24 ]] || fail 'source/IR/refusal inventory differs'
 elapsed=$(awk -v ns="$(($(date +%s%N)-started))" 'BEGIN {printf "%.3f", ns/1000000000}')
-printf 'ok dyn-trait: %d IR exports, %d native/interpreter IR values, %d refusals (%d exact), 23 direct IR cases, %d owned IR refusals, 7 unchecked interpreter controls, %d drop-order observations, %d optional Rust suites (%s s)\n' \
+printf 'ok dyn-trait: %d IR exports, %d native/interpreter IR values, %d refusals (%d exact), 23 direct IR cases, %d owned IR refusals, 7 unchecked interpreter controls, 2 cleanup ceiling refusals, %d drop-order observations, %d optional Rust suites (%s s)\n' \
     "$exports" "$values" "$refusals" "$exact" "$owned_refusals" "$drop_routes" "$rust" "$elapsed"

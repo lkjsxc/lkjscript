@@ -80,6 +80,9 @@ impl<H: Host> Interpreter<'_, H> {
             if let Some(index) = pending.pop() {
                 if self.pure_targets.contains(&index) || !seen.insert(index) { continue; }
                 let function = self.program.functions.get(index).ok_or_else(|| self.invalid("unknown callable dependency"))?;
+                if function.authority.as_ref().is_some_and(|bound| !bound.operations.is_empty()) {
+                    return Err(self.invalid("callable target has a nonempty authority ceiling"));
+                }
                 for instruction in &function.body {
                     match &instruction.op {
                         Op::Call { function, .. } | Op::Bind { function, .. } => pending.push(*function),

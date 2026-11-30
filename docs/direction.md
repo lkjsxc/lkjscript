@@ -10,8 +10,7 @@ owner's decision. Work on projection operations while that alternative is open.
 ## Semantic boundary
 The lkjscript IR is the identity; the Rust-shaped surface is one producer.
 The frontend is untrusted. The checker independently verifies monomorphic,
-structured IR: ownership, loans, initialization, types and reachable authority.
-Declared function authority ceilings are checked against conservative transitive host operations, charged as stable contracts by callers, carried in authenticated unit interfaces, and retained as checked meaning.
+structured IR: ownership, loans, initialization, types and reachable authority. Declared function authority ceilings are checked against conservative transitive host operations, charged as stable contracts by callers, carried in authenticated unit interfaces, and retained as checked meaning.
 Nothing below the IR knows source-language concepts. Native emission assumes
 only checked IR and the sealed runtime interface. Keep encoding separate.
 The interpreter shares only the IR data module with checker/backend; test imports.

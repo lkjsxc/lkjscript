@@ -1036,8 +1036,9 @@ The erased box moves like any other box. Its destruction runs the concrete
 payload's custom destructor and field cleanup before releasing the allocation.
 Explicit drop, scope exit, replacement and early return use the same cleanup.
 The payload contains no capabilities or views, and its entire cleanup closure
-must be capability-free. `Rc<dyn Trait>` and downcasting remain outside the
-supported forms.
+must be capability-free. Any declared authority ceiling for a witness target
+or cleanup function must be empty. `Rc<dyn Trait>` and downcasting remain
+outside the supported forms.
 
 ## Declared regions and closures
 
