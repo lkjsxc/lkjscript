@@ -26,6 +26,9 @@ borrowed type must satisfy the same parameter-derived return-origin contract.
 Statement macro output splices into source blocks before ordinary elaboration.
 Its locals, loans, temporary lifetimes and cleanup use the existing checked rules;
 positions, splice coordinates and capture roles add no trusted IR operation.
+Implementation member macros likewise produce ordinary source methods,
+associated constants and type definitions. The checker receives the constructor
+instructions and monomorphic calls produced by ordinary lowering.
 
 ## Text and identity
 

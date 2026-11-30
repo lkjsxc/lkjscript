@@ -897,9 +897,20 @@ fn catalog_mode(program: &a::Program, inputs: &[(String, Vec<u8>)], checked: &ir
             target: type_name(program, value.target), trait_name: value.trait_ty.map_or(String::new(), |ty| type_name(program, ty)),
             target_key: source_type_key(program, value.target), trait_key: value.trait_ty.map_or(String::new(), |ty| source_type_key(program, ty)) });
         for associated in &value.associated {
-            append_typed(&mut result, &files, program, format!("{}::type:{}", identity, associated.name), identity.clone(),
+            let member = format!("{}::type:{}", identity, associated.name);
+            append_typed(&mut result, &files, program, member.clone(), identity.clone(),
                 "associated-type", &associated.name, associated.span, associated.value, false)?;
-            append_generics(&mut result, &files, &format!("{}::type:{}", identity, associated.name), &associated.generics)?;
+            if let Some(expansion) = associated.member_expansion {
+                let name = &associated.name;
+                let signature = match associated.value {
+                    Some(ty) => format!("type {name} = {}", type_name(program, ty)),
+                    None => format!("type {name}"),
+                };
+                generated_projection(&mut result, &files, program, &member,
+                    origins::Origin { declaration: None, expansion: origins::Expansion::Macro(expansion) },
+                    signature, false)?;
+            }
+            append_generics(&mut result, &files, &member, &associated.generics)?;
         }
     }
     for value in &program.modules {

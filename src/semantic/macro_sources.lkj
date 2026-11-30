@@ -1,10 +1,18 @@
 //! Macro source declarations and replay-validated expansion projections.
 use super::*;
 
-fn invocation_parent(catalog: &Catalog, program: &a::Program, invocation: &a::MacroInvocation) -> String {
+fn invocation_parent(catalog: &Catalog, program: &a::Program, index: usize, invocation: &a::MacroInvocation) -> String {
     if let Some(parent) = invocation.parent { return origins::macros::expansion_identity(parent); }
     let mut found: Option<(usize, usize)> = None;
     if let Some(input) = &program.macro_input {
+        if invocation.position == a::MacroPosition::ImplMember {
+            for (impl_id, implementation) in input.impls.iter().enumerate() {
+                if implementation.authored.as_ref().is_some_and(|syntax|
+                    syntax.macro_members.iter().any(|member| member.invocation == index)) {
+                    return implementation_identity(program, impl_id);
+                }
+            }
+        }
         for (index, function) in input.functions.iter().enumerate() {
             let span = function.span;
             if span.file == invocation.span.file && span.start <= invocation.span.start && invocation.span.end <= span.end {
@@ -37,7 +45,7 @@ pub(super) fn append_entries(catalog: &mut Catalog, files: &[SourceText], progra
     }
     for (index, invocation) in program.macro_invocations.iter().enumerate() {
         let identity = origins::macros::invocation_identity(index);
-        let parent = invocation_parent(catalog, program, invocation);
+        let parent = invocation_parent(catalog, program, index, invocation);
         append(catalog, files, identity.clone(), parent, "macro-invocation", &invocation.name,
             invocation.span, None, format!("{}!", invocation.name), false)?;
         if let Some(expansion) = invocation.parent {

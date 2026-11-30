@@ -1020,8 +1020,55 @@ fn read_answer() -> i64 { read!() }
     count as i64
 }
 
+fn impl_member_origins() -> i64 {
+    let (program, inputs) = parsed_fixture(r#"
+macro_rules! members {
+    () => { type Item = i64; const EXTRA: i64 = 18; fn read(&self) -> i64 { self.0 } };
+}
+trait Contract { type Item; const EXTRA: i64; fn read(&self) -> i64; }
+struct Value(i64);
+struct Other;
+impl Contract for Value { members!(); }
+impl Other { fn other() -> i64 { 0 } }
+"#);
+    let resolver = resolve::Resolver::new(&program).unwrap();
+    let relation = origins::collect(&program, &resolver).unwrap();
+    mounted_replay(&program, &inputs);
+    let source = program.macro_input.as_ref().unwrap();
+    let owner = &source.impls[0usize];
+    let slot = owner.authored.as_ref().unwrap().macro_members[0usize].clone();
+    assert!(source.macro_invocations[slot.invocation].position == ast::MacroPosition::ImplMember);
+    let expansion = program.impls[0usize].associated[0usize].member_expansion.unwrap();
+    let method = program.impls[0usize].methods[0usize];
+    let constant = program.impls[0usize].constants[0usize];
+    assert!(program.macro_expansions[expansion].invocation == slot.invocation);
+    assert!(relation.macros.items.get(&(0usize, method)).unwrap().expansion == origins::Expansion::Macro(expansion));
+    assert!(relation.macros.items.get(&(8usize, constant)).unwrap().expansion == origins::Expansion::Macro(expansion));
+
+    let mut moved = program.clone();
+    let input = moved.macro_input.as_mut().unwrap();
+    input.impls[0usize].authored.as_mut().unwrap().macro_members.clear();
+    input.impls[1usize].authored.as_mut().unwrap().macro_members.push(slot.clone());
+    let mut count = refused(&moved);
+    let mut out_of_range = program.clone();
+    out_of_range.macro_input.as_mut().unwrap().impls[0usize].authored.as_mut().unwrap()
+        .macro_members[0usize].associated_before = 1usize;
+    count += refused(&out_of_range);
+    let mut missing = program.clone();
+    missing.macro_input.as_mut().unwrap().impls[0usize].authored.as_mut().unwrap().macro_members.clear();
+    count += unauthenticated(&missing, &inputs);
+    let mut type_origin = program.clone();
+    type_origin.impls[0usize].associated[0usize].member_expansion = None;
+    count += refused(&type_origin);
+    let mut item_origin = program.clone();
+    item_origin.macro_expansions[expansion].items.clear();
+    count += refused(&item_origin);
+    count as i64
+}
+
 fn main() {
     let count = expression_origins() + type_origins() + fragment_token_origins()
-        + lexical_origins() + statement_origins() + pattern_origins() + generated_definition_origins();
-    assert!(count == 134i64);
+        + lexical_origins() + statement_origins() + pattern_origins() + generated_definition_origins()
+        + impl_member_origins();
+    assert!(count == 139i64);
 }
