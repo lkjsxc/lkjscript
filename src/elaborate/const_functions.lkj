@@ -34,6 +34,7 @@ impl Compiler<'_> {
         }
         for index in 0usize..self.source.constants.len() {
             let constant = self.source.constants[index].clone();
+            if constant.image_storage { continue; }
             let scope = self.names.scope(&constant.module);
             if constant.owner.is_none() && (scope < self.source.scopes.len()
                 || !all_library && super::library_file(self.source, constant.span.file)) { continue; }
@@ -71,7 +72,7 @@ impl Compiler<'_> {
         None
     }
 
-    fn const_drop_trivial(&mut self, ty: usize) -> bool {
+    pub(super) fn const_drop_trivial(&mut self, ty: usize) -> bool {
         let mut pending = vec![ty];
         let mut seen = BTreeSet::new();
         while let Some(ty) = pending.pop() {

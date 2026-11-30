@@ -446,7 +446,7 @@ impl Observation {
                 }
                 Some(*dst)
             }
-            Op::Text { dst, .. } => Some(*dst),
+            Op::Text { dst, .. } | Op::ImageRef { dst, .. } => Some(*dst),
             _ => None,
         };
         if let Some(dst) = dst {
@@ -832,7 +832,7 @@ impl LocalPass<'_> {
                     | Op::Call { dst, .. }
                     | Op::Bind { dst, .. }
                     | Op::Invoke { dst, .. }
-                    | Op::Text { dst, .. } => Some(*dst),
+                    | Op::Text { dst, .. } | Op::ImageRef { dst, .. } => Some(*dst),
                     Op::Intrinsic { dst, name, args } => {
                         if *name == IntrinsicOp::Replace && state.views.at(function.locals[*dst].ty) {
                             for target in storage(

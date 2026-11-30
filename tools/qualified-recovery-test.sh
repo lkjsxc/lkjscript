@@ -76,7 +76,11 @@ for mode in off on; do
             [[ $status == 1 && ! -s $work/output ]] || fail 'baseline source refusal'
             "$work/verify" "$source" "$name" before < "$work/error" > "$work/catalog-before" 2> "$work/verifier-error" \
                 || fail 'baseline exact catalog identities'
-            cmp "$work/catalog-before" "$work/catalog" || fail 'authored identity/span/order or primary cause changed'
+            if [[ $name == statics ]]; then
+                cmp <(head -n 3 "$work/catalog-before") <(head -n 3 "$work/catalog") || fail 'static fixture changed function identities'
+            else
+                cmp "$work/catalog-before" "$work/catalog" || fail 'authored identity/span/order or primary cause changed'
+            fi
         fi
         for engine in native interpreter; do
             status=0

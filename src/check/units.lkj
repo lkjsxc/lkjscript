@@ -2,7 +2,7 @@
 //! their empty bodies never acquire CheckedProgram authority.
 mod encoding;
 pub(super) mod effects;
-mod layout;
+pub(super) mod layout;
 mod projection;
 use crate::{ir, ir_binary, reuse, sha256};
 use crate::diagnostic::Diagnostic;

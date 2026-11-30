@@ -667,6 +667,12 @@ pub enum Op {
         dst: usize,
         bytes: Vec<u8>,
     },
+    /// Shared loan of a named, immutable image object with a typed initializer.
+    ImageRef {
+        dst: usize,
+        name: String,
+        bytes: Vec<u8>,
+    },
     Int {
         dst: usize,
         value: i64,
@@ -848,6 +854,23 @@ pub struct Program {
 }
 pub struct CheckedProgram {
     pub(crate) program: Program,
+}
+
+/// Read an image initializer word in its target-independent byte order.
+pub(crate) fn image_word(bytes: &[u8], at: &mut usize) -> Option<u64> {
+    if *at > bytes.len() || bytes.len() - *at < 8usize { return None; }
+    let mut word = 0u64;
+    for shift in 0usize..8usize {
+        word |= (bytes[*at + shift] as u64) << (shift * 8usize);
+    }
+    *at += 8usize;
+    Some(word)
+}
+
+pub(crate) fn image_marker(bytes: &[u8], at: &mut usize) -> bool {
+    if *at >= bytes.len() || bytes[*at] != 0u8 { return false; }
+    *at += 1usize;
+    true
 }
 impl CheckedProgram {
     pub fn program(&self) -> &Program {

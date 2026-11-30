@@ -4,8 +4,31 @@ mod io;
 mod diagnostics;
 mod callable;
 mod scalar;
+mod image_data;
 use crate::ir::{self, Op, Place, Program, Projection, TypeKind};
 use std::collections::{BTreeMap, BTreeSet};
+
+pub(crate) fn const_scalar_unary(kind: &TypeKind, op: ir::UnaryOp, low: u64, high: Option<u64>)
+    -> Option<(u64, Option<u64>)> {
+    if let TypeKind::Int { bits: 128, signed } = kind {
+        let value = scalar::wide_unary(*signed, op, scalar::Wide { low, high: high? }).ok()?;
+        Some((value.low, Some(value.high)))
+    } else {
+        Some((scalar::unary(kind, op, low).ok()?, None))
+    }
+}
+
+pub(crate) fn const_scalar_binary(kind: &TypeKind, op: ir::BinaryOp,
+    left: (u64, Option<u64>), right: (u64, Option<u64>)) -> Option<(u64, Option<u64>)> {
+    if let TypeKind::Int { bits: 128, signed } = kind {
+        let left = scalar::Wide { low: left.0, high: left.1? };
+        let right = scalar::Wide { low: right.0, high: right.1? };
+        let value = scalar::wide_binary(*signed, op, left, right).ok()?;
+        Some((value.low, Some(value.high)))
+    } else {
+        Some((scalar::binary(kind, op, left.0, right.0).ok()?, None))
+    }
+}
 
 fn valid_foreign_path(path: &[u8]) -> bool {
     path.len() >= 2 && path[0] == b'/' && path[path.len() - 1] == 0
@@ -523,6 +546,7 @@ struct Interpreter<'a, H: Host> {
     peak_frames: usize,
     flow: Vec<Option<Flow>>,
     texts: BTreeMap<(usize, Vec<u8>), Location>,
+    images: BTreeMap<String, (usize, Vec<u8>, Location)>,
     pure_targets: BTreeSet<usize>,
     site: Site,
     result: Option<Scalar>,
@@ -2200,6 +2224,15 @@ impl<H: Host> Interpreter<'_, H> {
                 let reference = self.borrow(&access, inner, false)?;
                 self.put_local(&frame, dst, reference)?;
             }
+            Op::ImageRef { dst, name, bytes } => {
+                let (inner, mutable) = self.reference_type(self.local(&frame, dst)?.ty)?;
+                if mutable || name.is_empty() {
+                    return Err(self.invalid("image data requires a named shared reference"));
+                }
+                let cell = self.image_object(inner, name, bytes)?;
+                let reference = self.borrow(&image_data::image_access(cell, inner), inner, false)?;
+                self.put_local(&frame, dst, reference)?;
+            }
             Op::Read { dst, place, moving } => {
                 let source = self.resolve(&frame, &place)?;
                 if source.ty != self.local(&frame, dst)?.ty {
@@ -2645,6 +2678,7 @@ fn run_inner<'a, H: Host>(
         peak_frames: 0,
         flow,
         texts: BTreeMap::new(),
+        images: BTreeMap::new(),
         pure_targets: BTreeSet::new(),
         site,
         result: None,
@@ -2938,6 +2972,7 @@ pub(crate) fn assert_reference_reuse() {
         peak_frames: 0,
         flow: Vec::new(),
         texts: BTreeMap::new(),
+        images: BTreeMap::new(),
         pure_targets: BTreeSet::new(),
         site: Site {
             function: 0,

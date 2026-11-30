@@ -68,7 +68,7 @@ impl Uses {
                 self.local(*dst, at); self.local(*callee, at);
                 for arg in args { self.local(*arg, at); }
             }
-            Op::Text { dst, .. } | Op::Int { dst, .. } | Op::Float { dst, .. }
+            Op::Text { dst, .. } | Op::ImageRef { dst, .. } | Op::Int { dst, .. } | Op::Float { dst, .. }
                 | Op::Unit { dst } => self.local(*dst, at),
             Op::Read { dst, place, .. } => { self.local(*dst, at); self.place(place, at); }
             Op::Borrow { dst, place, .. } | Op::SliceBorrow { dst, place, .. } => {
@@ -108,7 +108,7 @@ impl Uses {
 fn destination(op: &Op) -> Option<usize> {
     match op {
         Op::Bind { dst, .. } | Op::Invoke { dst, .. } => Some(*dst),
-        Op::Text { dst, .. } | Op::Int { dst, .. } | Op::Float { dst, .. }
+        Op::Text { dst, .. } | Op::ImageRef { dst, .. } | Op::Int { dst, .. } | Op::Float { dst, .. }
             | Op::Unit { dst } | Op::Read { dst, .. } | Op::Borrow { dst, .. }
             | Op::SliceBorrow { dst, .. } | Op::ViewRange { dst, .. }
             | Op::Array { dst, .. } | Op::Unary { dst, .. } | Op::Binary { dst, .. }
@@ -134,7 +134,7 @@ fn reads(op: &Op, local: usize) -> bool {
     match op {
         Op::Bind { environment, .. } => *environment == local,
         Op::Invoke { callee, args, .. } => *callee == local || args.contains(&local),
-        Op::Text { .. } | Op::Int { .. } | Op::Float { .. } | Op::Unit { .. } => false,
+        Op::Text { .. } | Op::ImageRef { .. } | Op::Int { .. } | Op::Float { .. } | Op::Unit { .. } => false,
         Op::Read { place, .. } | Op::Borrow { place, .. } | Op::SliceBorrow { place, .. }
             | Op::Drop { place } | Op::DropIf { place } | Op::TagTest { place, .. } => place_reads(place, local),
         Op::ViewRange { place, start, end, .. } => place_reads(place, local) || *start == local || *end == local,
@@ -240,6 +240,7 @@ fn place(value: &Place, mapping: &[usize]) -> Place {
 fn remap(op: &Op, mapping: &[usize]) -> Op {
     match op {
         Op::Text { dst, bytes } => Op::Text { dst: mapping[*dst], bytes: bytes.clone() },
+        Op::ImageRef { dst, name, bytes } => Op::ImageRef { dst: mapping[*dst], name: name.clone(), bytes: bytes.clone() },
         Op::Int { dst, value } => Op::Int { dst: mapping[*dst], value: *value },
         Op::Float { dst, bits } => Op::Float { dst: mapping[*dst], bits: *bits },
         Op::Unit { dst } => Op::Unit { dst: mapping[*dst] },

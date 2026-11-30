@@ -224,6 +224,11 @@ pub(super) fn emit(
     literals: &mut BTreeMap<Vec<u8>, Label>,
     cache: &mut Context<'_>,
 ) -> Result<(), Diagnostic> {
+    // Named image data is bound once after code emission, beyond this fragment.
+    if selection.program.functions[index].body.iter()
+        .any(|instruction| matches!(instruction.op, Op::ImageRef { .. })) {
+        return super::emit_function(a, p, selection, index, needed, needed_drops, literals);
+    }
     let key = cache.keys.function(index);
     if let Some(payload) = cache.records.get(cache.namespace, key) {
         if let Some(fragment) = decode(&payload) {

@@ -76,7 +76,7 @@ fn fragment_authored(debug: bool) -> usize {
             3 => "unsafe impl Marker { fn denied() {} }",
             4 => "unsafe trait Guard { fn denied() {} }",
             5 => "pub static SLOT: fn() = sibling;",
-            6 => "pub static SLOT: () = { fn hidden() {} };",
+            6 => "pub static SLOT: fn() = { fn hidden() {} };",
             7 => "unsafe fn malformed(value: ) {}",
             8 => "unsafe fn denied() -> () { () }",
             9 => "#[cfg(all())]\npub unsafe fn denied() {}",
@@ -88,7 +88,7 @@ fn fragment_authored(debug: bool) -> usize {
         let expected = fragment_span(&text, declaration);
         let (marker, code, message) = match shape {
             2 => ("#[doc", "E_UNSUPPORTED", "ordinary statements support only cfg or rustfmt::skip attributes"),
-            5 | 6 | 11 => ("pub static", "E_PARSE", "keyword cannot begin this expression"),
+            5 | 6 | 11 => ("fn()", "E_UNSUPPORTED", "static type requires storage outside immutable image data"),
             _ => ("unsafe", "E_UNSUPPORTED", "unsupported construct: unsafe"),
         };
         let cause = fragment_span(&text, marker);
@@ -100,8 +100,11 @@ fn fragment_authored(debug: bool) -> usize {
         assert_eq!(first.block, Some(0usize));
         assert_eq!(first.kind, "statement");
         assert!(first.namespace);
-        assert_eq!(first.coherence, !matches!(shape, 0usize | 1usize | 8usize | 9usize));
-        assert!(first.names.is_empty());
+        assert_eq!(first.coherence, !matches!(shape, 0usize | 1usize | 5usize | 6usize | 8usize | 9usize));
+        if matches!(shape, 5usize | 6usize | 11usize) {
+            assert_eq!(first.names.len(), 1usize);
+            assert_eq!(first.names[0usize], "SLOT");
+        } else { assert!(first.names.is_empty()); }
         fragment_cause(&first.diagnostic, cause, code, message);
         assert_eq!(report.blocked[0usize].span.end, expected.end);
         assert!(!report.program.functions.iter().any(|f| f.name == "hidden"));
@@ -210,12 +213,10 @@ fn fragment_macros(debug: bool) -> usize {
     for position in 0usize..3usize {
         for shape in 0usize..8usize {
             let text = fragment_macro_text(&fragment_output(shape), "", "", position);
-            let message = if matches!(shape, 2usize | 6usize) { "unsupported construct: static" }
+            let message = if matches!(shape, 2usize | 6usize) { "static type requires storage outside immutable image data" }
                 else if shape == 1usize && position != 0usize { "ordinary statements support only cfg or rustfmt::skip attributes" }
                 else { "unsupported construct: unsafe" };
-            let code = if matches!(shape, 2usize | 6usize) && position != 0usize { "E_PARSE" } else { "E_UNSUPPORTED" };
-            let message = if code == "E_PARSE" { "keyword cannot begin this expression" } else { message };
-            fragment_rollback(&text, "emit!()", "emit!()", position, code, message, debug);
+            fragment_rollback(&text, "emit!()", "emit!()", position, "E_UNSUPPORTED", message, debug);
         }
         for index in 0usize..2usize {
             let capture = if index == 0usize { "tt" } else { "ident" };
@@ -304,7 +305,7 @@ fn fragment_expression_only(debug: bool) -> usize {
         };
         let (marker, code, message) = match shape {
             2 => ("#[doc", "E_UNSUPPORTED", "ordinary statements support only cfg or rustfmt::skip attributes"),
-            3 => ("pub static", "E_PARSE", "keyword cannot begin this expression"),
+            3 => ("fn()", "E_UNSUPPORTED", "static type requires storage outside immutable image data"),
             _ => ("unsafe", "E_UNSUPPORTED", "unsupported construct: unsafe"),
         };
         fragment_cause(&problem, fragment_span(text, marker), code, message);

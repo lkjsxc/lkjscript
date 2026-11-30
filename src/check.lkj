@@ -6,6 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 pub mod units;
 mod io;
+mod image_data;
 pub(crate) mod scoped;
 
 fn error(line: usize, code: &str, message: &str) -> Diagnostic {
@@ -1944,6 +1945,11 @@ fn check_shape(
                 }
             }
         }
+        Op::ImageRef { dst, .. } => {
+            if !matches!(types[ty(*dst)?].kind, TypeKind::Ref { mutable: false, .. }) {
+                return Err(error(line, "E_TYPE", "image reference requires a shared reference"));
+            }
+        }
         Op::Int { dst, value } => match &types[ty(*dst)?].kind {
             TypeKind::Bool if *value == 0 || *value == 1 => {}
             TypeKind::Char
@@ -2724,7 +2730,7 @@ fn check_function_body(
             continue;
         }
         match &instruction.op {
-            Op::Text { dst, .. } => {
+            Op::Text { dst, .. } | Op::ImageRef { dst, .. } => {
                 put(&mut state, *dst, line)?;
                 state.loans.push(Loan {
                     created: site_history(state.site),
@@ -3848,7 +3854,7 @@ fn check_structure(program: &Program) -> Result<(), Diagnostic> {
             ));
         }
     }
-    Ok(())
+    image_data::check(program)
 }
 
 /// Observe a fully validated function's return provenance to refine an

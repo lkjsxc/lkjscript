@@ -557,7 +557,7 @@ fn dollar_refusal(text: &str, message: &str) {
         && failure.diagnostic.message == message).unwrap();
     assert!(failure.namespace && failure.coherence && failure.names.is_empty());
     let opaque = report.recovery.iter().find(|failure|
-        failure.diagnostic.message == "unsupported macro: thread_local!; no visible declarative definition").unwrap();
+        failure.diagnostic.message == "thread-local storage requires an explicit context").unwrap();
     assert!(opaque.namespace && opaque.coherence && opaque.names.is_empty());
 }
 fn dollar_token_origins() -> usize {

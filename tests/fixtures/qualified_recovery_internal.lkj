@@ -38,7 +38,7 @@ fn qualified_module(debug: bool) -> usize {
     let extent = source.recovery[0usize].span;
     assert_eq!((source.blocked[0usize].span.line, source.blocked[0usize].span.column), (3usize, 5usize));
     assert_eq!(source.blocked[0usize].span.end, extent.end);
-    let plain = qualified_source("/// Plain static documentation.\nstatic VALUE: i64 = 42;\n", debug);
+    let plain = qualified_source("/// Plain static documentation.\nstatic VALUE: fn() = missing;\n", debug);
     assert_eq!(plain.recovery[0usize].span, plain.blocked[0usize].span);
     assert_eq!(plain.recovery[0usize].span.line, 2usize);
     assert_eq!(&text[extent.start..extent.end], "/// Retained documentation.\n    #[doc = \"[\"]\n    pub unsafe fn denied() -> i64 { 42 }");

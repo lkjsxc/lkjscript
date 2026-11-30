@@ -919,7 +919,8 @@ fn catalog_mode(program: &a::Program, inputs: &[(String, Vec<u8>)], checked: &ir
         let owner = if let Some(implementation) = implementation { implementation_identity(program, implementation) }
             else if let Some(owner) = constant_owner(program, value) { source_identity(resolve::Namespace::Type, &owner) }
             else { item_parent(program, &resolver, &result.function_ids, &value.module) };
-        let kind = if implementation.is_some() { "associated-constant" } else { "constant" };
+        let kind = if value.image_storage { "static" }
+            else if implementation.is_some() { "associated-constant" } else { "constant" };
         append_typed(&mut result, &files, program, constant_identity(program, index), owner, kind,
             &value.name, value.span, Some(value.ty), true)?;
     }

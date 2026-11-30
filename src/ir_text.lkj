@@ -288,9 +288,11 @@ fn instruction(words: &[String], line: usize) -> Result<Instruction> {
         .parse::<usize>()
         .map_err(|_| error(line, "invalid source column"))?;
     let op = match word(words, 1, line)? {
-        "text" => {
-            exact(words, 4, line)?;
-            let encoded = word(words, 3, line)?.as_bytes();
+        "text" | "image-ref" => {
+            let image = words[1] == "image-ref";
+            let size = if image { 5usize } else { 4usize };
+            exact(words, size, line)?;
+            let encoded = word(words, size - 1usize, line)?.as_bytes();
             if encoded.len() % 2 != 0 {
                 return Err(error(
                     line,
@@ -317,9 +319,11 @@ fn instruction(words: &[String], line: usize) -> Result<Instruction> {
                 }
                 bytes.push(value);
             }
-            Op::Text {
-                dst: number(words, 2, line)?,
-                bytes,
+            let dst = number(words, 2, line)?;
+            if image {
+                Op::ImageRef { dst, name: word(words, 3, line)?.to_string(), bytes }
+            } else {
+                Op::Text { dst, bytes }
             }
         }
         "int" => {
@@ -856,12 +860,16 @@ fn write_instruction(text: &mut String, instruction: &Instruction) {
     if let Some(file) = instruction.file { text.push_str(&format!("{file}/")); }
     text.push_str(&format!("{}:{} ", instruction.line, instruction.column));
     match &instruction.op {
-        Op::Text { dst, bytes } => {
+        Op::Text { dst, bytes } | Op::ImageRef { dst, bytes, .. } => {
             let mut encoded = String::new();
             for byte in bytes {
                 encoded.push_str(&format!("{byte:02x}"));
             }
-            text.push_str(&format!("text {dst} {}", quoted(&encoded)));
+            if let Op::ImageRef { name, .. } = &instruction.op {
+                text.push_str(&format!("image-ref {dst} {} {}", quoted(name), quoted(&encoded)));
+            } else {
+                text.push_str(&format!("text {dst} {}", quoted(&encoded)));
+            }
         }
         Op::Int { dst, value } => text.push_str(&format!("int {dst} {value}")),
         Op::Float { dst, bits } => text.push_str(&format!("float {dst} {bits}")),

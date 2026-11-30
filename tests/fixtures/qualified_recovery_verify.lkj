@@ -9,7 +9,7 @@ fn unit(start: usize, end: usize, line: usize, column: usize, code: &str,
     Unit { start, end, line, column, code: code.to_string(), module: module.to_string(),
         owner: owner.to_string(), owner_start, owner_end }
 }
-fn expected(name: &str) -> (Vec<(usize, usize, usize, String)>, Vec<Unit>, usize) {
+fn expected(name: &str, before: bool) -> (Vec<(usize, usize, usize, String)>, Vec<Unit>, usize) {
     match name {
         "module" => (vec![
             (4usize, 27usize, 96usize, "scope::danger".to_string()),
@@ -43,7 +43,7 @@ fn expected(name: &str) -> (Vec<(usize, usize, usize, String)>, Vec<Unit>, usize
             unit(250, 278, 9, 5, "E_UNSUPPORTED", "scope", "module", 0, 0),
             unit(283, 311, 10, 5, "E_UNSUPPORTED", "scope", "module", 0, 0),
         ], 4usize),
-        "statics" => (vec![
+        "statics" if before => (vec![
             (5usize, 5usize, 157usize, "scope::value".to_string()),
             (9usize, 5usize, 309usize, "scope::caller".to_string()),
             (11usize, 1usize, 342usize, "probe".to_string()),
@@ -53,6 +53,14 @@ fn expected(name: &str) -> (Vec<(usize, usize, usize, String)>, Vec<Unit>, usize
             unit(185, 226, 6, 9, "E_UNSUPPORTED", "scope", "module", 0, 0),
             unit(262, 304, 8, 9, "E_UNSUPPORTED", "scope", "module", 0, 0),
         ], 4usize),
+        "statics" => (vec![
+            (5usize, 5usize, 157usize, "scope::value".to_string()),
+            (9usize, 5usize, 309usize, "scope::caller".to_string()),
+            (11usize, 1usize, 342usize, "probe".to_string()),
+        ], vec![
+            unit(120, 152, 4, 9, "E_UNSUPPORTED", "scope", "module", 0, 0),
+            unit(185, 226, 6, 26, "E_UNSUPPORTED", "scope", "module", 0, 0),
+        ], 2usize),
         "attributes" => (vec![
             (7usize, 12usize, 168usize, "scope::danger".to_string()),
             (8usize, 5usize, 197usize, "scope::caller".to_string()),
@@ -133,7 +141,7 @@ fn main(mut world: World) {
     let report = json::parse(selected.as_bytes()).unwrap();
     let rows = report.get("items").unwrap().as_array().unwrap();
     let tombstones = report.get("tombstones").unwrap().as_array().unwrap();
-    let (expected, units, count) = expected(&name);
+    let (expected, units, count) = expected(&name, before);
     assert_eq!(rows.len(), expected.len());
     assert_eq!(number(&report, "checked"), 1usize);
     assert_eq!(number(&report, "blocked"), expected.len() - 1usize);
@@ -196,7 +204,11 @@ fn main(mut world: World) {
                 let declaration_empty = matches!(name.as_str(), "module" | "nested" | "visibility" | "statics" | "broken_signature")
                     || name == "qualifiers" && unit.code != "E_PARSE";
                 assert!(matches!(failure.get("coherence").unwrap(), Value::Bool(value) if *value == !declaration_empty));
-                assert!(failure.get("names").unwrap().as_array().unwrap().is_empty());
+                let names = failure.get("names").unwrap().as_array().unwrap();
+                if name == "statics" && unit.line == 6usize {
+                    assert_eq!(names.len(), 1usize);
+                    assert_eq!(names[0usize].as_str().unwrap(), "CALLBACK");
+                } else { assert!(names.is_empty()); }
                 let owner = failure.get("owner").unwrap();
                 assert_eq!(text(owner, "kind"), unit.owner);
                 if unit.owner == "module" { assert_eq!(number(owner, "scope"), number(failure, "scope")); }

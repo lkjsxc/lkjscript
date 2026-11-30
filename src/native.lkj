@@ -22,6 +22,7 @@ mod diagnostics;
 mod environment;
 mod intrinsics;
 mod layout;
+mod image_data;
 pub mod semantic;
 mod ownership;
 pub(crate) mod platform;
@@ -1025,6 +1026,11 @@ impl<'a> Body<'a> {
                     self.write_word(*dst, 1, A);
                     self.mark(*dst);
                 }
+            }
+            Op::ImageRef { dst, name, .. } => {
+                let label = self.a.image_label(self.functions[0], name);
+                self.a.address(A, label);
+                self.write(*dst, A);
             }
             Op::Read { dst, place, .. } => {
                 if place.projections.is_empty() {
@@ -2190,6 +2196,7 @@ fn prepare_program(
             }
             a.region_kind(region);
         }
+        image_data::emit(&mut a, meaning, &runtime_layout, runtime_functions[0], true)?;
     }
     if profile.is_some() {
         for (index, function) in program.functions.iter().enumerate() {
@@ -2204,6 +2211,7 @@ fn prepare_program(
             }
         }
     }
+    image_data::emit(&mut a, program, &layout, functions[0], true)?;
     let code_end = a.bytes.len();
     let data_offset = (code_end + 4095) & !4095;
     let mut data = Vec::new();

@@ -341,6 +341,7 @@ pub struct Alias {
 pub struct Constant {
     pub name: String,
     pub module: String,
+    pub image_storage: bool,
     pub owner: Option<TypeId>,
     pub ty: TypeId,
     pub value: ExprId,
