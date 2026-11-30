@@ -23,7 +23,7 @@ fn footprint_control(body: &str, empty: bool, expected: usize, debug: bool) -> u
     1usize
 }
 fn authored_declarations(debug: bool) -> usize {
-    let text = "trait Marker {}\nstruct Other;\nfn denied(_value: &dyn Marker) {\n    trait Hidden { type Probe; fn measure(&self); }\n    impl Other { const VALUE: i64 = 9; fn sibling(&self) {} }\n}";
+    let text = "trait Marker {}\nstruct Other;\nfn denied(_value: *const Marker) {\n    trait Hidden { type Probe; fn measure(&self); }\n    impl Other { const VALUE: i64 = 9; fn sibling(&self) {} }\n}";
     let report = footprint_source(text, debug);
     assert_eq!(report.recovery.len(), 1usize);
     let failure = &report.recovery[0usize];

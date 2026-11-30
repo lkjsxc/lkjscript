@@ -40,6 +40,8 @@ pub enum TypeKind {
     /// Unsized pure borrowed callable. Shared references carry an environment
     /// address and a checked code address; no owned or mutable value exists.
     Function { params: Vec<usize>, result: usize },
+    /// Sealed unsized interface. Only checked references carry its payload/table pair.
+    Dyn { slots: Vec<DynSlot> },
     /// Unsized immutable UTF-8 text; stored values use a shared Ref.
     Str,
     World,
@@ -740,6 +742,10 @@ pub enum Op {
     Bind { dst: usize, function: usize, environment: usize },
     /// Invoke a shared Function reference; the result cannot contain views.
     Invoke { dst: usize, callee: usize, args: Vec<usize> },
+    /// Erase a concrete reference using an independently checked witness.
+    DynBind { dst: usize, witness: usize, source: usize },
+    /// Call one sealed interface slot, with the descriptor as implicit receiver.
+    DynCall { dst: usize, callee: usize, slot: usize, args: Vec<usize> },
     Struct {
         dst: usize,
         fields: Vec<usize>,
@@ -827,6 +833,24 @@ pub enum ReturnSource {
     },
     Static,
 }
+/// Monomorphic method contract. Input zero is the implicit borrowed receiver.
+#[derive(Clone, PartialEq)]
+pub struct DynSlot {
+    pub name: String,
+    pub mutable: bool,
+    pub params: Vec<usize>,
+    pub result: usize,
+    pub return_source: Option<ReturnSource>,
+}
+/// Immutable implementation record; indices are not materializable language values.
+#[derive(Clone, PartialEq)]
+pub struct DynWitness {
+    pub interface: usize,
+    pub payload: usize,
+    pub methods: Vec<usize>,
+    /// Exact registered custom destructor; borrowed objects never dispatch it.
+    pub drop: Option<usize>,
+}
 #[derive(Clone, PartialEq)]
 pub struct Function {
     pub file: usize,
@@ -845,6 +869,7 @@ pub struct Program {
     pub types: Vec<Type>,
     pub functions: Vec<Function>,
     pub destructors: Vec<(usize, usize)>,
+    pub dyn_witnesses: Vec<DynWitness>,
 }
 pub struct CheckedProgram {
     pub(crate) program: Program,

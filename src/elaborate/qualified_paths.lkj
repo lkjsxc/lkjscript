@@ -52,7 +52,7 @@ impl Compiler<'_> {
                 }
                 a::Type::Ref { inner, .. } | a::Type::Slice(inner)
                 | a::Type::Array { inner, .. } => pending.push(*inner),
-                a::Type::Tuple(items) => pending.extend_from_slice(items),
+                a::Type::Tuple(items) | a::Type::Dyn(items) => pending.extend_from_slice(items),
                 a::Type::Function { params, result } => {
                     pending.extend_from_slice(params);
                     pending.push(*result);

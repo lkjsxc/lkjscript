@@ -355,6 +355,7 @@ fn validate_selected(
         sources: super::source_paths(compiler.source), types: std::mem::replace(&mut compiler.types, Vec::new()),
         functions: std::mem::replace(&mut compiler.functions, Vec::new()),
         destructors: std::mem::replace(&mut compiler.destructors, Vec::new()),
+        dyn_witnesses: std::mem::replace(&mut compiler.dyns.witnesses, Vec::new()),
     };
     for problem in crate::check::refine_return_contracts(&mut program, &refinement) {
         problems.push(problem);
@@ -396,6 +397,7 @@ impl Compiler<'_> {
         self.applications = BTreeMap::new();
         self.phantom_spans = BTreeMap::new();
         self.destructors = Vec::new();
+        self.dyns = super::dyn_traits::Catalog::default();
         self.contracts = None;
         self.method_selections = BTreeMap::new();
         self.definition_types = BTreeMap::new();
@@ -1953,4 +1955,12 @@ fn type_parameter_indices(parameters: &[a::GenericParam]) -> Vec<usize> {
         }
     }
     indices
+}
+
+impl Compiler<'_> {
+    pub(super) fn dyn_method_contract(&mut self, called: usize, declaration: usize,
+        method: usize, identity: TraitIdentity, substitutions: BTreeMap<String, usize>) {
+        self.contracts.as_mut().unwrap().methods.insert(called,
+            MethodWitness { declaration, identity, method, substitutions });
+    }
 }

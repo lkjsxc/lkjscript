@@ -43,7 +43,7 @@ sed '/^mod conflict {$/,/^}$/d; /^fn local_conflict()/,/^}$/d; /^fn refusal()/d'
     "$work/cases/import_ambiguity.lkj" > "$work/ambiguity-valid.lkj"
 sed '/^fn after()/,/^}$/d; /^fn sibling()/,/^}$/d; /^fn other()/d; /^fn refusal()/d' \
     "$work/cases/import_nonleak.lkj" > "$work/nonleak-valid.lkj"
-sed 's/dyn Missing/i64/; /^fn probe()/d' "$work/cases/import_poison.lkj" > "$work/poison-valid.lkj"
+sed 's/\*mut Absent/i64/; /^fn probe()/d' "$work/cases/import_poison.lkj" > "$work/poison-valid.lkj"
 cat >> "$work/poison-valid.lkj" <<'EOF'
 mod absent { pub const thing: i64 = 0; }
 fn probe() -> i64 {
@@ -66,7 +66,7 @@ for name in outer_local macro_local type_local enum_glob; do
 done
 sed '/^fn ambiguous()/,/^}/d; /^fn refusal()/d' "$work/cases/import_inner_ambiguity.lkj" > "$work/inner-ambiguity-valid.lkj"
 sed '/^fn refusal()/d' "$work/cases/import_inner_ambiguity.lkj" > "$work/inner-ambiguity-invalid.lkj"
-sed 's/dyn Missing/i64/; /^fn probe()/d' "$work/cases/import_inner_poison.lkj" > "$work/inner-poison-valid.lkj"
+sed 's/\*mut Absent/i64/; /^fn probe()/d' "$work/cases/import_inner_poison.lkj" > "$work/inner-poison-valid.lkj"
 cat >> "$work/inner-poison-valid.lkj" <<'EOF'
 fn probe() -> i64 { if explicit() == 1 && glob() == 1 { 42 } else { 0 } }
 EOF
@@ -225,7 +225,7 @@ if [[ -n $witness ]]; then
                         code=E0659
                         if [[ $name == import_nonleak ]]; then code=E0425; fi
                         if [[ $name == import_poison ]]; then code=E0432; fi
-                        if [[ $name == import_inner_poison ]]; then code=E0405; fi
+                        if [[ $name == import_inner_poison ]]; then code=E0412; fi
                         grep -Fq "error[$code]" "$work/rust-error" || fail "Rust wrong refusal for $name $mode/$level"
                         ;;
                 esac
@@ -243,7 +243,7 @@ if [[ -n $witness ]]; then
             if "$witness" --edition=2021 --crate-name partial_imports -C "debug-assertions=$mode" -C "opt-level=$level" "$work/rust.lkj" -o "$work/rust" > "$work/rust-output" 2> "$work/rust-error"; then
                 fail "Rust accepted isolated poisoned type $mode/$level"
             fi
-            grep -Fq 'error[E0405]' "$work/rust-error" || fail "Rust isolated poison $mode/$level wrong refusal"
+            grep -Fq 'error[E0412]' "$work/rust-error" || fail "Rust isolated poison $mode/$level wrong refusal"
             rust_verdicts=$((rust_verdicts + 1))
         done
     done

@@ -231,7 +231,7 @@ fn verify_poison(tombstones: &[Value], path: &str) {
         assert_eq!(number(cause, "line"), 2usize);
         assert_eq!(number(cause, "column"), 24usize);
         assert_eq!(text(cause, "code"), "E_UNSUPPORTED");
-        assert_eq!(text(cause, "message"), "unsupported construct: dyn");
+        assert_eq!(text(cause, "message"), "unsupported construct: *");
     }
     assert_eq!(count, 3usize);
 }

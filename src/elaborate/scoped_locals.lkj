@@ -155,7 +155,7 @@ impl Builder<'_, '_> {
                         }
                     }
                 }
-                a::Type::Tuple(fields) => {
+                a::Type::Tuple(fields) | a::Type::Dyn(fields) => {
                     for ty in fields {
                         pending.push((*ty, bound));
                     }
@@ -253,7 +253,7 @@ impl Builder<'_, '_> {
                     }
                     pending.extend_from_slice(&path.args);
                 }
-                a::Type::Tuple(fields) => pending.extend_from_slice(fields),
+                a::Type::Tuple(fields) | a::Type::Dyn(fields) => pending.extend_from_slice(fields),
                 a::Type::Slice(inner) | a::Type::Array { inner, .. } => pending.push(*inner),
                 a::Type::Function { params, result } => {
                     pending.extend_from_slice(params);

@@ -15,7 +15,7 @@ fn literal(name: &str, value: i64) -> ir::Function {
         vec![ir::Op::Int { dst: 0, value }, ir::Op::Return { src: 0 }])
 }
 fn program(functions: Vec<ir::Function>) -> ir::Program {
-    ir::Program { sources: Vec::new(), types: ir::primitives(), functions, destructors: Vec::new() }
+    ir::Program { sources: Vec::new(), types: ir::primitives(), functions, dyn_witnesses: Vec::new(), destructors: Vec::new() }
 }
 fn no_imports() -> Vec<Import> { Vec::new() }
 fn identity() -> CheckedUnit {

@@ -81,7 +81,7 @@ fn fixed_region(source: &Program, ty: TypeId, result: bool) -> Option<Span> {
                     if let Some(trait_ty) = qualification.trait_ty { pending.push((trait_ty, true)); }
                 }
             }
-            Type::Tuple(fields) => { for field in fields { pending.push((*field, fixed)); } }
+            Type::Tuple(fields) | Type::Dyn(fields) => { for field in fields { pending.push((*field, fixed)); } }
             Type::Array { inner, .. } | Type::Slice(inner) => pending.push((*inner, fixed)),
             Type::Function { params, result } => {
                 for parameter in params { pending.push((*parameter, true)); }

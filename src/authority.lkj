@@ -359,6 +359,16 @@ pub fn relations(checked: &CheckedProgram) -> Vec<Relations> {
             if !live[position] { continue; }
             match &instruction.op {
                 Op::Call { function, .. } | Op::Bind { function, .. } => enqueue(*function, false, &mut seen, &mut calls),
+                Op::DynBind { witness, .. } => {
+                    for target in &program.dyn_witnesses[*witness].methods { enqueue(*target, false, &mut seen, &mut calls); }
+                }
+                Op::DynCall { callee, slot, .. } => {
+                    if let TypeKind::Ref { inner, .. } = program.types[function.locals[*callee].ty].kind {
+                        for witness in &program.dyn_witnesses {
+                            if witness.interface == inner { enqueue(witness.methods[*slot], false, &mut seen, &mut calls); }
+                        }
+                    }
+                }
                 Op::Intrinsic { name, .. } if effect(*name) =>
                     operation(&mut operations, name.as_str(), instruction.line, instruction.column, false),
                 Op::Drop { place } | Op::DropIf { place } => cleanup(
@@ -395,6 +405,16 @@ pub fn analyze(checked: &CheckedProgram, entry: usize) -> Result<Report, String>
             }
             match &instruction.op {
                 Op::Call { function, .. } | Op::Bind { function, .. } => enqueue(*function, false, &mut seen, &mut pending),
+                Op::DynBind { witness, .. } => {
+                    for target in &program.dyn_witnesses[*witness].methods { enqueue(*target, false, &mut seen, &mut pending); }
+                }
+                Op::DynCall { callee, slot, .. } => {
+                    if let TypeKind::Ref { inner, .. } = program.types[function.locals[*callee].ty].kind {
+                        for witness in &program.dyn_witnesses {
+                            if witness.interface == inner { enqueue(witness.methods[*slot], false, &mut seen, &mut pending); }
+                        }
+                    }
+                }
                 Op::Intrinsic { name, .. } if effect(*name) => operation(
                     &mut operations,
                     name.as_str(),

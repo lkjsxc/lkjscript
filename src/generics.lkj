@@ -9,6 +9,7 @@ mod const_functions;
 pub(crate) use const_functions::const_data_constructor;
 pub(crate) mod const_arguments;
 mod sized_bounds;
+pub(crate) mod dyn_traits;
 pub(crate) use sized_bounds::{parameter_requires_sized, associated_requires_sized};
 mod lifetime_predicates;
 pub(crate) mod trait_regions;
@@ -176,6 +177,7 @@ fn type_term(
             Type::Ref { mutable, .. } => {
                 Term::Named(if *mutable { "&mut" } else { "&" }.to_string(), values)
             }
+            Type::Dyn(_) => Term::Named("$dyn".to_string(), values),
             Type::Slice(_) => Term::Named("[]".to_string(), values),
             Type::Array { len, .. } => {
                 let length = if let Some(value) = crate::generics::const_arguments::literal(len) {
@@ -873,6 +875,7 @@ fn infer(
             }
             Type::Ref { mutable, .. } => if *mutable { "&mut" } else { "&" }.to_string(),
             Type::Tuple(_) => "tuple".to_string(),
+            Type::Dyn(_) => "$dyn".to_string(),
             Type::Slice(_) => "[]".to_string(),
             Type::Array { .. } => continue,
             Type::Function { .. } => "fn".to_string(),
@@ -1495,6 +1498,7 @@ pub fn validate(source: &Program) -> Result<(), Diagnostic> {
         return validate(&crate::resolve::resolve(source)?);
     }
     declarations(source)?;
+    dyn_traits::validate(source)?;
     trait_applications(source)?;
     type_families::validate(source)?;
     const_functions::validate(source)?;
@@ -2172,7 +2176,7 @@ fn trait_requirements(
     if bound == "Sized" {
         let mut children = Vec::new();
         match &ty.kind {
-            TypeKind::Str | TypeKind::Slice { .. } | TypeKind::Function { .. } => return None,
+            TypeKind::Str | TypeKind::Slice { .. } | TypeKind::Function { .. } | TypeKind::Dyn { .. } => return None,
             TypeKind::Array { inner, .. } => children.push(Goal { ty: *inner, bound: goal.bound.clone() }),
             TypeKind::Struct { fields, .. } => {
                 for field in fields { children.push(Goal { ty: field.ty, bound: goal.bound.clone() }); }
@@ -2197,6 +2201,7 @@ fn trait_requirements(
         let mut children = Vec::new();
         match &ty.kind {
             TypeKind::Function { .. }
+            | TypeKind::Dyn { .. }
             | TypeKind::World
             | TypeKind::Arguments
             | TypeKind::Environment
@@ -2266,7 +2271,7 @@ fn trait_requirements(
         let mut structural = true;
         match &ty.kind {
             TypeKind::Unit | TypeKind::Bool | TypeKind::Char | TypeKind::Int { .. } => {}
-            TypeKind::Function { .. } => return None,
+            TypeKind::Function { .. } | TypeKind::Dyn { .. } => return None,
             TypeKind::Str => {
                 if !automatic && !comparison {
                     return None;

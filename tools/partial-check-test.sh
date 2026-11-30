@@ -81,7 +81,7 @@ sed 's/self.end = self.capacity;/println!("unsupported destructor");/' \
     "$work/cases/receiver.lkj" > "$work/receiver-destructor.lkj"
 sed '/fn denied(/d; /fn unresolved(/d' "$work/cases/retained_impl.lkj" > "$work/retained-impl-valid.lkj"
 sed 's/fn unresolved(\&self)/fn reading(\&self)/' "$work/cases/retained_impl.lkj" > "$work/retained-impl-duplicate.lkj"
-sed 's/fn unresolved(\&self)/fn unresolved(\&self, _value: dyn Marker)/' \
+sed 's/fn unresolved(\&self)/fn unresolved(\&self, _value: *const i64)/' \
     "$work/cases/retained_impl.lkj" > "$work/retained-impl-header.lkj"
 sed 's/    fn denied(.*//' "$work/cases/retained_impl.lkj" > "$work/retained-impl-semantic.lkj"
 sed -e 's/, absent::Missing//' -e '/^mod unrelated {$/,/^}$/d' \
@@ -91,9 +91,9 @@ sed '5,7d' "$work/cases/scoped_coherence.lkj" > "$work/scoped-coherence-valid.lk
 sed -n '2,3p' "$work/cases/scalar_size.lkj" > "$work/scalar-size-valid.lkj"
 sed 's/impl Bits<u16> for Ready/impl Bits<u8> for Ready/' \
     "$work/cases/scoped_coherence.lkj" > "$work/scoped-coherence-same.lkj"
-sed 's/dyn Missing) -> bool { false }/dyn Missing) -> bool { opaque!() }/' \
+sed 's/\*mut Absent) -> bool { false }/*mut Absent) -> bool { opaque!() }/' \
     "$work/cases/scoped_coherence.lkj" > "$work/scoped-coherence-opaque.lkj"
-sed 's/impl Bits<u16> for Ready/impl Drop for Ready/; s/fn test(\&self, _value: dyn Missing) -> bool { false }/fn drop(\&mut self, _value: dyn Missing) {}/' \
+sed 's/impl Bits<u16> for Ready/impl Drop for Ready/; s/fn test(\&self, _value: \*mut Absent) -> bool { false }/fn drop(\&mut self, _value: *mut Absent) {}/' \
     "$work/cases/scoped_coherence.lkj" > "$work/scoped-coherence-drop.lkj"
 footprint="$work/cases/macro_footprint.lkj"
 sed "s/ where T: for<'a> Compare<(\&'a \[u8\],)>//; s/{ 42 }/{ receiver::Ready(42u8).exact() as i64 }/" \
@@ -111,9 +111,9 @@ sed '6s/measured/sibling/' "$work/declaration-competing.lkj" > "$work/declaratio
 sed '/^    impl Other/i\    use crate::Wanted as Other;' "$declarations" > "$work/declaration-alias.lkj"
 sed 's/^    impl Other.*/    missing!();/' "$declarations" > "$work/declaration-opaque.lkj"
 sed '6s/{ 0 }/{ 0 + }/' "$declarations" > "$work/declaration-invalid.lkj"
-sed 's/\&dyn Marker/*const i64/' "$declarations" > "$work/declaration-pointer.lkj"
+sed 's/\*const Marker/*const i64/' "$declarations" > "$work/declaration-pointer.lkj"
 sed '/^fn denied/,/^}/d' "$declarations" > "$work/declaration-valid.lkj"
-sed '5s/(_value: \&dyn Marker)/()/; 6s/^    \(.*\)$/    println!("{}", { \1 0 });/' \
+sed '5s/(_value: \*const Marker)/()/; 6s/^    \(.*\)$/    println!("{}", { \1 0 });/' \
     "$work/declaration-competing.lkj" > "$work/declaration-ambient.lkj"
 sed '6s/measured/sibling/' "$work/declaration-ambient.lkj" > "$work/declaration-ambient-sibling.lkj"
 cat > "$work/declaration-trait-distinct.lkj" <<'EOF'
@@ -122,7 +122,7 @@ trait Marker {}
 trait Measured { fn measured(&self) -> i64; }
 trait Other { fn measured(&self) -> i64; }
 impl Measured for Wanted { fn measured(&self) -> i64 { 42 } }
-fn denied(_value: &dyn Marker) {
+fn denied(_value: *const Marker) {
     impl Other for Wanted { fn measured(&self) -> i64 { 0 } }
 }
 fn probe() -> i64 { 42 }
@@ -226,7 +226,7 @@ for mode in on off; do
         "$compiler" run "$work/declaration-distinct.lkj" --library-dir "$library" --debug-assertions "$mode" \
             --engine "$engine" --no-store > "$work/output" 2> "$work/error" || status=$?
         [[ $status == 1 && ! -s $work/output ]] || fail "declaration distinct $mode/$engine admitted a refused root"
-        grep -Fq 'E_UNSUPPORTED unsupported construct: dyn' "$work/error" || fail 'declaration lost the refusal cause'
+        grep -Fq 'E_UNSUPPORTED unsupported construct: *' "$work/error" || fail 'declaration lost the refusal cause'
         refusals=$((refusals + 1))
     done
     for variant in collision nested implementation intervening malformed; do

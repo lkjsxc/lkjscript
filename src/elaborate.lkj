@@ -11,6 +11,7 @@ mod const_functions;
 mod definition_types;
 mod derive_check;
 mod derive_methods;
+mod dyn_traits;
 mod diagnostic_inference;
 mod diagnostic_edits;
 mod floats;
@@ -134,6 +135,7 @@ struct Compiler<'a> {
     applications: BTreeMap<usize, (String, Vec<usize>)>,
     phantom_spans: BTreeMap<usize, a::Span>,
     destructors: Vec<(usize, usize)>,
+    dyns: dyn_traits::Catalog,
     uses: BTreeMap<(a::FileId, String), Vec<usize>>,
     expanded_order: Option<borrow_order::Order>,
     contracts: Option<generic_check::Contracts>,
@@ -173,7 +175,7 @@ fn unsized_local_problem(
         let Some(ty) = types.get(local.ty) else {
             continue;
         };
-        if !matches!(ty.kind, ir::TypeKind::Slice { .. } | ir::TypeKind::Str | ir::TypeKind::Function { .. }) {
+        if !matches!(ty.kind, ir::TypeKind::Slice { .. } | ir::TypeKind::Str | ir::TypeKind::Function { .. } | ir::TypeKind::Dyn { .. }) {
             continue;
         }
         let mut problem = err(
@@ -200,6 +202,8 @@ fn unsized_local_problem(
                 | ir::Op::Call { dst, .. }
                 | ir::Op::Bind { dst, .. }
                 | ir::Op::Invoke { dst, .. }
+                | ir::Op::DynBind { dst, .. }
+                | ir::Op::DynCall { dst, .. }
                 | ir::Op::Struct { dst, .. }
                 | ir::Op::Variant { dst, .. }
                 | ir::Op::Discriminant { dst, .. }
@@ -698,6 +702,7 @@ fn elaborate_definitions(
         sources: source_paths(source), types: c.types,
         functions: c.functions,
         destructors: c.destructors,
+        dyn_witnesses: c.dyns.witnesses,
     };
     for problem in crate::check::refine_return_contracts(&mut program, &refinement) {
         problems.push(problem);
@@ -768,6 +773,7 @@ impl<'a> Compiler<'a> {
             applications: BTreeMap::new(),
             phantom_spans: BTreeMap::new(),
             destructors: Vec::new(),
+            dyns: dyn_traits::Catalog::default(),
             uses: BTreeMap::new(),
             expanded_order: borrow_order::expanded(source),
             contracts: None,
@@ -1084,7 +1090,7 @@ impl Compiler<'_> {
                     }
                     todo.extend_from_slice(&p.args);
                 }
-                a::Type::Tuple(ts) => todo.extend_from_slice(ts),
+                a::Type::Tuple(ts) | a::Type::Dyn(ts) => todo.extend_from_slice(ts),
                 a::Type::Slice(t) | a::Type::Array { inner: t, .. } => todo.push(*t),
                 _ => {}
             }
@@ -1403,6 +1409,7 @@ impl Compiler<'_> {
         Ok(())
     }
     fn register_drop(&mut self, ty: usize) -> Result<()> {
+        if self.destructors.iter().any(|(registered, _)| *registered == ty) { return Ok(()); }
         if !matches!(
             self.types[ty].kind,
             ir::TypeKind::Struct { .. } | ir::TypeKind::Enum { .. }
@@ -1984,7 +1991,8 @@ impl Builder<'_, '_> {
         self.record_carriers(&op);
         match &op {
             ir::Op::Bind { dst, environment, .. } => { self.set_live(*environment, false); self.set_live(*dst, true); }
-            ir::Op::Invoke { dst, callee, args } => {
+            ir::Op::DynBind { dst, source, .. } => { self.set_live(*source, false); self.set_live(*dst, true); }
+            ir::Op::Invoke { dst, callee, args } | ir::Op::DynCall { dst, callee, args, .. } => {
                 self.set_live(*callee, false); for arg in args { self.set_live(*arg, false); }
                 self.set_live(*dst, true);
             }
@@ -2877,6 +2885,7 @@ impl Builder<'_, '_> {
     ) -> Result<(usize, usize)> {
         if let Some(target) = expected {
             if target != value.1 {
+                if let Some(converted) = self.dyn_coercion(value, target, span)? { return Ok(converted); }
                 if let (
                     ir::TypeKind::Ref {
                         inner: want,
@@ -3209,7 +3218,7 @@ impl Builder<'_, '_> {
                     self.place_with_mutability(value, mutable)?
                 } else {
                     let inner = expected.and_then(|t| match self.compiler.types[t].kind {
-                        ir::TypeKind::Ref { inner, .. } => Some(inner),
+                        ir::TypeKind::Ref { inner, .. } if !matches!(self.compiler.types[inner].kind, ir::TypeKind::Dyn { .. }) => Some(inner),
                         _ => None,
                     });
                     let v = self.expr(value, inner)?;
@@ -4675,6 +4684,7 @@ impl Builder<'_, '_> {
         span: a::Span,
     ) -> Result<(usize, usize)> {
         let place = self.addressable(receiver)?;
+        if let Some(result) = self.dyn_method(expression, &place, name, _types, args, span)? { return Ok(result); }
         let mut base = place_type(&self.compiler.types, self.function, &place)
             .ok_or_else(|| err(span, "E_TYPE", "invalid method receiver"))?;
         let mut target = place.clone();
@@ -5600,7 +5610,7 @@ pub(crate) fn assert_reference_capture() {
         compiler.functions[id] = function;
         let program = ir::Program {
             sources: source_paths(&source), types: compiler.types,
-            functions: compiler.functions, destructors: compiler.destructors,
+            functions: compiler.functions, destructors: compiler.destructors, dyn_witnesses: compiler.dyns.witnesses,
         };
         let checked = crate::check::check_all(program).unwrap();
         let encoded = crate::ir_binary::write(checked.program());

@@ -18,7 +18,7 @@ fn raw(locals: &[usize], result: usize, ops: Vec<Op>) -> Program {
     let mut line = 1usize;
     for op in ops { body.push(Instruction { op, file: None, line, column: 1 }); line += 1; }
     Program {
-        sources: Vec::new(), types, destructors: Vec::new(),
+        sources: Vec::new(), types, destructors: Vec::new(), dyn_witnesses: Vec::new(),
         functions: vec![Function { file: 0, name: "probe".to_string(), params: 0, result,
             return_source: None, locals: slots, body, test: false }],
     }

@@ -1,4 +1,4 @@
-type Poison = dyn Missing;
+type Poison = *mut Absent;
 #[derive(Debug, Hash)]
 struct Item { value: Poison }
 fn probe(item: &Item) -> i64 { 42 }

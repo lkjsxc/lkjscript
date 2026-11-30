@@ -61,7 +61,7 @@ impl Compiler<'_> {
                     }
                     pending.push(*inner);
                 }
-                a::Type::Tuple(elements) => pending.extend_from_slice(elements),
+                a::Type::Tuple(elements) | a::Type::Dyn(elements) => pending.extend_from_slice(elements),
                 a::Type::Function { params, result } => {
                     pending.push(*result);
                     pending.extend_from_slice(params);
@@ -202,6 +202,13 @@ impl Compiler<'_> {
                 } => {
                     let node = self.source.types[pattern].clone();
                     match node.kind {
+                        a::Type::Dyn(_) => {
+                            let owner = crate::generics::dyn_traits::owner(self.source, pattern)?;
+                            let expected = self.dyn_interface(owner, node.span)?;
+                            if actual != expected {
+                                if mode != MatchMode::Referent || !self.satisfies_identity(actual, &crate::generics::TraitIdentity::Declared(owner)) { return Ok(false); }
+                            }
+                        }
                         a::Type::Path(path) => {
                             if path.args.is_empty()
                                 && self.names.is_type_parameter(&path, node.span)

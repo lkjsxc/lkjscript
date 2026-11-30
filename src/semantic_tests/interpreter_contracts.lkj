@@ -236,7 +236,7 @@ fn raw(types: Vec<ir::Type>, locals: &[usize], result: usize, ops: Vec<ir::Op>) 
             body,
             test: false,
         }],
-        destructors: Vec::new(),
+        dyn_witnesses: Vec::new(), destructors: Vec::new(),
     }
 }
 fn read(dst: usize, local: usize, moving: bool) -> ir::Op {

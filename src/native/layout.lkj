@@ -195,13 +195,13 @@ impl Layouts {
             TypeKind::Ref { inner, .. } => {
                 if matches!(
                     program.types[inner].kind,
-                    TypeKind::Slice { .. } | TypeKind::Str | TypeKind::Function { .. }
+                    TypeKind::Slice { .. } | TypeKind::Str | TypeKind::Function { .. } | TypeKind::Dyn { .. }
                 ) {
                     value.bytes = 16;
                     value.scalar = false;
                 }
             }
-            TypeKind::Slice { .. } | TypeKind::Str | TypeKind::Function { .. } => {
+            TypeKind::Slice { .. } | TypeKind::Str | TypeKind::Function { .. } | TypeKind::Dyn { .. } => {
                 value.bytes = 16;
                 value.scalar = false;
             }

@@ -1,5 +1,5 @@
 mod refused {
-    pub type Mystery = dyn Missing;
+    pub type Mystery = *mut Absent;
     pub fn good() -> i64 { 4 }
 }
 mod contaminated {

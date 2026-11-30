@@ -414,7 +414,7 @@ fn diagnostic_code(text: &str) -> String {
     let bytes = text.as_bytes();
     let mut at = 0usize;
     while at + 2 < bytes.len() {
-        if bytes[at] == b'E' && bytes[at + 1] == b'_' {
+        if bytes[at] == b'E' && (bytes[at + 1] == b'_' || (bytes[at + 1] >= b'0' && bytes[at + 1] <= b'9')) {
             let begin = at;
             at += 2;
             while at < bytes.len() && ((bytes[at] >= b'A' && bytes[at] <= b'Z') || bytes[at] == b'_' || (bytes[at] >= b'0' && bytes[at] <= b'9')) {

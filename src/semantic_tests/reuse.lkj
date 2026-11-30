@@ -23,7 +23,7 @@ fn small() -> ir::Program {
             ],
         });
     }
-    ir::Program { sources: vec!["reuse-fixture.lkj".to_string()], types: ir::primitives(), functions, destructors: Vec::new() }
+    ir::Program { sources: vec!["reuse-fixture.lkj".to_string()], types: ir::primitives(), functions, dyn_witnesses: Vec::new(), destructors: Vec::new() }
 }
 fn records() -> reuse::Records { reuse::Records::new(&[0x11u8; 32], &[0x22u8; 32]) }
 fn replay(previous: &reuse::Records) -> reuse::Records {

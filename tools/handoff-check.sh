@@ -141,7 +141,9 @@ launch() {
     begin=$(date +%s%N)
     # setsid makes cancellation reach the whole suite; timeout is a generous
     # nontermination watchdog, not the measured ten-minute performance target.
-    setsid timeout --kill-after=10s 600s bash -c '
+    # Full matrix/parser suites can exceed ten minutes on the shared host;
+    # matched baseline/candidate matrix costs agree. Narrower limits remain.
+    setsid timeout --kill-after=10s 1200s bash -c '
         timing=$1
         shift
         begin=$(date +%s%N)
@@ -185,6 +187,7 @@ launch 1 partial-check bash tools/partial-check-test.sh --core-only "$compiler"
 launch 1 trait-default bash tools/trait-default-test.sh "$compiler"
 launch 1 trait-contract timeout --kill-after=10s 300s bash tools/trait-contract-test.sh "$compiler"
 launch 1 trait-regions bash tools/trait-regions-test.sh "$compiler"
+launch 1 dyn-traits timeout --kill-after=10s 270s bash tools/dyn-trait-test.sh "$compiler"
 launch 1 partial-nominal timeout --kill-after=10s 300s bash tools/partial-nominal-test.sh "$compiler"
 launch 1 nominal-derive timeout --kill-after=10s 600s bash tools/nominal-derive-test.sh "$compiler"
 launch 1 census-identity bash tools/census-identity-test.sh "$compiler"

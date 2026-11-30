@@ -81,7 +81,7 @@ pub(super) fn validate(source: &Program) -> Result<(), Diagnostic> {
 
 pub(super) fn definitely_unsized(_source: &Program, terms: &[Term], ty: usize) -> bool {
     let Term::Named(name, _) = &terms[ty] else { return false; };
-    if name == "[]" { return true; }
+    if name == "[]" || name == "$dyn" { return true; }
     name == "$primitive:str"
 }
 
@@ -92,7 +92,7 @@ pub(super) fn symbolic_goal(source: &Program, terms: &[Term], ty: usize, bound: 
         if known.iter().any(|(given, constraint)| equivalent(terms, ty, *given)
             && matches!(&terms[*constraint], Term::Named(name, arguments) if name == "Sized" && arguments.is_empty())) { continue; }
         let Term::Named(name, children) = &terms[ty] else { return false; };
-        if name == "str" || name == "$primitive:str" || name == "[]" { return false; }
+        if name == "str" || name == "$primitive:str" || name == "[]" || name == "$dyn" { return false; }
         if name == "$array" {
             if children.len() != 2usize { return false; }
             pending.push(children[0]);

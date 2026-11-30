@@ -45,6 +45,7 @@ impl Keys {
             types: program.types.clone(),
             functions: signatures,
             destructors: program.destructors.clone(),
+            dyn_witnesses: program.dyn_witnesses.clone(),
         };
         let encoded = ir_binary::write(&shape);
         let mut hash = sha256::Sha256::new();
@@ -89,6 +90,7 @@ impl Keys {
 /// inputs and explicit callee contracts, never another function's body.
 pub(crate) fn same_check_graph(left: &ir::Program, right: &ir::Program) -> bool {
     if left.sources != right.sources || left.types != right.types || left.destructors != right.destructors
+        || left.dyn_witnesses != right.dyn_witnesses
         || left.functions.len() != right.functions.len() {
         return false;
     }

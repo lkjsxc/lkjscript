@@ -402,7 +402,7 @@ fn independent_ir_body_errors_never_construct_checked_program_authority() {
             uninitialized_function("first", 0, 7),
             uninitialized_function("second", 1, 9),
         ],
-        destructors: Vec::new(),
+        dyn_witnesses: Vec::new(), destructors: Vec::new(),
     };
     let errors = match check::check_all(program.clone()) {
         Ok(_) => panic!("invalid IR bodies accepted"),
@@ -426,7 +426,7 @@ fn malformed_ir_structure_blocks_all_body_checks() {
     let program = ir::Program {
         sources: Vec::new(), types: ir::primitives(),
         functions: vec![first, uninitialized_function("blocked", 1, 9)],
-        destructors: Vec::new(),
+        dyn_witnesses: Vec::new(), destructors: Vec::new(),
     };
     let errors = match check::check_all(program) {
         Ok(_) => panic!("invalid common structure accepted"),

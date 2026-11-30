@@ -80,6 +80,8 @@ pub enum Type {
         lifetime: String,
         inner: TypeId,
     },
+    /// A sealed borrowed trait interface; bounds retain their authored source identities.
+    Dyn(Vec<TypeId>),
     Slice(TypeId),
     Array {
         inner: TypeId,

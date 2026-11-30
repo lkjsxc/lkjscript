@@ -36,7 +36,7 @@ impl Compiler<'_> {
                     }
                     pending.push(*inner);
                 }
-                a::Type::Tuple(fields) => pending.extend_from_slice(fields),
+                a::Type::Tuple(fields) | a::Type::Dyn(fields) => pending.extend_from_slice(fields),
                 a::Type::Array { inner, .. } | a::Type::Slice(inner) => pending.push(*inner),
                 _ => {}
             }
@@ -132,7 +132,7 @@ impl Compiler<'_> {
                     }
                     pending.push(inner);
                 }
-                a::Type::Tuple(fields) => pending.extend_from_slice(fields),
+                a::Type::Tuple(fields) | a::Type::Dyn(fields) => pending.extend_from_slice(fields),
                 a::Type::Array { inner, .. } | a::Type::Slice(inner) => pending.push(*inner),
                 // Function signatures and opaque/nominal applications are not
                 // unconditional well-formedness assumptions for their arguments.

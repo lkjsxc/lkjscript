@@ -47,6 +47,11 @@ impl DefinitionTypes {
         let result = match shape {
             Shape::Atom(name) | Shape::ConstantRigid(name) => name,
             Shape::Constant(value) => format!("{value}"),
+            Shape::Dyn(owner) => {
+                let declaration = source.declarations.iter().position(|item|
+                    matches!(item.item, a::Item::Trait(index) if index == owner))?;
+                format!("dyn {}", declaration_name(source, declaration))
+            }
             Shape::Rigid(name) => {
                 let mut written = name.clone();
                 for ty in source.impl_traits.keys() {

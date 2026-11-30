@@ -564,7 +564,7 @@ pub(crate) fn check(
                     calls.insert(target.source);
                     pending.push(*called);
                 }
-                ir::Op::Bind { .. } | ir::Op::Invoke { .. } =>
+                ir::Op::Bind { .. } | ir::Op::Invoke { .. } | ir::Op::DynBind { .. } | ir::Op::DynCall { .. } =>
                     return Err(refusal(site, "container dependency has a callable or dynamic invocation")),
                 ir::Op::Intrinsic { name, .. } => {
                     if !matches!(*name, ir::IntrinsicOp::Cast | ir::IntrinsicOp::StrAsBytes

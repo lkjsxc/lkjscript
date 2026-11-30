@@ -601,7 +601,7 @@ impl<'a> Body<'a> {
                     };
                     if matches!(
                         self.program.types[inner].kind,
-                        TypeKind::Slice { .. } | TypeKind::Str | TypeKind::Function { .. }
+                        TypeKind::Slice { .. } | TypeKind::Str | TypeKind::Function { .. } | TypeKind::Dyn { .. }
                     ) {
                         self.a.load(R11, R10, 8);
                     }
@@ -651,7 +651,7 @@ impl<'a> Body<'a> {
         }
         if matches!(
             self.program.types[ty].kind,
-            TypeKind::Slice { .. } | TypeKind::Str | TypeKind::Function { .. }
+            TypeKind::Slice { .. } | TypeKind::Str | TypeKind::Function { .. } | TypeKind::Dyn { .. }
         ) {
             self.a.store(BP, self.scratch[7], R11);
         }
@@ -662,8 +662,8 @@ impl<'a> Body<'a> {
     }
     fn consume_inputs(&mut self, op: &Op) {
         match op {
-            Op::Bind { environment, .. } => self.ownership.change(self.a, &Place::local(*environment), false),
-            Op::Invoke { callee, args, .. } => {
+            Op::Bind { environment, .. } | Op::DynBind { source: environment, .. } => self.ownership.change(self.a, &Place::local(*environment), false),
+            Op::Invoke { callee, args, .. } | Op::DynCall { callee, args, .. } => {
                 self.ownership.change(self.a, &Place::local(*callee), false);
                 for arg in args { self.ownership.change(self.a, &Place::local(*arg), false); }
             }
@@ -702,7 +702,7 @@ impl<'a> Body<'a> {
             _ => {}
         }
     }
-    fn invoke(&mut self, dst: usize, callee: usize, args: &[usize]) -> Result<(), Diagnostic> {
+    fn invoke(&mut self, dst: usize, callee: usize, args: &[usize], slot: Option<usize>) -> Result<(), Diagnostic> {
         let aggregate_result = !self.layout.storage(self.ty(dst)).scalar;
         let hidden = if aggregate_result { 1usize } else { 0usize };
         let words = args.len() + hidden + 1usize;
@@ -738,6 +738,17 @@ impl<'a> Body<'a> {
             }
         }
         self.read_word(callee, 1, R11);
+        if let Some(slot) = slot {
+            let offset = slot.checked_add(1usize).and_then(|value| value.checked_mul(4usize))
+                .ok_or_else(|| self.problem("dynamic witness slot exceeds native representation"))?;
+            if offset > 2147483647usize {
+                return Err(self.problem("dynamic witness slot exceeds native displacement representation"));
+            }
+            self.a.lea(R11, R11, offset as i64);
+            self.a.load_width(A, R11, 0, 4, true);
+            self.a.lea(R11, R11, 4);
+            self.a.rr(0x01, R11, A, true);
+        }
         self.a.call_register(R11);
         if stack_bytes != 0u64 {
             self.a.immediate(R11, stack_bytes);
@@ -983,7 +994,7 @@ impl<'a> Body<'a> {
         self.a
             .location(self.site.file, self.site.line, self.site.column);
         let call_kind = match instruction.op {
-            Op::Call { .. } | Op::Invoke { .. } => Some(self.a.scope_kind(KIND_ARGUMENT)),
+            Op::Call { .. } | Op::Invoke { .. } | Op::DynCall { .. } => Some(self.a.scope_kind(KIND_ARGUMENT)),
             Op::Return { .. } => Some(self.a.scope_kind(KIND_RETURN)),
             _ => None,
         };
@@ -1052,7 +1063,7 @@ impl<'a> Body<'a> {
                 let ty = self.place_address(place, A)?;
                 if matches!(
                     self.program.types[ty].kind,
-                    TypeKind::Slice { .. } | TypeKind::Str | TypeKind::Function { .. }
+                    TypeKind::Slice { .. } | TypeKind::Str | TypeKind::Function { .. } | TypeKind::Dyn { .. }
                 ) {
                     self.write_word(*dst, 0, A);
                     self.a.load(A, BP, self.scratch[7]);
@@ -1115,7 +1126,34 @@ impl<'a> Body<'a> {
                 self.needed[*function] = true;
                 self.mark(*dst);
             }
-            Op::Invoke { dst, callee, args } => self.invoke(*dst, *callee, args)?,
+            Op::Invoke { dst, callee, args } => self.invoke(*dst, *callee, args, None)?,
+            Op::DynBind { dst, witness, source } => {
+                let declaration = &self.program.dyn_witnesses[*witness];
+                let table = self.a.label();
+                let after = self.a.label();
+                // Tables belong to the immutable RX image, not the writable
+                // literal pool. Local relative labels also survive cached code.
+                self.a.jump(after);
+                while self.a.bytes.len() % 4usize != 0usize { self.a.bytes.push(0u8); }
+                self.a.bind(table);
+                if let Some(drop) = declaration.drop {
+                    self.a.relative_entry(self.functions[drop]);
+                    self.needed[drop] = true;
+                } else {
+                    self.a.bytes.extend_from_slice(&[0u8, 0u8, 0u8, 0u8]);
+                }
+                for method in &declaration.methods {
+                    self.a.relative_entry(self.functions[*method]);
+                    self.needed[*method] = true;
+                }
+                self.a.bind(after);
+                self.read(*source, A);
+                self.write_word(*dst, 0, A);
+                self.a.address(C, table);
+                self.write_word(*dst, 1, C);
+                self.mark(*dst);
+            }
+            Op::DynCall { dst, callee, slot, args } => self.invoke(*dst, *callee, args, Some(*slot))?,
             Op::Call {
                 dst,
                 function,

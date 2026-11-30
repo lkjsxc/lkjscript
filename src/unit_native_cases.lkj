@@ -10,7 +10,7 @@ fn function(name: &str, locals: Vec<ir::Local>, ops: Vec<ir::Op>) -> ir::Functio
 }
 fn provider(value: i64, trapping: bool) -> CheckedUnit {
     let mut program = ir::Program { sources: vec!["numbers.lkj".to_string()], types: ir::primitives(),
-        functions: Vec::new(), destructors: Vec::new() };
+        functions: Vec::new(), dyn_witnesses: Vec::new(), destructors: Vec::new() };
     program.functions.push(function("numbers::value", vec![local("result", ir::I64)],
         vec![ir::Op::Call { dst: 0usize, function: 1usize, args: Vec::new() }, ir::Op::Return { src: 0usize }]));
     let ops = if trapping { vec![ir::Op::Trap { message: "zeta custom failure".to_string() }] }
@@ -230,7 +230,7 @@ fn buffered_extents(world: &mut World, runtime: &native::units::Context<'_>) -> 
     let mut name = "numbers::value".to_string();
     for _ in 0usize..65560usize { name.push('x'); }
     let mut program = ir::Program { sources: vec!["numbers.lkj".to_string()], types: ir::primitives(),
-        functions: Vec::new(), destructors: Vec::new() };
+        functions: Vec::new(), dyn_witnesses: Vec::new(), destructors: Vec::new() };
     program.functions.push(function(&name, vec![local("result", ir::I64)],
         vec![ir::Op::Int { dst: 0usize, value: 41i64 }, ir::Op::Return { src: 0usize }]));
     for index in 0usize..1600usize {
@@ -414,7 +414,7 @@ fn same_name_unit(name: &str, value: i64) -> CheckedUnit {
     let program = ir::Program { sources: vec![format!("{name}.lkj")], types: ir::primitives(),
         functions: vec![function("shared::value", vec![local("result", ir::I64)],
             vec![ir::Op::Int { dst: 0usize, value }, ir::Op::Return { src: 0usize }])],
-        destructors: Vec::new() };
+        dyn_witnesses: Vec::new(), destructors: Vec::new() };
     let imports: Vec<Import> = Vec::new();
     check::units::check_unit(name, name, program, &imports).unwrap()
 }
@@ -714,7 +714,7 @@ fn first_used_record_binding(world: &mut World, runtime: &native::units::Context
                 vec![ir::Op::Int { dst: 0usize, value: 10i64 }, ir::Op::Return { src: 0usize }]),
             function("numbers::second", vec![local("result", ir::I64)],
                 vec![ir::Op::Int { dst: 0usize, value: 32i64 }, ir::Op::Return { src: 0usize }])],
-        destructors: Vec::new() };
+        dyn_witnesses: Vec::new(), destructors: Vec::new() };
     let imports: Vec<Import> = Vec::new();
     let provider = check::units::check_unit("numbers", "two-imported-targets", program, &imports).unwrap();
     let mut program = provider.interface().program().clone();
@@ -776,7 +776,7 @@ fn streamed_table_images(world: &mut World, runtime: &native::units::Context<'_>
     let mut program = ir::Program {
         sources: vec!["same.lkj".to_string(), "same.lkj".to_string(), "ordinary.lkj".to_string(),
             "雪\n\"quoted\".lkj".to_string(), long_path],
-        types: ir::primitives(), functions: Vec::new(), destructors: Vec::new(),
+        types: ir::primitives(), functions: Vec::new(), dyn_witnesses: Vec::new(), destructors: Vec::new(),
     };
     program.functions.push(function("tables::main", vec![local("result", ir::I64)],
         vec![ir::Op::Int { dst: 0usize, value: 42i64 }, ir::Op::Return { src: 0usize }]));

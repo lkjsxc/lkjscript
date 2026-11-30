@@ -3,6 +3,7 @@
 mod io;
 mod diagnostics;
 mod callable;
+mod dyn_objects;
 mod scalar;
 use crate::ir::{self, Op, Place, Program, Projection, TypeKind};
 use std::collections::{BTreeMap, BTreeSet};
@@ -390,6 +391,7 @@ struct SequenceExtent {
 #[derive(Clone)]
 struct Reference {
     callable: Option<usize>,
+    witness: Option<usize>,
     extent: Option<SequenceExtent>,
     target: Location,
     identity: u64,
@@ -465,6 +467,7 @@ struct Loan {
 #[derive(Clone)]
 struct Access {
     callable: Option<usize>,
+    witness: Option<usize>,
     extent: Option<SequenceExtent>,
     cell: Location,
     ty: usize,
@@ -770,8 +773,12 @@ impl<H: Host> Interpreter<'_, H> {
         let is_callable = matches!(self.kind(reference.referent)?, TypeKind::Function { .. });
         if is_callable != reference.callable.is_some() { return Err(self.invalid("callable metadata differs from its referent")); }
         if is_callable { self.callable_target(reference)?; }
+        let is_dyn = matches!(self.kind(reference.referent)?, TypeKind::Dyn { .. });
+        if is_dyn != reference.witness.is_some() { return Err(self.invalid("dynamic witness metadata differs from its referent")); }
+        if is_dyn { self.dyn_reference(reference)?; }
         let access = Access {
             callable: reference.callable,
+            witness: reference.witness,
             extent: reference.extent,
             cell: reference.target,
             ty: reference.referent,
@@ -791,6 +798,9 @@ impl<H: Host> Interpreter<'_, H> {
     ) -> Result<Value, RunError> {
         if access.callable.is_some() && (mutable || referent != access.ty) {
             return Err(self.invalid("callable reborrow must preserve its shared signature"));
+        }
+        if access.witness.is_some() && referent != access.ty {
+            return Err(self.invalid("dynamic reborrow must preserve its interface"));
         }
         if mutable && !access.writable {
             return Err(self.error(
@@ -836,6 +846,7 @@ impl<H: Host> Interpreter<'_, H> {
         );
         Ok(Value::Reference(Reference {
             callable: access.callable,
+            witness: access.witness,
             extent,
             target: access.cell,
             identity,
@@ -920,6 +931,7 @@ impl<H: Host> Interpreter<'_, H> {
         let declaration = &self.program.functions[frame.function].locals[local];
         Ok(Access {
             callable: None,
+            witness: None,
             extent: None,
             cell,
             ty: declaration.ty,
@@ -952,6 +964,7 @@ impl<H: Host> Interpreter<'_, H> {
                         access.cell = next.cell;
                         access.extent = next.extent;
                         access.callable = next.callable;
+                        access.witness = next.witness;
                         access.ty = *inner;
                     }
                     (TypeKind::Box { inner }, Value::Box(child)) => {
@@ -1608,6 +1621,7 @@ impl<H: Host> Interpreter<'_, H> {
             self.push_work(Work::Drop(DropWork {
                 access: Access {
                     callable: None,
+                    witness: None,
                     extent: None,
                     cell: child,
                     ty,
@@ -1666,6 +1680,7 @@ impl<H: Host> Interpreter<'_, H> {
         for element in elements {
             let element_access = Access {
                 callable: None,
+                witness: None,
                 extent: None,
                 cell: *element,
                 ty: ir::U8,
@@ -2191,6 +2206,7 @@ impl<H: Host> Interpreter<'_, H> {
                 };
                 let access = Access {
                     callable: None,
+                    witness: None,
                     extent: None,
                     cell,
                     ty: inner,
@@ -2391,13 +2407,59 @@ impl<H: Host> Interpreter<'_, H> {
                 };
                 self.put_local(&frame, dst, value)?;
             }
+            Op::DynBind { dst, witness, source } => {
+                let (interface, mutable) = self.reference_type(self.local(&frame, dst)?.ty)?;
+                let declaration = self.program.dyn_witnesses.get(witness)
+                    .ok_or_else(|| self.invalid("dynamic binding has an unknown witness"))?;
+                let payload = declaration.payload;
+                if declaration.interface != interface || !matches!(self.kind(interface)?, TypeKind::Dyn { .. }) {
+                    return Err(self.invalid("dynamic binding witness belongs to another interface"));
+                }
+                let (source_ty, source_mutable) = self.reference_type(self.local(&frame, source)?.ty)?;
+                if source_ty != payload || source_mutable != mutable {
+                    return Err(self.invalid("dynamic binding source differs from its payload or receiver mode"));
+                }
+                let Value::Reference(mut reference) = self.take_local(&frame, source)?.1 else {
+                    return Err(self.invalid("dynamic binding source is not a reference"));
+                };
+                self.reference_access(&reference)?;
+                if reference.callable.is_some() || reference.witness.is_some() || reference.extent.is_some() {
+                    return Err(self.invalid("dynamic binding requires a thin concrete reference"));
+                }
+                reference.referent = interface;
+                reference.witness = Some(witness);
+                self.dyn_reference(&reference)?;
+                self.put_local(&frame, dst, Value::Reference(reference))?;
+            }
+            Op::DynCall { dst, callee, slot, args } => {
+                let Value::Reference(mut reference) = self.take_local(&frame, callee)?.1 else {
+                    return Err(self.invalid("dynamic invocation target is not a reference"));
+                };
+                self.reference_access(&reference)?;
+                let function = self.dyn_target(&reference, slot)?;
+                let declaration = &self.program.functions[function];
+                if declaration.result != self.local(&frame, dst)?.ty || declaration.params != args.len() + 1usize {
+                    return Err(self.invalid("dynamic invocation signature differs"));
+                }
+                let receiver_ty = declaration.locals[0].ty;
+                let (payload, mutable) = self.reference_type(receiver_ty)?;
+                if mutable != reference.mutable { return Err(self.invalid("dynamic invocation receiver mode differs")); }
+                reference.referent = payload;
+                reference.witness = None;
+                let mut values = vec![(receiver_ty, Value::Reference(reference))];
+                for arg in args { values.push(self.take_local(&frame, arg)?); }
+                let destination = self.local(&frame, dst)?.cell;
+                self.push_work(Work::Frame(frame))?;
+                self.push_frame(function, values, ReturnTo::Cell(destination))?;
+                return Ok(());
+            }
             Op::Bind { dst, function, environment } => {
                 let (signature, mutable) = self.reference_type(self.local(&frame, dst)?.ty)?;
                 if mutable || !matches!(self.kind(signature)?, TypeKind::Function { .. }) {
                     return Err(self.invalid("binding destination is not a shared callable"));
                 }
                 let (environment_ty, environment_mutable) = self.reference_type(self.local(&frame, environment)?.ty)?;
-                if environment_mutable || matches!(self.kind(environment_ty)?, TypeKind::Function { .. } | TypeKind::Str | TypeKind::Slice { .. }) {
+                if environment_mutable || matches!(self.kind(environment_ty)?, TypeKind::Function { .. } | TypeKind::Dyn { .. } | TypeKind::Str | TypeKind::Slice { .. }) {
                     return Err(self.invalid("binding requires a thin shared environment"));
                 }
                 let Value::Reference(mut reference) = self.take_local(&frame, environment)?.1 else {
@@ -2649,6 +2711,7 @@ fn run_inner<'a, H: Host>(
         site,
         result: None,
     };
+    interpreter.validate_dyn_objects()?;
     let function = program
         .functions
         .get(entry)
@@ -2920,6 +2983,7 @@ pub(crate) fn assert_reference_reuse() {
         sources: Vec::new(), types: ir::primitives(),
         functions: Vec::new(),
         destructors: Vec::new(),
+        dyn_witnesses: Vec::new(),
     };
     let mut host: Vec<u8> = Vec::new();
     let mut interpreter = Interpreter {
@@ -2949,6 +3013,7 @@ pub(crate) fn assert_reference_reuse() {
     let old = reference_probe_checked(interpreter.allocate(ir::I64, Some(Value::Bits(1)), false));
     let old_access = Access {
         callable: None,
+        witness: None,
         extent: None,
         cell: old,
         ty: ir::I64,
@@ -2975,6 +3040,7 @@ pub(crate) fn assert_reference_reuse() {
     reference_probe_checked(interpreter.release_reference(&stale));
     let access = Access {
         callable: None,
+        witness: None,
         extent: None,
         cell: replacement,
         ty: ir::I64,
@@ -2997,6 +3063,7 @@ pub(crate) fn assert_reference_reuse() {
     let other = reference_probe_checked(interpreter.allocate(ir::I64, Some(Value::Bits(3)), false));
     let other_access = Access {
         callable: None,
+        witness: None,
         extent: None,
         cell: other,
         ty: ir::I64,

@@ -350,6 +350,7 @@ impl<'a> Inspector<'a> {
         match &node.kind {
             a::Type::Infer => { plan.structural = true; Ok(()) },
             a::Type::Never => Ok(()),
+            a::Type::Dyn(_) => Err(self.boundary("dynamic interface declaration dependency")),
             a::Type::Tuple(parts) => {
                 plan.structural = true;
                 for part in parts { self.ty(*part, plan)?; } Ok(())
@@ -960,7 +961,7 @@ impl<'a> Inspector<'a> {
         let node = &self.program.types[target];
         match &node.kind {
             a::Type::Tuple(_) | a::Type::Slice(_) | a::Type::Array { .. }
-            | a::Type::Never | a::Type::Function { .. } => Some(false),
+            | a::Type::Never | a::Type::Function { .. } | a::Type::Dyn(_) => Some(false),
             a::Type::Path(path) if plain_path(path) => {
                 if self.resolver.generic(node.span, &path.name) {
                     return if path.args.is_empty() { Some(true) } else { None };
@@ -1261,7 +1262,7 @@ impl<'a> Inspector<'a> {
                     _ => false,
                 }
             }
-            a::Type::Tuple(_) | a::Type::Slice(_) | a::Type::Array { .. } | a::Type::Never | a::Type::Function { .. } => true,
+            a::Type::Tuple(_) | a::Type::Slice(_) | a::Type::Array { .. } | a::Type::Never | a::Type::Function { .. } | a::Type::Dyn(_) => true,
             _ => false,
         }
     }
@@ -1686,7 +1687,7 @@ impl<'a> Inspector<'a> {
         let node = &self.program.types[id];
         match &node.kind {
             a::Type::Tuple(_) | a::Type::Ref { .. } | a::Type::Slice(_) | a::Type::Array { .. }
-            | a::Type::Never | a::Type::Function { .. } => true,
+            | a::Type::Never | a::Type::Function { .. } | a::Type::Dyn(_) => true,
             a::Type::Path(path) if !self.resolver.generic(node.span, &path.name) => {
                 let Ok((target, item)) = self.lookup(node.scope, path, node.span, Namespace::Type) else {
                     return false;
