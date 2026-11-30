@@ -968,6 +968,34 @@ Direct Box/array/Vec clone_from is unsupported pending forwarding/reuse/truncati
 Executables remain monomorphic. Generic definition evidence is not a complete independently replayable generic/witness IR contract and does not fully model arbitrary hidden reference content or external mutation effects.
 Concrete specializations still receive complete IR provenance checking.
 
+### Borrowed trait objects
+
+`&dyn Trait` and `&mut dyn Trait` borrow a concrete implementation through
+a sealed interface. A let annotation, function argument or return type can
+coerce `&T` or `&mut T` into that interface after ordinary implementation
+selection. Exclusive borrows can be shortened to shared borrows. Calling a
+method reborrows the object with the method's receiver mode, so a shared method
+can precede later mutation through the same exclusive object.
+
+`trait Value { fn value(&self) -> i64; }` defines an interface whose
+`fn read(value: &dyn Value) -> i64 { value.value() }` can receive different
+concrete implementations at runtime. Default methods use the same checked
+implementation selection. Each slot fixes all argument/result types and the
+origins of returned references; receiver-elided results keep the receiver's
+loan, including through aggregates. Objects may occupy local view aggregates,
+parameters and results, but cannot outlive their concrete payload or enter
+owned heap containers. Shared objects are Copy; exclusive objects are affine.
+
+This slice admits one nongeneric trait with `&self` or `&mut self`
+methods, no associated types, supertraits or generic methods, and no authority
+in its payload, method parameters/results or transitive method effects.
+Rust-incompatible trait signatures report `E0038` at the `dyn` token.
+Object-safe forms outside this slice—owned `Box<dyn Trait>`, supertraits,
+associated-type bindings, lifetime-generic methods, by-value receivers and
+`Self: Sized` method exclusions—retain specific implementation-boundary
+refusals. Keep those cases statically dispatched or borrow an ordinary concrete
+value until their separate contracts exist.
+
 ## Declared regions and closures
 
 Fixed callable input regions create private definition-verification obligations.

@@ -77,6 +77,7 @@ The first seven types must match this primitive prefix exactly, including names.
 | `array TYPE LENGTH` | Fixed-length owned elements. |
 | `vec TYPE`, `box TYPE` | Owned growable sequence or owned indirection. |
 | `str` | Unsized immutable UTF-8 text; values require a shared reference. |
+| `dyn` ... `endtype` | Sealed unsized interface with ordered monomorphic method slots; only shared or exclusive references carry it. |
 | `function RESULT PARAM ...` | Unsized borrowed-call signature. Parameters must be sized values and the result must be owned, sized and contain no views. Only shared references may carry this type. |
 | `world`, `arguments`, `environment`, `exit_status`, `stdout`, `stdin`, `stderr`, `directory`, `read_directory`, `file`, `read_file`, `foreign_command`, `foreign_session`, `image`, `channel`, `worker`, `read_region`, `null_device`, `process`, `clock`, `child`, `listener`, `connector`, `tcp_port`, `temporary_files`, `readiness`, `entropy`, `stop` | Affine authority-bearing values. |
 
@@ -114,8 +115,8 @@ endfn
 ```
 
 A `test` function takes no parameters and returns unit. Control cannot fall
-through endfn. Slice, str and function cannot be direct local/result types.
-There are no source overloads, trait lookup, inference or indirect source calls.
+through endfn. Slice, str, function and dyn cannot be direct local/result types.
+There are no source overloads, trait lookup or inference in checked IR; indirect calls use only sealed callable or interface descriptors.
 
 A place is `LOCAL` followed by zero or more projections:
 
@@ -158,6 +159,8 @@ use `read ... copy` to retain a value. Destinations must be uninitialized.
 | `call DST FUNCTION ARG ...` | Direct call with exact parameter/result types. |
 | `bind DST FUNCTION ENV` | Consume a thin shared environment reference into a shared function reference. The checked target takes that exact environment type followed by the function signature parameters. |
 | `invoke DST CALLEE ARG ...` | Consume a shared function descriptor and exact explicit arguments; invoke its checked target with the borrowed environment as its first argument. |
+| `dyn-bind DST WITNESS SOURCE` | Consume a thin reference into a borrowed interface using an independently validated witness; preserve its loan and receiver mutability. |
+| `dyn-call DST CALLEE SLOT ARG ...` | Consume the descriptor and explicit arguments; call the checked slot with its payload as implicit receiver and map every returned loan through the slot contract. |
 | `tag DST SRC` | Read an enum discriminant without consuming the enum. |
 | `tag-test DST SRC TAG` | Produce a boolean tag witness for a local enum. |
 | `tag-test-place DST TAG PLACE` | Produce a witness for a projected enum place. |
@@ -441,6 +444,53 @@ Pure calls may allocate while rendering, trap or fail to terminate. They receive
 no ambient capability, and their results cannot return views. An Invoke retains
 a borrowed-call residual; the effect restriction is not a termination proof.
 There is no general source syntax for constructing these callables in this slice.
+
+## Borrowed trait interfaces
+
+An interface is a `type NAME dyn` block containing ordered
+`slot NAME shared|mut RESULT PARAM ...` declarations, followed by `endtype`.
+The receiver is implicit input zero; explicit parameters start at one. Each slot
+has exact monomorphic parameter/result types and a unique nonempty diagnostic
+name. Its return contract follows the slot as `slot-from static`,
+`slot-from INPUT [PROJECTION ...]`, or one `slot-return-leaf 0 ...` per
+result reference leaf, using the ordinary `bound`, `exact` and `static`
+syntax. A contract is present exactly when the result contains views.
+Receiver-derived origins must select input zero without projections and remain
+bounded: erased and concrete pointees never acquire an exact type identity.
+
+A top-level `witness INTERFACE PAYLOAD none|DROP_FUNCTION METHOD ...` binds
+one exact interface and sized concrete payload to one exact checked function
+per slot. Witness indices follow declaration order. The optional drop entry
+must equal the payload's registered custom destructor; borrowed objects never
+invoke it or own the payload. Ordinary structural owner cleanup remains in
+force. Owning objects require a separate complete destruction contract.
+
+The checker validates every witness, including unused records, after validating
+the shared type/function graph. Receivers substitute precisely `&Payload`
+or `&mut Payload`; every other parameter and result type must match the
+slot. Returned-reference leaves may narrow their declared source alternatives,
+but cannot widen them, claim exact erased identity or obtain exclusive access
+from static/shared storage. A concrete stored-reference origin under the
+receiver is shortened to the outer borrowed-object lifetime. All bodies still
+obey the ordinary external-view-write restriction.
+
+Payloads and slot parameters/results cannot carry authority. All witness
+methods and the optional custom drop entry have independently derived pure
+transitive operation closures. No function pointer, integer-to-witness cast,
+user layout, owned unsized value or heap-stored borrowed object is admitted.
+Ordinary `borrow` reborrows an existing interface reference and preserves
+its immutable witness and full loan ancestry; its receiver mode must exactly
+match the selected slot at `dyn-call`.
+
+Native dyn references contain a payload address and an immutable table address.
+Tables reside in the read-only code segment and contain checked relative code
+entries. Indirect dispatch uses the ordinary thin receiver, argument and
+scalar/aggregate result ABI. The interpreter independently validates signatures, effects and returned
+origins before entry execution, then checks witness IDs, concrete cells and
+loans during binding, reborrowing and dispatch. Unit interfaces retain public
+slot contracts; serialized implementations, proof reuse and native fragment
+identities retain the relevant witness linkage. A changed witness cannot reuse
+an old body proof or table.
 
 ## Returned views
 

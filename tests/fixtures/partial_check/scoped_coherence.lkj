@@ -3,7 +3,7 @@ trait Bits<T> {
     fn test(&self, value: T) -> bool;
 }
 impl Bits<u16> for Ready {
-    fn test(&self, _value: dyn Missing) -> bool { false }
+    fn test(&self, _value: *mut Absent) -> bool { false }
 }
 impl Bits<u8> for Ready {
     fn test(&self, value: u8) -> bool { self.0 == value as u16 }

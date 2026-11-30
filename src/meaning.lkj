@@ -13,6 +13,9 @@ pub fn projection(program: &ir::Program) -> ir::Program {
         let ty = &mut value.types[index];
         ty.name = String::new();
         match &mut ty.kind {
+            ir::TypeKind::Dyn { slots } => {
+                for index in 0usize..slots.len() { slots[index].name = String::new(); }
+            }
             ir::TypeKind::Struct { fields, .. } => {
                 for index in 0usize..fields.len() { fields[index].name = String::new(); }
             }
@@ -92,6 +95,14 @@ pub(crate) mod verified {
     fn remap(ty: &mut ir::Type, mapping: &BTreeMap<usize, usize>, labels: bool) {
         if !labels { ty.name = String::new(); }
         match &mut ty.kind {
+            ir::TypeKind::Dyn { slots } => {
+                for at in 0usize..slots.len() {
+                    let slot = &mut slots[at];
+                    if !labels { slot.name = String::new(); }
+                    for index in 0usize..slot.params.len() { slot.params[index] = *mapping.get(&slot.params[index]).unwrap(); }
+                    slot.result = *mapping.get(&slot.result).unwrap();
+                }
+            }
             ir::TypeKind::Function { params, result } => {
                 for index in 0usize..params.len() { params[index] = *mapping.get(&params[index]).unwrap(); }
                 *result = *mapping.get(result).unwrap();
@@ -198,7 +209,7 @@ pub(crate) mod verified {
                 }
             }
             let mut projected = ir::Program { sources: Vec::new(), types: Vec::new(),
-                functions: Vec::new(), destructors: Vec::new() };
+                functions: Vec::new(), destructors: Vec::new(), dyn_witnesses: Vec::new() };
             let mut bytes = if labels { b"lkjscript-ir-type-identity-linux-x86_64-1\0"[..].to_vec() }
                 else { b"lkjscript-ir-type-shape-linux-x86_64-1\0"[..].to_vec() };
             word(&mut bytes, ordered.len() as u64);
@@ -229,6 +240,19 @@ pub(crate) mod verified {
         }
         Ok(fingerprints(checked.program(), &names, &layouts, true))
     }
+    fn witness_identity(program: &ir::Program, catalog: &semantic::Catalog, shapes: &[String], index: usize) -> String {
+        let witness = &program.dyn_witnesses[index];
+        let mut bytes = b"lkjscript-ir-dynamic-witness-1\0"[..].to_vec();
+        text(&mut bytes, &shapes[witness.interface]);
+        text(&mut bytes, &shapes[witness.payload]);
+        word(&mut bytes, witness.methods.len() as u64);
+        for method in &witness.methods { text(&mut bytes, &catalog.instance_ids[*method]); }
+        match witness.drop {
+            Some(drop) => { word(&mut bytes, 1u64); text(&mut bytes, &catalog.instance_ids[drop]); }
+            None => word(&mut bytes, 0u64),
+        }
+        sha256::hex_digest(&bytes)
+    }
     fn instance(program: &ir::Program, catalog: &semantic::Catalog, shapes: &[String], index: usize) -> String {
         let original = &program.functions[index];
         let mut type_names: BTreeSet<String> = BTreeSet::new();
@@ -240,6 +264,18 @@ pub(crate) mod verified {
                 callees.insert(catalog.instance_ids[function].clone());
             }
         }
+        let witnesses = super::dynamic_witnesses(program, original);
+        let mut witness_names: BTreeSet<String> = BTreeSet::new();
+        let mut witness_keys: BTreeMap<usize, String> = BTreeMap::new();
+        for index in witnesses {
+            let witness = &program.dyn_witnesses[index];
+            type_names.insert(shapes[witness.interface].clone());
+            type_names.insert(shapes[witness.payload].clone());
+            for method in &witness.methods { callees.insert(catalog.instance_ids[*method].clone()); }
+            if let Some(drop) = witness.drop { callees.insert(catalog.instance_ids[drop].clone()); }
+            let key = witness_identity(program, catalog, shapes, index);
+            witness_names.insert(key.clone()); witness_keys.insert(index, key);
+        }
         let mut type_ids: BTreeMap<String, usize> = BTreeMap::new();
         let mut call_ids: BTreeMap<String, usize> = BTreeMap::new();
         let mut bytes = b"lkjscript-ir-instance-body-1\0"[..].to_vec();
@@ -247,6 +283,9 @@ pub(crate) mod verified {
         for name in type_names { text(&mut bytes, &name); let at = type_ids.len(); type_ids.insert(name, at); }
         word(&mut bytes, callees.len() as u64);
         for name in callees { text(&mut bytes, &name); let at = call_ids.len(); call_ids.insert(name, at); }
+        let mut witness_ids: BTreeMap<String, usize> = BTreeMap::new();
+        word(&mut bytes, witness_names.len() as u64);
+        for name in witness_names { text(&mut bytes, &name); let at = witness_ids.len(); witness_ids.insert(name, at); }
         let mut value = original.clone();
         value.name = String::new(); value.file = 0usize;
         value.result = *type_ids.get(&shapes[value.result]).unwrap();
@@ -259,6 +298,9 @@ pub(crate) mod verified {
             instruction.file = None; instruction.line = 0usize; instruction.column = 0usize;
             if let ir::Op::Call { function, .. } | ir::Op::Bind { function, .. } = &mut instruction.op {
                 *function = *call_ids.get(&catalog.instance_ids[*function]).unwrap();
+            }
+            if let ir::Op::DynBind { witness, .. } = &mut instruction.op {
+                *witness = *witness_ids.get(witness_keys.get(witness).unwrap()).unwrap();
             }
         }
         bytes.extend_from_slice(&ir_binary::write_function(&value));
@@ -518,6 +560,27 @@ pub fn compare(before: &semantic::Catalog, old: &ir::CheckedProgram,
 }
 
 
+// A dynamic call may receive any checked implementation of its exact interface.
+// Binding order is local to the body; unrelated witness arena entries are skipped.
+fn dynamic_witnesses(program: &ir::Program, function: &ir::Function) -> Vec<usize> {
+    let mut selected = Vec::new();
+    for instruction in &function.body {
+        match instruction.op {
+            ir::Op::DynBind { witness, .. } => {
+                if !selected.contains(&witness) { selected.push(witness); }
+            }
+            ir::Op::DynCall { callee, .. } => {
+                let ir::TypeKind::Ref { inner, .. } = program.types[function.locals[callee].ty].kind else { continue; };
+                for (index, witness) in program.dyn_witnesses.iter().enumerate() {
+                    if witness.interface == inner && !selected.contains(&index) { selected.push(index); }
+                }
+            }
+            _ => {}
+        }
+    }
+    selected
+}
+
 // Canonical numbering is discovered from one checked root in instruction/local
 // order. Unrelated functions/types cannot renumber this closure. Every owning
 // type's destructor is included conservatively, even if a path is unreachable.
@@ -531,6 +594,9 @@ fn children(kind: &ir::TypeKind) -> Vec<usize> {
     let mut out = Vec::new();
     match kind {
         ir::TypeKind::Function { params, result } => { out.extend_from_slice(params); out.push(*result); }
+        ir::TypeKind::Dyn { slots } => {
+            for slot in slots { out.extend_from_slice(&slot.params); out.push(slot.result); }
+        }
         ir::TypeKind::Struct { fields, .. } => {
             for field in fields { out.push(field.ty); }
         }
@@ -547,6 +613,14 @@ fn children(kind: &ir::TypeKind) -> Vec<usize> {
 fn remap_type(value: &mut ir::Type, types: &[Option<usize>], diagnostic_metadata: bool) {
     if !diagnostic_metadata { value.name = String::new(); }
     match &mut value.kind {
+        ir::TypeKind::Dyn { slots } => {
+            for at in 0usize..slots.len() {
+                let slot = &mut slots[at];
+                if !diagnostic_metadata { slot.name = String::new(); }
+                for index in 0usize..slot.params.len() { slot.params[index] = types[slot.params[index]].unwrap(); }
+                slot.result = types[slot.result].unwrap();
+            }
+        }
         ir::TypeKind::Function { params, result } => {
             for index in 0usize..params.len() { params[index] = types[params[index]].unwrap(); }
             *result = types[*result].unwrap();
@@ -585,12 +659,15 @@ pub fn closure_identity(checked: &ir::CheckedProgram, entry: usize, diagnostic_m
     let mut types: Vec<Option<usize>> = vec![None; program.types.len()];
     let mut function_order: Vec<usize> = Vec::new();
     let mut type_order: Vec<usize> = Vec::new();
+    let mut witnesses: Vec<Option<usize>> = vec![None; program.dyn_witnesses.len()];
+    let mut witness_order: Vec<usize> = Vec::new();
     let mut destructors: std::collections::BTreeMap<usize, usize> = std::collections::BTreeMap::new();
     for (ty, function) in &program.destructors { destructors.insert(*ty, *function); }
     include(&mut functions, &mut function_order, entry);
     let mut function_at = 0usize;
     let mut type_at = 0usize;
-    while function_at < function_order.len() || type_at < type_order.len() {
+    let mut witness_at = 0usize;
+    while function_at < function_order.len() || type_at < type_order.len() || witness_at < witness_order.len() {
         while function_at < function_order.len() {
             let function = &program.functions[function_order[function_at]];
             include(&mut types, &mut type_order, function.result);
@@ -600,7 +677,18 @@ pub fn closure_identity(checked: &ir::CheckedProgram, entry: usize, diagnostic_m
                     include(&mut functions, &mut function_order, function);
                 }
             }
+            for witness in dynamic_witnesses(program, function) {
+                include(&mut witnesses, &mut witness_order, witness);
+            }
             function_at += 1usize;
+        }
+        while witness_at < witness_order.len() {
+            let witness = &program.dyn_witnesses[witness_order[witness_at]];
+            include(&mut types, &mut type_order, witness.interface);
+            include(&mut types, &mut type_order, witness.payload);
+            for method in &witness.methods { include(&mut functions, &mut function_order, *method); }
+            if let Some(drop) = witness.drop { include(&mut functions, &mut function_order, drop); }
+            witness_at += 1usize;
         }
         while type_at < type_order.len() {
             let ty = type_order[type_at];
@@ -609,7 +697,7 @@ pub fn closure_identity(checked: &ir::CheckedProgram, entry: usize, diagnostic_m
             type_at += 1usize;
         }
     }
-    let mut projected = ir::Program { sources: Vec::new(), types: Vec::new(), functions: Vec::new(), destructors: Vec::new() };
+    let mut projected = ir::Program { sources: Vec::new(), types: Vec::new(), functions: Vec::new(), destructors: Vec::new(), dyn_witnesses: Vec::new() };
     let mut source_ids: std::collections::BTreeMap<usize, usize> = std::collections::BTreeMap::new();
     for original in &type_order {
         let mut value = program.types[*original].clone();
@@ -641,6 +729,9 @@ pub fn closure_identity(checked: &ir::CheckedProgram, entry: usize, diagnostic_m
             if let ir::Op::Call { function, .. } | ir::Op::Bind { function, .. } = &mut instruction.op {
                 *function = functions[*function].unwrap();
             }
+            if let ir::Op::DynBind { witness, .. } = &mut instruction.op {
+                *witness = witnesses[*witness].unwrap();
+            }
             if diagnostic_metadata {
                 if let Some(file) = instruction.file {
                     if !source_ids.contains_key(&file) {
@@ -656,6 +747,14 @@ pub fn closure_identity(checked: &ir::CheckedProgram, entry: usize, diagnostic_m
             }
         }
         projected.functions.push(function);
+    }
+    for original in witness_order {
+        let mut witness = program.dyn_witnesses[original].clone();
+        witness.interface = types[witness.interface].unwrap();
+        witness.payload = types[witness.payload].unwrap();
+        for index in 0usize..witness.methods.len() { witness.methods[index] = functions[witness.methods[index]].unwrap(); }
+        witness.drop = witness.drop.map(|index| functions[index].unwrap());
+        projected.dyn_witnesses.push(witness);
     }
     let mut bytes = if diagnostic_metadata { b"lkjscript-checked-closure-diagnostics-1\0"[..].to_vec() }
         else { b"lkjscript-checked-closure-1\0"[..].to_vec() };

@@ -66,6 +66,16 @@ pub(crate) fn derive(
             for instruction in &function.body {
                 match &instruction.op {
                     Op::Call { function, .. } | Op::Bind { function, .. } => { calls.insert(*function); }
+                    Op::DynBind { witness, .. } => {
+                        for target in &program.dyn_witnesses[*witness].methods { calls.insert(*target); }
+                    }
+                    Op::DynCall { callee, slot, .. } => {
+                        if let TypeKind::Ref { inner, .. } = program.types[function.locals[*callee].ty].kind {
+                            for witness in &program.dyn_witnesses {
+                                if witness.interface == inner { calls.insert(witness.methods[*slot]); }
+                            }
+                        }
+                    }
                     Op::Intrinsic { name, .. } => {
                         operations[index].insert(name.as_str().to_string());
                     }

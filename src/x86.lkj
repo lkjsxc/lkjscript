@@ -617,6 +617,10 @@ impl Assembler {
             site: self.site,
         });
     }
+    /// A signed code-relative table entry; shares ordinary checked relocations.
+    pub fn relative_entry(&mut self, label: Label) {
+        self.relative(label);
+    }
     pub fn address(&mut self, reg: u8, label: Label) {
         if self.profile { self.kind(KIND_ADDRESS); }
         self.rex_for(true, reg, 0, false);

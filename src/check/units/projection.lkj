@@ -14,6 +14,9 @@ fn children(kind: &ir::TypeKind) -> Vec<usize> {
     let mut values = super::super::direct_children(kind);
     match kind {
         ir::TypeKind::Function { params, result } => { values.extend_from_slice(params); values.push(*result); }
+        ir::TypeKind::Dyn { slots } => {
+            for slot in slots { values.extend_from_slice(&slot.params); values.push(slot.result); }
+        }
         ir::TypeKind::Ref { inner, .. } | ir::TypeKind::Slice { inner, .. }
         | ir::TypeKind::Vec { inner } | ir::TypeKind::Box { inner } => values.push(*inner),
         _ => {}
@@ -110,7 +113,7 @@ pub(super) fn project(
     let mut destructors = Vec::new();
     for (ty, function) in sorted_drops { destructors.push((ty, function)); }
     let projected = ir::Program { sources: source_names, types: projected_types,
-        functions: projected_functions, destructors };
+        functions: projected_functions, destructors, dyn_witnesses: Vec::new() };
     let result = Interface {
         name: interface.name, input: interface.input, body: interface.body, identity: String::new(),
         program: projected, defined, origins, dependencies: interface.dependencies,

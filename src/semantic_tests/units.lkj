@@ -46,7 +46,7 @@ mod check_tests {
             None
         };
         Program {
-            sources: Vec::new(), destructors: Vec::new(),
+            sources: Vec::new(), dyn_witnesses: Vec::new(), destructors: Vec::new(),
             types,
             functions: vec![Function {
                 file: 0,
@@ -2037,7 +2037,7 @@ mod ir_text_tests {
 
     pub fn text_can_supply_ir_the_elaborator_never_emits() {
         let mut text = write(&Program {
-            sources: Vec::new(), destructors: Vec::new(),
+            sources: Vec::new(), dyn_witnesses: Vec::new(), destructors: Vec::new(),
             types: primitives(),
             functions: Vec::new(),
         });
@@ -2088,7 +2088,7 @@ mod ir_text_tests {
     pub fn names_and_messages_use_json_string_escapes() {
         let name = "quote\" slash\\ newline\n and 雪";
         let p = Program {
-            sources: Vec::new(), destructors: Vec::new(),
+            sources: Vec::new(), dyn_witnesses: Vec::new(), destructors: Vec::new(),
             types: vec![Type {
                 name: name.to_string(),
                 kind: TypeKind::World,
@@ -2189,7 +2189,7 @@ mod ir_text_tests {
             },
         ];
         let p = Program {
-            sources: Vec::new(), destructors: Vec::new(),
+            sources: Vec::new(), dyn_witnesses: Vec::new(), destructors: Vec::new(),
             types: primitives(),
             functions: vec![Function {
                 file: 7,

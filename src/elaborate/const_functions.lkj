@@ -112,6 +112,7 @@ impl Compiler<'_> {
             let reason = match &instruction.op {
                 ir::Op::Call { function, .. } if self.const_source_declaration(*function).is_none() =>
                     Some("const fn cannot call a non-const function, trait method or dynamic callable"),
+                ir::Op::DynCall { .. } => Some("const fn cannot call a dyn trait method"),
                 ir::Op::Intrinsic { .. } =>
                     Some("intrinsic calls, allocation and external effects in const fn require a separate const contract"),
                 ir::Op::Borrow { mutable: true, .. }

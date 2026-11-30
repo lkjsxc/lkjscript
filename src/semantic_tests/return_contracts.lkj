@@ -67,7 +67,7 @@ fn cyclic_reference_program(depth: usize) -> crate::ir::Program {
     ir::Program {
         sources: Vec::new(), types,
         functions: vec![function],
-        destructors: Vec::new(),
+        dyn_witnesses: Vec::new(), destructors: Vec::new(),
     }
 }
 

@@ -357,6 +357,7 @@ fn model() -> ir::Program {
         types,
         functions: vec![function],
         destructors: vec![(7usize, 0usize)],
+        dyn_witnesses: Vec::new(),
     }
 }
 

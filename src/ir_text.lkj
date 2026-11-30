@@ -407,6 +407,11 @@ fn instruction(words: &[String], line: usize) -> Result<Instruction> {
             Op::Bind { dst: number(words, 2, line)?, function: number(words, 3, line)?, environment: number(words, 4, line)? }
         }
         "invoke" => Op::Invoke { dst: number(words, 2, line)?, callee: number(words, 3, line)?, args: indices(words, 4, line)? },
+        "dyn-bind" => {
+            exact(words, 5, line)?;
+            Op::DynBind { dst: number(words, 2, line)?, witness: number(words, 3, line)?, source: number(words, 4, line)? }
+        }
+        "dyn-call" => Op::DynCall { dst: number(words, 2, line)?, callee: number(words, 3, line)?, slot: number(words, 4, line)?, args: indices(words, 5, line)? },
         "call" => Op::Call {
             dst: number(words, 2, line)?,
             function: number(words, 3, line)?,
@@ -494,13 +499,52 @@ fn instruction(words: &[String], line: usize) -> Result<Instruction> {
     })
 }
 
+fn return_leaf(words: &[String], line: usize) -> Result<ReturnLeaf> {
+    let pivot = words
+        .iter()
+        .position(|word| matches!(word.as_str(), "exact" | "bound" | "static"))
+        .ok_or_else(|| {
+            error(line, "return leaf needs exact, bound, or static origin")
+        })?;
+    let result = place(&words[..pivot], 1, line)?;
+    if result.local != 0 {
+        return Err(error(line, "result place uses root zero"));
+    }
+    let origin = if words[pivot] == "static" {
+        exact(words, pivot + 1, line)?;
+        LeafOrigin::Static
+    } else {
+        let mut inputs = Vec::new();
+        for words in words[pivot + 1..].split(|word| word == "or") {
+            let input = place(words, 0, line)?;
+            inputs.push(InputLeaf {
+                index: input.local,
+                projections: input.projections,
+            });
+        }
+        LeafOrigin::Inputs {
+            inputs,
+            exact: words[pivot] == "exact",
+        }
+    };
+    Ok(ReturnLeaf { projections: result.projections, origin })
+}
+fn append_return_leaf(source: &mut Option<ReturnSource>, leaf: ReturnLeaf, line: usize) -> Result<()> {
+    if source.is_none() { *source = Some(ReturnSource::Leaves(Vec::new())); }
+    match source {
+        Some(ReturnSource::Leaves(leaves)) => leaves.push(leaf),
+        _ => return Err(error(line, "cannot combine aggregate and per-leaf return contracts")),
+    }
+    Ok(())
+}
+
 /// Parse text into unchecked IR. Only check::check may grant backend access.
 pub fn read(text: &str) -> Result<Program> {
     if text.is_empty() {
         return Err(error(1, "expected lkjscript-ir 1 header"));
     }
     let mut program = Program {
-        sources: Vec::new(), destructors: Vec::new(),
+        sources: Vec::new(), destructors: Vec::new(), dyn_witnesses: Vec::new(),
         types: Vec::new(),
         functions: Vec::new(),
     };
@@ -521,6 +565,41 @@ pub fn read(text: &str) -> Result<Program> {
             continue;
         }
         if let Some(mut ty) = enumeration.take() {
+            if matches!(ty.kind, TypeKind::Dyn { .. }) {
+                if words[0] == "endtype" {
+                    exact(&words, 1, line)?;
+                    program.types.push(ty);
+                    continue;
+                }
+                {
+                    let TypeKind::Dyn { slots } = &mut ty.kind else { unreachable!() };
+                    match words[0].as_str() {
+                        "slot" => slots.push(DynSlot {
+                            name: word(&words, 1, line)?.to_string(),
+                            mutable: flag(&words, 2, "mut", "shared", line)?,
+                            result: number(&words, 3, line)?, params: indices(&words, 4, line)?,
+                            return_source: None,
+                        }),
+                        "slot-from" => {
+                            let slot = slots.last_mut().ok_or_else(|| error(line, "slot origin needs a slot"))?;
+                            if slot.return_source.is_some() { return Err(error(line, "duplicate slot origin")); }
+                            slot.return_source = Some(if word(&words, 1, line)? == "static" {
+                                exact(&words, 2, line)?; ReturnSource::Static
+                            } else {
+                                let source = place(&words, 1, line)?;
+                                ReturnSource::Parameter { index: source.local, projections: source.projections }
+                            });
+                        }
+                        "slot-return-leaf" => {
+                            let slot = slots.last_mut().ok_or_else(|| error(line, "slot origin needs a slot"))?;
+                            append_return_leaf(&mut slot.return_source, return_leaf(&words, line)?, line)?;
+                        }
+                        _ => return Err(error(line, "expected slot, slot origin, or endtype")),
+                    }
+                }
+                enumeration = Some(ty);
+                continue;
+            }
             match words[0].as_str() {
                 "variant" => {
                     let variant = Variant {
@@ -551,48 +630,7 @@ pub fn read(text: &str) -> Result<Program> {
                     });
                 }
                 "return-leaf" => {
-                    let pivot = words
-                        .iter()
-                        .position(|word| matches!(word.as_str(), "exact" | "bound" | "static"))
-                        .ok_or_else(|| {
-                            error(line, "return leaf needs exact, bound, or static origin")
-                        })?;
-                    let result = place(&words[..pivot], 1, line)?;
-                    if result.local != 0 {
-                        return Err(error(line, "result place uses root zero"));
-                    }
-                    let origin = if words[pivot] == "static" {
-                        exact(&words, pivot + 1, line)?;
-                        LeafOrigin::Static
-                    } else {
-                        let mut inputs = Vec::new();
-                        for words in words[pivot + 1..].split(|word| word == "or") {
-                            let input = place(words, 0, line)?;
-                            inputs.push(InputLeaf {
-                                index: input.local,
-                                projections: input.projections,
-                            });
-                        }
-                        LeafOrigin::Inputs {
-                            inputs,
-                            exact: words[pivot] == "exact",
-                        }
-                    };
-                    if function.return_source.is_none() {
-                        function.return_source = Some(ReturnSource::Leaves(Vec::new()));
-                    }
-                    match &mut function.return_source {
-                        Some(ReturnSource::Leaves(leaves)) => leaves.push(ReturnLeaf {
-                            projections: result.projections,
-                            origin,
-                        }),
-                        _ => {
-                            return Err(error(
-                                line,
-                                "cannot combine aggregate and per-leaf return contracts",
-                            ));
-                        }
-                    }
+                    append_return_leaf(&mut function.return_source, return_leaf(&words, line)?, line)?;
                 }
                 "endfn" => {
                     exact(&words, 1, line)?;
@@ -633,6 +671,7 @@ pub fn read(text: &str) -> Result<Program> {
                         TypeKind::F64
                     }
                     "function" => TypeKind::Function { result: number(&words, 3, line)?, params: indices(&words, 4, line)? },
+                    "dyn" => { exact(&words, 3, line)?; TypeKind::Dyn { slots: Vec::new() } }
                     "str" => {
                         exact(&words, 3, line)?;
                         TypeKind::Str
@@ -727,11 +766,16 @@ pub fn read(text: &str) -> Result<Program> {
                     }
                     _ => return Err(error(line, "unknown type shape")),
                 };
-                if matches!(kind, TypeKind::Enum { .. }) {
+                if matches!(kind, TypeKind::Enum { .. } | TypeKind::Dyn { .. }) {
                     enumeration = Some(Type { name, kind });
                 } else {
                     program.types.push(Type { name, kind });
                 }
+            }
+            "witness" => {
+                let drop = if word(&words, 3, line)? == "none" { None } else { Some(number(&words, 3, line)?) };
+                program.dyn_witnesses.push(DynWitness { interface: number(&words, 1, line)?,
+                    payload: number(&words, 2, line)?, drop, methods: indices(&words, 4, line)? });
             }
             "destructor" => {
                 exact(&words, 3, line)?;
@@ -947,6 +991,11 @@ fn write_instruction(text: &mut String, instruction: &Instruction) {
             write_indices(text, args);
         }
         Op::Bind { dst, function, environment } => text.push_str(&format!("bind {dst} {function} {environment}")),
+        Op::DynBind { dst, witness, source } => text.push_str(&format!("dyn-bind {dst} {witness} {source}")),
+        Op::DynCall { dst, callee, slot, args } => {
+            text.push_str(&format!("dyn-call {dst} {callee} {slot}"));
+            for argument in args { text.push_str(&format!(" {argument}")); }
+        }
         Op::Invoke { dst, callee, args } => {
             text.push_str(&format!("invoke {dst} {callee}"));
             write_indices(text, args);
@@ -1037,6 +1086,25 @@ pub fn write(program: &Program) -> String {
                 write_indices(&mut text, params);
             }
             TypeKind::Str => text.push_str("str"),
+            TypeKind::Dyn { slots } => {
+                text.push_str("dyn\n");
+                for slot in slots {
+                    text.push_str(&format!("slot {} {} {}", quoted(&slot.name), if slot.mutable { "mut" } else { "shared" }, slot.result));
+                    for parameter in &slot.params { text.push_str(&format!(" {parameter}")); }
+                    text.push('\n');
+                    match &slot.return_source {
+                        Some(ReturnSource::Static) => text.push_str("slot-from static\n"),
+                        Some(ReturnSource::Parameter { index, projections }) => {
+                            text.push_str(&format!("slot-from {index}")); write_projections(&mut text, projections); text.push('\n');
+                        }
+                        Some(ReturnSource::Leaves(leaves)) => {
+                            for leaf in leaves { write_return_leaf(&mut text, "slot-return-leaf", leaf); }
+                        }
+                        None => {}
+                    }
+                }
+                text.push_str("endtype");
+            }
             TypeKind::World => text.push_str("world"),
             TypeKind::Arguments => text.push_str("arguments"),
             TypeKind::Environment => text.push_str("environment"),
@@ -1102,10 +1170,33 @@ pub fn write(program: &Program) -> String {
     for (ty, function) in &program.destructors {
         text.push_str(&format!("destructor {ty} {function}\n"));
     }
+    for witness in &program.dyn_witnesses {
+        text.push_str(&format!("witness {} {} ", witness.interface, witness.payload));
+        match witness.drop { Some(function) => text.push_str(&format!("{function}")), None => text.push_str("none") }
+        for method in &witness.methods { text.push_str(&format!(" {method}")); }
+        text.push('\n');
+    }
     for function in &program.functions {
         write_function_into(&mut text, function);
     }
     text
+}
+
+fn write_return_leaf(text: &mut String, name: &str, leaf: &ReturnLeaf) {
+    text.push_str(&format!("{name} 0"));
+    write_projections(text, &leaf.projections);
+    match &leaf.origin {
+        LeafOrigin::Static => text.push_str(" static"),
+        LeafOrigin::Inputs { inputs, exact } => {
+            text.push_str(if *exact { " exact " } else { " bound " });
+            for (index, input) in inputs.iter().enumerate() {
+                if index != 0 { text.push_str(" or "); }
+                text.push_str(&format!("{}", input.index));
+                write_projections(text, &input.projections);
+            }
+        }
+    }
+    text.push('\n');
 }
 
 fn write_function_into(text: &mut String, function: &Function) {
@@ -1133,24 +1224,7 @@ fn write_function_into(text: &mut String, function: &Function) {
     }
     text.push('\n');
     if let Some(ReturnSource::Leaves(leaves)) = &function.return_source {
-        for leaf in leaves {
-            text.push_str("return-leaf 0");
-            write_projections(text, &leaf.projections);
-            match &leaf.origin {
-                LeafOrigin::Static => text.push_str(" static"),
-                LeafOrigin::Inputs { inputs, exact } => {
-                    text.push_str(if *exact { " exact " } else { " bound " });
-                    for (index, input) in inputs.iter().enumerate() {
-                        if index != 0 {
-                            text.push_str(" or ");
-                        }
-                        text.push_str(&format!("{}", input.index));
-                        write_projections(text, &input.projections);
-                    }
-                }
-            }
-            text.push('\n');
-        }
+        for leaf in leaves { write_return_leaf(text, "return-leaf", leaf); }
     }
     for local in &function.locals {
         text.push_str(&format!(

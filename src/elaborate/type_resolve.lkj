@@ -175,8 +175,16 @@ impl Compiler<'_> {
                         work.values.push(ty);
                         continue;
                     }
+                    let dynamic = matches!(self.source.types[id].kind, a::Type::Dyn(_));
+                    if dynamic {
+                        let span = self.source.types[id].span;
+                        let owner = crate::generics::dyn_traits::owner(self.source, id)?;
+                        work.values.push(self.dyn_interface(owner, span)?);
+                        continue;
+                    }
                     let node = &self.source.types[id];
                     match &node.kind {
+                        a::Type::Dyn(_) => unreachable!(),
                         a::Type::Infer => {
                             return Err(err(node.span, "E_TYPE", "type needs an annotation"));
                         }

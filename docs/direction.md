@@ -16,7 +16,7 @@ only checked IR and the sealed runtime interface. Keep encoding separate.
 The interpreter shares only the IR data module with checker/backend; test imports.
 Attack the checker through direct IR mutation and independent interpretation.
 Optimization is untrusted IR-to-IR work: recheck it, discard rejected output,
-compare optimized native behavior with interpretation of the original IR.
+compare optimized native behavior with interpretation of the original IR. Compiler owns borrowed trait object erasure: use sealed monomorphic interface descriptors and immutable checked witnesses; validate every record, including unused witnesses, and check exact receiver substitution, returned-loan origins and pure target closures independently; preserve ordinary loan ancestry through erasure and dispatch.
 There is no unsafe surface, FFI, ambient authority or unwinding. Views may occupy locals, parameters, results and view aggregates, not heap containers.
 Apply the two-way rule: use existing IR/library contracts for everyday forms and rewrite rare consumers that would enlarge trusted semantics.
 Advertised opaque callable origins come from signature positions. Retain solved generic applications by source call and callee identity; written reference shapes may preview their referents, while saved inference completes unresolved arguments after operand evaluation and preserves source-context coercions. Verify concrete containment before admitting the source program. An explicit callable binder used once on a direct input uses the existing fresh-input check. Declared trait applications retain source region evidence through proof and specialization. Independently quantified implementations can prove fresh inputs. Fixed calls verify their selected input regions with ordinary loan origins before monomorphic IR admission.
@@ -80,7 +80,7 @@ The advisory witness must never constrain language design. Accepted programs agr
 
 ## Program specimens (programs stream)
 [Independent upstream programs](real-programs.md) now lead the programs stream; the [runtime demand table](runtime-demands.md) remains its runtime map. Applications, including site, journal and desk, stay unchanged specimens. First-frontier language refusals from nom, the DOM/parser/selector stack and Sōzu precede optimizer work. Exact source-package identity/authentication and opt-in concrete unit policy are separate foundations; package principals must survive generic instantiation before claiming per-package authority. Untrusted macro/build producers receive explicit grants and all output is checked.
-Programs work in /home/coder/workspace/lkjscript-programs-20261115 on programs; fetch/rebase, bootstrap, four-worker gate, push HEAD:main. Never refresh seed here.
+Programs use their own worktree on the programs branch; fetch/rebase, bootstrap, four-worker gate, push HEAD:main. Never refresh seed here.
 Concurrency is process-isolated parallelism and readiness for idle work; no mutable shared address space or heap views. The [ordered pool library and map/channel specimens](../examples/process-workers.md) share only sealed immutable payloads.
 The compiler pays separate heaps and checked-unit serialization; no single-process speedup is claimed. Seeded actor protocol exploration is distinct from a thread-race detector.
 Connector grants one numeric IPv4:port, without DNS/retargeting. HTTP framing, indexed deadlines, bounded dispatch and fixed receive/write deadlines remain in the existing suites.

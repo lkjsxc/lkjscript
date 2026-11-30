@@ -477,3 +477,24 @@ fn type_parameter_count(parameters: &[a::GenericParam]) -> usize {
     }
     count
 }
+
+impl Infer<'_, '_> {
+    pub(super) fn dyn_method_header(&mut self, receiver: Variable, name: &str,
+        types: &[a::TypeId], arguments: &[Variable], result: Variable, span: a::Span) -> Result<bool> {
+        let Some(Shape::Dyn(owner)) = self.shape(receiver) else { return Ok(false); };
+        let declaration = self.source.traits[owner].clone();
+        let mut method = None;
+        for candidate in &declaration.methods {
+            if self.source.functions[*candidate].name == name { method = Some(*candidate); break; }
+        }
+        let method = method.ok_or_else(|| err(span, "E_TRAIT", "method is not declared by the dyn interface"))?;
+        if !types.is_empty() || self.source.functions[method].params.len() != arguments.len() + 1usize {
+            return Err(err(span, "E_TYPE", "dyn method arguments differ from its declared slot"));
+        }
+        let mut environment = BTreeMap::new();
+        environment.insert("Self".to_string(), receiver);
+        let output = self.header_signature(method, types, arguments, environment, 1usize, span)?;
+        self.unify(result, output, span)?;
+        Ok(true)
+    }
+}

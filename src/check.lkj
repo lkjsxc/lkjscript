@@ -6,6 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 pub mod units;
 mod io;
+mod dyn_objects;
 pub(crate) mod scoped;
 
 fn error(line: usize, code: &str, message: &str) -> Diagnostic {
@@ -2258,6 +2259,16 @@ fn check_shape(
                 ));
             }
         }
+        Op::DynBind { dst, witness, source } => dyn_objects::binding(program, function, *dst, *witness, *source, line)?,
+        Op::DynCall { dst, callee, slot, args } => {
+            let formal = dyn_objects::call_signature(program, function, *callee, *slot, line)?;
+            if ty(*dst)? != formal.result || args.len() + 1usize != formal.params {
+                return Err(error(line, "E_DYN", "dynamic call signature differs"));
+            }
+            for (index, argument) in args.iter().enumerate() {
+                if ty(*argument)? != formal.locals[index + 1usize].ty { return Err(error(line, "E_DYN", "dynamic call argument type differs")); }
+            }
+        }
         Op::Bind { dst, function: called, environment } => {
             let TypeKind::Ref { inner: signature, mutable: false } = types[ty(*dst)?].kind else {
                 return Err(error(line, "E_TYPE", "binding requires a shared callable reference"));
@@ -2269,7 +2280,7 @@ fn check_shape(
             let TypeKind::Ref { inner, mutable: false } = types[environment_ty].kind else {
                 return Err(error(line, "E_TYPE", "binding requires a shared environment reference"));
             };
-            if matches!(types[inner].kind, TypeKind::Str | TypeKind::Slice { .. } | TypeKind::Function { .. }) {
+            if matches!(types[inner].kind, TypeKind::Str | TypeKind::Slice { .. } | TypeKind::Function { .. } | TypeKind::Dyn { .. }) {
                 return Err(error(line, "E_TYPE", "binding environment must have a thin reference"));
             }
             let target = program.functions.get(*called).ok_or_else(|| error(line, "E_IR", "binding target is not declared"))?;
@@ -3016,7 +3027,7 @@ fn check_function_body(
                 consume(&mut state, types, function, *right, line)?;
                 put(&mut state, *dst, line)?;
             }
-            Op::Bind { dst, environment, .. } => {
+            Op::Bind { dst, environment, .. } | Op::DynBind { dst, source: environment, .. } => {
                 let from = Place::local(*environment);
                 let to = Place::local(*dst);
                 let mut carried = carried_provenance(&state, types, function, &from, &to, line)?;
@@ -3030,6 +3041,24 @@ fn check_function_body(
                 consume(&mut state, types, function, *environment, line)?;
                 put(&mut state, *dst, line)?;
                 install_provenance(&mut state, carried);
+            }
+            Op::DynCall { dst, callee, slot, args } => {
+                let formal = dyn_objects::call_signature(program, function, *callee, *slot, line)?;
+                let mut inputs = vec![*callee]; inputs.extend_from_slice(args);
+                let (retained, returned) = {
+                    let call = scoped::CallContext { state: &state, function, types, instruction: instruction_index, args: &inputs };
+                    let retained = input_regions.before_call(scope, &call)?;
+                    let mut returned = if matches!(formal.return_source, Some(ReturnSource::Leaves(_))) {
+                        mapped_call_provenance(&state, types, function, &formal, &inputs, *dst, line)?
+                    } else { Provenance { loans: Vec::new(), absent: Vec::new() } };
+                    retained.permit_results(&call, &formal, &mut returned)?;
+                    (retained, returned)
+                };
+                call_borrows(&mut state, types, function, &inputs, line)?;
+                for arg in &inputs { consume(&mut state, types, function, *arg, line)?; }
+                put(&mut state, *dst, line)?;
+                retained.install(&mut state);
+                install_provenance(&mut state, returned);
             }
             Op::Invoke { dst, callee, args } => {
                 let mut inputs = vec![*callee];
@@ -3637,6 +3666,7 @@ fn check_types(types: &[Type]) -> Result<(), Diagnostic> {
         let mut children = direct_children(&ty.kind);
         match &ty.kind {
             TypeKind::Function { params, result } => { children.extend_from_slice(params); children.push(*result); }
+            TypeKind::Dyn { slots } => { for slot in slots { children.extend_from_slice(&slot.params); children.push(slot.result); } }
             TypeKind::Int { bits, .. } => {
                 if !matches!(*bits, 8 | 16 | 32 | 64 | 128) {
                     return Err(error(1, "E_IR", "unsupported integer representation"));
@@ -3667,7 +3697,7 @@ fn check_types(types: &[Type]) -> Result<(), Diagnostic> {
                 ));
             }
             TypeKind::Box { inner } | TypeKind::Vec { inner } | TypeKind::Slice { inner, .. }
-                if matches!(types[*inner].kind, TypeKind::Str | TypeKind::Function { .. }) =>
+                if matches!(types[*inner].kind, TypeKind::Str | TypeKind::Function { .. } | TypeKind::Dyn { .. }) =>
             {
                 return Err(error(
                     1,
@@ -3681,7 +3711,7 @@ fn check_types(types: &[Type]) -> Result<(), Diagnostic> {
             _ => {}
         }
         for child in direct_children(&ty.kind) {
-            if matches!(types[child].kind, TypeKind::Str | TypeKind::Function { .. }) {
+            if matches!(types[child].kind, TypeKind::Str | TypeKind::Function { .. } | TypeKind::Dyn { .. }) {
                 return Err(error(1, "E_TYPE", "unsized text or callables cannot be stored by value"));
             }
         }
@@ -3717,8 +3747,8 @@ fn check_types(types: &[Type]) -> Result<(), Diagnostic> {
     let contains_reference = reference_containment(types);
     for i in 0..types.len() {
         if let TypeKind::Function { params, result } = &types[i].kind {
-            if contains_reference.at(*result) || matches!(types[*result].kind, TypeKind::Function { .. } | TypeKind::Str | TypeKind::Slice { .. })
-                || params.iter().any(|ty| matches!(types[*ty].kind, TypeKind::Function { .. } | TypeKind::Str | TypeKind::Slice { .. })) {
+            if contains_reference.at(*result) || matches!(types[*result].kind, TypeKind::Function { .. } | TypeKind::Dyn { .. } | TypeKind::Str | TypeKind::Slice { .. })
+                || params.iter().any(|ty| matches!(types[*ty].kind, TypeKind::Function { .. } | TypeKind::Dyn { .. } | TypeKind::Str | TypeKind::Slice { .. })) {
                 return Err(error(1, "E_TYPE", "borrowed callable requires sized parameters and an owned result"));
             }
         }
@@ -3766,7 +3796,7 @@ fn check_structure(program: &Program) -> Result<(), Diagnostic> {
             }
             if matches!(
                 program.types[local.ty].kind,
-                TypeKind::Slice { .. } | TypeKind::Str | TypeKind::Function { .. }
+                TypeKind::Slice { .. } | TypeKind::Str | TypeKind::Function { .. } | TypeKind::Dyn { .. }
             ) {
                 return Err(error(
                     1,
@@ -3784,7 +3814,7 @@ fn check_structure(program: &Program) -> Result<(), Diagnostic> {
         }
         if matches!(
             program.types[function.result].kind,
-            TypeKind::Slice { .. } | TypeKind::Str | TypeKind::Function { .. }
+            TypeKind::Slice { .. } | TypeKind::Str | TypeKind::Function { .. } | TypeKind::Dyn { .. }
         ) {
             return Err(error(
                 1,
@@ -3848,7 +3878,7 @@ fn check_structure(program: &Program) -> Result<(), Diagnostic> {
             ));
         }
     }
-    Ok(())
+    dyn_objects::check_structure(program)
 }
 
 /// Observe a fully validated function's return provenance to refine an
@@ -4063,10 +4093,10 @@ fn check_bind_effects(program: &Program, operations: &[Vec<String>]) -> Result<(
             }
         }
     }
-    Ok(())
+    dyn_objects::check_effects(program, operations)
 }
 fn check_pure_bindings(program: &Program) -> Result<(), Diagnostic> {
-    if !program.functions.iter().any(|function| function.body.iter().any(|instruction| matches!(instruction.op, Op::Bind { .. }))) { return Ok(()); }
+    if program.dyn_witnesses.is_empty() && !program.functions.iter().any(|function| function.body.iter().any(|instruction| matches!(instruction.op, Op::Bind { .. }))) { return Ok(()); }
     let operations = units::effects::derive(program, &vec![false; program.functions.len()], vec![Vec::new(); program.functions.len()]);
     check_bind_effects(program, &operations)
 }

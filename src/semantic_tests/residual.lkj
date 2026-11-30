@@ -80,7 +80,7 @@ fn fixture(twin: usize) -> Program {
         body: entry_body, test: false,
     };
     Program { sources: vec!["residual-twins.lkj".to_string()], types,
-        functions: vec![target, entry], destructors: Vec::new() }
+        functions: vec![target, entry], dyn_witnesses: Vec::new(), destructors: Vec::new() }
 }
 fn twin(case: usize) {
     let admission = check::check(fixture(case));

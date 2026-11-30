@@ -57,6 +57,9 @@ pub fn fingerprint(source: &a::Program, inputs: &[(String, Vec<u8>)]) -> Option<
     // current delta catalog saves fixed signatures, so these inputs take the
     // normal source-bound path until opaque dependencies have their own format.
     if source.impl_traits.values().any(|form| form.result.is_some()) { return None; }
+    // This delta catalog does not serialize the source-to-interface/witness
+    // maps. Re-elaborate dyn sources so changed bodies cannot reuse stale slots.
+    if source.types.iter().any(|node| matches!(node.kind, a::Type::Dyn(_))) { return None; }
     // Expansion contexts/captures are not part of this delta-checkpoint schema.
     // Fresh source admission preserves hygiene and provenance after every macro edit.
     if !source.macro_expansions.is_empty() { return None; }
@@ -317,6 +320,7 @@ pub fn resume<F: FnMut(&str)>(source: &a::Program, fingerprint: &Fingerprint, da
     }
     let saved = input.bytes()?;
     let original = ir_binary::read(&input.bytes()?)?;
+    if !original.dyn_witnesses.is_empty() || original.types.iter().any(|ty| matches!(ty.kind, ir::TypeKind::Dyn { .. })) { return None; }
     if !input.done() { return None; }
     let original_types = original.types.clone();
     let original_destructors = original.destructors.clone();
@@ -360,7 +364,7 @@ pub fn resume<F: FnMut(&str)>(source: &a::Program, fingerprint: &Fingerprint, da
     for id in c.scoped_bodies.keys() { roots.insert(*id); }
     let (scopes, problems) = c.scoped_definitions(&roots);
     if !problems.is_empty() { return None; }
-    let program = ir::Program { sources: super::source_paths(source), types: c.types, functions: c.functions, destructors: c.destructors };
+    let program = ir::Program { sources: super::source_paths(source), types: c.types, functions: c.functions, destructors: c.destructors, dyn_witnesses: c.dyns.witnesses };
     if !crate::check::scoped::check_definitions(&program, &scopes).is_empty() { return None; }
     mark("build_ir");
     Some(Resumed { program, catalog: saved, definitions: changed.len(), functions: count })

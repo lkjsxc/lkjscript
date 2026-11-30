@@ -31,6 +31,7 @@ enum Shape {
     Projected(a::DeclarationId, String),
     Projection(a::DeclarationId, String, Variable, Vec<Variable>),
     Source(a::TypeId),
+    Dyn(usize),
     Opaque(a::TypeId, Vec<String>, Vec<Variable>),
     Vec(Variable),
     Box(Variable),
@@ -345,6 +346,7 @@ impl DefinitionTypes {
                     }
                 }
                 Shape::Source(source) => compiler.resolve_if_known(source, substitutions)?,
+                Shape::Dyn(owner) => Some(compiler.dyn_interface(owner, span)?),
                 Shape::Opaque(source, names, _) => {
                     let mut captured = BTreeMap::new();
                     for index in 0..names.len() { captured.insert(names[index].clone(), values[index]); }
@@ -625,6 +627,10 @@ impl Infer<'_, '_> {
             None => "_".to_string(),
             Some(Shape::Atom(name) | Shape::Rigid(name) | Shape::ConstantRigid(name)) => name,
             Some(Shape::Constant(value)) => format!("{value}"),
+            Some(Shape::Dyn(owner)) => {
+                let declaration = &self.source.traits[owner];
+                format!("dyn {}", crate::names::qualified(&declaration.module, &declaration.name))
+            }
             Some(Shape::Vec(inner)) => format!("Vec<{}>", self.display_variable(inner)),
             Some(Shape::Box(inner)) => format!("Box<{}>", self.display_variable(inner)),
             Some(Shape::Ref(mutable, inner)) => format!(
@@ -795,6 +801,7 @@ impl Infer<'_, '_> {
                     pending.push((*nx, *ny));
                     true
                 }
+                (Some(Shape::Dyn(x)), Some(Shape::Dyn(y))) if x == y => true,
                 (Some(Shape::Constant(x)), Some(Shape::Constant(y))) if x == y => true,
                 (Some(Shape::ConstantRigid(x)), Some(Shape::ConstantRigid(y))) if x == y => true,
                 (Some(Shape::Constant(_) | Shape::ConstantRigid(_)), _)
@@ -975,6 +982,12 @@ impl Infer<'_, '_> {
         }
     }
     fn coerce_referents(&mut self, mut from: Variable, to: Variable, span: a::Span) -> Result<()> {
+        if matches!(self.shape(to), Some(Shape::Dyn(_))) {
+            if matches!(self.shape(from), Some(Shape::Dyn(_))) { return self.unify(from, to, span); }
+            // Construction checks the concrete implementation. Unsizing never
+            // equates the concrete payload with its existential interface.
+            return Ok(());
+        }
         let text = match self.shape(to) {
             Some(Shape::Atom(name)) => name == "str",
             _ => false,
@@ -2584,6 +2597,7 @@ impl Infer<'_, '_> {
                 let Some((base, shape)) = self.strip_references(receiver, id) else {
                     return Ok(false);
                 };
+                if self.dyn_method_header(base, &name, &types, &arguments, result, span)? { return Ok(true); }
                 if self.bound_method_header(base, &name, &types, &arguments, result, (scope, span))? {
                     return Ok(true);
                 }

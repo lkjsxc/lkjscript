@@ -108,7 +108,7 @@ fn survey_lookup(inspector: &Inspector<'_>, facts: &mut Facts, scope: usize, pat
 fn survey_ty(inspector: &Inspector<'_>, facts: &mut Facts, index: usize, plan: &Plan, contract: &str) {
     let node = &inspector.program.types[index];
     match &node.kind {
-        a::Type::Tuple(parts) => { for part in parts { survey_ty(inspector, facts, *part, plan, contract); } }
+        a::Type::Tuple(parts) | a::Type::Dyn(parts) => { for part in parts { survey_ty(inspector, facts, *part, plan, contract); } }
         a::Type::Ref { inner, .. } | a::Type::Slice(inner) => survey_ty(inspector, facts, *inner, plan, contract),
         a::Type::Array { inner, len } => {
             if len.is_empty() || !len.as_bytes().iter().all(|b| *b >= b'0' && *b <= b'9' || *b == b'_') {

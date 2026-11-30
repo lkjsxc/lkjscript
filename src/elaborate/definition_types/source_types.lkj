@@ -37,6 +37,10 @@ impl Infer<'_, '_> {
                 Work::Source { id, environment } => match self.source.types[id].kind.clone() {
                     a::Type::Infer => values.push(self.unknown()),
                     a::Type::Never => values.push(self.shaped(Shape::Never)),
+                    a::Type::Dyn(_) => {
+                        let owner = crate::generics::dyn_traits::owner(self.source, id)?;
+                        values.push(self.shaped(Shape::Dyn(owner)));
+                    }
                     a::Type::Ref { mutable, inner, .. } => {
                         pending.push(Work::Reference(mutable));
                         pending.push(Work::Source {

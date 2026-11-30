@@ -148,6 +148,14 @@ fn type_name_form(program: &a::Program, ty: usize, canonical: bool) -> String {
             if values.len() == 1usize { out.push(','); }
             out.push(')'); out
         }
+        a::Type::Dyn(bounds) => {
+            let mut out = "dyn ".to_string();
+            for (index, bound) in bounds.iter().enumerate() {
+                if index != 0usize { out.push_str(" + "); }
+                out.push_str(&type_name_form(program, *bound, canonical));
+            }
+            out
+        }
         a::Type::Function { params, result } => {
             let mut out = "fn(".to_string();
             for (index, parameter) in params.iter().enumerate() {

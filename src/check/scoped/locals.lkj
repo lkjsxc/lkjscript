@@ -299,7 +299,7 @@ impl Observation {
             }
         }
         let dst = match &instruction.op {
-            Op::Bind { dst, environment, .. } => {
+            Op::Bind { dst, environment, .. } | Op::DynBind { dst, source: environment, .. } => {
                 self.transfer(state, types, function, &Place::local(*environment), &Place::local(*dst), line)?;
                 Some(*dst)
             }
@@ -346,6 +346,78 @@ impl Observation {
                 args,
             } => {
                 let callee = &program.functions[*target];
+                match &callee.return_source {
+                    Some(ReturnSource::Leaves(leaves)) => {
+                        for leaf in leaves {
+                            if let LeafOrigin::Inputs { inputs, exact } = &leaf.origin {
+                                for input in inputs {
+                                    self.views.transfer(
+                                        &Place {
+                                            local: args[input.index],
+                                            projections: input.projections.clone(),
+                                        },
+                                        &Place {
+                                            local: *dst,
+                                            projections: leaf.projections.clone(),
+                                        },
+                                        *exact,
+                                        !*exact,
+                                    );
+                                    self.edge(
+                                        state,
+                                        &Place {
+                                            local: args[input.index],
+                                            projections: input.projections.clone(),
+                                        },
+                                        &Place {
+                                            local: *dst,
+                                            projections: leaf.projections.clone(),
+                                        },
+                                        line,
+                                    )?;
+                                }
+                            }
+                        }
+                    }
+                    Some(ReturnSource::Parameter { index, projections }) => {
+                        let source = Place {
+                            local: args[*index],
+                            projections: projections.clone(),
+                        };
+                        let ty = place_type(types, function, &source).unwrap();
+                        let inputs = self.paths(types, ty);
+                        for (output, _) in self.paths(types, function.locals[*dst].ty).iter() {
+                            for (input, _) in inputs.iter() {
+                                self.views.transfer(
+                                    &append(&source, input),
+                                    &Place {
+                                        local: *dst,
+                                        projections: output.clone(),
+                                    },
+                                    false,
+                                    true,
+                                );
+                                self.edge(
+                                    state,
+                                    &append(&source, input),
+                                    &Place {
+                                        local: *dst,
+                                        projections: output.clone(),
+                                    },
+                                    line,
+                                )?;
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+                Some(*dst)
+            }
+            Op::DynCall { dst, callee, slot, args } => {
+                let formal = super::super::dyn_objects::call_signature(program, function, *callee, *slot, line)?;
+                let mut inputs = vec![*callee]; inputs.extend_from_slice(args);
+                let args = &inputs;
+                let callee = &formal;
                 match &callee.return_source {
                     Some(ReturnSource::Leaves(leaves)) => {
                         for leaf in leaves {
@@ -832,6 +904,8 @@ impl LocalPass<'_> {
                     | Op::Call { dst, .. }
                     | Op::Bind { dst, .. }
                     | Op::Invoke { dst, .. }
+                    | Op::DynBind { dst, .. }
+                    | Op::DynCall { dst, .. }
                     | Op::Text { dst, .. } => Some(*dst),
                     Op::Intrinsic { dst, name, args } => {
                         if *name == IntrinsicOp::Replace && state.views.at(function.locals[*dst].ty) {

@@ -114,8 +114,35 @@ impl Builder<'_, '_> {
 
     pub(super) fn record_carriers(&mut self, operation: &ir::Op) {
         match operation {
-            ir::Op::Bind { dst, environment, .. } => {
+            ir::Op::Bind { dst, environment, .. } | ir::Op::DynBind { dst, source: environment, .. } => {
                 let dependencies = self.remove_dependencies(*environment).unwrap_or(BTreeSet::new());
+                self.set_dependencies(*dst, dependencies);
+            }
+            ir::Op::DynCall { dst, callee, slot, args } => {
+                let ir::TypeKind::Ref { inner, .. } = self.compiler.types[self.ty(*callee)].kind else { unreachable!() };
+                let kind = self.compiler.types[inner].kind.clone();
+                let ir::TypeKind::Dyn { slots } = kind else { unreachable!() };
+                let contract = slots[*slot].return_source.clone();
+                let mut inputs = vec![*callee]; inputs.extend_from_slice(args);
+                let mut dependencies = BTreeSet::new();
+                match contract {
+                    Some(ir::ReturnSource::Parameter { index, projections }) => {
+                        dependencies = self.value_dependencies(&ir::Place { local: inputs[index], projections });
+                    }
+                    Some(ir::ReturnSource::Leaves(leaves)) => {
+                        for leaf in leaves {
+                            if let ir::LeafOrigin::Inputs { inputs: origins, .. } = leaf.origin {
+                                for origin in origins {
+                                    for parent in self.value_dependencies(&ir::Place {
+                                        local: inputs[origin.index], projections: origin.projections,
+                                    }) { dependencies.insert(parent); }
+                                }
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+                for input in inputs { self.remove_dependencies(input); }
                 self.set_dependencies(*dst, dependencies);
             }
             ir::Op::Invoke { dst, callee, args } => {
