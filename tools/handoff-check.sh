@@ -170,6 +170,7 @@ compiler=$work/generation-2
 # its declared weight; the remaining shell suites use one worker each.
 launch 1 attributes-cfg bash tools/attributes-cfg-test.sh "$compiler"
 launch 1 block-items timeout --kill-after=10s 270s bash tools/block-items-test.sh "$compiler"
+launch 1 inherent-locality bash tools/inherent-locality-test.sh "$compiler"
 launch 1 no-std bash tools/no-std-test.sh "$compiler"
 launch 1 macro-patterns env LKJSCRIPT_MACRO_PATTERN_JOBS=1 bash tools/macro-pattern-parity.sh "$compiler"
 launch 1 macro-imports bash -euc 'handoff_macro_imports "$@"' -- "$compiler"

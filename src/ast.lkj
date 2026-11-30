@@ -59,6 +59,18 @@ pub struct Path {
     pub bindings: Vec<AssociatedBinding>,
 }
 
+impl Path {
+    pub(crate) fn non_lifetime_arguments(&self, program: &Program) -> Vec<TypeId> {
+        let mut arguments = Vec::new();
+        for argument in &self.args {
+            if !matches!(&program.types[*argument].kind, Type::Path(path) if path.name.starts_with('\'')) {
+                arguments.push(*argument);
+            }
+        }
+        arguments
+    }
+}
+
 #[derive(Clone, PartialEq, Eq)]
 pub enum Type {
     Infer,

@@ -1,5 +1,5 @@
-// expect: value 42
-// Authored primitive inherent implementations are lkjscript-only.
+// expect: reject E_TRAIT
+// witness: {"rustCode":"E0390"}
 impl u32 {
     fn rotate_left(self, _count: u32) -> i64 {
         42

@@ -553,6 +553,12 @@ A solved type is not a coercion site: Some(r), inferred generic fields and ident
 Explicit Option<&mut T>, view-field or result expectations can authorize a reborrow; pass &mut *argument for repeated generic mutable arguments. Aliases/nesting preserve this distinction.
 
 Traits specify methods/associated types; implementations must be unique. Signatures, prerequisites, supertraits and instantiated arguments check.
+An inherent implementation belongs to the nominal type's defining crate. Any
+module of that crate can add inherent members, including through a type alias
+that resolves to the same nominal type. Primitive and structural receivers have
+only intrinsic inherent members. Authored inherent impls for these receivers,
+foreign nominal types or intrinsic `Vec` and `Box` receive `E_TRAIT` at the impl
+header.
 
 **Positional trait type arguments.** Declared source traits can bind named type
 parameters, as in `trait Parser<Input> { type Output; }`. Bounds, implementations,
@@ -1474,8 +1480,6 @@ keep their own identity. A type alias used as an associated receiver, such as
 `type Wide = i128; Wide::from(42i64)`, retains the pre-existing nominal-constructor
 path limitation, also present for narrow integers. Write the primitive receiver
 directly, such as `i128::from(42i64)`.
-Authored primitive inherent implementations remain a lkjscript-only source
-extension with their existing lookup; Rust rejects those definitions.
 
 `Bound`, `Range`, `RangeFrom`, `RangeTo`, `RangeToInclusive`,
 `RangeFull` and `RangeInclusive` are ordinary source values. All six range

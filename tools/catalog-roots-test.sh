@@ -553,15 +553,14 @@ query_refuse E_QUERY_AMBIGUOUS type 'Vec<i64>'
 for id in 'type@Vec<i64>' 'builtin@Vec<i64>'; do grep -Fq "\"$id\"" "$fixture/error"; done
 value 43
 
-# Same-spelled nominal/builtin associated stems still collide: refuse indexing.
-# Unlike overlapping trait implementations, this source passes ordinary checking.
+# Same-spelled nominal and builtin receivers have different owners.
 cat > "$project/main.lkj" <<'SOURCE'
 struct Vec<T> { value: T }
 impl Vec<i64> { fn read(&self) -> i64 { self.value } }
 impl std::vec::Vec<i64> { fn read(&self) -> i64 { self.len() as i64 } }
 pub fn probe() -> i64 { 42i64 }
 SOURCE
-"$compiler" check "${common[@]}" --no-store
-index_refuse E_IDENTITY
+index_refuse E_TRAIT
+grep -Fq "main.lkj:3:1: E_TRAIT inherent implementations require the type's defining crate" "$fixture/error"
 
 printf 'ok catalog roots: exact application/library parents, anchored insertion, projection and replay, associated stems, keyword refusal, shared literal selectors, display types and builtin family separation\n'

@@ -346,9 +346,6 @@ pub(crate) fn infer_resolved_report_with_source_paths<'source>(
         std::result::Result::Err(error) => return std::result::Result::Err(vec![error]),
     };
     compiler.file_paths = paths.to_vec();
-    if let std::result::Result::Err(error) = compiler.check_capability_methods() {
-        return std::result::Result::Err(vec![error]);
-    }
     if let std::result::Result::Err(error) = compiler.check_associated_constants(all_library) {
         return std::result::Result::Err(vec![error]);
     }

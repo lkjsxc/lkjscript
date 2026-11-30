@@ -166,16 +166,20 @@ for mutation in field body; do
     done
 done
 [[ $library_inventories == 4 && $library_refusals == 8 ]] || fail 'library validation totals changed'
-# Inherent precedence, scalar receiver ranking and cleanup stay ordinary language
-# behavior. Their accepted before/after pairs bound the open-provider proof.
+# The foreign String extension refuses. Scalar receiver ranking and cleanup
+# still have before/after values that bound the open-provider proof.
 provider_controls=0
 for mode in off on; do
     for engine in native interpreter; do
-        for pair in default_before:0 default_after:1 scalar_before:9 scalar_after:99 drop_before:9 drop_after:trap; do
+        for pair in default_before:0 default_after:refuse scalar_before:9 scalar_after:99 drop_before:9 drop_after:trap; do
             name=${pair%:*}; expected=${pair#*:}; status=0
             "$compiler" run "tests/fixtures/container_closure_controls/$name.lkj" --entry probe --library-dir "$library" \
                 --debug-assertions "$mode" --no-store --engine "$engine" > "$work/output" 2> "$work/error" || status=$?
-            if [[ $expected == trap ]]; then
+            if [[ $expected == refuse ]]; then
+                [[ $status == 1 && ! -s $work/output ]] || fail 'foreign inherent implementation executed'
+                grep -Fq "default_after.lkj:2:1: E_TRAIT inherent implementations require the type's defining crate" "$work/error" \
+                    || fail 'foreign inherent implementation refused for another reason'
+            elif [[ $expected == trap ]]; then
                 [[ $status != 0 && ! -s $work/output ]] || fail 'omitted destructor control did not trap'
                 grep -q 'R0002.*division by zero' "$work/error" || fail 'destructor control failed for another reason'
             else
@@ -418,8 +422,7 @@ if [[ -n $witness ]]; then
     printf 'ok optional by-value providers: %s ordinary values\n' "$byvalue_witness_values"
 fi
 
-# A known alias-target implementation is not an opaque hypothetical provider.
-# Ordinary substitution accepts its member and exposes its competing String::from.
+# Alias substitution admits local extensions and refuses a foreign String extension.
 alias_provider_values=0 alias_provider_refusals=0 alias_provider_inventories=0
 cp tests/fixtures/container_closure_controls/alias_provider_hidden.lkj "$work/cases/alias_provider_hidden.lkj"
 for mode in off on; do
@@ -431,7 +434,7 @@ for mode in off on; do
         alias_provider_values=$((alias_provider_values + 1))
     done
     source=tests/fixtures/container_closure_controls/alias_provider_overlap.lkj
-    printf '%s:3:24: E_TRAIT ambiguous associated function\n%s:1:1: E_BLOCKED remaining semantic analysis: failed bodies are blocked; independent typed bodies were constructed and checked\n' \
+    printf "%s:2:1: E_TRAIT inherent implementations require the type's defining crate\n%s:1:1: E_BLOCKED remaining semantic analysis: declaration resolution failed; dependent definition and IR analysis was not attempted\n" \
         "$source" "$source" > "$work/alias-provider-overlap.expected"
     for engine in check native interpreter; do
         command=check; flags=()
@@ -440,7 +443,7 @@ for mode in off on; do
         "$compiler" "$command" "$source" --entry probe --library-dir "$library" --debug-assertions "$mode" --no-store "${flags[@]}" \
             > "$work/output" 2> "$work/error" || status=$?
         [[ $status == 1 && ! -s $work/output ]] || fail 'ordinary alias-target competitor was erased'
-        cmp "$work/alias-provider-overlap.expected" "$work/error" || fail 'ordinary alias competitor did not retain exact associated-call ambiguity'
+        cmp "$work/alias-provider-overlap.expected" "$work/error" || fail 'foreign alias impl did not refuse at its header'
         alias_provider_refusals=$((alias_provider_refusals + 1))
     done
     source="$work/cases/alias_provider_hidden.lkj"
@@ -456,10 +459,10 @@ for mode in off on; do
 done
 cmp "$work/alias-provider-off.check" "$work/alias-provider-on.check" || fail 'alias provider debug-mode catalog drift'
 [[ $alias_provider_values == 4 && $alias_provider_refusals == 6 && $alias_provider_inventories == 2 ]] || fail 'alias provider control totals changed'
-printf 'ok alias providers: %s ordinary values, %s exact ambiguities, %s blocked inventories\n' "$alias_provider_values" "$alias_provider_refusals" "$alias_provider_inventories"
+printf 'ok alias providers: %s ordinary values, %s header refusals, %s blocked inventories\n' "$alias_provider_values" "$alias_provider_refusals" "$alias_provider_inventories"
 
-# A complete generic inherent target must retain its ordinary candidate presence.
-# Ordinary substitution accepts its member and exposes its competing String::from.
+# A generic nominal declaration keeps its inherent members. A type parameter
+# alone cannot own an inherent implementation.
 generic_provider_values=0 generic_provider_refusals=0 generic_provider_inventories=0
 cp tests/fixtures/container_closure_controls/generic_provider_hidden.lkj "$work/cases/generic_provider_hidden.lkj"
 for mode in off on; do
@@ -471,7 +474,7 @@ for mode in off on; do
         generic_provider_values=$((generic_provider_values + 1))
     done
     source=tests/fixtures/container_closure_controls/generic_provider_overlap.lkj
-    printf '%s:2:24: E_TRAIT ambiguous associated function\n%s:1:1: E_BLOCKED remaining semantic analysis: failed bodies are blocked; independent typed bodies were constructed and checked\n' \
+    printf '%s:1:1: E_TRAIT inherent implementation target must be a nominal type\n%s:1:1: E_BLOCKED remaining semantic analysis: declaration resolution failed; dependent definition and IR analysis was not attempted\n' \
         "$source" "$source" > "$work/generic-provider-overlap.expected"
     for engine in check native interpreter; do
         command=check; flags=()
@@ -480,7 +483,7 @@ for mode in off on; do
         "$compiler" "$command" "$source" --entry probe --library-dir "$library" --debug-assertions "$mode" --no-store "${flags[@]}" \
             > "$work/output" 2> "$work/error" || status=$?
         [[ $status == 1 && ! -s $work/output ]] || fail 'ordinary generic-target competitor was erased'
-        cmp "$work/generic-provider-overlap.expected" "$work/error" || fail 'ordinary generic competitor did not retain exact associated-call ambiguity'
+        cmp "$work/generic-provider-overlap.expected" "$work/error" || fail 'nonnominal impl did not refuse at its header'
         generic_provider_refusals=$((generic_provider_refusals + 1))
     done
     source="$work/cases/generic_provider_hidden.lkj"
@@ -496,7 +499,7 @@ for mode in off on; do
 done
 cmp "$work/generic-provider-off.check" "$work/generic-provider-on.check" || fail 'generic provider debug-mode catalog drift'
 [[ $generic_provider_values == 4 && $generic_provider_refusals == 6 && $generic_provider_inventories == 2 ]] || fail 'generic provider control totals changed'
-printf 'ok generic providers: %s ordinary values, %s exact ambiguities, %s blocked inventories\n' "$generic_provider_values" "$generic_provider_refusals" "$generic_provider_inventories"
+printf 'ok generic providers: %s ordinary values, %s header refusals, %s blocked inventories\n' "$generic_provider_values" "$generic_provider_refusals" "$generic_provider_inventories"
 
 # A named generic receiver in a poisoned owner module is not a blanket T receiver.
 cp tests/fixtures/container_closure_controls/named_generic_poisoned.lkj "$work/cases/named_generic_poisoned.lkj"

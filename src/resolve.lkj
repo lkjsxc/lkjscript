@@ -432,7 +432,10 @@ impl<'a> Resolver<'a> {
                 }
             }
         }
-        if !partial && problems.is_empty() { result.index_associated_constants()?; }
+        if !partial && problems.is_empty() {
+            if !program.resolved { result.check_inherent_owners()?; }
+            result.index_associated_constants()?;
+        }
         Ok((result, problems))
     }
     pub(crate) fn block_value_imports(&self, block: BlockId) -> Vec<String> {
@@ -1555,6 +1558,114 @@ pub fn resolve(source: &Program) -> Result<Program> {
     result.resolved = true;
     trait_regions::annotate(&mut result)?;
     Ok(result)
+}
+
+impl Resolver<'_> {
+    fn check_inherent_owners(&self) -> Result<()> {
+        let program = self.program;
+        for implementation in &program.impls {
+            if implementation.trait_ty.is_some() { continue; }
+            let scope = module_scope(program, self.scope(&implementation.module));
+            let owner = program.scopes[scope].crate_root;
+            let mut span = implementation.span;
+            if let Some(syntax) = &implementation.authored { span.end = syntax.header.end; }
+            self.check_inherent_target(implementation.target, owner, span)?;
+        }
+        Ok(())
+    }
+
+    fn check_inherent_target(&self, mut target: TypeId, owner: ModuleId, span: Span) -> Result<()> {
+        // Follow only the receiver head. Arguments cannot give a foreign nominal
+        // a new owner, but an alias can forward an argument as its entire type.
+        let program = self.program;
+        let mut frames: Vec<(TypeId, Option<usize>, BTreeMap<String, (TypeId, Option<usize>)>)> = Vec::new();
+        let mut frame: Option<usize> = None;
+        let mut seen = BTreeSet::new();
+        let foreign = "inherent implementations require the type's defining crate";
+        let primitive = "inherent implementations on primitive types belong to their intrinsic owner";
+        let nonnominal = "inherent implementation target must be a nominal type";
+        loop {
+            if !seen.insert((target, frame)) {
+                return Err(Diagnostic::new(span, "E_TYPE", "recursive type alias"));
+            }
+            let node = &program.types[target];
+            let Type::Path(written) = &node.kind else {
+                let message = if matches!(node.kind, Type::Infer) { nonnominal } else { primitive };
+                return Err(Diagnostic::new(span, "E_TRAIT", message));
+            };
+            if written.qualification.is_some() || !written.bindings.is_empty() {
+                return Err(Diagnostic::new(span, "E_TRAIT", nonnominal));
+            }
+            let mut path = written.clone();
+            let scope = node.block.map(|block| program.scopes.len() + block).unwrap_or(node.scope);
+            self.resolve_path(scope, &mut path, Namespace::Type, node.span)?;
+            if let Some(id) = path.declaration {
+                let declaration = &self.declarations[id];
+                if path.name == declaration.name {
+                    match declaration.item {
+                        Item::Struct(_) | Item::Enum(_) => {
+                            let scope = module_scope(program, declaration.scope);
+                            if program.scopes[scope].crate_root == owner { return Ok(()); }
+                            return Err(Diagnostic::new(span, "E_TRAIT", foreign));
+                        }
+                        Item::Alias(index) => {
+                            // A default can reach another application of this
+                            // alias with explicit arguments. Only a repeated
+                            // application site on the active chain is a cycle.
+                            let mut ancestor = frame;
+                            while let Some(previous) = ancestor {
+                                let (application, parent, _) = &frames[previous];
+                                if *application == target {
+                                    return Err(Diagnostic::new(program.aliases[index].span, "E_TYPE", "recursive type alias"));
+                                }
+                                ancestor = *parent;
+                            }
+                            let alias = &program.aliases[index];
+                            let arguments = path.non_lifetime_arguments(program);
+                            let next = frames.len();
+                            let mut bindings = BTreeMap::new();
+                            for (position, parameter) in alias.generics.iter().filter(|p| !p.lifetime).enumerate() {
+                                let binding = if let Some(argument) = arguments.get(position) {
+                                    (*argument, frame)
+                                } else if let Some(default) = parameter.default {
+                                    (default, Some(next))
+                                } else {
+                                    return Err(Diagnostic::new(alias.span, "E_TYPE", "type alias argument count differs"));
+                                };
+                                bindings.insert(parameter.name.clone(), binding);
+                            }
+                            if arguments.len() > bindings.len() {
+                                return Err(Diagnostic::new(alias.span, "E_TYPE", "type alias argument count differs"));
+                            }
+                            frames.push((target, frame, bindings));
+                            frame = Some(next);
+                            target = alias.ty;
+                            continue;
+                        }
+                        _ => {}
+                    }
+                }
+                if matches!(declaration.item, Item::Use(_)) && matches!(path.name.as_str(), "Vec" | "Box") {
+                    return Err(Diagnostic::new(span, "E_TRAIT", foreign));
+                }
+            } else {
+                if path.args.is_empty() {
+                    if let Some(index) = frame {
+                        let (_, _, bindings) = &frames[index];
+                        if let Some((argument, context)) = bindings.get(&path.name) {
+                            target = *argument;
+                            frame = *context;
+                            continue;
+                        }
+                    }
+                }
+                let message = if matches!(path.name.as_str(), "Vec" | "Box") { foreign }
+                    else if intrinsic_type_name(&path.name) { primitive } else { nonnominal };
+                return Err(Diagnostic::new(span, "E_TRAIT", message));
+            }
+            return Err(Diagnostic::new(span, "E_TRAIT", nonnominal));
+        }
+    }
 }
 
 fn resolve_nodes(result: &mut Program, resolver: &Resolver<'_>) -> Result<()> {
