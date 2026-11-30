@@ -1,7 +1,7 @@
-//! Shared slice iteration and text joining use ordinary checked source.
-use crate::{String, borrow::Borrow};
-
+//! The concrete shared slice iterator is the ordinary source iterator.
 pub use crate::iter::Iter;
+
+use crate::{String, borrow::Borrow};
 
 /// Join a sequence using a borrowed separator.
 pub trait Join<Separator: ?Sized> {
