@@ -138,6 +138,15 @@ its tool allowance after the adapter refused a literal `--request` option. This
 comparison uses the original baseline and includes the intervening help and
 compiler changes.
 
+## Statement insertion in case 06
+
+Replaying the post-chunk deadline checks against the historical parent with
+`replace-body` passed the complete checker. The two bodies contributed 6,756
+bytes of original source to a 7,526-byte JSON request. Four `insert-statements`
+operations used 94 bytes of exact anchor text in a 998-byte request. Both edits
+produced byte-identical replacements for the two files, and both complete roots
+passed checking. The anchor size measures the source copied into the request.
+
 ## Run the fixed population
 
 Use an already built compiler. The runner freezes its exact bytes once per output

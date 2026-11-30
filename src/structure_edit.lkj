@@ -10,6 +10,7 @@ pub struct Operation {
     pub kind: String,
     pub identity: String,
     pub source: String,
+    pub after: String,
     pub name: String,
     pub parent: String,
     pub expected: String,
@@ -104,25 +105,27 @@ pub fn parse(bytes: &[u8]) -> Result<Request, String> {
             if key != "op" && key != "id" && key != "source" && key != "name"
                 && key != "parent" && key != "expect"
                 && !((key == "before" || key == "projection") && kind == "add-item")
-                && matches!(kind.as_str(), "replace-body" | "replace-item" | "replace-call" | "add-item" | "remove-item" | "rename" | "move") {
+                && !(key == "after" && kind == "insert-statements")
+                && matches!(kind.as_str(), "replace-body" | "replace-item" | "replace-call" | "insert-statements" | "add-item" | "remove-item" | "rename" | "move") {
                 return Err(error("transaction", "REQUEST", &format!("unknown operation field {key}")));
             }
         }
-        if kind == "replace-call" {
+        if matches!(kind.as_str(), "replace-call" | "insert-statements") {
             for (key, _) in fields {
-                if key != "op" && key != "id" && key != "source" && key != "expect" {
+                if key != "op" && key != "id" && key != "source" && key != "expect"
+                    && !(key == "after" && kind == "insert-statements") {
                     return Err(error("transaction", "REQUEST", &format!("unknown operation field {key}")));
                 }
             }
-            string(operation, "source", true)?;
         }
         let identity = string(operation, "id", true)?;
-        let source = string(operation, "source", false)?;
+        let source = string(operation, "source", matches!(kind.as_str(), "replace-call" | "insert-statements"))?;
+        let after = if kind == "insert-statements" { string(operation, "after", true)? } else { String::new() };
         let name = string(operation, "name", false)?;
         let parent = string(operation, "parent", false)?;
         let expected = string(operation, "expect", false)?;
         let data = json::stringify(operation).map_err(|problem| error(&identity, "REQUEST", &problem.message))?;
-        parsed.push(Operation { data, kind, identity, source, name, parent, expected });
+        parsed.push(Operation { data, kind, identity, source, after, name, parent, expected });
     }
     let mut require: Vec<Requirement> = Vec::new();
     if let Some(field) = value.get("require") {
@@ -540,6 +543,39 @@ fn call_replacement(catalog: &semantic::Catalog, inputs: &[(String, Vec<u8>)],
     one_expression(&target.identity, source, false, catalog.configuration)
 }
 
+fn statement_insertion(catalog: &semantic::Catalog, target: &semantic::Item,
+    operation: &Operation) -> Result<(usize, String), String> {
+    let identity = &target.identity;
+    let (start, end) = match target.body {
+        Some((start, end)) if target.kind == "function" && target.start <= start && start < end && end <= target.end => (start, end),
+        _ => return Err(error(identity, "STATEMENT", "id must name a function with an authored body")),
+    };
+    let bytes = &target.text.as_bytes()[start - target.start..end - target.start];
+    let body = String::from_utf8(bytes.to_vec()).map_err(|_| error(identity, "SPAN", "body span splits UTF-8"))?;
+    let spans = syntax::authored_statement_spans(&body, catalog.configuration)
+        .map_err(|problem| error(identity, "STATEMENT", &problem.message))?;
+    let mut anchor = None;
+    for span in spans {
+        if body.as_bytes()[span.start..span.end] != *operation.after.as_bytes() { continue; }
+        if anchor.is_some() { return Err(error(identity, "STATEMENT", "after matches more than one authored statement")); }
+        anchor = Some(span);
+    }
+    let span = anchor.ok_or_else(|| error(identity, "STATEMENT", "after must match one complete authored let or expression statement including its semicolon"))?;
+    syntax::validate_statement_insertion(&operation.source, catalog.configuration)
+        .map_err(|problem| error(identity, "STATEMENT", &problem.message))?;
+    let line_start = match body[..span.start].rfind('\n') {
+        Some(at) => at + 1usize,
+        None => 0usize,
+    };
+    let mut indentation_end = line_start;
+    while indentation_end < span.start && matches!(body.as_bytes()[indentation_end], b' ' | b'\t') {
+        indentation_end += 1usize;
+    }
+    let following = &body[span.end..];
+    let suffix = if following.starts_with("\n") || following.starts_with("\r\n") { "" } else { "\n" };
+    Ok((start + span.end, format!("\n{}{}{suffix}", &body[line_start..indentation_end], operation.source)))
+}
+
 pub fn plan(catalog: &semantic::Catalog,
     inputs: &[(String, Vec<u8>)], request: &Request) -> Result<Draft, String> {
     if !request.snapshot.is_empty() && request.snapshot != catalog.input_digest {
@@ -600,6 +636,10 @@ pub fn plan(catalog: &semantic::Catalog,
             "replace-call" => {
                 let replacement = call_replacement(catalog, inputs, target, &operation.source)?;
                 patch(&mut patches, &operation.identity, &target.file, target.start, target.end, &replacement);
+            }
+            "insert-statements" => {
+                let (at, replacement) = statement_insertion(catalog, target, operation)?;
+                patch(&mut patches, &operation.identity, &target.file, at, at, &replacement);
             }
             "replace-body" => {
                 let (start, end) = target.body.ok_or_else(|| error(&operation.identity, "BODY", "identity has no source body"))?;

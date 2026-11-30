@@ -38,6 +38,64 @@ grep -q 'mode=dry-run' "$fixture/plan"
 edit --store-key "$fixture/key"
 test "$("$compiler" run "$fixture/source/main.lkj" --no-library --no-store)" = 43
 cmp "$fixture/source/b.lkj" "$fixture/untouched"
+# Insertions select one complete authored statement in its real lexical block.
+cp "$fixture/source/main.lkj" "$fixture/main-before-insert"
+cat > "$fixture/source/main.lkj" <<'SOURCE'
+fn marker() {}
+macro_rules! hidden { () => { let _generated = 0i64; }; }
+fn sample(value: i64) -> i64 {
+    let _text = "inside_string();";
+    // π comment_anchor();
+    fn local() { let _local_value = 0i64; }
+    #[cfg(not(debug_assertions))]
+    let _inactive = 0i64;
+    hidden!();
+    marker();
+    {
+        let mut total = value;
+        marker();
+        total
+    }
+}
+pub fn probe() -> i64 { sample(39i64) }
+SOURCE
+cp "$fixture/source/main.lkj" "$fixture/insertion-original"
+while IFS='|' read -r code operation; do
+    printf '{"version":1,"operations":[%s]}\n' "$operation" > "$fixture/request"
+    refuse
+    grep -q "$code" "$fixture/error"
+done <<'OPERATIONS'
+E_EDIT_STATEMENT|{"op":"insert-statements","id":"sample","after":"marker();","source":"marker();"}
+E_EDIT_STATEMENT|{"op":"insert-statements","id":"sample","after":"inside_string();","source":"marker();"}
+E_EDIT_STATEMENT|{"op":"insert-statements","id":"sample","after":"comment_anchor();","source":"marker();"}
+E_EDIT_STATEMENT|{"op":"insert-statements","id":"sample","after":"let _local_value = 0i64;","source":"marker();"}
+E_EDIT_STATEMENT|{"op":"insert-statements","id":"sample","after":"#[cfg(not(debug_assertions))]\n    let _inactive = 0i64;","source":"marker();"}
+E_EDIT_STATEMENT|{"op":"insert-statements","id":"sample","after":"let _generated = 0i64;","source":"marker();"}
+E_EDIT_STATEMENT|{"op":"insert-statements","id":"sample","after":"let mut total = value","source":"total += 1i64;"}
+E_EDIT_STATEMENT|{"op":"insert-statements","id":"sample","after":"let mut total = value;","source":"total + 1i64"}
+E_EDIT_STATEMENT|{"op":"insert-statements","id":"sample","after":"let mut total = value;","source":"} fn escape() { marker();"}
+E_EDIT_CHECK|{"op":"insert-statements","id":"sample","after":"let mut total = value;","source":"total = false;"}
+E_EDIT_STALE|{"op":"insert-statements","id":"sample","after":"let mut total = value;","source":"total += 1i64;","expect":"stale"}
+E_EDIT_OVERLAP|{"op":"insert-statements","id":"sample","after":"let mut total = value;","source":"total += 1i64;"},{"op":"replace-body","id":"sample","source":"{ value }"}
+OPERATIONS
+cat > "$fixture/request" <<'REQUEST'
+{"version":1,"operations":[
+  {"op":"insert-statements","id":"sample","after":"let mut total = value;","source":"total += 1i64; // keep the separator"},
+  {"op":"insert-statements","id":"sample","after":"let mut total = value;","source":"total *= 2i64; total -= 38i64;"}
+]}
+REQUEST
+edit --dry-run
+cmp "$fixture/source/main.lkj" "$fixture/insertion-original"
+edit --store-key "$fixture/key"
+awk '{print} /let mut total = value;/ {
+    print "        total += 1i64; // keep the separator"
+    print "        total *= 2i64; total -= 38i64;"
+}' "$fixture/insertion-original" > "$fixture/insertion-expected"
+cmp "$fixture/source/main.lkj" "$fixture/insertion-expected"
+for engine in native interpreter; do
+    test "$("$compiler" run "${common[@]}" --engine "$engine")" = 42
+done
+mv "$fixture/main-before-insert" "$fixture/source/main.lkj"
 cp -a "$fixture/source" "$fixture/before-rename"
 printf '%s\n' '{"version":1,"operations":[{"op":"rename","id":"a::first","name":"increment"}]}' > "$fixture/request"
 edit --store-key "$fixture/key"

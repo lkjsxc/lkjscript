@@ -39,6 +39,8 @@ Keep source claims and checked instances labelled. Queries are bounded, edits ar
 checked transactions and meaning comparisons use checked identities. Publish
 changes through checked operations where they fit. An authenticated historical
 snapshot supports inspection, and current admission requires current proof.
+Statement insertion binds a unique complete authored statement to its function
+and checks the full candidate in the ordinary transaction.
 
 ## Evidence that advances the language
 

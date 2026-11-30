@@ -638,6 +638,16 @@ pub(crate) fn parse_expression_unexpanded(source: &str) -> Result<(Program, Expr
     parse_expression_unexpanded_configured(source, BuildConfiguration::default())
 }
 pub(crate) fn parse_expression_unexpanded_configured(source: &str, configuration: BuildConfiguration) -> Result<(Program, ExprId), Diagnostic> {
+    let mut parser = unexpanded_fragment(source, configuration)?;
+    let expression = parser.expr(true)?;
+    if let Some(problem) = parser.diagnostics.first().cloned() { return Err(problem); }
+    if parser.token().kind != TokenKind::End {
+        return Err(parser.err("source holds more than one expression; expected exactly one"));
+    }
+    Ok((parser.program, expression))
+}
+
+fn unexpanded_fragment(source: &str, configuration: BuildConfiguration) -> Result<Parser, Diagnostic> {
     let mut lexer = Lexer { source, documentation: BTreeMap::new(), at: 0, line: 1, column: 1 };
     let tokens = lexer.lex()?;
     let mut program = Program::default();
@@ -653,16 +663,34 @@ pub(crate) fn parse_expression_unexpanded_configured(source: &str, configuration
         diagnostics: Vec::new(), blocked: Vec::new(), recovery: Vec::new(), qualified_recovery: Vec::new(), diagnostic_keys: BTreeSet::new(),
         self_context: None, expansion: None, probing: false, fragment: false,
         declaration_probe: false, member_refusals: Vec::new(),
-        block: None, macro_scope: None, macro_carriers: Vec::new(),
+        block: None, macro_scope: None, macro_carriers: Vec::new(), edit_statement_spans: None,
     };
     parser.add_type(Type::Infer, Span::default());
     parser.add_type(Type::Tuple(Vec::new()), Span::default());
-    let expression = parser.expr(true)?;
-    if let Some(problem) = parser.diagnostics.first().cloned() { return Err(problem); }
-    if parser.token().kind != TokenKind::End {
-        return Err(parser.err("source holds more than one expression; expected exactly one"));
+    Ok(parser)
+}
+
+/// Parse the exact authored body without expanding macros and collect complete
+/// semicolon-terminated let and expression statements in its lexical blocks.
+pub(crate) fn authored_statement_spans(body: &str, configuration: BuildConfiguration) -> Result<Vec<Span>, Diagnostic> {
+    let mut parser = unexpanded_fragment(body, configuration)?;
+    parser.edit_statement_spans = Some(Vec::new());
+    parser.edit_block()?;
+    Ok(parser.edit_statement_spans.unwrap_or(Vec::new()))
+}
+
+/// Confirm that the projection stays within the statement sequence's wrapper.
+pub(crate) fn validate_statement_insertion(source: &str, configuration: BuildConfiguration) -> Result<(), Diagnostic> {
+    let wrapped = format!("{{\n{source}\n}}");
+    let mut parser = unexpanded_fragment(&wrapped, configuration)?;
+    let id = parser.edit_block()?;
+    let block = &parser.program.blocks[id];
+    let last = parser.tokens.len() - 3usize;
+    if block.statements.is_empty() || block.tail.is_some() || !parser.program.attrs.is_empty()
+        || parser.tokens[last].kind != TokenKind::Symbol || parser.tokens[last].text != ";" {
+        return Err(parser.err("expected a nonempty statement sequence ending in a semicolon, with no tail or inner attributes"));
     }
-    Ok((parser.program, expression))
+    Ok(())
 }
 
 /// Syntax recovery is for reporting only; diagnostics prevent source compilation.
@@ -780,6 +808,7 @@ pub fn parse_file_report(
         block: None,
         macro_scope: None,
         macro_carriers: Vec::new(),
+        edit_statement_spans: None,
     };
     if parser.program.types.is_empty() {
         parser.add_type(Type::Infer, Span::default());
@@ -955,6 +984,7 @@ struct Parser {
     block: Option<BlockId>,
     macro_scope: Option<ModuleId>,
     macro_carriers: Vec<(usize, usize)>,
+    edit_statement_spans: Option<Vec<Span>>,
     diagnostics: Vec<Diagnostic>,
     blocked: Vec<BlockedRegion>,
     recovery: Vec<Recovery>,
@@ -979,6 +1009,7 @@ struct ParserCheckpoint {
     block: Option<BlockId>,
     macro_scope: Option<ModuleId>,
     carriers: usize,
+    edit_statement_spans: usize,
     diagnostics: usize,
     blocked: usize,
     recovery: usize,
@@ -999,6 +1030,7 @@ impl ParserCheckpoint {
             program: macros::ParseCheckpoint::new(&parser.program),
             module: parser.module.clone(), scope: parser.scope, block: parser.block,
             macro_scope: parser.macro_scope, carriers: parser.macro_carriers.len(),
+            edit_statement_spans: parser.edit_statement_spans.as_ref().map_or(0usize, |spans| spans.len()),
             diagnostics: parser.diagnostics.len(), blocked: parser.blocked.len(), recovery: parser.recovery.len(),
             qualified_recovery: parser.qualified_recovery.len(),
             member_refusals: parser.member_refusals.len(),
@@ -1029,6 +1061,7 @@ impl ParserCheckpoint {
         parser.block = self.block;
         parser.macro_scope = self.macro_scope;
         parser.macro_carriers.truncate(self.carriers);
+        if let Some(spans) = parser.edit_statement_spans.as_mut() { spans.truncate(self.edit_statement_spans); }
         parser.diagnostics.truncate(self.diagnostics);
         parser.blocked.truncate(self.blocked);
         parser.recovery.truncate(self.recovery);
@@ -3834,6 +3867,14 @@ impl Parser {
     fn block_start(&self) -> bool {
         self.is("{") || matches!(self.token().kind, TokenKind::Block(_))
     }
+    fn edit_block(&mut self) -> Result<BlockId, Diagnostic> {
+        let id = self.block()?;
+        if let Some(problem) = self.diagnostics.first().cloned() { return Err(problem); }
+        if self.token().kind != TokenKind::End {
+            return Err(self.err("expected exactly one authored block"));
+        }
+        Ok(id)
+    }
     fn block(&mut self) -> Result<BlockId, Diagnostic> {
         let captured = self.token().kind.clone();
         if let TokenKind::Block(id) = captured {
@@ -3868,7 +3909,14 @@ impl Parser {
             let module = self.module.clone();
             match self.block_part() {
                 Ok(BlockPart::Skipped) => {}
-                Ok(BlockPart::Statement(statement)) => statements.push(statement),
+                Ok(BlockPart::Statement(statement)) => {
+                    if self.edit_statement_spans.is_some() && !self.probing
+                        && matches!(&statement, Stmt::Let { .. } | Stmt::Expr { semicolon: true, .. }) {
+                        let span = self.finish_span(self.tokens[start].span);
+                        if let Some(spans) = self.edit_statement_spans.as_mut() { spans.push(span); }
+                    }
+                    statements.push(statement);
+                }
                 Ok(BlockPart::Tail(expression)) => {
                     tail = Some(expression);
                     break;
@@ -3909,8 +3957,11 @@ impl Parser {
 
     fn block_item(&mut self, attrs: Vec<Attribute>, start: Span) -> Result<BlockPart, Diagnostic> {
         let public = self.visibility()?;
-        let item = self.item(attrs, public, start)?;
-        Ok(BlockPart::Statement(Stmt::Item(item)))
+        // Statements inside a block-local declaration belong to that item.
+        let spans = self.edit_statement_spans.take();
+        let result = self.item(attrs, public, start);
+        self.edit_statement_spans = spans;
+        Ok(BlockPart::Statement(Stmt::Item(result?)))
     }
 
     fn block_part(&mut self) -> Result<BlockPart, Diagnostic> {

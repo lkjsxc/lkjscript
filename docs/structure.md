@@ -391,8 +391,8 @@ signature. Anything but `PROVEN` refuses with `E_EDIT_REQUIRE` before
 publication; source and writer state are unchanged. The twelve frozen cases and
 two omitted-fact mutants are in [the require test](../tools/structure-require-test.sh).
 
-The basic operations are `replace-body`, `replace-item`, `replace-call`, `add-item`,
-`remove-item`, `rename` and `move`. Replacement source must parse as exactly
+The basic operations are `replace-body`, `replace-item`, `replace-call`,
+`insert-statements`, `add-item`, `remove-item`, `rename` and `move`. Replacement source must parse as exactly
 one body, one item or one expression as the operation requires, and is elaborated
 in its real surrounding scope, including
 visibility, generics and imports. `add-item` names a module; `before` is an
@@ -400,6 +400,22 @@ optional existing child identity. The basic move planner only changes position
 within the same module. Refactor planners extend these forms; their supported
 cases, evaluation order and explicit decision sites are in
 [refactors](structure-refactors.md).
+
+Use `insert-statements` to add statements inside an authored function without
+copying its body into the request.
+
+```json
+{"op":"insert-statements","id":"math::increment","after":"let next = value + 1;",
+ "source":"let next = next + 1;"}
+```
+
+`after` is the exact text of a single semicolon-terminated let or expression
+statement. The compiler reparses the authenticated function body and requires
+one matching statement, including in ordinary nested blocks. An absent,
+ambiguous, disabled or generated anchor refuses. A statement inside a block-local
+item belongs to that item. `source` is a nonempty sequence ending in a semicolon
+and containing no inner attributes. The complete candidate goes through ordinary
+expansion, elaboration and independent IR checking before publication.
 
 An `add-item` operation can also supply the complete source of one new external
 module in a `projection`:
@@ -461,8 +477,8 @@ behavior; successful type/ownership checking is not a claim of behavioral
 equivalence.
 
 The implementation currently captures and checks a whole source program on both
-sides. Smaller declaration catalogs remove reference collection from body/item
-replacement, but do not make its total cost independent of program size.
+sides. Body and item replacement and statement insertion use a smaller declaration
+catalog to skip reference collection. Total cost still depends on program size.
 Recorded signature dependents are conservative source relations, not yet a
 complete per-definition interface reuse boundary. Scale costs and the first
 resource refusal are in [the ladder](../bench/scale.md).

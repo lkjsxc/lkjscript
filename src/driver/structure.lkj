@@ -293,7 +293,7 @@ fn edit(world: &mut World, request: &Request, stats: &mut Stats) -> Result<u8, S
     let mut items_only = true;
     let mut preserving: Vec<structure_edit::Operation> = Vec::new();
     for operation in &operations.operations {
-        if !matches!(operation.kind.as_str(), "replace-body" | "replace-item" | "add-item" | "remove-item") { items_only = false; }
+        if !matches!(operation.kind.as_str(), "replace-body" | "replace-item" | "insert-statements" | "add-item" | "remove-item") { items_only = false; }
         if matches!(operation.kind.as_str(), "rename" | "move") { preserving.push(operation.clone()); }
     }
     let mut active_options = request.options.clone();
