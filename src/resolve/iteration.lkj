@@ -142,6 +142,8 @@ impl Expansion<'_> {
             scope: self.scope,
             block: None,
             span: body_span,
+            higher_ranked: None,
+            trait_region: None,
         });
         let pattern_span = self.program.patterns[pattern].span;
         self.block(vec![

@@ -2,7 +2,7 @@
 //! Probe builders discard these records; completed functions install them once.
 use super::{Builder, Result, a, err, ir};
 use crate::check::scoped::{
-    Annotation, Annotations, Construction, Environment, Region, ResultLeaf,
+    Annotation, Annotations, Construction, Environment, Region, Requirement, ResultLeaf,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -14,6 +14,7 @@ pub(super) struct Body {
     pub(super) source_scope: Option<usize>,
     pub(super) parameters: Vec<Annotation>,
     pub(super) results: Vec<ResultLeaf>,
+    pub(super) calls: BTreeMap<usize, Requirement>,
 }
 impl Body {
     pub(super) fn is_empty(&self) -> bool {
@@ -23,6 +24,7 @@ impl Body {
             && self.environment.is_none()
             && self.parameters.is_empty()
             && self.results.is_empty()
+            && self.calls.is_empty()
     }
     pub(super) fn remap_places(&mut self, remap: &super::closures::CaptureRemap<'_>) -> Result<()> {
         let mut index = 0;

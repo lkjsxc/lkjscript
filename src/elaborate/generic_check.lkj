@@ -124,6 +124,15 @@ pub(super) struct Contracts {
     pub(super) active_families: Vec<(usize, TraitIdentity, String, Vec<usize>)>,
 }
 
+impl Contracts {
+    pub(super) fn has_trait_assumption(&self, receiver: usize, identity: &TraitIdentity) -> bool {
+        self.traits.contains_key(&(receiver, identity.clone())) || (identity.region().is_some()
+            && self.traits.keys().any(|(ty, provided): &(usize, TraitIdentity)| {
+                *ty == receiver && provided.implies(identity)
+            }))
+    }
+}
+
 #[derive(Default)]
 pub(super) struct DefinitionEvidence {
     pub(super) methods: MethodSelections,
@@ -296,9 +305,7 @@ fn validate_selected(
             if !source.traits[witness.declaration]
                 .methods
                 .contains(&witness.method)
-                || !contracts
-                    .traits
-                    .contains_key(&(receiver, witness.identity.clone()))
+                || !contracts.has_trait_assumption(receiver, &witness.identity)
             {
                 return Err(err(
                     a::Span::default(),
@@ -734,7 +741,7 @@ impl Compiler<'_> {
         }
         for (path, environment) in bindings { self.assume_associated_bindings(ty, &path, &environment)?; }
         let mut applied = false;
-        for identity in &seen { if matches!(identity, TraitIdentity::Applied(_, _)) { applied = true; break; } }
+        for identity in &seen { if matches!(identity, TraitIdentity::Applied(_, _, _)) { applied = true; break; } }
         if applied {
             let mut captures: Vec<(String, usize)> = Vec::new();
             for (name, value) in substitutions { if !name.contains("::") { captures.push((name.clone(), *value)); } }
@@ -742,7 +749,7 @@ impl Compiler<'_> {
             let previous = self.contracts.as_mut().unwrap().applied_sources.insert(key, seen.clone());
             if let Some(previous) = previous {
                 for identity in previous {
-                    if matches!(identity, TraitIdentity::Applied(_, _)) && !seen.contains(&identity) {
+                    if matches!(identity, TraitIdentity::Applied(_, _, _)) && !seen.contains(&identity) {
                         self.contracts.as_mut().unwrap().obsolete_applications.insert((ty, identity));
                     }
                 }
@@ -1381,8 +1388,7 @@ impl Compiler<'_> {
             let identity = match selection.target {
                 MethodTarget::Trait(identity) => identity,
                 MethodTarget::AppliedTrait(owner, recipe) => {
-                    let arguments = self.instantiate_trait_recipe(&recipe, caller, span)?;
-                    TraitIdentity::application(owner, arguments)
+                    self.instantiate_trait_identity(owner, &recipe, caller, span)?
                 }
                 _ => return Ok(None),
             };
@@ -1429,11 +1435,15 @@ impl Compiler<'_> {
         called: usize,
         source: usize,
         substitutions: BTreeMap<String, usize>,
+        region: Option<crate::generics::trait_regions::Argument>,
     ) {
         if let a::FunctionOwner::Trait(owner) =
             self.source.function_owner(a::FunctionId { index: source })
         {
-            let identity = self.environment_trait_identity(owner.index, &substitutions);
+            let mut identity = self.environment_trait_identity(owner.index, &substitutions);
+            if let TraitIdentity::Applied(_, _, evidence) = &mut identity {
+                *evidence = region;
+            }
             if let Some(contracts) = &mut self.contracts {
                 contracts.methods.insert(
                     called,
@@ -1582,7 +1592,9 @@ impl super::Builder<'_, '_> {
             } else {
                 self.compiler.method_selections.remove(&expression);
             }
-            return self.source_method(target, base, instance?, types, args, span);
+            let result = self.source_method(target, base, instance?, types, args, span)?;
+            self.record_trait_input_region(identity.declaration().unwrap(), identity.region(), &name);
+            return Ok(result);
         }
         let implementation = self.compiler.implementation_witness(base, identity);
         if let Some(witness) = implementation {
@@ -1774,7 +1786,7 @@ impl super::Builder<'_, '_> {
             .compiler
             .instantiate(index, substitutions.clone())
             .map_err(|problem| super::at_use_site(problem, span))?;
-        self.compiler.record_static_contract(called, index, substitutions);
+        self.compiler.record_static_contract(called, index, substitutions, None);
         let result = self.compiler.functions[called].result;
         let dst = self.temp(result);
         self.emit(
@@ -1798,7 +1810,10 @@ impl super::Builder<'_, '_> {
         args: &[usize],
     ) -> Result<Option<(usize, usize)>> {
         let span = self.compiler.source.exprs[expression].span;
-        let candidates = self.compiler.declared_methods(base, name)?;
+        let mut candidates = self.compiler.declared_methods(base, name)?;
+        if candidates.len() > 1usize {
+            self.select_regional_method(&mut candidates, args, span);
+        }
         let builtin = BuiltinMethod::named(name).filter(|_| {
             self.compiler
                 .contracts
@@ -1901,7 +1916,7 @@ impl super::Builder<'_, '_> {
             called,
             MethodWitness {
                 declaration: trait_index,
-                identity,
+                identity: identity.clone(),
                 method: index,
                 substitutions,
             },
@@ -1916,6 +1931,7 @@ impl super::Builder<'_, '_> {
             },
             span.line,
         );
+        self.record_trait_input_region(trait_index, identity.region(), name);
         Ok(Some((dst, result)))
     }
 }

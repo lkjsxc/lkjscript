@@ -1,5 +1,6 @@
 //! Generic associated types are source families, never unchecked IR aliases.
 use super::*;
+use crate::resolve::trait_regions::trait_argument_regions;
 
 fn parameters(source: &Program, member: &AssociatedType, outer: &[GenericParam]) -> Result<(), Diagnostic> {
     generic_names(&member.generics)?;

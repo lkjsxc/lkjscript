@@ -4437,7 +4437,18 @@ impl Builder<'_, '_> {
             .compiler
             .instantiate(index, sub.clone())
             .map_err(|problem| self.iterator_diagnostic(index, args, &values, span, problem))?;
-        self.compiler.record_static_contract(function, index, sub);
+        let mut regional: Option<(usize, crate::generics::trait_regions::Argument)> = None;
+        if associated.is_some() {
+            if let Some(generic_check::MethodSelection {
+                target: generic_check::MethodTarget::AppliedTrait(owner, recipe), ..
+            }) = self.compiler.method_selections.get(&callee) {
+                if let Some(region) = &recipe.region {
+                    regional = Some((*owner, region.clone()));
+                }
+            }
+        }
+        let region = match &regional { Some((_, region)) => Some(region.clone()), None => None };
+        self.compiler.record_static_contract(function, index, sub, region);
         for (position, value) in values.iter().enumerate() {
             let expected = self.compiler.functions[function].locals[position].ty;
             let actual = self.ty(*value);
@@ -4470,6 +4481,9 @@ impl Builder<'_, '_> {
             },
             line,
         );
+        if let Some((owner, region)) = regional {
+            self.record_trait_input_region(owner, Some(&region), &target.name);
+        }
         Ok((dst, ty))
     }
     fn has_declared_method(&mut self, base: usize, name: &str, span: a::Span) -> Result<bool> {
@@ -4713,8 +4727,7 @@ impl Builder<'_, '_> {
                         .witnessed_method(&target, base, identity, expression, _types, args);
                 }
                 generic_check::MethodTarget::AppliedTrait(owner, recipe) => {
-                    let arguments = self.compiler.instantiate_trait_recipe(recipe, &self.sub, span)?;
-                    let identity = crate::generics::TraitIdentity::application(*owner, arguments);
+                    let identity = self.compiler.instantiate_trait_identity(*owner, recipe, &self.sub, span)?;
                     return self.witnessed_method(&target, base, &identity, expression, _types, args);
                 }
                 generic_check::MethodTarget::Source(index) => {

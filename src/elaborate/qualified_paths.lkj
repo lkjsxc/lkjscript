@@ -234,7 +234,7 @@ impl Compiler<'_> {
             return Err(err(span, "E_TRAIT", "fully qualified function requires its declared trait bound"));
         }
         let abstract_receiver = self.contracts.as_ref()
-            .is_some_and(|contracts| contracts.traits.contains_key(&(receiver, identity.clone())));
+            .is_some_and(|contracts| contracts.has_trait_assumption(receiver, identity));
         let (source, mut substitutions) = if abstract_receiver {
             (method, self.trait_environment(receiver, identity))
         } else {

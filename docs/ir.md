@@ -12,6 +12,9 @@ text; the checker and independent interpreter apply their existing contracts.
 Inherent and required trait associated constants are source producer forms.
 Their uses produce ordinary literal and constructor instructions subject to the
 same independent check.
+Declared trait application regions are source proof evidence. A fixed trait
+input uses the ordinary reference-origin check before IR admission.
+Specialization emits a monomorphic call through the existing IR contract.
 The source producer resolves named literal array lengths to concrete counts that
 use the existing checked array type and layout rules.
 Debug builders are ordinary source aggregates holding exclusive formatter views.

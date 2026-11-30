@@ -87,6 +87,17 @@ pub struct TypeNode {
     pub block: Option<BlockId>,
     pub kind: Type,
     pub span: Span,
+    pub higher_ranked: Option<String>,
+    /// Source evidence for a declared trait argument or its fixed method input.
+    pub trait_region: Option<TraitRegion>,
+}
+
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub enum TraitRegion {
+    Static,
+    Fresh,
+    Function(usize, String),
+    Implementation(usize, String),
 }
 
 #[derive(Clone, PartialEq, Eq)]

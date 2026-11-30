@@ -1,5 +1,5 @@
 //! Follow expression edges without inferring ownership from projected source spans.
-use super::{BlockId, Expr, ExprId, Program, Stmt};
+use super::{BlockId, Expr, ExprId, Program, Stmt, Type, TypeId};
 use std::collections::BTreeSet;
 
 pub(crate) fn expressions(program: &Program, root: ExprId) -> Vec<ExprId> {
@@ -70,4 +70,28 @@ pub(crate) fn expressions(program: &Program, root: ExprId) -> Vec<ExprId> {
         } else { break; }
     }
     result
+}
+
+pub(crate) fn type_children(source: &Program, id: TypeId) -> Vec<TypeId> {
+    match &source.types[id].kind {
+        Type::Path(p) => {
+            let mut children = Vec::new();
+            if let Some(qualification) = &p.qualification {
+                children.push(qualification.receiver);
+                if let Some(trait_ty) = qualification.trait_ty { children.push(trait_ty); }
+            }
+            for argument in &p.args { children.push(*argument); }
+            for binding in &p.bindings { children.push(binding.value); }
+            children
+        }
+        Type::Ref { inner, .. } | Type::Slice(inner) => vec![*inner],
+        Type::Array { inner, .. } => vec![*inner],
+        Type::Tuple(v) => v.clone(),
+        Type::Function { params, result } => {
+            let mut v = params.clone();
+            v.push(*result);
+            v
+        }
+        _ => Vec::new(),
+    }
 }

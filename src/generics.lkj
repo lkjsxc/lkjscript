@@ -11,9 +11,11 @@ pub(crate) mod const_arguments;
 mod sized_bounds;
 pub(crate) use sized_bounds::{parameter_requires_sized, associated_requires_sized};
 mod lifetime_predicates;
+pub(crate) mod trait_regions;
 pub(crate) mod type_outlives;
 pub(crate) mod phantom;
 use crate::ast::*;
+use crate::ast::walk::type_children;
 use crate::names::qualified;
 pub(crate) use bound_solver::{BoundContext, BoundSolver, BoundStep};
 pub(crate) use associated_bindings::associated_binding_owner;
@@ -34,30 +36,6 @@ fn push(terms: &mut Vec<Term>, term: Term) -> usize {
     terms.push(term);
     n
 }
-fn type_children(source: &Program, id: TypeId) -> Vec<TypeId> {
-    match &source.types[id].kind {
-        Type::Path(p) => {
-            let mut children = Vec::new();
-            if let Some(qualification) = &p.qualification {
-                children.push(qualification.receiver);
-                if let Some(trait_ty) = qualification.trait_ty { children.push(trait_ty); }
-            }
-            for argument in &p.args { children.push(*argument); }
-            for binding in &p.bindings { children.push(binding.value); }
-            children
-        }
-        Type::Ref { inner, .. } | Type::Slice(inner) => vec![*inner],
-        Type::Array { inner, .. } => vec![*inner],
-        Type::Tuple(v) => v.clone(),
-        Type::Function { params, result } => {
-            let mut v = params.clone();
-            v.push(*result);
-            v
-        }
-        _ => Vec::new(),
-    }
-}
-
 fn projection_name(member: &str) -> String {
     format!("$projection:{member}")
 }
@@ -186,6 +164,10 @@ fn type_term(
                 } else if p.name.starts_with('\'') {
                     Term::Named("lifetime".to_string(), values)
                 } else if let TraitIdentity::Declared(declaration) = bound_identity(source, p) {
+                    if let Some(regional) = trait_regions::argument(source, p) {
+                        let argument = values[regional.position];
+                        values[regional.position] = push(terms, Term::Named(trait_regions::key(&regional.region), vec![argument]));
+                    }
                     Term::DeclaredTrait(declaration, values)
                 } else {
                     Term::Named(p.name.clone(), values)
@@ -495,7 +477,10 @@ fn unify(source: &Program, terms: &[Term], pairs: Vec<(usize, usize)>, sized: &[
                 bindings.insert(*v, a);
             }
             (Term::Named(an, ak), Term::Named(bn, bk)) => {
-                if an != bn || ak.len() != bk.len() {
+                // An independently quantified implementation region overlaps
+                // the static instance. Coherence compares the referents.
+                let regional = an.starts_with("$trait-region:") && bn.starts_with("$trait-region:");
+                if (an != bn && !regional) || ak.len() != bk.len() {
                     return false;
                 }
                 for i in 0..ak.len() {
@@ -1479,55 +1464,7 @@ fn finite(source: &Program) -> Result<(), Diagnostic> {
     }
     Ok(())
 }
-pub(crate) fn trait_argument_regions(source: &Program, first: TypeId) -> (bool, bool) {
-    let mut pending = vec![first];
-    let mut seen = BTreeSet::new();
-    let mut projection = false;
-    while let Some(ty) = pending.pop() {
-        if !seen.insert(ty) { continue; }
-        match &source.types[ty].kind {
-            Type::Ref { .. } => return (true, projection),
-            Type::Path(path) => {
-                if path.name.starts_with('\'') { return (true, projection); }
-                projection = projection || path.qualification.is_some()
-                    || (path.declaration.is_none() && path.name.contains("::"));
-                if let Some(declaration) = path.declaration {
-                    match source.declarations[declaration].item {
-                        Item::Alias(index) => {
-                            let alias = &source.aliases[index];
-                            if alias.generics.iter().any(|parameter| parameter.lifetime) { return (true, projection); }
-                            pending.push(alias.ty);
-                        }
-                        Item::Struct(index) => {
-                            if source.structs[index].generics.iter().any(|parameter| parameter.lifetime) { return (true, projection); }
-                        }
-                        Item::Enum(index) => {
-                            if source.enums[index].generics.iter().any(|parameter| parameter.lifetime) { return (true, projection); }
-                        }
-                        _ => {}
-                    }
-                }
-            }
-            _ => {}
-        }
-        pending.extend_from_slice(&type_children(source, ty));
-    }
-    (false, projection)
-}
-
 fn trait_applications(source: &Program) -> Result<(), Diagnostic> {
-    for node in &source.types {
-        if let Type::Path(path) = &node.kind {
-            if bound_identity(source, path).declaration().is_some() {
-                for argument in &path.args {
-                    if trait_argument_regions(source, *argument).0 {
-                        return Err(Diagnostic::new(source.types[*argument].span, "E_UNSUPPORTED",
-                            "lifetime-bearing positional trait arguments require region-aware witness identity"));
-                    }
-                }
-            }
-        }
-    }
     let mut edges = Vec::new();
     for (index, declaration) in source.traits.iter().enumerate() {
         for parameter in &declaration.generics {
@@ -1744,24 +1681,34 @@ fn impl_arguments(
 pub(crate) enum TraitIdentity {
     Builtin(String),
     Declared(usize),
-    Applied(usize, Vec<usize>),
+    Applied(usize, Vec<usize>, Option<trait_regions::Argument>),
     Unknown(String),
 }
 impl TraitIdentity {
     pub(crate) fn declaration(&self) -> Option<usize> {
         match self {
-            Self::Declared(index) | Self::Applied(index, _) => Some(*index),
+            Self::Declared(index) | Self::Applied(index, _, _) => Some(*index),
             _ => None,
         }
     }
     pub(crate) fn arguments(&self) -> Vec<usize> {
-        match self { Self::Applied(_, arguments) => arguments.clone(), _ => Vec::new() }
+        match self { Self::Applied(_, arguments, _) => arguments.clone(), _ => Vec::new() }
+    }
+    pub(crate) fn region(&self) -> Option<&trait_regions::Argument> {
+        match self { Self::Applied(_, _, region) => region.as_ref(), _ => None }
+    }
+    pub(crate) fn implies(&self, required: &Self) -> bool {
+        if self == required { return true; }
+        let (Self::Applied(owner, arguments, Some(given)),
+            Self::Applied(other, values, Some(requested))) = (self, required) else { return false; };
+        owner == other && arguments == values && given.position == requested.position
+            && given.region == TraitRegion::Fresh
     }
     pub(crate) fn application(index: usize, arguments: Vec<usize>) -> Self {
-        if arguments.is_empty() { Self::Declared(index) } else { Self::Applied(index, arguments) }
+        if arguments.is_empty() { Self::Declared(index) } else { Self::Applied(index, arguments, None) }
     }
     pub(crate) fn head(&self) -> Self {
-        match self { Self::Applied(index, _) => Self::Declared(*index), _ => self.clone() }
+        match self { Self::Applied(index, _, _) => Self::Declared(*index), _ => self.clone() }
     }
 }
 /// Builtin supertrait contracts shared by assumptions and derive validation.
@@ -2138,6 +2085,11 @@ pub(crate) fn select_implementation(
         if bound_identity(source, path) != bound.head() {
             continue;
         }
+        let region = trait_regions::argument(source, path);
+        if !trait_regions::matches(region.as_ref(), bound.region())
+            && !bound.region().is_some_and(|requested: &trait_regions::Argument| {
+                region.is_none() && trait_regions::independent_type_argument(source, implementation, path, requested.position)
+            }) { continue; }
         let arguments = bound.arguments();
         let mut written: Vec<TypeId> = Vec::new();
         for argument in &path.args {
@@ -2197,7 +2149,8 @@ fn trait_requirements(
     use crate::ir::TypeKind;
     let ty = types.get(goal.ty)?;
     if let Some(assumptions) = rigid.get(&goal.ty) {
-        if assumptions.contains(&goal.bound) {
+        if assumptions.contains(&goal.bound) || (goal.bound.region().is_some()
+            && assumptions.iter().any(|assumption: &TraitIdentity| assumption.implies(&goal.bound))) {
             return Some(Requirements::structural(Vec::new()));
         }
         // An opaque parameter has no inferred builtin properties. User blanket
@@ -2208,7 +2161,7 @@ fn trait_requirements(
     }
     let bound = match &goal.bound {
         TraitIdentity::Builtin(name) => name.as_str(),
-        TraitIdentity::Declared(_) | TraitIdentity::Applied(_, _) => "",
+        TraitIdentity::Declared(_) | TraitIdentity::Applied(_, _, _) => "",
         TraitIdentity::Unknown(_) => return None,
     };
     if bound == "Send" || bound == "Sync" {
@@ -2912,7 +2865,8 @@ fn symbolic_bound(
     while let Some((ty, bound)) = pending.pop() {
         let mut found = false;
         for (known_ty, known_bound) in known {
-            if equivalent(terms, ty, *known_ty) && equivalent(terms, bound, *known_bound) {
+            if equivalent(terms, ty, *known_ty) && (equivalent(terms, bound, *known_bound)
+                || trait_regions::symbolic_implies(terms, *known_bound, bound)) {
                 found = true;
                 break;
             }

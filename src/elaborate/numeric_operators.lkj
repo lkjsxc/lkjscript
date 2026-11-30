@@ -101,8 +101,7 @@ impl Builder<'_, '_> {
             match &saved.target {
                 MethodTarget::Trait(identity) => identity.clone(),
                 MethodTarget::AppliedTrait(owner, recipe) => {
-                    let arguments = self.compiler.instantiate_trait_recipe(recipe, &self.sub, span)?;
-                    TraitIdentity::application(*owner, arguments)
+                    self.compiler.instantiate_trait_identity(*owner, recipe, &self.sub, span)?
                 }
                 _ => return Err(err(span, "E_GENERIC", "operator witness is not an applied trait")),
             }

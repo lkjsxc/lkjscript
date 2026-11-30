@@ -8,7 +8,7 @@ mod receiver {
 
 macro_rules! produce {
     (functions $($name:ident),+) => {
-        $(pub fn $name<T>(_: T) where T: for<'a> Compare<&'a [u8]> {})+
+        $(pub fn $name<T>(_: T) where T: for<'a> Compare<(&'a [u8],)> {})+
     };
     (implementation) => { impl receiver::Ready { fn exact(&self) -> u8 { 0 } } };
 }

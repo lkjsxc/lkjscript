@@ -18,7 +18,7 @@ impl Compiler<'_> {
         environment: &BTreeMap<String, usize>) -> Result<Vec<usize>> {
         let mut arguments = Vec::new();
         for argument in syntax {
-            let regions = crate::generics::trait_argument_regions(self.source, *argument);
+            let regions = crate::resolve::trait_regions::trait_argument_regions(self.source, *argument);
             let ty = self.resolve(*argument, environment)?;
             if regions.0 || (regions.1 && self.has_view(ty)) {
                 return Err(err(self.source.types[*argument].span, "E_UNSUPPORTED",

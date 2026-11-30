@@ -1480,6 +1480,8 @@ impl Parser {
             span,
             scope: self.scope,
             block: self.block,
+            higher_ranked: None,
+            trait_region: None,
         });
         if let Some(expansion) = self.expansion {
             self.program.macro_parse_writes.push(crate::ast::macros::MacroParseWrite::OriginType(expansion));
@@ -2429,7 +2431,11 @@ impl Parser {
         }
         while !self.is("{") && !self.is(";") && !self.is("=") {
             let span = self.token().span;
+            let binder = if self.is("for") { Some(self.higher_ranked_binder()?.1) } else { None };
             if self.token().kind == TokenKind::Lifetime {
+                if binder.is_some() {
+                    return Err(Diagnostic::new(span, "E_UNSUPPORTED", "higher-ranked outlives predicates"));
+                }
                 let target = NamedLifetime { name: self.token().text.clone(), span };
                 self.at += 1;
                 self.expect(":")?;
@@ -2448,11 +2454,23 @@ impl Parser {
             }
             let target = self.ty()?;
             self.expect(":")?;
-            let bounds = self.bounds()?;
             let name = match &self.program.types[target].kind {
                 Type::Path(path) if path.qualification.is_none() && path.args.is_empty() && path.bindings.is_empty() => Some(path.name.clone()),
                 _ => None,
             };
+            let bounds = if let Some(binder) = binder {
+                if !generics.iter().any(|parameter: &GenericParam| !parameter.lifetime && !parameter.constant
+                    && name.as_ref() == Some(&parameter.name)) {
+                    return Err(Diagnostic::new(span, "E_UNSUPPORTED",
+                        "a higher-ranked where target must be a type parameter"));
+                }
+                let bound = self.higher_ranked_trait(span, binder)?;
+                if self.is("+") {
+                    return Err(Diagnostic::new(span, "E_UNSUPPORTED",
+                        "a higher-ranked where predicate requires one trait bound"));
+                }
+                vec![bound]
+            } else { self.bounds()? };
             let mut found = false;
             let mut i = 0;
             while i < generics.len() {

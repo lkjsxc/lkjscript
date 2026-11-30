@@ -604,6 +604,14 @@ impl Compiler<'_> {
                     scope.calls.insert(instruction_index, requirements.clone());
                 }
             }
+            if let Some(body) = self.scoped_bodies.get(function_index) {
+                for (instruction, requirement) in &body.calls {
+                    if !scope.calls.contains_key(instruction) {
+                        scope.calls.insert(*instruction, Vec::new());
+                    }
+                    scope.calls.get_mut(instruction).unwrap().push(requirement.clone());
+                }
+            }
             if !scope.calls.is_empty()
                 || self.result_scope_required(function, &scope)
                 || !scope.annotations.bindings.is_empty()

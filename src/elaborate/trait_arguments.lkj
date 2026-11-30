@@ -24,13 +24,77 @@ pub(super) enum Argument {
 pub(super) struct Recipe {
     nodes: Vec<Argument>,
     roots: Vec<usize>,
+    pub(super) region: Option<crate::generics::trait_regions::Argument>,
+}
+
+impl super::Builder<'_, '_> {
+    /// Different applications of the same trait can use distinct direct input
+    /// types. Inspect the argument's known type without evaluating it or
+    /// manufacturing a coercion or reborrow site.
+    pub(super) fn select_regional_method(&mut self, candidates: &mut Vec<super::generic_check::MethodWitness>,
+        arguments: &[a::ExprId], span: a::Span) {
+        let first = candidates[0usize].clone();
+        let Some(regional) = first.identity.region() else { return; };
+        let owner = first.declaration;
+        let position = regional.position;
+        if !candidates.iter().all(|candidate: &super::generic_check::MethodWitness| {
+            candidate.declaration == owner && candidate.identity.region()
+                .is_some_and(|region| region.position == position)
+        }) { return; }
+        let Some(input) = crate::resolve::trait_regions::method_input(
+            self.compiler.source, owner, first.method, position) else { return; };
+        if input == 0usize { return; }
+        let Some(argument) = arguments.get(input - 1usize) else { return; };
+        let actual = self.hint(*argument).or_else(|| self.inferred.expressions.get(argument).copied());
+        let Some(actual) = actual else { return; };
+        let ir::TypeKind::Ref { inner: have, mutable: have_mut } = self.compiler.types[actual].kind else { return; };
+        let mut matching = Vec::new();
+        for candidate in candidates.iter() {
+            let ty = candidate.identity.arguments()[position];
+            let ir::TypeKind::Ref { inner: want, mutable: want_mut } = self.compiler.types[ty].kind else { return; };
+            if want_mut && !have_mut { continue; }
+            let mut inner = have;
+            while let ir::TypeKind::Box { inner: child } = self.compiler.types[inner].kind { inner = child; }
+            let fits = want == have || want == inner || match self.compiler.types[want].kind {
+                ir::TypeKind::Str => !want_mut && self.library_string(have, span),
+                ir::TypeKind::Slice { inner: element, .. } => !self.compiler.applications.contains_key(&have)
+                    && matches!(self.compiler.types[have].kind, ir::TypeKind::Vec { inner }
+                        | ir::TypeKind::Array { inner, .. } if inner == element),
+                _ => false,
+            };
+            if fits { matching.push(candidate.clone()); }
+        }
+        if matching.len() == 1usize { *candidates = matching; }
+    }
+
+    pub(super) fn record_trait_input_region(&mut self, owner: usize,
+        regional: Option<&crate::generics::trait_regions::Argument>, method: &str) {
+        let Some(regional) = regional else { return; };
+        let region = match &regional.region {
+            a::TraitRegion::Static => crate::check::scoped::Region { scope: 0, name: "'static".to_string() },
+            a::TraitRegion::Function(scope, name) => crate::check::scoped::Region { scope: *scope, name: name.clone() },
+            a::TraitRegion::Fresh | a::TraitRegion::Implementation(_, _) => return,
+        };
+        for index in &self.compiler.source.traits[owner].methods {
+            if self.compiler.source.functions[*index].name.as_str() != method { continue; }
+            let Some(argument) = crate::resolve::trait_regions::method_input(
+                self.compiler.source, owner, *index, regional.position) else { return; };
+            let instruction = self.function.body.len() - 1usize;
+            self.scoped_body.calls.insert(instruction, crate::check::scoped::Requirement {
+                argument, projections: Vec::new(), region, preserve: false, mutable_storage: false,
+            });
+            return;
+        }
+    }
 }
 
 impl Compiler<'_> {
     pub(super) fn bound_method_target(&mut self, identity: &TraitIdentity,
         substitutions: &BTreeMap<String, usize>, span: a::Span) -> Result<super::generic_check::MethodTarget> {
-        if let TraitIdentity::Applied(owner, arguments) = identity {
-            Ok(super::generic_check::MethodTarget::AppliedTrait(*owner, self.trait_recipe(arguments, substitutions, span)?))
+        if let TraitIdentity::Applied(owner, arguments, region) = identity {
+            let mut recipe = self.trait_recipe(arguments, substitutions, span)?;
+            recipe.region = region.clone();
+            Ok(super::generic_check::MethodTarget::AppliedTrait(*owner, recipe))
         } else { Ok(super::generic_check::MethodTarget::Trait(identity.clone())) }
     }
 
@@ -84,16 +148,70 @@ impl Compiler<'_> {
             return Err(err(span, "E_TRAIT", "trait type argument count differs"));
         }
         let mut arguments = Vec::new();
+        let region = crate::generics::trait_regions::argument(self.source, path);
         for argument in &path.args {
-            let regions = crate::generics::trait_argument_regions(self.source, *argument);
+            let regions = crate::resolve::trait_regions::trait_argument_regions(self.source, *argument);
             let ty = self.resolve(*argument, substitutions)?;
-            if regions.0 || (regions.1 && self.has_view(ty)) {
+            if self.source.types[*argument].trait_region.is_none()
+                && (regions.0 || (regions.1 && self.has_view(ty))) {
                 return Err(err(self.source.types[*argument].span, "E_UNSUPPORTED",
                     "lifetime-bearing positional trait arguments require region-aware witness identity"));
             }
             arguments.push(ty);
         }
-        Ok(TraitIdentity::application(owner, arguments))
+        self.check_regional_arguments(&arguments, region.as_ref(), span)?;
+        if region.is_some() { Ok(TraitIdentity::Applied(owner, arguments, region)) }
+        else { Ok(TraitIdentity::application(owner, arguments)) }
+    }
+
+    fn check_regional_arguments(&self, arguments: &[usize], regional: Option<&crate::generics::trait_regions::Argument>,
+        span: a::Span) -> Result<()> {
+        let Some(regional) = regional else { return Ok(()); };
+        for (position, argument) in arguments.iter().enumerate() {
+            let stored = if position == regional.position {
+                let ir::TypeKind::Ref { inner, .. } = self.types[*argument].kind else {
+                    return Err(err(span, "E_TRAIT", "regional trait witness requires a direct reference"));
+                };
+                match self.types[inner].kind { ir::TypeKind::Slice { inner, .. } => inner, _ => inner }
+            } else { *argument };
+            if self.regional_type_has_views(stored) {
+                return Err(err(span, "E_UNSUPPORTED", "regional trait witness cannot contain nested views"));
+            }
+        }
+        Ok(())
+    }
+
+    fn regional_type_has_views(&self, ty: usize) -> bool {
+        let mut pending = vec![ty];
+        let mut seen = BTreeSet::new();
+        while let Some(ty) = pending.pop() {
+            if !seen.insert(ty) { continue; }
+            if self.opaque_recipe(ty).is_some() { return true; }
+            // Type applications can carry borrowed dependencies even when the
+            // representation has no reference fields, as with PhantomData.
+            if let Some((_, arguments)) = self.applications.get(&ty) {
+                pending.extend_from_slice(arguments);
+            }
+            match &self.types[ty].kind {
+                ir::TypeKind::Ref { .. } | ir::TypeKind::Slice { .. } => return true,
+                ir::TypeKind::Struct { fields, .. } => {
+                    for field in fields { pending.push(field.ty); }
+                }
+                ir::TypeKind::Enum { variants, .. } => {
+                    for variant in variants {
+                        for field in &variant.fields { pending.push(field.ty); }
+                    }
+                }
+                ir::TypeKind::Array { inner, .. } | ir::TypeKind::Vec { inner } | ir::TypeKind::Box { inner } =>
+                    pending.push(*inner),
+                ir::TypeKind::Function { params, result } => {
+                    pending.extend_from_slice(params);
+                    pending.push(*result);
+                }
+                _ => {}
+            }
+        }
+        false
     }
 
     pub(super) fn trait_environment(&self, receiver: usize, identity: &TraitIdentity)
@@ -135,6 +253,13 @@ impl Compiler<'_> {
         self.trait_proofs.as_mut().unwrap().arguments.pop();
         if outermost { self.trait_proofs = None; }
         result
+    }
+
+    pub(super) fn instantiate_trait_identity(&mut self, owner: usize, recipe: &Recipe,
+        substitutions: &BTreeMap<String, usize>, span: a::Span) -> Result<TraitIdentity> {
+        let arguments = self.instantiate_trait_recipe(recipe, substitutions, span)?;
+        self.check_regional_arguments(&arguments, recipe.region.as_ref(), span)?;
+        Ok(TraitIdentity::Applied(owner, arguments, recipe.region.clone()))
     }
 
     pub(super) fn trait_recipe(&mut self, arguments: &[usize], substitutions: &BTreeMap<String, usize>,

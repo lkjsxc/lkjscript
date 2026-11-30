@@ -960,9 +960,31 @@ On a function type parameter, `F: for<'a> Fn(&'a T) -> U` accepts one named
 binder used once on a direct input reference. `FnMut` and `FnOnce` follow the
 same rule. The resolved builtin uses its ordinary fresh input check, just as
 `Fn(&T)` does.
-Putting the binder in a result, sharing it across inputs, or applying a
-declared trait to the borrowed type remains a located refusal. Declared trait
-applications need witness identities that distinguish fixed and fresh regions.
+Putting a callable binder in a result or sharing it across inputs remains a
+located refusal.
+
+A declared trait application can carry one direct positional reference.
+In a function bound, `T: Trait<&'static X>` requires the static application,
+and `T: Trait<&'input X>` uses that function's declared lifetime. A single
+binder in `T: for<'a> Trait<&'a X>` requires the application for any input
+region. Inline bounds and where clauses share this rule, including
+`where for<'a> T: Trait<&'a X>`.
+
+An implementation may quantify its reference argument independently of its
+receiver, as in `impl<'a, 'b> Compare<&'b [u8]> for &'a [u8]`. The same
+implementation can prove either a fresh or a fixed application. A static
+implementation proves the static application alone. An unconstrained type
+parameter used only in the corresponding impl argument also permits every
+input region. Fixed arguments consumed by trait calls still need their
+ordinary reference origins to outlive the selected region. Both execution
+routes run the resulting ordinary checked calls.
+
+Supported regional arguments occur at most once as a direct input in each
+required, nongeneric method. The referent and other trait arguments cannot
+contain views. Region-dependent results, associated members, supertraits,
+implementation prerequisites requiring region substitution, tied receiver
+regions, nested or shared binders, and higher-ranked outlives predicates remain
+located refusals. [Regional trait cases](../tests/conformance/trait_regions).
 
 Named lifetime predicates such as `where 'long: 'short + 'other` on free
 functions and inherent methods use the same region edges as inline lifetime
@@ -1143,10 +1165,9 @@ General method autodereferencing and `DerefMut` remain outside this surface.
 `Cow::from(&value)` uses the inherent borrowed constructor. Ordinary
 `From<String>` and `From<Vec<T>>` implementations support owned
 `Cow::from(value)`, qualified `From::from` and owned `into()`.
-A borrowed `From<&B>` trait implementation or borrowed `into()` still reaches
-the explicit lifetime-bearing trait-argument boundary: witness identities do
-not yet preserve those positional region relations. The inherent constructor
-carries its ordinary input/result loan instead. Cow values containing views
+A borrowed `From<&B>` trait implementation or borrowed `into()` needs a
+region-dependent result and a regional nominal receiver. The inherent
+constructor carries its ordinary input/result loan. Cow values containing views
 still cannot be stored in heap containers, including `Vec<Cow<'a, str>>`;
 these declarations do not certify such a consumer's whole program.
 
@@ -1385,9 +1406,8 @@ array elements implementing `Borrow<str>`. It preserves UTF-8 and inserts
 the separator between adjacent pieces, including empty pieces. The source
 prelude supplies the join method. Ordinary dot calls keep an existing source
 method when one applies. The heap-view rules still govern the construction of
-any sequence containing references. The source trait uses an unsized
-separator parameter with a borrowed argument because lifetime-bearing
-positional trait arguments require region-aware witness identities.
+any sequence containing references. The source trait takes its unsized
+separator parameter by reference.
 
 `mem::drop/replace/take`
 compose the existing ownership operations, with `take` requiring `Default`.

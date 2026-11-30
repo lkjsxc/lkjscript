@@ -287,7 +287,7 @@ fn verify_footprint(rows: &[Value], name: &str) {
         let code = if unknown { "E_UNSUPPORTED_MACRO" } else if malformed { "E_PARSE" } else { "E_UNSUPPORTED" };
         assert_eq!(text(cause, "code"), code);
         if !unknown && !malformed {
-            assert_eq!(text(cause, "message"), "higher-ranked trait applications require region-aware witness identity");
+            assert_eq!(text(cause, "message"), "higher-ranked trait lifetime must occur once on a direct positional reference");
         }
     }
 }

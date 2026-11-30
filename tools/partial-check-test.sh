@@ -96,7 +96,7 @@ sed 's/dyn Missing) -> bool { false }/dyn Missing) -> bool { opaque!() }/' \
 sed 's/impl Bits<u16> for Ready/impl Drop for Ready/; s/fn test(\&self, _value: dyn Missing) -> bool { false }/fn drop(\&mut self, _value: dyn Missing) {}/' \
     "$work/cases/scoped_coherence.lkj" > "$work/scoped-coherence-drop.lkj"
 footprint="$work/cases/macro_footprint.lkj"
-sed "s/ where T: for<'a> Compare<\&'a \[u8\]>//; s/{ 42 }/{ receiver::Ready(42u8).exact() as i64 }/" \
+sed "s/ where T: for<'a> Compare<(\&'a \[u8\],)>//; s/{ 42 }/{ receiver::Ready(42u8).exact() as i64 }/" \
     "$footprint" > "$work/macro_footprint-valid.lkj"
 sed 's/functions first, second/functions probe, second/' "$footprint" > "$work/macro_footprint_collision.lkj"
 sed 's/> {})+/> { hidden!(); })+/' "$footprint" > "$work/macro_footprint_nested.lkj"
