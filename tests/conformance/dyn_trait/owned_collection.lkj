@@ -6,6 +6,15 @@ trait Component {
     fn add(&mut self, value: i64);
     fn value(&self) -> i64;
     fn doubled(&self) -> i64 { self.value() * 2 }
+    fn same(&self) -> i64 { self.value() }
+}
+
+trait Owner {
+    fn doubled(&self) -> i64;
+    fn value(&self) -> bool { true }
+}
+impl Owner for Box<dyn Component> {
+    fn doubled(&self) -> i64 { 12 }
 }
 
 struct DropMark { count: Cell<i64>, digit: i64, report: bool }
@@ -60,12 +69,12 @@ fn boxed(selection: i64) -> Box<dyn Component> {
 fn field(selection: i64) -> Holder {
     Holder { component: Box::new(Number { data: 0, _mark: mark(6, selection) }), offset: 2 }
 }
-fn argument(component: Box<dyn Component>) -> i64 { component.value() }
+fn argument(component: Box<dyn Component>) -> i64 { (&*component).value() }
 fn borrowed(component: &dyn Component) -> i64 { component.doubled() }
 fn exclusive(component: &mut dyn Component) { component.add(1); }
 fn returns_early(selection: i64) -> i64 {
     let holder = field(selection);
-    if selection >= 0 { return holder.offset + holder.component.value(); }
+    if selection >= 0 { return holder.offset + holder.component.same(); }
     0
 }
 
@@ -79,15 +88,16 @@ pub fn scenario(selection: i64) -> i64 {
     exclusive(&mut *items[1]);
     items[2].add(2);
     let removed = items.pop().unwrap();
-    let total = borrowed(&*items[0]) + items[1].value() + removed.value();
+    assert!(items[0].value() && items[0].doubled() == 12);
+    let total = borrowed(&*items[0]) + (&*items[1]).value() + removed.same();
     drop(removed);
     drop(items);
 
     let concrete = Box::new(Number { data: 0, _mark: mark(4, selection) });
     let mut owner: Box<dyn Component> = concrete;
-    let zero = owner.value();
+    let zero = (&*owner).value();
     owner = boxed(selection);
-    let scoped = owner.value();
+    let scoped = (&*owner).value();
     let bonus = argument(Box::new(Number { data: 4, _mark: mark(0, 0) }));
     total + zero + scoped + bonus + returns_early(selection)
 }

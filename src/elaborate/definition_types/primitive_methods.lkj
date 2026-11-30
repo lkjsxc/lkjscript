@@ -12,15 +12,21 @@ impl Infer<'_, '_> {
         let (id, expression, scope, span) = location;
         let mut scalar = receiver;
         while let Some(Shape::Ref(_, inner)) = self.shape(scalar) { scalar = inner; }
-        let Some(Shape::Atom(primitive_name)) = self.shape(scalar) else { return Ok(None); };
-        let Some(inherent_receiver) = primitive::method(&primitive_name, name) else { return Ok(None); };
+        let owned_dyn = matches!(self.shape(scalar), Some(Shape::Box(inner)) if matches!(self.shape(inner), Some(Shape::Dyn(_))));
+        let primitive_name = match self.shape(scalar) {
+            Some(Shape::Atom(name)) => name,
+            _ if owned_dyn => "Box".to_string(),
+            _ => return Ok(None),
+        };
+        let inherent_receiver = primitive::method(&primitive_name, name);
+        if inherent_receiver.is_none() && !owned_dyn { return Ok(None); }
         let mut owners = vec![receiver];
         let mut references = Vec::new();
         let mut current = receiver;
         while let Some(Shape::Ref(mutable, inner)) = self.shape(current) {
             references.push(mutable); owners.push(inner); current = inner;
         }
-        let inherent_rank = primitive::rank(&references, references.len(), inherent_receiver);
+        let inherent_rank = inherent_receiver.map(|receiver| primitive::rank(&references, references.len(), receiver)).unwrap_or(!0usize);
         let provider = match primitive::provider(&primitive_name, name) {
             Some((module, provider)) => match self.names.library_type(module, provider, span) {
                 Ok(path) => path.declaration, Err(_) => None,
@@ -60,8 +66,13 @@ impl Infer<'_, '_> {
                     projection_equations::Match::Deferred => { uncertain_rank = Some(0); continue; }
                     projection_equations::Match::Yes(environment) => environment,
                 };
+                if owned_dyn && implementation.generics.iter().any(|parameter|
+                    crate::generics::parameter_requires_sized(self.source, parameter)
+                    && environment.get(&parameter.name).is_some_and(|value| matches!(self.shape(*value), Some(Shape::Dyn(_))))) {
+                    continue;
+                }
                 environment.insert("Self".to_string(), owner);
-                if depth == references.len() && autoref.is_none() && implementation.trait_ty.is_none() { return Ok(None); }
+                if !owned_dyn && depth == references.len() && autoref.is_none() && implementation.trait_ty.is_none() { return Ok(None); }
                 let Some(found) = crate::generics::implementation_method(self.source, candidate, name) else { continue; };
                 {
                     let method = found;
@@ -139,7 +150,7 @@ impl Infer<'_, '_> {
                 types, arguments, result, environment, span)?;
             return Ok(Some(true));
         }
-        if super::super::methods::direct(Shape::Atom(primitive_name).primitive(), name).is_some() {
+        if owned_dyn || super::super::methods::direct(Shape::Atom(primitive_name).primitive(), name).is_some() {
             return Ok(None);
         }
         // Final selection emits the located unsupported-inherent diagnostic.

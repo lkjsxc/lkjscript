@@ -481,7 +481,7 @@ fn type_parameter_count(parameters: &[a::GenericParam]) -> usize {
 impl Infer<'_, '_> {
     pub(super) fn dyn_method_header(&mut self, mut receiver: Variable, name: &str,
         types: &[a::TypeId], arguments: &[Variable], result: Variable, span: a::Span) -> Result<bool> {
-        while let Some(Shape::Box(inner)) | Some(Shape::Ref(_, inner)) = self.shape(receiver) {
+        if let Some(Shape::Box(inner)) = self.shape(receiver) {
             receiver = inner;
         }
         let Some(Shape::Dyn(owner)) = self.shape(receiver) else { return Ok(false); };

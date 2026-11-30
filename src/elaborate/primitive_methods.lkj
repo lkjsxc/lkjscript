@@ -185,17 +185,24 @@ impl Builder<'_, '_> {
     ) -> Result<Option<MethodSelection>> {
         let mut scalar = original;
         while let ir::TypeKind::Ref { inner, .. } = self.compiler.types[scalar].kind { scalar = inner; }
+        let owned_dyn = matches!(self.compiler.types[scalar].kind, ir::TypeKind::Box { inner }
+            if matches!(self.compiler.types[inner].kind, ir::TypeKind::Dyn { .. }));
         let primitive = match self.compiler.primitive_name(scalar) {
-            Some(name) => name.to_string(), None => return Ok(None),
+            Some(name) => name.to_string(),
+            None if owned_dyn => "Box".to_string(),
+            None => return Ok(None),
         };
-        let Some(inherent_receiver) = method(&primitive, name) else { return Ok(None); };
+        let inherent_receiver = method(&primitive, name);
+        if inherent_receiver.is_none() && !owned_dyn { return Ok(None); }
         let mut owners = vec![original];
         let mut references = Vec::new();
         let mut current = original;
         while let ir::TypeKind::Ref { inner, mutable } = self.compiler.types[current].kind {
             references.push(mutable); owners.push(inner); current = inner;
         }
-        let inherent_rank = rank(&references, references.len(), inherent_receiver);
+        // An owning box's interface is one dereference beyond every receiver
+        // form examined here. Only its ordinary methods compete at this tier.
+        let inherent_rank = inherent_receiver.map(|receiver| rank(&references, references.len(), receiver)).unwrap_or(!0usize);
         let provider = match provider(&primitive, name) {
             Some((module, provider)) => match self.compiler.names.library_type(module, provider, span) {
                 Ok(path) => path.declaration, Err(_) => None,
@@ -226,7 +233,7 @@ impl Builder<'_, '_> {
                 if self.compiler.resolve(implementation.target, &substitutions).ok() != Some(owner) { continue; }
                 // Authored primitive inherent impls are an existing lkjscript extension.
                 // Rust refuses their definitions; preserve their ordinary source lookup.
-                if owner == scalar && implementation.trait_ty.is_none() { return Ok(None); }
+                if !owned_dyn && owner == scalar && implementation.trait_ty.is_none() { return Ok(None); }
                 let declaration = implementation.trait_ty.and_then(|ty| match &self.compiler.source.types[ty].kind {
                     a::Type::Path(path) => path.declaration,
                     _ => None,
@@ -289,12 +296,17 @@ impl Builder<'_, '_> {
         }
         let winning_rank = match &selected { Some((rank, _, _, _)) => *rank, None => inherent_rank };
         if let Some(rank) = unresolved_rank {
-            if rank <= winning_rank { return Err(err(span, "E_TYPE", "cannot infer the earlier primitive trait implementation arguments")); }
+            if rank <= winning_rank {
+                return Err(err(span, "E_TYPE", if owned_dyn {
+                    "cannot infer the earlier owning-box trait implementation arguments"
+                } else { "cannot infer the earlier primitive trait implementation arguments" }));
+            }
         }
         if let Some((_, depth, autoref, target)) = selected {
-            if ambiguous { return Err(err(span, "E_TRAIT", "ambiguous primitive receiver methods")); }
+            if ambiguous { return Err(err(span, "E_TRAIT", if owned_dyn { "ambiguous owning-box receiver methods" } else { "ambiguous primitive receiver methods" })); }
             return Ok(Some(MethodSelection { autoref, dereferences: depth, target }));
         }
+        if owned_dyn { return Ok(None); }
         if methods::direct(methods::receiver(&self.compiler.types[scalar].kind), name).is_some() {
             return Ok(Some(MethodSelection { autoref: None, dereferences: references.len(), target: MethodTarget::Builtin }));
         }

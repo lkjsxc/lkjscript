@@ -25,6 +25,7 @@ impl Infer<'_, '_> {
             if left == right || !seen.insert((left, right)) { continue; }
             match (self.shape(left), self.shape(right)) {
                 (Some(Shape::Atom(left)), Some(Shape::Atom(right))) if left == right => {}
+                (Some(Shape::Dyn(left)), Some(Shape::Dyn(right))) if left == right => {}
                 (Some(Shape::Projection(ld, lm, lr, la)), Some(Shape::Projection(rd, rm, rr, ra))) => {
                     if ld != rd || lm != rm || la.len() != ra.len() { return false; }
                     pending.push((lr, rr));

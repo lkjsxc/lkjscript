@@ -4732,7 +4732,6 @@ impl Builder<'_, '_> {
         span: a::Span,
     ) -> Result<(usize, usize)> {
         let place = self.addressable(receiver)?;
-        if let Some(result) = self.dyn_method(expression, &place, name, _types, args, span)? { return Ok(result); }
         let mut base = place_type(&self.compiler.types, self.function, &place)
             .ok_or_else(|| err(span, "E_TYPE", "invalid method receiver"))?;
         let mut target = place.clone();
@@ -4751,6 +4750,9 @@ impl Builder<'_, '_> {
                     self.compiler.method_selections.insert(expression, selected.clone());
                 }
             }
+        }
+        if selection.is_none() {
+            if let Some(result) = self.dyn_method(expression, &place, name, _types, args, span)? { return Ok(result); }
         }
         let mut dereferences = 0;
         while let Some(inner) = self.compiler.borrowed_pointee(base) {

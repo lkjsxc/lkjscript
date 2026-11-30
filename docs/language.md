@@ -1027,8 +1027,9 @@ interface shapes. An expected type in a binding, argument, result, field or
 `Vec` element position can coerce `Box<T>` to `Box<dyn Trait>`. For example,
 `let components: Vec<Box<dyn Component>> = vec![Box::new(First), Box::new(Second)];`
 uses ordinary implementation selection for both concrete types. The coercion
-transfers the existing allocation. A shared method can borrow the box's payload,
-and an exclusive method needs mutable access to the box. `&*owner` and
+transfers the existing allocation. Receiver lookup considers methods on the box
+before dereferencing it to the interface. A shared method can borrow the box's
+payload, and an exclusive method needs mutable access to the box. `&*owner` and
 `&mut *owner` create borrowed trait objects using the owner's loan.
 
 The erased box moves like any other box. Its destruction runs the concrete

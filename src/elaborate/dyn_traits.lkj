@@ -33,7 +33,7 @@ impl Compiler<'_> {
         let declaration = self.source.traits[owner].clone();
         let interface = self.types.len();
         self.types.push(ir::Type {
-            name: format!("dyn {}", crate::names::qualified(&declaration.module, &declaration.name)),
+            name: crate::generics::dyn_traits::interface_name(self.source, owner),
             kind: ir::TypeKind::Dyn { slots: Vec::new() },
         });
         // Reserve identity before resolving nested interface references.
@@ -157,9 +157,15 @@ impl Builder<'_, '_> {
         let mut target = place.clone();
         let mut base = place_type(&self.compiler.types, self.function, &target)
             .ok_or_else(|| err(span, "E_TYPE", "invalid dyn method receiver"))?;
-        while let ir::TypeKind::Ref { inner, .. } | ir::TypeKind::Box { inner } = self.compiler.types[base].kind {
+        while let ir::TypeKind::Ref { inner, .. } = self.compiler.types[base].kind {
             target.projections.push(ir::Projection::Deref);
             base = inner;
+        }
+        if let ir::TypeKind::Box { inner } = self.compiler.types[base].kind {
+            if matches!(self.compiler.types[inner].kind, ir::TypeKind::Dyn { .. }) {
+                target.projections.push(ir::Projection::Deref);
+                base = inner;
+            }
         }
         let kind = self.compiler.types[base].kind.clone();
         let ir::TypeKind::Dyn { slots } = kind else { return Ok(None); };

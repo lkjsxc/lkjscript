@@ -138,6 +138,10 @@ pub(super) fn impl_arguments(source: &Program, types: &[crate::ir::Type],
                         if arguments.len() != 1usize { return None; }
                         pending.push((arguments[0usize], *inner));
                     }
+                    ("$dyn", TypeKind::Dyn { .. }) if arguments.len() == 1usize => {
+                        let Term::DeclaredTrait(owner, args) = &terms[arguments[0usize]] else { return None; };
+                        if !args.is_empty() || actual_type.name != dyn_traits::interface_name(source, *owner) { return None; }
+                    }
                     ("$array", TypeKind::Array { inner, .. }) => {
                         if arguments.len() != 2usize { return None; }
                         let length = crate::generics::const_arguments::array_length(types, actual)?;

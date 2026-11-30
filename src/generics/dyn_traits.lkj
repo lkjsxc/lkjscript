@@ -2,6 +2,12 @@
 //! implementation selection never supplies missing object-safety evidence.
 use super::*;
 
+// Source elaboration and specialization use the same resolved trait identity.
+pub(crate) fn interface_name(source: &Program, owner: usize) -> String {
+    let declaration = &source.traits[owner];
+    format!("dyn {}", qualified(&declaration.module, &declaration.name))
+}
+
 fn self_type(source: &Program, ty: TypeId) -> bool {
     matches!(&source.types[ty].kind, Type::Path(path)
         if path.declaration.is_none() && path.qualification.is_none()

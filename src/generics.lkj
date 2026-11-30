@@ -1685,6 +1685,11 @@ fn impl_arguments(
                     }
                 }
             }
+            Type::Dyn(_) => {
+                let owner = dyn_traits::owner(source, pattern).ok()?;
+                if !matches!(actual_type.kind, TypeKind::Dyn { .. })
+                    || actual_type.name != dyn_traits::interface_name(source, owner) { return None; }
+            }
             Type::Ref { mutable, inner, .. } => {
                 if let TypeKind::Ref {
                     mutable: actual_mutable,
@@ -2188,7 +2193,7 @@ pub(crate) fn select_implementation(
             for parameter in &implementation.generics {
                 if parameter_requires_sized(source, parameter) {
                     if let Some(actual) = substitutions.get(&parameter.name) {
-                        if matches!(types[*actual].kind, crate::ir::TypeKind::Str | crate::ir::TypeKind::Slice { .. }) {
+                        if matches!(types[*actual].kind, crate::ir::TypeKind::Str | crate::ir::TypeKind::Slice { .. } | crate::ir::TypeKind::Dyn { .. }) {
                             impossible = true;
                             break;
                         }
