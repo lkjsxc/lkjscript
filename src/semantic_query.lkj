@@ -99,9 +99,9 @@ fn unhex(text: &str) -> Option<Vec<u8>> {
     Some(out)
 }
 pub fn run<Q: store::QueryAccess>(store: &mut Q, selector: &str, options: &Options) -> Result<String, String> {
-    if !matches!(options.kind.as_str(), "outline" | "item" | "text" | "slice" | "signature" | "meta" | "references" |
+    if !matches!(options.kind.as_str(), "outline" | "file-outline" | "item" | "text" | "slice" | "signature" | "meta" | "references" |
         "uses" | "callers" | "callees" | "impls" | "instances" | "type" | "layout" | "authority" | "dependents") {
-        return Err("E_QUERY_KIND expected outline|signature|meta|text|item|slice|references|uses|callers|callees|impls|instances|type|layout|authority|dependents; see lkjscript query --help".to_string());
+        return Err("E_QUERY_KIND expected outline|file-outline|signature|meta|text|item|slice|references|uses|callers|callees|impls|instances|type|layout|authority|dependents; see lkjscript query --help".to_string());
     }
     if options.limit == 0usize || options.bytes == 0usize || options.depth == 0usize {
         return Err("E_QUERY_BOUND --limit, --bytes and --depth must be positive".to_string());
@@ -112,7 +112,9 @@ pub fn run<Q: store::QueryAccess>(store: &mut Q, selector: &str, options: &Optio
     let mut reader = semantic_store::Reader::new(snapshot.clone());
     let mut choices: Vec<String> = Vec::new();
     let mut detail = String::new();
-    for candidate in semantic::selector_candidates(&options.identity, "QUERY")? {
+    let file_outline = options.kind == "file-outline";
+    let candidates = if file_outline { Vec::new() } else { semantic::selector_candidates(&options.identity, "QUERY")? };
+    for candidate in candidates {
         if let Some(page) = reader.page(&mut *store, "meta", &candidate, 0usize)? {
             let mut kind = "recorded identity".to_string();
             for line in &page.lines {
@@ -131,9 +133,11 @@ pub fn run<Q: store::QueryAccess>(store: &mut Q, selector: &str, options: &Optio
     let requested = options.identity.clone();
     let mut selected = options.clone();
     if let Some(identity) = choices.pop() { selected.identity = identity; }
-    else if let Some(page) = reader.page(&mut *store, "@namespace-slot", &options.identity, 0usize)? {
-        let owner = page.lines.first().map_or("", |line| line.as_str());
-        return Err(format!("{} E_QUERY_ID constructor slot belongs to {}", semantic::quote(&options.identity), semantic::quote(owner)));
+    else if !file_outline {
+        if let Some(page) = reader.page(&mut *store, "@namespace-slot", &options.identity, 0usize)? {
+            let owner = page.lines.first().map_or("", |line| line.as_str());
+            return Err(format!("{} E_QUERY_ID constructor slot belongs to {}", semantic::quote(&options.identity), semantic::quote(owner)));
+        }
     }
     let options = &selected;
     let request = identity(&snapshot.identity, options);
@@ -163,7 +167,14 @@ pub fn run<Q: store::QueryAccess>(store: &mut Q, selector: &str, options: &Optio
             Some(page) => page,
             None => {
                 if hidden { continue; }
+                if file_outline {
+                    return Err(format!("E_QUERY_ID no file outline for {} in this snapshot; use a source path and an index that records file outlines; see lkjscript query --help", semantic::quote(&current.identity)));
+                }
                 if reader.page(&mut *store, "meta", &current.identity, 0usize)?.is_none() {
+                    if current.identity.ends_with(".lkj") {
+                        return Err(format!("E_QUERY_ID no {} fact for {}; use --kind file-outline --id PATH to find declarations in a source file; see lkjscript query --help",
+                            current.kind, semantic::quote(&current.identity)));
+                    }
                     return Err(format!("E_QUERY_ID no {} fact for {}; use --kind outline --id crate and copy a returned identity; see lkjscript query --help", current.kind, semantic::quote(&current.identity)));
                 }
                 semantic_store::Page { lines: vec![semantic_facts::fact(&current.identity, "protocol", "empty-indexed-result",

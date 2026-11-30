@@ -684,4 +684,6 @@ SOURCE
 }
 capture_checkpoint_regression
 
+bash tools/semantic-query-file-test.sh "$compiler"
+
 printf 'ok semantic-query: identities, source/IR levels, ordinary authority, all question kinds, bounded authenticated cursor, source-free lookup, physical move/formatting, explicit cross-producer provenance, producer-bound admission, snapshot replay, eight locator and seven container/node attacks\n'

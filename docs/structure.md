@@ -40,6 +40,18 @@ protocol and cursor, is subject to `--bytes`. A bound that cannot contain a
 valid reply refuses before writing stdout. See the authenticated snapshot
 contract in [IR](ir.md).
 
+`file-outline` bridges a source path to authored declaration identities. Use
+`--kind file-outline --id src/math.lkj` with the same snapshot selectors as
+other queries. The path is relative to `--source-dir` when selected. An
+absolute indexed path or a quoted `$std/` library path also works. The reply
+lists signatures for declarations at the top level of that file. An external
+module declaration belongs to the file containing `mod`; the loaded file's
+outline lists its own declarations. Copy a returned identity into `item` for
+its text or `outline` for its children. File outlines use the same bounds and
+authenticated continuations as item queries. A missing outline refuses,
+including for a historical index that predates this fact.
+An item query that misses a `.lkj` path points to `file-outline`.
+
 Signature text is trimmed at its ASCII whitespace edges and split at UTF-8
 boundaries into fragments of at most 1,024 bytes. One-fragment signatures retain
 their original fact spelling. Longer signatures add `chunk=` (zero-based,

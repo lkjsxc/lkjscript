@@ -230,6 +230,12 @@ fn options(bytes: Vec<Vec<u8>>) -> Result<Options, String> {
     if out.command == "--help" || out.command == "-h" || out.command == "delta" {
         return Ok(out);
     }
+    if out.command == "query" && out.query.kind == "file-outline" {
+        if out.no_library && out.query.identity.starts_with("$std/") {
+            return Err("E_QUERY_ID no standard library is selected for this file outline".to_string());
+        }
+        out.query.identity = diagnostic_source_path(&out.query.identity, &out);
+    }
     if out.command != "runtime-ir"
         && out.command != "check-library"
         && out.command != "check"

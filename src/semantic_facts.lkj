@@ -175,6 +175,7 @@ pub fn build_emitted(catalog: &semantic::Catalog, checked: &ir::CheckedProgram, 
         &format!("source={} items={} unresolved={} freshness=not-asserted", catalog.input_digest, catalog.items.len(), catalog.unresolved.len())));
     result.empty("outline", "crate"); result.empty("@outline", "crate");
     for source in &catalog.module_sources {
+        result.empty("file-outline", &source.file);
         if source.identity != "crate" && !catalog.by_identity.contains_key(&source.identity) {
             result.add("meta", &source.identity, fact(&source.identity, "source-claim", "module-root", "kind=module"));
         }
@@ -203,8 +204,15 @@ pub fn build_emitted(catalog: &semantic::Catalog, checked: &ir::CheckedProgram, 
                 &format!("signature={} derived-epoch={} scope=semantic-namespace-path body-locals=derived-declaration-epoch epoch-domain={}",
                     item.signature_digest, item.body_digest, semantic::generated_epoch_domain(&item.generated_expansion))));
         }
+        // An external module declaration belongs to its parent's file. Its
+        // children are entry points in the loaded file and retain their IDs.
+        let file_top_level = item.generated_from.is_empty()
+            && !catalog.by_identity.get(&item.parent).is_some_and(|index| catalog.items[*index].file == item.file);
         for signature in source_signature(item) {
             result.add("signature", &item.identity, signature.clone());
+            if file_top_level {
+                result.add("file-outline", &item.file, signature.clone());
+            }
             result.add("outline", &item.parent, signature);
         }
         result.add("@outline", &item.parent, item.identity.clone());
