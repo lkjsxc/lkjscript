@@ -3148,3 +3148,33 @@ return type of `f32::total_cmp`. In the same four observations,
 `socketaddr_cmp` reaches a method-receiver context refusal while keeping its
 prior outer cause. The nom, DOM and selectors diagnostic streams are
 byte-identical to the baseline.
+
+## Applied trait bounds in nom
+
+The open pair covers nine constructors in both debug configurations. The
+upstream refusal at `src/lib.lkj:378:35` is the selected crate attribute
+`#![cfg_attr(not(feature = "std"), no_std)]`. Its recovery also covers the
+following cfg-disabled extern declaration and poisons root glob imports. The
+ordinary core-only prelude and these exact recovery owners remain dependencies.
+
+An extraction of `branch::permutation`, its result declaration and the exact
+`ParseError` contract checks in both configurations. The ordinary compiler
+keeps the applied witness for `Self::from_error_kind` in the contract's default.
+Seven of the other target functions return an opaque parser. Their contracts
+reach the `Parser`, `OutputMode` and `Mode` declaration closures and their
+implementation and associated-type requirements. The iterator constructor
+also needs the complete iterator state declarations. [Applied replay](language.md#applied-trait-contracts)
+retains these open boundaries.
+
+On the unchanged roots, all 18 target observations remain blocked. The two
+`permutation` observations now reach the exact `ParseError` lookup poisoned by
+the crate refusal. The other 16 retain their own blocked lookups. In a private
+copy with the single crate attribute removed, all nine constructors still
+stay blocked on qualified selection or refused implementation coherence.
+
+The paired `b00aa0692` census preserves all 7,304 ordered item identities, 88
+complete checked records, 4,740 ordinary diagnostic records and 5,445
+tombstones. Only the reason field changes on 68 blocked records. The observer
+now lists 16 targets as open `no_std` singletons and both `permutation` targets
+as the open applied-bound pair. Newly checked rows remain zero across the
+whole pair.

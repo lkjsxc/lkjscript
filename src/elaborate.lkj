@@ -4251,10 +4251,20 @@ impl Builder<'_, '_> {
         for index in 0..args.len() {
             fields.push((format!("{index}"), args[index]));
         }
-        if let Some(value) =
-            self.construct_variant(&path, &fields, a::VariantStyle::Tuple, context, span)?
-        {
-            return Ok(value);
+        // A symbolic Self has no variants. A recorded abstract call must also
+        // keep its bound at a concrete instance with a same-named variant.
+        let self_call = path.declaration.is_none() && path.name.starts_with("Self::");
+        let associated_self = self_call && (
+            self.sub.get(&"Self".to_string()).is_some_and(|ty| !self.compiler.applications.contains_key(ty))
+            || (self.compiler.contracts.is_none() && self.compiler.method_selections.get(&callee)
+                .is_some_and(|selection| matches!(selection.target,
+                    generic_check::MethodTarget::Trait(_) | generic_check::MethodTarget::AppliedTrait(_, _)))));
+        if !associated_self {
+            if let Some(value) =
+                self.construct_variant(&path, &fields, a::VariantStyle::Tuple, context, span)?
+            {
+                return Ok(value);
+            }
         }
         let constructor = if path.declaration.is_none() && path.name == "Self" {
             let ty = self.sub.get(&"Self".to_string()).copied()

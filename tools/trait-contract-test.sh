@@ -33,9 +33,9 @@ cp tests/fixtures/trait_default/wrong_body.lkj "$work/cases/wrong_body.lkj"
     -o "$work/verify" > "$work/output" 2> "$work/verifier-error" || fail 'independent verifier build'
 head -c 32 /dev/urandom > "$work/edit-key"
 printf '%s\n' '{"version":1,"operations":[{"op":"replace-body","id":"probe","source":"{ 0i64 }"}]}' > "$work/edit-request"
-cases=(blanket blanket_qualified blanket_inherited blanket_poisoned blanket_refused blanket_super blanket_target_poisoned blanket_unknown bound_blanket concrete_competitor method_attributes ambiguity associated builtin_collision constant constant_cycle constant_local_item constant_poisoned contract cycle default_refused hasher helper_refused implementation implementation_duplicate implementation_missing implementation_poisoned implementation_refused import_shadow method_generic nested_owner pattern_shadow qualified restore_scope shadow signature_poisoned super super_poisoned super_refused)
+cases=(applied blanket blanket_qualified blanket_inherited blanket_poisoned blanket_refused blanket_super blanket_target_poisoned blanket_unknown bound_blanket concrete_competitor method_attributes ambiguity associated builtin_collision constant constant_cycle constant_local_item constant_poisoned contract cycle default_refused hasher helper_refused implementation implementation_duplicate implementation_missing implementation_poisoned implementation_refused import_shadow method_generic nested_owner pattern_shadow qualified restore_scope shadow signature_poisoned super super_poisoned super_refused)
 valid=(valid blanket_valid)
-inventories=0 refusals=0 edits=0 values=0 oracle_mutants=0 rust_values=0 rust_refusals=0
+inventories=0 refusals=0 edits=0 values=0 applied_controls=0 oracle_mutants=0 rust_values=0 rust_refusals=0
 refuse_routes() {
     local source=$1 cause=$2 mode=$3 status engine command
     for engine in native interpreter; do
@@ -77,6 +77,49 @@ refuse_edit() {
         edits=$((edits + 1))
     done
 }
+applied_item_blocked() {
+    local source=$1 library_dir=$2 mode=$3 reason=$4 name=${5:-probe} status=0 catalog cause
+    "$compiler" check "$source" --library-dir "$library_dir" --debug-assertions "$mode" --no-store \
+        > "$work/output" 2> "$work/error" || status=$?
+    [[ $status == 1 && ! -s $work/output ]] || fail "$source/$mode source refusal"
+    catalog=$(sed -n 's/^LKJSCRIPT_ITEMS //p' "$work/error")
+    cause="{\"path\":\"$source\",\"line\":7,\"column\":16,\"code\":\"E_CAPABILITY\",\"message\":\"\`println!\` requires ambient output; help: obtain world.stdout() and call its write(bytes) method\"}"
+    [[ $catalog == *"\"name\":\"$name\",\"status\":\"blocked\",\"cause\":$cause,\"reason\":\"$reason\",\"dependencies\":[]}"* ]] \
+        || fail "$source/$mode applied item lost its exact boundary"
+    applied_controls=$((applied_controls + 1))
+}
+applied_base="$work/cases/applied.lkj"
+for provider in alias blanket drop deref caller; do cp "$applied_base" "$work/applied-$provider.lkj"; done
+cat >> "$work/applied-alias.lkj" <<'LKJ'
+type Alias<T> = T;
+impl<T> Alias<T> { fn defaulted(&self, _: u8) -> i64 { 0 } }
+LKJ
+cat >> "$work/applied-blanket.lkj" <<'LKJ'
+impl<T> T { fn defaulted(&self, _: u8) -> i64 { 0 } }
+LKJ
+cat >> "$work/applied-drop.lkj" <<'LKJ'
+impl<T> Drop for T { fn drop(&mut self) {} }
+LKJ
+cat >> "$work/applied-deref.lkj" <<'LKJ'
+impl<T> std::ops::Deref for T {
+    type Target = i64;
+    fn deref(&self) -> &i64 { panic!("unused competing deref") }
+}
+LKJ
+cat >> "$work/applied-caller.lkj" <<'LKJ'
+struct Candidate { value: i64 }
+impl Candidate { fn defaulted(&self, _: u8) -> i64 { 0 } }
+impl Contract<u8> for Candidate {
+    fn required(&self, given: u8) -> i64 { self.value + given as i64 }
+}
+fn caller(value: &Candidate) -> i64 { probe::<Candidate>(value) }
+LKJ
+sed 's/T: Contract<u8>/T: Contract<u8> + Extra<u8>/' "$applied_base" > "$work/applied-scope.lkj"
+printf '%s\n' 'trait Extra<U> { fn defaulted(&self, value: U) -> i64; }' >> "$work/applied-scope.lkj"
+sed 's/self.required(value) + helper()/true/' "$applied_base" > "$work/applied-body.lkj"
+cp -R "$library" "$work/applied-library"
+printf '\n%s\n' 'fn invalid_applied_contract_library_body() -> i64 { true }' >> "$work/applied-library/lib.lkj"
+applied_type_error='complete context required: nominal replay validation refused: E_TYPE function result type differs: type mismatch: expected i64, found bool; help: make the expression and its declared context use the same type'
 for mode in off on; do
     for name in "${cases[@]}"; do
         source="$work/cases/$name.lkj"
@@ -96,6 +139,16 @@ for mode in off on; do
         cmp "tests/fixtures/trait_contract/$name.lkj" "$source" || fail 'specimen changed'
         if [[ $mode == on ]]; then cmp "$work/$name-off.check" "$work/$name-on.check" || fail "$name debug-mode catalog drift"; fi
     done
+    for provider in alias blanket drop deref; do
+        applied_item_blocked "$work/applied-$provider.lkj" "$library" "$mode" \
+            'receiver selection or destruction needs a competing implementation'
+    done
+    applied_item_blocked "$work/applied-scope.lkj" "$library" "$mode" \
+        'complete context required: nominal replay validation refused: E_TRAIT method is ambiguous between builtin and declared trait contracts'
+    applied_item_blocked "$work/applied-body.lkj" "$library" "$mode" "$applied_type_error"
+    applied_item_blocked "$applied_base" "$work/applied-library" "$mode" "$applied_type_error"
+    applied_item_blocked "$work/applied-caller.lkj" "$library" "$mode" \
+        'complete context required: applied callee needs its concrete implementation closure' caller
     # No recovery is involved here: ordinary typing must reject a wrong default.
     source="$work/cases/wrong_body.lkj"
     cause='5:5: E_TYPE function result type differs: type mismatch: expected bool, found i64; help: make the expression and its declared context use the same type'
@@ -141,7 +194,7 @@ for mutation in totals status identity span cause reason dependency; do
     [[ $status != 0 ]] || fail "$mutation oracle mutant survived"
     oracle_mutants=$((oracle_mutants + 1))
 done
-[[ $inventories == 78 && $refusals == 320 && $edits == 8 && $values == 16 && $oracle_mutants == 7 ]] \
+[[ $inventories == 80 && $refusals == 328 && $edits == 8 && $values == 16 && $applied_controls == 16 && $oracle_mutants == 7 ]] \
     || fail 'focused gate totals changed'
 if [[ -n $witness ]]; then
     for mode in off on; do
@@ -168,5 +221,5 @@ if [[ -n $witness ]]; then
         done
     done
 fi
-printf 'ok trait contract: %s exact inventories, %s refusal routes, %s refused edits, %s source/IR values, %s oracle mutants, %s Rust values, %s Rust type refusals\n' \
-    "$inventories" "$refusals" "$edits" "$values" "$oracle_mutants" "$rust_values" "$rust_refusals"
+printf 'ok trait contract: %s exact inventories, %s refusal routes, %s refused edits, %s source/IR values, %s applied controls, %s oracle mutants, %s Rust values, %s Rust type refusals\n' \
+    "$inventories" "$refusals" "$edits" "$values" "$applied_controls" "$oracle_mutants" "$rust_values" "$rust_refusals"

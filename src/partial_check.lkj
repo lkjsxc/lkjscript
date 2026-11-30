@@ -68,6 +68,7 @@ struct Plan {
     trait_owner: Option<usize>,
     // A complete source contract is separate from a selected unused-Self body.
     contracts: BTreeSet<usize>,
+    applied_contracts: bool,
     bound_traits: BTreeMap<String, Vec<usize>>,
     contract_root: Option<usize>,
     receiver: Option<usize>,
@@ -858,17 +859,31 @@ impl<'a> Inspector<'a> {
         let a::Type::Path(path) = &node.kind else {
             return Err(self.boundary("generic bound is not a plain trait path"));
         };
-        if !path.args.is_empty() || self.program.relaxed_bounds.contains(&bound) {
+        let applied = !path.args.is_empty();
+        if (applied && !plan.nominal_mode) || self.program.relaxed_bounds.contains(&bound) {
             return Err(self.boundary("applied or relaxed trait bound"));
         }
+        if applied {
+            plan.applied_contracts = true;
+            plan.nominal_attempt = true;
+        }
         match self.binding(node.scope, path, node.span, Namespace::Type, plan)? {
-            None if matches!(&plan.lookups.last().unwrap().result,
+            None if !applied && matches!(&plan.lookups.last().unwrap().result,
                 Some((target, None)) if crate::generics::builtin_trait(target)) => {}
             Some(a::Item::Trait(index)) => {
                 let declaration = &self.program.traits[index];
                 if !matches!(&plan.lookups.last().unwrap().result,
                     Some((target, _)) if target == &crate::names::qualified(&declaration.module, &declaration.name)) {
                     return Err(self.boundary("generic bound needs an exact trait declaration"));
+                }
+                if applied {
+                    if declaration.generics.iter().filter(|parameter| !parameter.lifetime).count()
+                        != self.nominal_argument_count(&path.args) {
+                        return Err(self.boundary("trait application needs all explicit type arguments"));
+                    }
+                    for argument in &path.args { self.ty(*argument, plan)?; }
+                } else if !declaration.generics.is_empty() {
+                    return Err(self.boundary("trait declaration needs additional contracts"));
                 }
                 self.trait_contract(index, plan)?;
                 let key = parameter.to_string();
@@ -910,6 +925,26 @@ impl<'a> Inspector<'a> {
                     }
                 }
                 _ => return Err(self.competing(implementation)),
+            }
+        }
+        Ok(())
+    }
+    fn applied_contract_providers(&self) -> Result<(), Failure> {
+        // The replay checks a rigid definition. Omitted blanket or unresolved
+        // receivers can still supply implicit operations, including cleanup.
+        for failure in self.failures {
+            if failure.coherence { return Err(self.refused_coherence(failure)); }
+            if global(failure) || library_scope(self.program, failure.span.file) {
+                return Err(Failure { nominal: true, cause: located(self.program, failure.diagnostic.clone()),
+                    reason: "applied contract depends on refused library or source input".to_string() });
+            }
+        }
+        for implementation in &self.program.impls {
+            // Loaded library declarations are replayed together, including
+            // blanket implementations and their default dependencies.
+            if !library_scope(self.program, implementation.span.file)
+                && self.abstract_impl_target(implementation.target) != Some(false) {
+                return Err(self.competing(implementation));
             }
         }
         Ok(())
@@ -1010,7 +1045,7 @@ impl<'a> Inspector<'a> {
         plan.lookups.push(Lookup { span: declaration.span, namespace: Namespace::Type,
             written: declaration.name.clone(), result: trace.result, reads: trace.reads,
             import_site: None, pattern_site: false, block_site: None, declaration_site: Some(a::Item::Trait(owner)) });
-        if !declaration.generics.is_empty() || !declaration.predicates.is_empty()
+        if (!plan.nominal_mode && (!declaration.generics.is_empty() || !declaration.predicates.is_empty()))
             || !declaration.constants.is_empty()
             || self.program.macro_expansions.iter().any(|origin| origin.items.contains(&item)) {
             return Err(self.boundary("trait declaration needs additional contracts"));
@@ -1026,6 +1061,7 @@ impl<'a> Inspector<'a> {
         plan.bound_traits.insert("Self".to_string(), vec![owner]);
         plan.receiver = None;
         plan.trait_owner = None;
+        if plan.nominal_mode { self.nominal_generics(&declaration.generics, &declaration.predicates, plan)?; }
         for bound in &declaration.bounds { self.bound(*bound, "Self", plan)?; }
         for associated in &declaration.associated {
             if !associated.generics.is_empty() || !associated.predicates.is_empty() || associated.value.is_some() {
@@ -1036,6 +1072,7 @@ impl<'a> Inspector<'a> {
             }
         }
         let owner_bounds = plan.bound_traits.clone();
+        let owner_parameters = plan.parameters.clone();
         // Keep the earlier trait-input attribute boundary: this selector does
         // not independently classify metadata on a required/default method.
         for index in &declaration.methods {
@@ -1044,7 +1081,7 @@ impl<'a> Inspector<'a> {
                 || function.const_qualified || !function.attrs.is_empty() {
                 return Err(self.boundary("trait method needs additional declaration evidence"));
             }
-            plan.parameters = vec!["Self".to_string()];
+            plan.parameters = owner_parameters.clone();
             plan.bound_traits = owner_bounds.clone();
             self.parameters(function, plan)?;
             self.expansions(function, plan)?;
@@ -2091,6 +2128,7 @@ impl<'a> Inspector<'a> {
         self.ty(f.result, plan)?;
         let Some(body) = f.body else { return Err(self.boundary("function body is absent")); };
         self.block(body, &locals, plan)?;
+        if plan.applied_contracts { self.applied_contract_providers()?; }
         if plan.library_support {
             plan.provider_audit |= self.container_known_providers(plan)?;
             if self.derive_support_coherence(plan).is_err() { plan.provider_audit = true; }
@@ -2170,6 +2208,11 @@ fn closure(root: usize, plans: &[Option<Plan>], failures: &[Option<Failure>],
         // Test edges before deduplication so recursive calls cannot reuse a root.
         if dependency && plans[index].as_ref().is_some_and(|plan| plan.trait_owner.is_some() || plan.contract_root.is_some()) {
             return Err(complete_context(first, "method ownership and coherence"));
+        }
+        // A rigid applied contract does not authenticate concrete providers at
+        // a caller's instantiation of a separately replayed generic function.
+        if dependency && plans[index].as_ref().is_some_and(|plan| plan.applied_contracts) {
+            return Err(complete_context(first, "applied callee needs its concrete implementation closure"));
         }
         if !seen.insert(index) { continue; }
         if let Some(failure) = &failures[index] { return Err(failure.clone()); }
@@ -2587,11 +2630,13 @@ fn replay_trait_default(source: &SourceReport, original: &a::Program,
     projected.items.push(a::Item::Trait(id));
     Ok(members)
 }
+fn complete_library(program: &a::Program, plan: &Plan) -> bool {
+    plan.library_support || !plan.derived_impls.is_empty()
+        || (plan.applied_contracts && program.scopes.iter().any(|scope| scope.path == "$std"))
+}
 fn replay(source: &SourceReport, original: &a::Program, selected: &[usize],
     plans: &[Option<Plan>], library: Option<&Result<derives::Support, String>>) -> Result<a::Program, String> {
-    let derived = selected.iter().any(|index| { let plan = plans[*index].as_ref().unwrap();
-        plan.library_support || !plan.derived_impls.is_empty() });
-    let support = if derived {
+    let support = if selected.iter().any(|index| complete_library(original, plans[*index].as_ref().unwrap())) {
         match library {
             Some(Ok(value)) => Some(value),
             Some(Err(reason)) => return Err(reason.clone()),
@@ -2881,7 +2926,7 @@ fn replay(source: &SourceReport, original: &a::Program, selected: &[usize],
         }
     }
     drop(names);
-    if derived { crate::semantic::validate_replay_origins(&resolved)?; }
+    if support.is_some() { crate::semantic::validate_replay_origins(&resolved)?; }
     Ok(resolved)
 }
 fn owns_problem(source: &SourceReport, span: a::Span, problem: &a::Diagnostic) -> bool {
@@ -3133,7 +3178,16 @@ fn analyze_mode(source: &SourceReport, measurement: bool) -> Report {
             Err(failure) => nominal_refused[index] = Some(failure),
         }
     }
-    let derive_library = if nominal_plans.iter().any(|plan| plan.as_ref().is_some_and(|plan| plan.library_support || !plan.derived_impls.is_empty())) {
+    let mut needs_library = false;
+    for plan in &nominal_plans {
+        if let Some(plan) = plan {
+            if complete_library(&program, plan) {
+                needs_library = true;
+                break;
+            }
+        }
+    }
+    let derive_library = if needs_library {
         Some(derives::library(source, &program))
     } else { None };
     for record_index in 0usize..records.len() {
@@ -3144,7 +3198,8 @@ fn analyze_mode(source: &SourceReport, measurement: bool) -> Report {
             Err(failure) => Err((failure.reason, failure.nominal
                 || nominal_plans[index].as_ref().is_some_and(|plan| plan.nominal_attempt))),
             Ok(selected) if !selected.iter().any(|selected| nominal_plans[*selected].as_ref()
-                .is_some_and(|plan| plan.library_support || !plan.nominals.is_empty() || !plan.complete_impls.is_empty())) =>
+                .is_some_and(|plan| plan.applied_contracts || plan.library_support
+                    || !plan.nominals.is_empty() || !plan.complete_impls.is_empty())) =>
                 Err((record.failure.as_ref().map(|failure: &Failure| -> String { failure.reason.clone() })
                     .unwrap_or("complete context required: no complete nominal closure".to_string()), false)),
             Ok(selected) => match inspector.container_closure_audit(&selected, &nominal_plans) {

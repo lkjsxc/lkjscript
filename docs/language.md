@@ -1840,11 +1840,10 @@ records the retained boundaries and verification context.
 A plain declared bound can replay its complete authored trait: every required
 method signature, every default body, plain supertraits and opaque associated
 type declarations. Supported associated bounds join the same declaration
-closure. Trait generics, owner where predicates, associated constants, associated
-defaults, generic associated types and retained method attributes remain explicit
-boundaries. Applied or
-relaxed bounds, outlives/where clauses and unsupported signature types retain
-their existing refusals.
+closure. Associated constants, associated defaults, generic associated types
+and retained method attributes remain explicit boundaries. Relaxed bounds,
+outlives clauses and unsupported signature types retain their existing
+refusals.
 
 Every selected declaration passes the original overlap, namespace poison,
 import and ownership checks. Nested or generated trait owners cannot be moved
@@ -1879,13 +1878,34 @@ previous trait-method blocked record and cause; caller failures preserve their
 actual dependency or complete-context boundary. No item fact authorizes
 whole-source execution, native/IR publication or checked edits.
 
-The [focused suite](../tools/trait-contract-test.sh) checks 78 exact partial
-inventories in both debug configurations, 320 execution/publication refusals,
-eight refused edits, 16 ordinary source/IR values and seven independent
-oracle mutations. Inventories specify every authored identity, extent, status,
-cause and ordered dependency. The optional Rust matrix remains in
+The [focused suite](../tools/trait-contract-test.sh) checks exact partial
+inventories in both debug configurations alongside execution, publication and
+checked-edit refusals, ordinary source/IR values, provider and library controls,
+and independent oracle mutations. Inventories specify every authored identity,
+extent, status, cause and ordered dependency. The optional Rust matrix remains in
 [witness/check.sh](../witness/check.sh); the required suite has a five-minute
 watchdog.
+
+#### Applied trait contracts
+
+A rigid definition may replay a declared trait with explicit positional type
+arguments. Inspection follows each argument and the exact lexical trait binding,
+retains the trait's generic parameters and supported predicates while inspecting
+every member, and replays all required signatures and default bodies. It
+checks the complete selected library from the original loaded source when one was
+selected. Associated equality inputs and the existing associated declaration
+boundaries remain explicit.
+
+Potentially overlapping blanket or unresolved source receivers and refused
+coherence block this replay. Complete nominal and trait availability checks
+still apply where the definition demands them. A fact about the rigid definition
+does not supply a callee's concrete implementation closure.
+
+Ordinary call lowering sends `Self::member(...)` on a symbolic or primitive
+receiver to associated-function selection. A default's checked trait application
+also identifies the argument-specific witness at a concrete receiver, where a
+same-named variant or inherent member cannot replace it. Calls written for a
+nominal receiver still check variants in the ordinary order.
 
 Unloaded modules occupy their written names and poison dependent imports with
 their loader causes. A failed import with a complete tree contributes its
