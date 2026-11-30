@@ -48,6 +48,21 @@ pub fn probe() -> i32 {
     Some(seconds + size as i32).unwrap()
 }
 LKJ
+specimen core_utf8_alias 42 <<'LKJ'
+#![no_std]
+extern crate core as thin;
+use thin::str::from_utf8 as decode;
+use ::core::str::from_utf8 as decode_absolute;
+pub fn probe() -> i32 {
+    let bytes = [65u8, 0xc3u8, 0xa9u8];
+    let bad = [0xc0u8, 0x80u8];
+    if decode(&bytes[..]).unwrap() == "Aé" && decode_absolute(&bad[..]).is_err() {
+        42i32
+    } else {
+        0i32
+    }
+}
+LKJ
 specimen cfg_inactive 42 <<'LKJ'
 #![cfg_attr(feature = "std", no_std)]
 pub fn probe() -> i32 { Vec::<i32>::new().len() as i32 + String::from("x").len() as i32 + 41i32 }

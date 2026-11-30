@@ -432,6 +432,8 @@ items. Importing their macros, including via `#[macro_use]`, remains a separate
 language boundary.
 
 These namespaces share the checked source library and existing IR operations.
+`core::str::from_utf8` resolves to the checked source function, which can be
+imported under an alias and uses the existing UTF-8 operation.
 An entry still declares each capability in its signature. A missing external
 name refuses at the use site. An explicit std alias retains the capability
 diagnostic for ambient operations. Partial checking replays the exact crate
