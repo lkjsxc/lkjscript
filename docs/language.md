@@ -1017,11 +1017,26 @@ This slice admits one nongeneric trait with `&self` or `&mut self`
 methods, no associated types, supertraits or generic methods, and no authority
 in its payload, method parameters/results or transitive method effects.
 Rust-incompatible trait signatures report `E0038` at the `dyn` token.
-Object-safe forms outside this slice—owned `Box<dyn Trait>`, supertraits,
-associated-type bindings, lifetime-generic methods, by-value receivers and
-`Self: Sized` method exclusions—retain specific implementation-boundary
-refusals. Keep those cases statically dispatched or borrow an ordinary concrete
-value until their separate contracts exist.
+Supertraits, associated-type bindings, lifetime-generic methods, by-value
+receivers and `Self: Sized` method exclusions retain their specific refusals.
+
+### Owned trait objects
+
+`Box<dyn Trait>` owns a concrete payload and its allocation for the same
+interface shapes. An expected type in a binding, argument, result, field or
+`Vec` element position can coerce `Box<T>` to `Box<dyn Trait>`. For example,
+`let components: Vec<Box<dyn Component>> = vec![Box::new(First), Box::new(Second)];`
+uses ordinary implementation selection for both concrete types. The coercion
+transfers the existing allocation. A shared method can borrow the box's payload,
+and an exclusive method needs mutable access to the box. `&*owner` and
+`&mut *owner` create borrowed trait objects using the owner's loan.
+
+The erased box moves like any other box. Its destruction runs the concrete
+payload's custom destructor and field cleanup before releasing the allocation.
+Explicit drop, scope exit, replacement and early return use the same cleanup.
+The payload contains no capabilities or views, and its entire cleanup closure
+must be capability-free. `Rc<dyn Trait>` and downcasting remain outside the
+supported forms.
 
 ## Declared regions and closures
 

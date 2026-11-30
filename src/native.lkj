@@ -1150,7 +1150,10 @@ impl<'a> Body<'a> {
                 self.a.jump(after);
                 while self.a.bytes.len() % 4usize != 0usize { self.a.bytes.push(0u8); }
                 self.a.bind(table);
-                if let Some(drop) = declaration.drop {
+                if matches!(self.program.types[self.ty(*dst)].kind, TypeKind::Box { .. }) {
+                    self.a.relative_entry(self.drops[declaration.payload]);
+                    self.needed_drops[declaration.payload] = true;
+                } else if let Some(drop) = declaration.drop {
                     self.a.relative_entry(self.functions[drop]);
                     self.needed[drop] = true;
                 } else {
@@ -1614,9 +1617,19 @@ fn emit_drop(
         }
         TypeKind::Box { inner } => {
             a.load(DI, BP, -8);
+            if matches!(program.types[*inner].kind, TypeKind::Dyn { .. }) {
+                a.load(R11, DI, 8);
+            }
             a.load(DI, DI, 0);
             a.store(BP, -16, DI);
-            drop_child(a, layout, drops, needed_drops, *inner);
+            if matches!(program.types[*inner].kind, TypeKind::Dyn { .. }) {
+                a.load_width(A, R11, 0, 4, true);
+                a.lea(R11, R11, 4);
+                a.rr(0x01, R11, A, true);
+                a.call_register(R11);
+            } else {
+                drop_child(a, layout, drops, needed_drops, *inner);
+            }
             a.load(DI, BP, -16);
             a.call(runtime.release);
         }

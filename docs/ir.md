@@ -83,7 +83,7 @@ The first seven types must match this primitive prefix exactly, including names.
 | `refcell TYPE` | One signed 64-bit borrow word followed by the payload. Only a guard reaches the payload. |
 | `guard shared\|mut REF` | Affine borrow guard. REF must be `ref shared C` with C a `refcell`. It is one address, and its only reference leaf is that sealed REF. |
 | `str` | Unsized immutable UTF-8 text; values require a shared reference. |
-| `dyn` ... `endtype` | Sealed unsized interface with ordered monomorphic method slots; only shared or exclusive references carry it. |
+| `dyn` ... `endtype` | Sealed unsized interface with ordered monomorphic method slots, carried by shared or exclusive references or an owning Box. |
 | `function RESULT PARAM ...` | Unsized borrowed-call signature. Parameters must be sized values and the result must be owned, sized and contain no views. Only shared references may carry this type. |
 | `world`, `arguments`, `environment`, `exit_status`, `stdout`, `stdin`, `stderr`, `directory`, `read_directory`, `file`, `read_file`, `foreign_command`, `foreign_session`, `image`, `channel`, `worker`, `read_region`, `null_device`, `process`, `clock`, `child`, `listener`, `connector`, `tcp_port`, `temporary_files`, `readiness`, `entropy`, `stop` | Affine authority-bearing values. |
 
@@ -205,7 +205,7 @@ use `read ... copy` to retain a value. Destinations must be uninitialized.
 | `call DST FUNCTION ARG ...` | Direct call with exact parameter/result types. |
 | `bind DST FUNCTION ENV` | Consume a thin shared environment reference into a shared function reference. The checked target takes that exact environment type followed by the function signature parameters. |
 | `invoke DST CALLEE ARG ...` | Consume a shared function descriptor and exact explicit arguments; invoke its checked target with the borrowed environment as its first argument. |
-| `dyn-bind DST WITNESS SOURCE` | Consume a thin reference into a borrowed interface using an independently validated witness; preserve its loan and receiver mutability. |
+| `dyn-bind DST WITNESS SOURCE` | Consume a thin reference or concrete Box into the corresponding interface reference or Box. Preserve the loan and mode for references and transfer the allocation for Box. |
 | `dyn-call DST CALLEE SLOT ARG ...` | Consume the descriptor and explicit arguments; call the checked slot with its payload as implicit receiver and map every returned loan through the slot contract. |
 | `tag DST SRC` | Read an enum discriminant without consuming the enum. |
 | `tag-test DST SRC TAG` | Produce a boolean tag witness for a local enum. |
@@ -543,7 +543,7 @@ its shared environment or arguments. An Invoke retains
 a borrowed-call residual; the effect restriction is not a termination proof.
 There is no general source syntax for constructing these callables in this slice.
 
-## Borrowed trait interfaces
+## Trait interfaces
 
 An interface is a `type NAME dyn` block containing ordered
 `slot NAME shared|mut RESULT PARAM ...` declarations, followed by `endtype`.
@@ -559,9 +559,13 @@ bounded: erased and concrete pointees never acquire an exact type identity.
 A top-level `witness INTERFACE PAYLOAD none|DROP_FUNCTION METHOD ...` binds
 one exact interface and sized concrete payload to one exact checked function
 per slot. Witness indices follow declaration order. The optional drop entry
-must equal the payload's registered custom destructor; borrowed objects never
-invoke it or own the payload. Ordinary structural owner cleanup remains in
-force. Owning objects require a separate complete destruction contract.
+must equal the payload's registered custom destructor. An owning binding must
+consume a completely initialized `box PAYLOAD` and produce `box INTERFACE`.
+The exact concrete box type proves the allocation layout. The allocation's
+sealed allocator header supplied by `box_new` remains intact across erasure.
+The IR exposes one owner drop, which runs the complete cleanup before release.
+Projecting a `dyn` place out of an owner permits borrowing; a standalone drop
+of that payload refuses.
 
 The checker validates every witness, including unused records, after validating
 the shared type/function graph. Receivers substitute precisely `&Payload`
@@ -573,19 +577,20 @@ receiver is shortened to the outer borrowed-object lifetime. All bodies still
 obey the ordinary external-view-write restriction.
 
 Payloads and slot parameters/results cannot carry authority. All witness
-methods and the optional custom drop entry have independently derived pure
-transitive operation closures. No function pointer, integer-to-witness cast,
-user layout, owned unsized value or heap-stored borrowed object is admitted.
-Ordinary `borrow` reborrows an existing interface reference and preserves
-its immutable witness and full loan ancestry; its receiver mode must exactly
-match the selected slot at `dyn-call`.
+methods, optional custom drop entry and structural cleanup for owning bindings
+have independently derived pure transitive operation closures. Bare `dyn` has
+no owned value layout. Ordinary `borrow` reborrows a reference or the payload of
+an erased box, preserving its immutable witness and full loan ancestry. Its
+receiver mode must exactly match the selected slot at `dyn-call`.
 
-Native dyn references contain a payload address and an immutable table address.
-Tables reside in the read-only code segment and contain checked relative code
-entries. Indirect dispatch uses the ordinary thin receiver, argument and
-scalar/aggregate result ABI. The interpreter independently validates signatures, effects and returned
+Native dyn references and boxes contain a payload address and an immutable
+table address. Tables reside in the read-only code segment and contain checked
+relative code entries. The owning table's drop entry runs the usual concrete
+cleanup before the allocator releases that same address. Indirect method
+dispatch uses the ordinary thin receiver, argument and scalar/aggregate result
+ABI. The interpreter independently validates signatures, effects and returned
 origins before entry execution, then checks witness IDs, concrete cells and
-loans during binding, reborrowing and dispatch. Unit interfaces retain public
+loans during binding, reborrowing, dispatch and drop. Unit interfaces retain public
 slot contracts; serialized implementations, proof reuse and native fragment
 identities retain the relevant witness linkage. A changed witness cannot reuse
 an old body proof or table.

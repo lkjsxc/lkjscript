@@ -35,6 +35,7 @@ impl<H: Host> Interpreter<'_, H> {
                 }
                 TypeKind::Struct { fields, .. } => { for field in fields { pending.push(field.ty); } }
                 TypeKind::Enum { variants, .. } => { for variant in variants { for field in &variant.fields { pending.push(field.ty); } } }
+                TypeKind::Box { inner } if matches!(self.kind(*inner)?, TypeKind::Dyn { .. }) => {}
                 TypeKind::Vec { inner } | TypeKind::Box { inner } | TypeKind::Array { inner, .. }
                 | TypeKind::Cell { inner } | TypeKind::RefCell { inner } => pending.push(*inner),
                 _ => {}
@@ -45,9 +46,14 @@ impl<H: Host> Interpreter<'_, H> {
     }
     pub(super) fn pure_target(&mut self, first: usize) -> Result<(), RunError> {
         if self.pure_targets.contains(&first) { return Ok(()); }
-        let mut pending = vec![first];
+        self.pure_closure(Some(first), None)
+    }
+    pub(super) fn pure_closure(&mut self, first: Option<usize>, payload: Option<usize>) -> Result<(), RunError> {
+        let mut pending = Vec::new();
+        if let Some(first) = first { pending.push(first); }
         let mut seen = BTreeSet::new();
         let mut cleanup = Vec::new();
+        if let Some(payload) = payload { cleanup.push(payload); }
         let mut cleaned = BTreeSet::new();
         while !pending.is_empty() || !cleanup.is_empty() {
             while let Some(ty) = cleanup.pop() {
@@ -63,11 +69,16 @@ impl<H: Host> Interpreter<'_, H> {
                     TypeKind::Array { inner, len } => { if *len != 0usize { cleanup.push(*inner); } }
                     TypeKind::Vec { inner } | TypeKind::Box { inner }
                     | TypeKind::Cell { inner } | TypeKind::RefCell { inner } => cleanup.push(*inner),
+                    TypeKind::Dyn { .. } => {
+                        for (index, witness) in self.program.dyn_witnesses.iter().enumerate() {
+                            if witness.interface == ty && self.owned_dyn_witnesses[index] { cleanup.push(witness.payload); }
+                        }
+                    }
                     _ => {}
                 }
             }
             if let Some(index) = pending.pop() {
-                if !seen.insert(index) { continue; }
+                if self.pure_targets.contains(&index) || !seen.insert(index) { continue; }
                 let function = self.program.functions.get(index).ok_or_else(|| self.invalid("unknown callable dependency"))?;
                 for instruction in &function.body {
                     match &instruction.op {

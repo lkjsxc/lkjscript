@@ -126,6 +126,16 @@ impl Compiler<'_> {
 impl Builder<'_, '_> {
     pub(super) fn dyn_coercion(&mut self, value: (usize, usize), target: usize, span: a::Span)
         -> Result<Option<(usize, usize)>> {
+        if let ir::TypeKind::Box { inner: interface } = self.compiler.types[target].kind {
+            if matches!(self.compiler.types[interface].kind, ir::TypeKind::Dyn { .. }) {
+                if let ir::TypeKind::Box { inner: payload } = self.compiler.types[value.1].kind {
+                    let witness = self.compiler.dyn_witness(interface, payload, span)?;
+                    let dst = self.temp(target);
+                    self.emit(ir::Op::DynBind { dst, witness, source: value.0 }, span.line);
+                    return Ok(Some((dst, target)));
+                }
+            }
+        }
         let ir::TypeKind::Ref { inner: interface, mutable } = self.compiler.types[target].kind else { return Ok(None); };
         if !matches!(self.compiler.types[interface].kind, ir::TypeKind::Dyn { .. }) { return Ok(None); }
         let ir::TypeKind::Ref { inner: payload, mutable: source_mutable } = self.compiler.types[value.1].kind else { return Ok(None); };
@@ -147,7 +157,7 @@ impl Builder<'_, '_> {
         let mut target = place.clone();
         let mut base = place_type(&self.compiler.types, self.function, &target)
             .ok_or_else(|| err(span, "E_TYPE", "invalid dyn method receiver"))?;
-        while let ir::TypeKind::Ref { inner, .. } = self.compiler.types[base].kind {
+        while let ir::TypeKind::Ref { inner, .. } | ir::TypeKind::Box { inner } = self.compiler.types[base].kind {
             target.projections.push(ir::Projection::Deref);
             base = inner;
         }

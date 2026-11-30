@@ -1,5 +1,5 @@
 //! Constructors use the resolved nominal declaration, including transparent aliases.
-use super::{Builder, Result, a, err};
+use super::{Builder, Result, a, err, ir};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub(super) struct ConstructorTarget {
@@ -48,6 +48,21 @@ impl Builder<'_, '_> {
         let value = self.expr_with_inference(expression, expected, hint)?;
         self.infer_type(declared, value.1, context)?;
         Ok(value)
+    }
+
+    pub(super) fn infer_constructor_hint(
+        &mut self, declared: a::TypeId, hint: usize, substitutions: &mut BTreeMap<String, usize>,
+    ) -> Result<()> {
+        if matches!(self.compiler.types[hint].kind, ir::TypeKind::Box { .. }) {
+            if let Some(ty) = self.compiler.resolve_if_known(declared, substitutions)? {
+                if matches!(self.compiler.types[ty].kind, ir::TypeKind::Box { inner }
+                    if matches!(self.compiler.types[inner].kind, ir::TypeKind::Dyn { .. })) {
+                    // The concrete initializer is coerced at the known field type.
+                    return Ok(());
+                }
+            }
+        }
+        self.infer_type(declared, hint, substitutions)
     }
 
     /// Transparent aliases preserve the outer reference constructor even when

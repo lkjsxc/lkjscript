@@ -4234,6 +4234,10 @@ impl Builder<'_, '_> {
         }
         if path.declaration.is_none() && (path.name == "Vec::new" || path.name == "Box::new") {
             let boxed = path.name.contains("Box");
+            // Allocate the concrete operand first. The enclosing coercion
+            // transfers its allocation into the erased owner.
+            let expected = expected.filter(|ty| !matches!(self.compiler.types[*ty].kind,
+                ir::TypeKind::Box { inner } if boxed && matches!(self.compiler.types[inner].kind, ir::TypeKind::Dyn { .. })));
             let ty = if let Some(t) = expected {
                 t
             } else if !path.args.is_empty() {
@@ -5195,7 +5199,7 @@ impl Builder<'_, '_> {
                 continue;
             }
             if let Some(hint) = self.hint(*expression) {
-                self.infer_type(
+                self.infer_constructor_hint(
                     definition.fields[*field].ty,
                     hint,
                     &mut target.substitutions,

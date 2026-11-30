@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Borrowed dynamic dispatch: source/IR engines, exact boundaries and optional Rust 2021.
+# Dynamic dispatch: source/IR engines, exact boundaries and optional Rust 2021.
 set -euo pipefail
 [[ $# == 1 || $# == 2 ]] || { printf 'usage: %s COMPILER [RUSTC]\n' "$0" >&2; exit 2; }
 cd "$(dirname "$0")/.."
@@ -22,7 +22,7 @@ trap 'exit 130' INT
 trap 'exit 143' HUP TERM
 fail() { printf 'dyn-trait: %s\n' "$*" >&2; exit 1; }
 sources=(tests/conformance/dyn_trait/*.lkj)
-[[ ${#sources[@]} == 42 ]] || fail 'expected 42 source cases'
+[[ ${#sources[@]} == 45 ]] || fail 'expected 45 source cases'
 exports=0 values=0 refusals=0 exact=0 rust=0
 for mode in off on; do
     "$compiler" test tests/conformance/dyn_trait --library-dir "$library" --debug-assertions "$mode" --jobs 1 --no-store
@@ -62,7 +62,7 @@ for mode in off on; do
 done
 "$compiler" test tests/fixtures/dyn_trait/ir --jobs 1 --no-store
 ir_cases=(tests/fixtures/dyn_trait/ir/*.lkjir)
-[[ ${#ir_cases[@]} == 22 ]] || fail 'expected 22 direct IR cases'
+[[ ${#ir_cases[@]} == 23 ]] || fail 'expected 23 direct IR cases'
 for input in tests/fixtures/dyn_trait/ir/reject-*.lkjir; do
     reason=$(sed -n 's|^# reason: ||p' "$input")
     [[ -n $reason ]] || continue
@@ -70,6 +70,44 @@ for input in tests/fixtures/dyn_trait/ir/reject-*.lkjir; do
     "$compiler" check "$input" --no-store > "$work/output" 2> "$work/error" || status=$?
     [[ $status == 1 && ! -s $work/output ]] || fail "$input direct IR refusal status"
     grep -Fq -- "$reason" "$work/error" || fail "$input direct IR refusal reason"
+done
+owned_ir=tests/fixtures/dyn_trait/ir/owned-box.lkjir
+owned_refusals=0
+for mutation in destructor layout use-after-move bypass-drop partial-payload; do
+    case "$mutation" in
+        destructor) edit=('s/^witness 7 8 0$/witness 7 8 1/'); reason='E_DYN dynamic witness drop entry differs from payload destructor' ;;
+        layout) edit=('s/dyn-bind 6 0 4/dyn-bind 6 0 5/' 's/@39:1 drop 5/@39:1 drop 4/'); reason='E_DYN dynamic box binding differs from witness payload or interface' ;;
+        use-after-move) edit=('s/@38:1 drop 7/@38:1 drop 6/'); reason='E_MOVE cannot drop erased_owner' ;;
+        bypass-drop) edit=('s/@38:1 drop 7/@38:1 drop 7 deref\n@38:2 drop 7/'); reason='E_DYN dynamic payload can only be dropped through its owning box' ;;
+        partial-payload) edit=('s/@36:1 dyn-bind/@36:1 drop 4 deref\n@36:2 dyn-bind/'); reason='E_MOVE concrete_owner contains concrete_owner.* which may have been moved' ;;
+    esac
+    sed_options=()
+    for change in "${edit[@]}"; do sed_options+=(-e "$change"); done
+    invalid=$work/reject-owned-$mutation.lkjir
+    sed "${sed_options[@]}" "$owned_ir" > "$invalid"
+    cmp -s "$owned_ir" "$invalid" && fail "$mutation did not change the owned IR"
+    status=0
+    "$compiler" check "$invalid" --no-store > "$work/output" 2> "$work/error" || status=$?
+    [[ $status == 1 && ! -s $work/output ]] || fail "$mutation owned IR refusal status"
+    grep -Fq -- "$reason" "$work/error" || fail "$mutation owned IR refusal reason"
+    owned_refusals=$((owned_refusals + 1))
+done
+drop_entries=(explicit_drop vector_first_drop vector_second_drop overwrite_drop early_return_drop scope_drop)
+drop_messages=('removed vector payload' 'first remaining vector payload' 'second remaining vector payload' 'overwritten payload' 'early return payload' 'scope payload')
+drop_routes=0
+for mode in off on; do
+    for index in "${!drop_entries[@]}"; do
+        for engine in native interpreter; do
+            status=0
+            "$compiler" run "$work/owned_collection.$mode.lkjir" --entry "${drop_entries[index]}" --engine "$engine" --no-store \
+                > "$work/output" 2> "$work/drop-$engine" || status=$?
+            [[ $status == 1 && ! -s $work/output ]] || fail "${drop_entries[index]}/$mode/$engine drop trap status"
+            grep -Eq "R[0-9]+ ${drop_messages[index]}$" "$work/drop-$engine" \
+                || fail "${drop_entries[index]}/$mode/$engine first destructor"
+            drop_routes=$((drop_routes + 1))
+        done
+        cmp "$work/drop-native" "$work/drop-interpreter" || fail "${drop_entries[index]}/$mode drop routes differ"
+    done
 done
 unchecked=0
 for name in witness-index slot-index receiver-mode unused-witness return-contract return-origin-missing unsized-payload; do
@@ -92,6 +130,25 @@ done
 if [[ -n $witness ]]; then
     witness=$(command -v -- "$witness")
     witness=$(realpath -s -- "$witness")
+    cp tests/conformance/dyn_trait/owned_collection.lkj "$work/drop_order.rs"
+    cat >> "$work/drop_order.rs" <<'RUST'
+fn main() {
+    std::panic::set_hook(Box::new(|info| {
+        eprintln!("{}", info.payload().downcast_ref::<&str>().unwrap_or(&"unexpected panic"));
+        std::process::exit(77);
+    }));
+    let result = match std::env::args().nth(1).unwrap().as_str() {
+        "explicit_drop" => explicit_drop(),
+        "vector_first_drop" => vector_first_drop(),
+        "vector_second_drop" => vector_second_drop(),
+        "overwrite_drop" => overwrite_drop(),
+        "early_return_drop" => early_return_drop(),
+        "scope_drop" => scope_drop(),
+        _ => probe(),
+    };
+    println!("{result}");
+}
+RUST
     for level in 0 3; do
         {
             printf '#!/usr/bin/env bash\nset -euo pipefail\narguments=()\n'
@@ -99,6 +156,14 @@ if [[ -n $witness ]]; then
             printf 'exec %q "${arguments[@]}" -C opt-level=%s\n' "$witness" "$level"
         } > "$work/rustc-$level"
         chmod 700 "$work/rustc-$level"
+        "$work/rustc-$level" --edition=2021 "$work/drop_order.rs" -o "$work/drop_order"
+        [[ $("$work/drop_order" probe) == 42 ]] || fail "Rust opt$level owned value"
+        for index in "${!drop_entries[@]}"; do
+            status=0
+            "$work/drop_order" "${drop_entries[index]}" > "$work/output" 2> "$work/error" || status=$?
+            [[ $status == 77 && ! -s $work/output && $(< "$work/error") == "${drop_messages[index]}" ]] \
+                || fail "${drop_entries[index]}/Rust opt$level first destructor"
+        done
         for source in tests/conformance/dyn_trait/reject_*.lkj; do
             grep -q '^// expect: reject E0038$' "$source" || continue
             expected=$(sed -n 's|^// exact: \$SOURCE:||p' "$source")
@@ -117,7 +182,7 @@ if [[ -n $witness ]]; then
         done
     done
 fi
-[[ $exports == 48 && $values == 96 && $refusals == 36 && $exact == 22 && $unchecked == 7 ]] || fail 'source/IR/refusal inventory differs'
+[[ $exports == 50 && $values == 100 && $refusals == 40 && $exact == 26 && $unchecked == 7 && $owned_refusals == 5 && $drop_routes == 24 ]] || fail 'source/IR/refusal inventory differs'
 elapsed=$(awk -v ns="$(($(date +%s%N)-started))" 'BEGIN {printf "%.3f", ns/1000000000}')
-printf 'ok dyn-trait: %d IR exports, %d native/interpreter IR values, %d refusals (%d exact), 22 direct IR cases, 7 unchecked interpreter controls, %d optional Rust suites (%s s)\n' \
-    "$exports" "$values" "$refusals" "$exact" "$rust" "$elapsed"
+printf 'ok dyn-trait: %d IR exports, %d native/interpreter IR values, %d refusals (%d exact), 23 direct IR cases, %d owned IR refusals, 7 unchecked interpreter controls, %d drop-order observations, %d optional Rust suites (%s s)\n' \
+    "$exports" "$values" "$refusals" "$exact" "$owned_refusals" "$drop_routes" "$rust" "$elapsed"

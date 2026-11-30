@@ -3,8 +3,8 @@
 use crate::ir::{Program, TypeKind, Op};
 use std::collections::BTreeSet;
 
-fn cleanup(
-    program: &Program, first: usize, calls: &mut BTreeSet<usize>,
+pub(crate) fn cleanup(
+    program: &Program, owned: &[bool], first: usize, calls: &mut BTreeSet<usize>,
     operations: &mut BTreeSet<String>,
 ) {
     let mut pending = vec![first];
@@ -44,13 +44,18 @@ fn cleanup(
             TypeKind::Array { inner, len } => { if *len != 0 { pending.push(*inner); } }
             TypeKind::Vec { inner } | TypeKind::Box { inner }
             | TypeKind::Cell { inner } | TypeKind::RefCell { inner } => { pending.push(*inner); }
+            TypeKind::Dyn { .. } => {
+                for (index, witness) in program.dyn_witnesses.iter().enumerate() {
+                    if owned[index] && witness.interface == ty { pending.push(witness.payload); }
+                }
+            }
             _ => {}
         }
     }
 }
 
 /// Collect local operations and edges once, for derivation and refusal paths.
-fn local(program: &Program, index: usize) -> (BTreeSet<String>, BTreeSet<usize>) {
+fn local(program: &Program, owned: &[bool], index: usize) -> (BTreeSet<String>, BTreeSet<usize>) {
     let function = &program.functions[index];
     let mut operations = BTreeSet::new();
     let mut calls = BTreeSet::new();
@@ -71,7 +76,7 @@ fn local(program: &Program, index: usize) -> (BTreeSet<String>, BTreeSet<usize>)
             Op::Drop { place } | Op::DropIf { place } => {
                 let ty = super::super::place_type(&program.types, function, place)
                     .expect("checked drop has a type");
-                cleanup(program, ty, &mut calls, &mut operations);
+                cleanup(program, owned, ty, &mut calls, &mut operations);
             }
             _ => {}
         }
@@ -81,6 +86,7 @@ fn local(program: &Program, index: usize) -> (BTreeSet<String>, BTreeSet<usize>)
 pub(crate) fn derive(
     program: &Program, imported: &[bool], known: Vec<Vec<String>>,
 ) -> Vec<Vec<String>> {
+    let owned = program.owned_dyn_witnesses();
     let mut operations = Vec::new();
     let mut callers: Vec<Vec<usize>> = Vec::new();
     let mut pending = BTreeSet::new();
@@ -92,7 +98,7 @@ pub(crate) fn derive(
     }
     for index in 0usize..program.functions.len() {
         if !imported[index] {
-            let (direct, calls) = local(program, index);
+            let (direct, calls) = local(program, &owned, index);
             for operation in direct { operations[index].insert(operation); }
             for called in calls { callers[called].push(index); }
         }
@@ -160,6 +166,7 @@ pub(crate) fn validate(program: &Program) -> Result<(), crate::diagnostic::Diagn
     Ok(())
 }
 fn path(program: &Program, imported: &[bool], summaries: &[Vec<String>], root: usize, operation: &str) -> String {
+    let owned = program.owned_dyn_witnesses();
     let mut queue = vec![root];
     let mut parents = vec![None; program.functions.len()];
     let mut seen = vec![false; program.functions.len()];
@@ -167,7 +174,7 @@ fn path(program: &Program, imported: &[bool], summaries: &[Vec<String>], root: u
     let mut at = 0usize;
     while at < queue.len() {
         let index = queue[at]; at += 1usize;
-        let (direct, calls) = local(program, index);
+        let (direct, calls) = local(program, &owned, index);
         let declared = index != root && program.functions[index].authority.as_ref()
             .is_some_and(|bound| bound.operations.iter().any(|name| name == operation));
         if declared || imported[index] || direct.contains(&operation.to_string()) {

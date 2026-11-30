@@ -298,7 +298,9 @@ impl DefinitionTypes {
                 known.insert(id, None);
                 continue;
             }
-            if matches!(shape, Shape::Vec(_) | Shape::Box(_) | Shape::Array(..)) {
+            if matches!(shape, Shape::Vec(_) | Shape::Array(..))
+                || (matches!(shape, Shape::Box(_)) && !matches!(compiler.types[values[0]].kind, ir::TypeKind::Dyn { .. }))
+            {
                 compiler.check_owned_element(values[0], span)?;
             }
             let ty = match shape {
@@ -939,7 +941,7 @@ impl Infer<'_, '_> {
             return true;
         }
         match (self.shape(from), self.shape(to)) {
-            (Some(Shape::Ref(_, _)), None) => true,
+            (Some(Shape::Ref(_, _) | Shape::Box(_)), None) => true,
             (Some(Shape::Ref(_, source)), Some(Shape::Ref(_, target))) => {
                 // An unannotated callable input may acquire its actual referent
                 // from the enclosing method. Do not infer str from &input before
@@ -961,6 +963,11 @@ impl Infer<'_, '_> {
         self.coerce_known(from, to, span)
     }
     fn coerce_known(&mut self, from: Variable, to: Variable, span: a::Span) -> Result<()> {
+        if let (Some(Shape::Box(payload)), Some(Shape::Box(interface))) = (self.shape(from), self.shape(to)) {
+            if matches!(self.shape(interface), Some(Shape::Dyn(_))) {
+                return self.coerce_referents(payload, interface, span);
+            }
+        }
         if let (Some(Shape::Ref(fm, from)), Some(Shape::Ref(tm, to))) =
             (self.shape(from), self.shape(to))
         {

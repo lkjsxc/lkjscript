@@ -109,7 +109,13 @@ pub(crate) fn derive(program: &Program) -> Result<Vec<Layout>, Diagnostic> {
                     value.scalar = false; value.cleanup = cleanup;
                 }
                 TypeKind::Guard { .. } => { value.cleanup = true; }
-                TypeKind::Box { .. } | TypeKind::File | TypeKind::ReadFile
+                TypeKind::Box { inner } => {
+                    value.cleanup = true;
+                    if matches!(program.types[*inner].kind, TypeKind::Dyn { .. }) {
+                        value.bytes = 16; value.scalar = false;
+                    }
+                }
+                TypeKind::File | TypeKind::ReadFile
                 | TypeKind::Directory | TypeKind::ReadDirectory | TypeKind::Image
                 | TypeKind::Channel | TypeKind::Worker | TypeKind::ReadRegion
                 | TypeKind::ForeignCommand | TypeKind::ForeignSession | TypeKind::NullDevice

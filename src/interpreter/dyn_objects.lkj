@@ -294,8 +294,53 @@ impl<H: Host> Interpreter<'_, H> {
                 targets.insert(target);
             }
         }
+        if self.program.dyn_witnesses.is_empty() { return Ok(()); }
+        let mut owned = vec![false; self.program.dyn_witnesses.len()];
+        for function in &self.program.functions {
+            for instruction in &function.body {
+                if let Op::DynBind { dst, witness, .. } = instruction.op {
+                    if let Some(local) = function.locals.get(dst) {
+                        if matches!(self.kind(local.ty)?, TypeKind::Box { .. }) {
+                            if let Some(owned) = owned.get_mut(witness) { *owned = true; }
+                        }
+                    }
+                }
+            }
+        }
+        self.owned_dyn_witnesses = owned;
         for target in targets { self.pure_target(target)?; }
+        for index in 0usize..self.program.dyn_witnesses.len() {
+            if self.owned_dyn_witnesses[index] {
+                let payload = self.program.dyn_witnesses[index].payload;
+                self.pure_closure(None, Some(payload))?;
+            }
+        }
         Ok(())
+    }
+    pub(super) fn dyn_box(&self, interface: usize, child: Location, index: usize) -> Result<(), RunError> {
+        let witness = self.program.dyn_witnesses.get(index)
+            .ok_or_else(|| self.invalid("dynamic binding has an unknown witness"))?;
+        if witness.interface != interface || !matches!(self.kind(interface)?, TypeKind::Dyn { .. })
+            || self.cell(child)?.ty != witness.payload {
+            return Err(self.invalid("dynamic box differs from witness payload or interface"));
+        }
+        Ok(())
+    }
+    pub(super) fn bind_dyn_box(&mut self, frame: &Frame, dst: usize, witness: usize, source: usize) -> Result<(), RunError> {
+        let interface = match self.kind(self.local(frame, dst)?.ty)? {
+            TypeKind::Box { inner } => *inner,
+            _ => return Err(self.invalid("dynamic box binding requires an owning destination")),
+        };
+        let source = self.local(frame, source)?;
+        let child = match self.value(source.cell)? {
+            Value::Box(child) => *child,
+            _ => return Err(self.invalid("dynamic box binding requires a concrete owning box")),
+        };
+        self.dyn_box(interface, child, witness)?;
+        let mut pending = vec![child];
+        while let Some(cell) = pending.pop() { pending.extend_from_slice(&Self::children(self.value(cell)?)); }
+        self.take(&source)?;
+        self.put_local(frame, dst, Value::DynBox { child, witness })
     }
     pub(super) fn dyn_reference(&self, reference: &Reference) -> Result<usize, RunError> {
         let index = reference.witness.ok_or_else(|| self.invalid("dynamic reference has no witness"))?;

@@ -1,0 +1,9 @@
+// expect: reject E_CAPABILITY
+// witness: {"rustAccept":true,"world":true}
+trait Value { fn value(&self) -> i64; }
+struct Item { output: Stdout }
+impl Value for Item { fn value(&self) -> i64 { 42 } }
+fn rejected(output: Stdout) {
+    let value: Box<dyn Value> = Box::new(Item { output });
+}
+// exact: $SOURCE:7:33: E_CAPABILITY dyn payloads cannot contain capabilities

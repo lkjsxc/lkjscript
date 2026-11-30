@@ -1,4 +1,4 @@
-//! Sealed borrowed interface contracts. No source trait selection is trusted here.
+//! Sealed interface contracts. No source trait selection is trusted here.
 use super::*;
 
 fn sized(types: &[Type], first: usize) -> bool {
@@ -177,6 +177,15 @@ pub(super) fn binding(program: &Program, function: &Function, dst: usize, witnes
     let witness = program.dyn_witnesses.get(witness).ok_or_else(|| error(line, "E_DYN", "dynamic binding witness is not declared"))?;
     let destination = function.locals.get(dst).ok_or_else(|| error(line, "E_IR", "unknown local"))?.ty;
     let source = function.locals.get(source).ok_or_else(|| error(line, "E_IR", "unknown local"))?.ty;
+    if let TypeKind::Box { inner } = program.types[destination].kind {
+        if inner != witness.interface || !matches!(program.types[source].kind,
+            TypeKind::Box { inner: payload } if payload == witness.payload) {
+            return Err(error(line, "E_DYN", "dynamic box binding differs from witness payload or interface"));
+        }
+        // Only the exact concrete Box can transfer ownership, so the payload
+        // address and its allocator-owned layout come from ordinary BoxNew.
+        return Ok(());
+    }
     let TypeKind::Ref { inner, mutable } = program.types[destination].kind else { return Err(error(line, "E_DYN", "dynamic binding destination must be a reference")); };
     if inner != witness.interface || !matches!(program.types[source].kind, TypeKind::Ref { inner, mutable: source_mutable } if inner == witness.payload && source_mutable == mutable) {
         return Err(error(line, "E_DYN", "dynamic binding reference differs from witness payload, interface, or mode"));
@@ -197,9 +206,19 @@ pub(super) fn call_signature(program: &Program, function: &Function, callee: usi
 }
 
 pub(super) fn check_effects(program: &Program, operations: &[Vec<String>]) -> Result<(), Diagnostic> {
-    for witness in &program.dyn_witnesses {
+    let owned = program.owned_dyn_witnesses();
+    for (index, witness) in program.dyn_witnesses.iter().enumerate() {
         let mut targets = witness.methods.clone();
         if let Some(drop) = witness.drop { targets.push(drop); }
+        if owned[index] {
+            let mut cleanup_calls = BTreeSet::new();
+            let mut cleanup_operations = BTreeSet::new();
+            units::effects::cleanup(program, &owned, witness.payload, &mut cleanup_calls, &mut cleanup_operations);
+            if !cleanup_operations.is_empty() {
+                return Err(error(1, "E_CAPABILITY", "dynamic witness target has capability effects"));
+            }
+            for target in cleanup_calls { targets.push(target); }
+        }
         for target in targets {
             if super::units::effects::call_has_authority(&program.functions[target], &operations[target]) {
                 return Err(error(1, "E_CAPABILITY", "dynamic witness target has capability effects"));

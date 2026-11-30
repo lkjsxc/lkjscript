@@ -434,6 +434,7 @@ enum Value {
     },
     Sequence(Vec<Location>),
     Box(Location),
+    DynBox { child: Location, witness: usize },
     Reference(Reference),
     /// Interior payloads are separate storage roots, not children.
     Cell(Location),
@@ -523,14 +524,21 @@ struct Frame {
 }
 struct DropWork {
     access: Access,
-    custom: bool,
+    custom: CustomDrop,
     release: bool,
     optional: bool,
     site: Site,
 }
+#[derive(Clone, Copy)]
+enum CustomDrop {
+    Static,
+    Witness(usize),
+    Finished,
+}
 enum Work {
     Frame(Frame),
     Drop(DropWork),
+    Release(Location),
 }
 struct Flow {
     jump: Vec<Option<usize>>,
@@ -557,6 +565,7 @@ struct Interpreter<'a, H: Host> {
     texts: BTreeMap<(usize, Vec<u8>), Location>,
     images: BTreeMap<String, (usize, Vec<u8>, Location)>,
     pure_targets: BTreeSet<usize>,
+    owned_dyn_witnesses: Vec<bool>,
     site: Site,
     result: Option<Scalar>,
 }
@@ -682,7 +691,7 @@ impl<H: Host> Interpreter<'_, H> {
     fn children(value: &Value) -> Vec<Location> {
         match value {
             Value::Aggregate { fields, .. } | Value::Sequence(fields) | Value::ReadRegion { bytes:fields,.. } => fields.clone(),
-            Value::Box(child) => vec![*child],
+            Value::Box(child) | Value::DynBox { child, .. } => vec![*child],
             _ => Vec::new(),
         }
     }
@@ -932,7 +941,7 @@ impl<H: Host> Interpreter<'_, H> {
             Value::Reference(reference) => self.release_reference(&reference),
             Value::Aggregate { .. }
             | Value::Sequence(_)
-            | Value::Box(_)
+            | Value::Box(_) | Value::DynBox { .. }
             | Value::Cell(_)
             | Value::RefCell { .. }
             | Value::Guard { .. }
@@ -1004,6 +1013,13 @@ impl<H: Host> Interpreter<'_, H> {
                         access.extent = None;
                         access.cell = *child;
                         access.ty = *inner;
+                    }
+                    (TypeKind::Box { inner }, Value::DynBox { child, witness }) => {
+                        self.dyn_box(*inner, *child, *witness)?;
+                        access.extent = None;
+                        access.cell = *child;
+                        access.ty = *inner;
+                        access.witness = Some(*witness);
                     }
                     (TypeKind::Guard { .. }, Value::Guard { .. }) => {
                         access = self.guard_access(&access)?;
@@ -1193,6 +1209,10 @@ impl<H: Host> Interpreter<'_, H> {
             }
             (TypeKind::Str, Value::Sequence(values)) => self.element_types(values, ir::U8),
             (TypeKind::Box { inner }, Value::Box(value)) => self.cell(*value)?.ty == *inner,
+            (TypeKind::Box { inner }, Value::DynBox { child, witness }) => {
+                self.dyn_box(*inner, *child, *witness)?;
+                true
+            }
             (TypeKind::Cell { inner }, Value::Cell(payload))
             | (TypeKind::RefCell { inner }, Value::RefCell { payload, .. }) => {
                 self.cell(*payload)?.ty == *inner
@@ -1614,40 +1634,48 @@ impl<H: Host> Interpreter<'_, H> {
             return Ok(());
         }
         self.access(&work.access, true, true)?;
-        if work.custom {
-            if let Some(function) = self.destructor(work.access.ty) {
-                let declaration = self
-                    .program
-                    .functions
-                    .get(function)
-                    .ok_or_else(|| self.invalid("unknown destructor"))?;
-                if declaration.params != 1 || declaration.result != ir::UNIT {
-                    return Err(self.invalid("invalid destructor signature"));
-                }
-                let parameter = declaration
-                    .locals
-                    .first()
-                    .ok_or_else(|| self.invalid("missing destructor parameter"))?
-                    .ty;
-                if !matches!(self.kind(parameter)?, TypeKind::Ref { inner, mutable: true } if *inner == work.access.ty)
-                {
-                    return Err(self.invalid("destructor needs a mutable receiver"));
-                }
-                let mut access = work.access.clone();
-                access.writable = true;
-                let value = self.borrow(&access, access.ty, true)?;
-                self.push_work(Work::Drop(DropWork {
-                    custom: false,
-                    ..work
-                }))?;
-                self.push_frame(function, vec![(parameter, value)], ReturnTo::Discard)?;
-                return Ok(());
+        let destructor = match work.custom {
+            CustomDrop::Static => self.destructor(work.access.ty),
+            CustomDrop::Witness(witness) => self.program.dyn_witnesses[witness].drop,
+            CustomDrop::Finished => None,
+        };
+        if let Some(function) = destructor {
+            let declaration = self
+                .program
+                .functions
+                .get(function)
+                .ok_or_else(|| self.invalid("unknown destructor"))?;
+            if declaration.params != 1 || declaration.result != ir::UNIT {
+                return Err(self.invalid("invalid destructor signature"));
             }
+            let parameter = declaration
+                .locals
+                .first()
+                .ok_or_else(|| self.invalid("missing destructor parameter"))?
+                .ty;
+            if !matches!(self.kind(parameter)?, TypeKind::Ref { inner, mutable: true } if *inner == work.access.ty)
+            {
+                return Err(self.invalid("destructor needs a mutable receiver"));
+            }
+            let mut access = work.access.clone();
+            access.writable = true;
+            let value = self.borrow(&access, access.ty, true)?;
+            self.push_work(Work::Drop(DropWork { custom: CustomDrop::Finished, ..work }))?;
+            self.push_frame(function, vec![(parameter, value)], ReturnTo::Discard)?;
+            return Ok(());
         }
         let value = self.take(&work.access)?;
         self.cells[work.access.cell.index].empty = Empty::Dropped;
         let mut children = Self::children(&value);
+        let mut child_drop = CustomDrop::Static;
         match value {
+            Value::DynBox { child, witness } => {
+                let TypeKind::Box { inner } = self.kind(work.access.ty)? else {
+                    return Err(self.invalid("dynamic box cleanup requires an owned box"));
+                };
+                self.dyn_box(*inner, child, witness)?;
+                child_drop = CustomDrop::Witness(witness);
+            }
             Value::Reference(reference) => self.release_reference(&reference)?,
             Value::Guard { cell, lease } => self.release_guard(&cell, &lease)?,
             Value::Cell(payload) => children.push(payload),
@@ -1675,6 +1703,11 @@ impl<H: Host> Interpreter<'_, H> {
         }
         while let Some(child) = children.pop() {
             let ty = self.cell(child)?.ty;
+            let erased = matches!(child_drop, CustomDrop::Witness(_));
+            if erased {
+                // The allocation remains live until all payload fields drop.
+                self.push_work(Work::Release(child))?;
+            }
             self.push_work(Work::Drop(DropWork {
                 access: Access {
                     callable: None,
@@ -1685,9 +1718,9 @@ impl<H: Host> Interpreter<'_, H> {
                     permissions: Vec::new(),
                     writable: true,
                 },
-                custom: true,
-                release: true,
-                optional: true,
+                custom: child_drop,
+                release: !erased,
+                optional: !erased,
                 site: work.site,
             }))?;
         }
@@ -2423,11 +2456,14 @@ impl<H: Host> Interpreter<'_, H> {
             Op::Drop { ref place } | Op::DropIf { ref place } => {
                 let optional = matches!(instruction.op, Op::DropIf { .. });
                 let access = self.resolve(&frame, place)?;
+                if matches!(self.kind(access.ty)?, TypeKind::Dyn { .. }) {
+                    return Err(self.invalid("dynamic payload can only be dropped through its owning box"));
+                }
                 let site = self.site;
                 self.push_work(Work::Frame(frame))?;
                 self.push_work(Work::Drop(DropWork {
                     access,
-                    custom: true,
+                    custom: CustomDrop::Static,
                     release: false,
                     optional,
                     site,
@@ -2482,6 +2518,11 @@ impl<H: Host> Interpreter<'_, H> {
                 self.put_local(&frame, dst, value)?;
             }
             Op::DynBind { dst, witness, source } => {
+                if matches!(self.kind(self.local(&frame, dst)?.ty)?, TypeKind::Box { .. }) {
+                    self.bind_dyn_box(&frame, dst, witness, source)?;
+                    self.push_work(Work::Frame(frame))?;
+                    return Ok(());
+                }
                 let (interface, mutable) = self.reference_type(self.local(&frame, dst)?.ty)?;
                 let declaration = self.program.dyn_witnesses.get(witness)
                     .ok_or_else(|| self.invalid("dynamic binding has an unknown witness"))?;
@@ -2783,6 +2824,7 @@ fn run_inner<'a, H: Host>(
         texts: BTreeMap::new(),
         images: BTreeMap::new(),
         pure_targets: BTreeSet::new(),
+        owned_dyn_witnesses: Vec::new(),
         site,
         result: None,
     };
@@ -3035,6 +3077,7 @@ fn run_inner<'a, H: Host>(
         match work {
             Work::Frame(frame) => interpreter.step(frame)?,
             Work::Drop(work) => interpreter.drop_work(work)?,
+            Work::Release(cell) => interpreter.release(cell)?,
         }
     }
     let value = interpreter
@@ -3079,6 +3122,7 @@ pub(crate) fn assert_reference_reuse() {
         texts: BTreeMap::new(),
         images: BTreeMap::new(),
         pure_targets: BTreeSet::new(),
+        owned_dyn_witnesses: Vec::new(),
         site: Site {
             function: 0,
             file: 0,

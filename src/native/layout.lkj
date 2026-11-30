@@ -183,8 +183,14 @@ impl Layouts {
             TypeKind::Guard { .. } => {
                 value.cleanup = true;
             }
-            TypeKind::Box { .. }
-            | TypeKind::File
+            TypeKind::Box { inner } => {
+                value.cleanup = true;
+                if matches!(program.types[inner].kind, TypeKind::Dyn { .. }) {
+                    value.bytes = 16;
+                    value.scalar = false;
+                }
+            }
+            TypeKind::File
             | TypeKind::Directory
             | TypeKind::ReadDirectory
             | TypeKind::ReadFile

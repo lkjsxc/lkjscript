@@ -1,5 +1,0 @@
-// expect: reject E_UNSUPPORTED
-// witness: {"rustAccept":true}
-trait Value { fn value(&self) -> i64; }
-fn rejected(value: Box<dyn Value>) {}
-// exact: $SOURCE:4:20: E_UNSUPPORTED owned dyn values are not implemented; use a borrowed dyn reference

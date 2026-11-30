@@ -2243,7 +2243,7 @@ fn check_shape(
             }
         }
         Op::Drop { place } | Op::DropIf { place } => {
-            let _ = place_ty(place)?;
+            let dropped = place_ty(place)?;
             if borrowed_projection(types, function, place) {
                 return Err(error(
                     line,
@@ -2253,6 +2253,9 @@ fn check_shape(
                         place_name(types, function, place)
                     ),
                 ));
+            }
+            if matches!(types[dropped].kind, TypeKind::Dyn { .. }) {
+                return Err(error(line, "E_DYN", "dynamic payload can only be dropped through its owning box"));
             }
         }
         Op::Unary { dst, op, src } => {
@@ -3798,7 +3801,8 @@ fn check_types(types: &[Type]) -> Result<(), Diagnostic> {
                 ));
             }
             TypeKind::Box { inner } | TypeKind::Vec { inner } | TypeKind::Slice { inner, .. }
-                if matches!(types[*inner].kind, TypeKind::Str | TypeKind::Function { .. } | TypeKind::Dyn { .. }) =>
+                if matches!(types[*inner].kind, TypeKind::Str | TypeKind::Function { .. })
+                    || (matches!(types[*inner].kind, TypeKind::Dyn { .. }) && !matches!(ty.kind, TypeKind::Box { .. })) =>
             {
                 return Err(error(
                     1,

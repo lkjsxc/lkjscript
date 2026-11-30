@@ -939,6 +939,24 @@ pub struct Program {
     pub destructors: Vec<(usize, usize)>,
     pub dyn_witnesses: Vec<DynWitness>,
 }
+impl Program {
+    /// Witnesses that can furnish an owned descriptor anywhere in this IR.
+    /// Call only after the instruction operands have been validated.
+    pub(crate) fn owned_dyn_witnesses(&self) -> Vec<bool> {
+        let mut owned = vec![false; self.dyn_witnesses.len()];
+        if owned.is_empty() { return owned; }
+        for function in &self.functions {
+            for instruction in &function.body {
+                if let Op::DynBind { dst, witness, .. } = instruction.op {
+                    if matches!(self.types[function.locals[dst].ty].kind, TypeKind::Box { .. }) {
+                        owned[witness] = true;
+                    }
+                }
+            }
+        }
+        owned
+    }
+}
 pub struct CheckedProgram {
     pub(crate) program: Program,
 }

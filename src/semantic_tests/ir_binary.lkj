@@ -33,10 +33,12 @@ fn rich() -> ir::Program {
             name: "read".to_string(), mutable: false, params: vec![4], result: 4, return_source: None,
         }] },
     ];
+    let interface = kinds.len() - 1;
     let mut types = Vec::new();
     for (index, kind) in kinds.into_iter().enumerate() {
         types.push(ir::Type { name: format!("t{index}"), kind });
     }
+    types.push(ir::Type { name: "owned interface".to_string(), kind: ir::TypeKind::Box { inner: interface } });
     let path = ir::Place { local: 300, projections: vec![
         ir::Projection::Deref, ir::Projection::Field(127),
         ir::Projection::VariantField(128, 16384), ir::Projection::Index(18446744073709551615usize),
@@ -116,7 +118,7 @@ fn rich() -> ir::Program {
         });
     }
     let dyn_witnesses = vec![ir::DynWitness {
-        interface: types.len() - 1, payload: 6, methods: vec![0], drop: Some(1),
+        interface, payload: 6, methods: vec![0], drop: Some(1),
     }];
     ir::Program { sources: vec!["root.lkj".to_string(), "control\n:雪.lkj".to_string()],
         types, functions, dyn_witnesses, destructors: vec![(0usize, 1usize), (128, 16384)] }
