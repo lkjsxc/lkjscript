@@ -194,6 +194,7 @@ mod diagnostics {
         pub names: Vec<String>,
         pub namespace: bool,
         pub coherence: bool,
+        pub declarations: Option<crate::syntax::footprint::DeclarationFootprint>,
         pub diagnostic: crate::ast::Diagnostic,
     }
 }
