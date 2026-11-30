@@ -40,7 +40,11 @@ values=0
 refusals=0
 historical=0
 rust_values=0
-for mode in off on; do
+# The focused image suite checks both debug settings. Run the historical syntax
+# corpus in both settings when comparing producers or running the Rust witness.
+modes=(on)
+if [[ -n $baseline || -n $rustc ]]; then modes=(off on); fi
+for mode in "${modes[@]}"; do
     flags=(--library-dir "$library" --debug-assertions "$mode" --no-store)
     for name in "${admitted[@]}" "${lkjscript_only[@]}" "${constants[@]}"; do
         source=$fixtures/$name.lkj

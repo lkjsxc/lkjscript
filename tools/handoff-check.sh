@@ -137,11 +137,14 @@ launch() {
     local weight=$1 label=$2
     shift 2
     while ((active + weight > jobs)); do wait_finished; done
-    local begin pid
+    local begin pid watchdog=600s
+    # Four conformance configurations plus parser and replay controls can exceed
+    # the common watchdog even in an isolated handoff window.
+    if [[ $label == attributes-cfg ]]; then watchdog=900s; fi
     begin=$(date +%s%N)
     # setsid makes cancellation reach the whole suite; timeout is a generous
     # nontermination watchdog, not the measured ten-minute performance target.
-    setsid timeout --kill-after=10s 600s bash -c '
+    setsid timeout --kill-after=10s "$watchdog" bash -c '
         timing=$1
         shift
         begin=$(date +%s%N)
@@ -172,7 +175,7 @@ launch 1 attributes-cfg bash tools/attributes-cfg-test.sh "$compiler"
 launch 1 block-items timeout --kill-after=10s 270s bash tools/block-items-test.sh "$compiler"
 launch 1 no-std bash tools/no-std-test.sh "$compiler"
 launch 1 immutable-statics bash tools/immutable-statics-test.sh "$compiler"
-launch 1 macro-patterns env LKJSCRIPT_MACRO_PATTERN_JOBS=1 bash tools/macro-pattern-parity.sh "$compiler"
+launch 2 macro-patterns env LKJSCRIPT_MACRO_PATTERN_JOBS=2 bash tools/macro-pattern-parity.sh "$compiler"
 launch 1 macro-imports bash -euc 'handoff_macro_imports "$@"' -- "$compiler"
 launch 1 generated-macro-definitions timeout --kill-after=10s 270s bash tools/generated-macro-definitions-test.sh "$compiler"
 launch 1 qualified-recovery bash tools/qualified-recovery-test.sh "$compiler"

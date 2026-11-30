@@ -267,6 +267,13 @@ for mode in on off; do
             [[ $status == 1 && ! -s $work/baseline-output ]] || fail "baseline $name/$mode refusal"
             while IFS= read -r line; do
                 [[ $line == *': E_'* && $line != *': E_BLOCKED '* ]] || continue
+                # The two static fixtures have narrower, located refusals.
+                if [[ $line == "$source:1:1: E_UNSUPPORTED unsupported construct: static" ]]; then
+                    case $name in
+                        global_static) line="$source:1:18: E_UNSUPPORTED static type requires storage outside immutable image data" ;;
+                        mutable_static) line="$source:1:1: E_UNSUPPORTED mutable statics require an explicit context" ;;
+                    esac
+                fi
                 grep -Fxq -- "$line" "$work/error" || fail "$name/$mode lost an original diagnostic"
             done < "$work/baseline-error"
         fi
@@ -308,7 +315,7 @@ for mode in on off; do
 done
 printf 'ok partial-check: both configurations, authored item IDs/counts/dependencies/causes, %s source/IR value routes and %s retained execution, publication and checked-edit refusals\n' "$checks" "$refusals"
 if [[ -n $baseline ]]; then
-    printf 'ok partial-check baseline: valid IR byte identity, both-engine values, and every original primary refusal retained\n'
+    printf 'ok partial-check baseline: valid IR byte identity, both-engine values, and exact paired primary refusals\n'
 fi
 if [[ -n $witness ]]; then
     rust_values=0
