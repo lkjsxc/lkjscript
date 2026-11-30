@@ -100,7 +100,7 @@ That producer presently declares World, including broad Process; it is an explic
 Check every IR body with the same build-time checker, derive entry authority, emit transfer-only code, seal its memfd, then execute that exact descriptor with no capability slots.
 There is no writable executable mapping in the producer. Each invocation returns scalar/trap/deadline evidence; reap before dropping its image. A child trap is contained and located; no in-image unwinding or unloading contract is invented.
 The caller-facing authenticated Image/Channel form is separate from this producer's broad authority. Keep that gap visible in [runtime admission](runtime-admission.md), rather than call arbitrary File bytes admitted.
-Long-lived object graphs use ordinary owning arenas and typed generational handles; temporary lookup views obey existing loans. Removed/reused/exhausted generations are checked; [specimen](../examples/object_graph/README.md).
+Long-lived object graphs use ordinary owning arenas and typed generational handles. Temporary lookup views obey existing loans. The [arena stress specimen](../examples/object_graph/README.md) checks reused and exhausted generations, and the [document tree](../examples/README.md#document-revision) composes arena edits with owned dynamic dispatch, layout and an explicit output ceiling.
 
 ## Authenticated reuse
 

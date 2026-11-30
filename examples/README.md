@@ -11,6 +11,22 @@ target/lkjscript run examples/hello.lkj
 target/lkjscript run examples/hello.lkj --engine interpreter
 ```
 
+## Document revision
+
+[`document_tree`](document_tree/main.lkj) revises a garden work plan in place.
+Heading, paragraph and checklist components own their data. A shared arena
+owns the nodes, and generational handles keep their identities through a move
+and reject stale edits after a deletion. A layout pass wraps paragraphs and
+maps each surviving node to its line range.
+
+```sh
+target/lkjscript run examples/document_tree
+target/lkjscript run examples/document_tree --engine interpreter
+```
+
+The manifest grants only `Stdout`. The revision and its component methods declare
+empty authority ceilings, and the tree is destroyed before the report is written.
+
 ## HTTP documents
 
 `http.lkj` serves files below a granted `Directory`. Its entry declares the six

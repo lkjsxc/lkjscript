@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One native million-node specimen and small independent-interpreter cases.
+# A document revision on both engines and one native million-node stress specimen.
 # Optional --witness compiles exactly the same arena/graph source with Rust.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -41,6 +41,27 @@ trap 'exit 130' INT
 trap 'exit 143' HUP TERM
 before=$(cat /proc/loadavg)
 started=$(date +%s%N)
+document=examples/document_tree
+"$compiler" check "$document/main.lkj" --library-dir library --no-store
+"$compiler" build "$document" --library-dir library --no-store -o "$work/document" 2>"$work/build.err"
+"$compiler" test "$document" --library-dir library --no-store --jobs 1
+"$compiler" authority "$document" --library-dir library --no-store >"$work/authority"
+sed -n '/^declared authority:$/,/^reachable functions /{ /^reachable functions /d; p; }' "$work/authority" >"$work/document-authority"
+cmp "$work/document-authority" - <<'AUTHORITY'
+declared authority:
+  output: Stdout (--grant output)
+reachable operations (conservative checked-IR branches and owned cleanup):
+  main:
+    stdout_write
+AUTHORITY
+"$work/document" >"$work/native" 2>"$work/native.err"
+"$compiler" run "$document" --library-dir library --no-store --engine interpreter >"$work/interpreter" 2>"$work/interpreter.err"
+cmp "$document/expected.txt" "$work/native"
+cmp "$document/expected.txt" "$work/interpreter"
+test ! -s "$work/native.err"
+test ! -s "$work/interpreter.err"
+printf 'ok document revision, layout and teardown on both engines\n'
+
 "$compiler" build examples/object_graph --library-dir library --no-store -o "$work/graph" 2>"$work/build.err"
 "$compiler" test examples/object_graph/main.lkj --library-dir library --no-store --jobs 1
 # Module-private exhaustion/affine cases use the exact shipped library bytes.
