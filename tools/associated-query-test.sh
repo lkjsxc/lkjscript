@@ -89,18 +89,14 @@ value 12
 grep -q 'Widget::combine' "$fixture/project/main.lkj"
 grep -q 'Self::combine' "$fixture/project/main.lkj"
 
-# Existing frontend limitation: a trait default's rigid Self path is rejected
-# as a constructor before associated-call selection. Preserve that refusal.
+# A trait default can call a required associated function through rigid Self.
 cat > "$fixture/project/main.lkj" <<'SOURCE'
 trait Maker { fn make() -> i64; fn again() -> i64 { Self::make() } }
 struct Concrete {}
 impl Maker for Concrete { fn make() -> i64 { 9i64 } }
-fn main() -> i64 { Concrete::make() }
+fn main() -> i64 { Concrete::again() }
 SOURCE
-if "$compiler" check "${common[@]}" --no-store > "$fixture/rejected" 2> "$fixture/error"; then
-    echo 'trait-default Self routing unexpectedly changed' >&2; exit 1
-fi
-grep -q 'E_TYPE constructor requires a nominal struct or enum' "$fixture/error"
+value 9
 
 cat > "$fixture/project/main.lkj" <<'SOURCE'
 trait Maker {

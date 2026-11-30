@@ -1277,8 +1277,9 @@ implementation and traps when the key is absent. The returned view borrows the
 map; mutating the map while that view is live refuses. The receiver is evaluated
 and borrowed before the key expression, each once. A mutable reference key is
 shared-reborrowed for map indexing. Unresolved integer literal queries use the
-integer stored-key type when the reflexive Borrow implementation is the only
-candidate; explicitly typed queries still require their declared Borrow proof.
+integer stored-key type when matching the known receiver leaves only the
+reflexive Borrow implementation. Every query still requires its declared
+Borrow proof.
 Vec/slice borrowed queries work through `get` and related methods; `map[slice]`
 remains a projected slice/positional trait-region witness boundary. Primitive array, Vec and slice
 indexing retain their existing paths. An untyped index whose receiver contract
