@@ -150,6 +150,12 @@ fn effect(op: IntrinsicOp) -> bool {
             | IntrinsicOp::BoxNew
             | IntrinsicOp::Cast
             | IntrinsicOp::Clone
+            | IntrinsicOp::CellNew
+            | IntrinsicOp::CellIntoInner
+            | IntrinsicOp::CellGet
+            | IntrinsicOp::CellReplace
+            | IntrinsicOp::RefCellTryBorrow
+            | IntrinsicOp::RefCellTryBorrowMut
     )
 }
 fn operation(
@@ -176,6 +182,7 @@ fn place_type(program: &Program, function: &Function, place: &Place) -> usize {
     for projection in &place.projections {
         ty = match (projection, &program.types[ty].kind) {
             (Projection::Deref, TypeKind::Ref { inner, .. } | TypeKind::Box { inner }) => *inner,
+            (Projection::Deref, TypeKind::Guard { .. }) => crate::ir::guard_target(&program.types, ty).unwrap().1,
             (Projection::Field(index), TypeKind::Struct { fields, .. }) => fields[*index].ty,
             (Projection::VariantField(variant, index), TypeKind::Enum { variants, .. }) => {
                 variants[*variant].fields[*index].ty
@@ -242,7 +249,8 @@ fn cleanup(
                     pending.push(*inner);
                 }
             }
-            TypeKind::Vec { inner } | TypeKind::Box { inner } => pending.push(*inner),
+            TypeKind::Vec { inner } | TypeKind::Box { inner }
+            | TypeKind::Cell { inner } | TypeKind::RefCell { inner } => pending.push(*inner),
             TypeKind::File | TypeKind::ReadFile => operation(operations, "file_close", line, column, true),
             TypeKind::Image => operation(operations, "image_close", line, column, true),
             TypeKind::Channel => operation(operations, "channel_close", line, column, true),

@@ -433,11 +433,15 @@ impl Observation {
                             self.changed(state, &place, line)?;
                         }
                     }
-                } else if *name == IntrinsicOp::StrAsBytes || *name == IntrinsicOp::StrFromUtf8 {
+                } else if *name == IntrinsicOp::StrAsBytes || *name == IntrinsicOp::StrFromUtf8
+                    || *name == IntrinsicOp::RefCellTryBorrow || *name == IntrinsicOp::RefCellTryBorrowMut
+                {
                     let to = Place {
                         local: *dst,
                         projections: if *name == IntrinsicOp::StrFromUtf8 {
                             vec![Projection::VariantField(0, 0)]
+                        } else if *name == IntrinsicOp::RefCellTryBorrow || *name == IntrinsicOp::RefCellTryBorrowMut {
+                            vec![Projection::VariantField(1, 0), Projection::Field(0)]
                         } else {
                             Vec::new()
                         },

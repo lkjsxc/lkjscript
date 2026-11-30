@@ -364,6 +364,8 @@ impl Builder<'_, '_> {
                     | ir::TypeKind::Struct { .. }
                     | ir::TypeKind::Enum { .. }
                     | ir::TypeKind::Box { .. }
+                    | ir::TypeKind::Cell { .. }
+                    | ir::TypeKind::RefCell { .. }
                     | ir::TypeKind::Array { .. } => {
                         let (function, negate) =
                             self.equality_implementation(target, operation, span)?;

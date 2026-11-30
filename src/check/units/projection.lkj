@@ -16,6 +16,7 @@ fn children(kind: &ir::TypeKind) -> Vec<usize> {
         ir::TypeKind::Function { params, result } => { values.extend_from_slice(params); values.push(*result); }
         ir::TypeKind::Ref { inner, .. } | ir::TypeKind::Slice { inner, .. }
         | ir::TypeKind::Vec { inner } | ir::TypeKind::Box { inner } => values.push(*inner),
+        ir::TypeKind::Guard { reference, .. } => values.push(*reference),
         _ => {}
     }
     values

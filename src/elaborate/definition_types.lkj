@@ -1040,6 +1040,14 @@ impl Infer<'_, '_> {
         loop {
             match self.shape(variable) {
                 Some(Shape::Ref(_, inner)) => variable = inner,
+                // A borrow guard has no members of its own: field, method and
+                // index selection continue at its payload.
+                Some(Shape::Nominal(declaration, arguments))
+                    if arguments.len() == 1usize
+                        && super::cells::guard_name(&self.source.declarations[declaration].name) =>
+                {
+                    variable = arguments[0usize]
+                }
                 Some(shape) => return Some((variable, shape)),
                 None => {
                     self.watch(variable, id);
@@ -2476,6 +2484,12 @@ impl Infer<'_, '_> {
             } => match self.shape(source) {
                 Some(Shape::Ref(_, inner) | Shape::Box(inner)) => {
                     self.unify(result, inner, span)?
+                }
+                Some(Shape::Nominal(declaration, arguments))
+                    if arguments.len() == 1usize
+                        && super::cells::guard_name(&self.source.declarations[declaration].name) =>
+                {
+                    self.unify(result, arguments[0usize], span)?
                 }
                 None => {
                     self.watch(source, id);

@@ -8,7 +8,7 @@ fn select(endian: Endianness, counter: &mut i64) -> i64 {
         Endianness::Little => 20i64,
         #[cfg(target_endian = "big")]
         Endianness::Native if missing_guard!() => {
-            use std::cell::RefCell;
+            use std::sync::Mutex;
             println!("disabled");
             missing::<i64, i64>()
         }

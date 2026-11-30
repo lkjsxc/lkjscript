@@ -178,7 +178,11 @@ impl Views {
                             }
                             let mut source = route.from.clone();
                             source.projections.extend_from_slice(suffix);
-                            if place_type(types, function, &source).is_none() {
+                            // Routes describe reference leaves, including the sealed
+                            // guard owner; they are not executable instruction places.
+                            if place_type(types, function, &source).is_none()
+                                && projected_type(types, function.locals[source.local].ty, &source.projections).is_none()
+                            {
                                 return Err(problem(
                                     "E_UNSUPPORTED",
                                     "typed-view transport has no matching projected source",

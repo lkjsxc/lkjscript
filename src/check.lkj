@@ -129,7 +129,10 @@ pub fn is_data(types: &[Type], ty: usize) -> bool {
             | TypeKind::Slice { inner, .. }
             | TypeKind::Vec { inner }
             | TypeKind::Box { inner }
+            | TypeKind::Cell { inner }
+            | TypeKind::RefCell { inner }
             | TypeKind::Array { inner, .. } => pending.push(*inner),
+            TypeKind::Guard { reference, .. } => pending.push(*reference),
             TypeKind::Struct { fields, .. } => {
                 for field in fields {
                     pending.push(field.ty);
@@ -153,6 +156,9 @@ pub fn place_type(types: &[Type], function: &Function, place: &Place) -> Option<
     for projection in &place.projections {
         ty = match (projection, &types.get(ty)?.kind) {
             (Projection::Deref, TypeKind::Ref { inner, .. } | TypeKind::Box { inner }) => *inner,
+            // A guard reaches only its cell's payload. Its sealed reference
+            // leaf is not a place, so it can be neither copied nor replaced.
+            (Projection::Deref, TypeKind::Guard { .. }) => guard_target(types, ty)?.1,
             (Projection::Field(index), TypeKind::Struct { fields, .. }) => fields.get(*index)?.ty,
             (Projection::VariantField(tag, index), TypeKind::Enum { variants, .. }) => {
                 variants.get(*tag)?.fields.get(*index)?.ty
@@ -182,6 +188,9 @@ fn heap_type(kind: &TypeKind) -> bool {
             | TypeKind::Vec { .. }
             | TypeKind::Array { .. }
             | TypeKind::Box { .. }
+            | TypeKind::Cell { .. }
+            | TypeKind::RefCell { .. }
+            | TypeKind::Guard { .. }
     )
 }
 
@@ -653,6 +662,13 @@ pub(crate) fn reference_paths(types: &[Type], ty: usize) -> Vec<(Vec<Projection>
     while let Some((ty, path)) = pending.pop() {
         match &types[ty].kind {
             TypeKind::Ref { mutable, .. } => result.push((path, *mutable)),
+            // The guard's single leaf is its shared loan on the cell. It has a
+            // holder identity for provenance but no projectable place.
+            TypeKind::Guard { .. } => {
+                let mut child = path;
+                child.push(Projection::Field(0));
+                result.push((child, false));
+            }
             TypeKind::Struct { fields, .. } => {
                 for (i, field) in fields.iter().enumerate() {
                     let mut child = path.clone();
@@ -732,6 +748,7 @@ fn parameter_leaf_source(
                 *inner
             }
             (Projection::Field(field), TypeKind::Struct { fields, .. }) => fields.get(*field)?.ty,
+            (Projection::Field(0), TypeKind::Guard { reference, .. }) => *reference,
             (Projection::VariantField(tag, field), TypeKind::Enum { variants, .. }) => {
                 variants.get(*tag)?.fields.get(*field)?.ty
             }
@@ -752,7 +769,9 @@ fn parameter_leaf_source(
 fn projected_type(types: &[Type], mut ty: usize, projections: &[Projection]) -> Option<usize> {
     for projection in projections {
         ty = match (projection, &types[ty].kind) {
+            (Projection::Deref, TypeKind::Ref { inner, .. }) => *inner,
             (Projection::Field(field), TypeKind::Struct { fields, .. }) => fields.get(*field)?.ty,
+            (Projection::Field(0), TypeKind::Guard { reference, .. }) => *reference,
             (Projection::VariantField(tag, field), TypeKind::Enum { variants, .. }) => {
                 variants.get(*tag)?.fields.get(*field)?.ty
             }
@@ -801,7 +820,7 @@ fn valid_leaf_contract(types: &[Type], function: &Function, leaves: &[ReturnLeaf
                     if !selectors.insert(input.clone()) {
                         return false;
                     }
-                    let ty = place_type(types, function, &input).unwrap();
+                    let ty = projected_type(types, function.locals[input.local].ty, &input.projections).unwrap();
                     let TypeKind::Ref { inner, mutable } = types[ty].kind else {
                         return false;
                     };
@@ -906,7 +925,15 @@ fn carried_provenance(
     to: &Place,
     line: usize,
 ) -> Result<Provenance, Diagnostic> {
-    let value_ty = place_type(types, function, from).unwrap();
+    // A returned-view contract may select a guard's sealed leaf. That holder
+    // is no instruction place, so only its provenance type is defined.
+    let value_ty = match place_type(types, function, from) {
+        Some(ty) => ty,
+        None => match projected_type(types, function.locals[from.local].ty, &from.projections) {
+            Some(ty) => ty,
+            None => return Err(error(line, "E_TYPE", "invalid place projection")),
+        },
+    };
     let mut result = Provenance {
         loans: Vec::new(),
         absent: Vec::new(),
@@ -1183,6 +1210,13 @@ pub(crate) fn place_writable(types: &[Type], function: &Function, place: &Place)
             }
             writable = *mutable && !blocked;
         }
+        // A shared guard lends a read-only payload. An exclusive guard lends
+        // it writable only through a writable path to the guard itself.
+        if let (Projection::Deref, TypeKind::Guard { mutable, .. }) = (projection, &types[ty].kind) {
+            if !mutable {
+                blocked = true;
+            }
+        }
         prefix.projections.push(projection.clone());
         ty = place_type(types, function, &prefix).unwrap();
     }
@@ -1194,7 +1228,7 @@ pub(crate) fn borrowed_projection(types: &[Type], function: &Function, place: &P
     for projection in &place.projections {
         if matches!(
             (projection, &types[ty].kind),
-            (Projection::Deref, TypeKind::Ref { .. }) | (Projection::Index(_), _)
+            (Projection::Deref, TypeKind::Ref { .. } | TypeKind::Guard { .. }) | (Projection::Index(_), _)
         ) {
             return true;
         }
@@ -1327,7 +1361,7 @@ fn access(
         if matches!(projection, Projection::Deref)
             && matches!(
                 types[place_type(types, function, &prefix).unwrap()].kind,
-                TypeKind::Ref { .. }
+                TypeKind::Ref { .. } | TypeKind::Guard { .. }
             )
         {
             let _ = carried_provenance(state, types, function, &prefix, &prefix, line)?;
@@ -1490,6 +1524,10 @@ fn place_name(types: &[Type], function: &Function, place: &Place) -> String {
             (Projection::Deref, TypeKind::Ref { inner, .. } | TypeKind::Box { inner }) => {
                 name.push_str(".*");
                 ty = *inner;
+            }
+            (Projection::Deref, TypeKind::Guard { .. }) if guard_target(types, ty).is_some() => {
+                name.push_str(".*");
+                ty = guard_target(types, ty).unwrap().1;
             }
             (Projection::Field(index), TypeKind::Struct { fields, .. }) => {
                 name.push('.');
@@ -1862,6 +1900,52 @@ fn check_intrinsic(
         }
         IntrinsicOp::BoxNew => {
             ts.len() == 1 && matches!(types[dt].kind, TypeKind::Box { inner } if inner == ts[0])
+        }
+        IntrinsicOp::CellNew => {
+            ts.len() == 1
+                && matches!(types[dt].kind,
+                    TypeKind::Cell { inner } | TypeKind::RefCell { inner } if inner == ts[0])
+        }
+        IntrinsicOp::CellIntoInner => {
+            ts.len() == 1
+                && matches!(types[ts[0]].kind,
+                    TypeKind::Cell { inner } | TypeKind::RefCell { inner } if inner == dt)
+        }
+        // Both transitions take a shared reference: the payload is copied or
+        // exchanged whole, and no view of it is ever produced.
+        IntrinsicOp::CellGet | IntrinsicOp::CellReplace => {
+            let payload = match ts.first().map(|ty: &usize| &types[*ty].kind) {
+                Some(TypeKind::Ref { inner, mutable: false }) => match types[*inner].kind {
+                    TypeKind::Cell { inner } => Some(inner),
+                    _ => None,
+                },
+                _ => None,
+            };
+            if name == IntrinsicOp::CellGet {
+                ts.len() == 1 && payload == Some(dt) && is_copy(types, dt)
+            } else {
+                ts.len() == 2 && payload == Some(dt) && ts[1] == dt
+            }
+        }
+        // Acquisition yields None or Some(guard). The guard's sealed leaf has
+        // exactly the consumed reference type, so it keeps that shared loan.
+        IntrinsicOp::RefCellTryBorrow | IntrinsicOp::RefCellTryBorrowMut => {
+            ts.len() == 1
+                && match &types[dt].kind {
+                    TypeKind::Enum { variants, copy: false } => {
+                        variants.len() == 2
+                            && variants[0].name == "None"
+                            && variants[0].fields.is_empty()
+                            && variants[1].name == "Some"
+                            && variants[1].fields.len() == 1
+                            && matches!(types[variants[1].fields[0].ty].kind,
+                                TypeKind::Guard { reference, mutable }
+                                    if reference == ts[0]
+                                        && mutable == (name == IntrinsicOp::RefCellTryBorrowMut))
+                            && guard_target(types, variants[1].fields[0].ty).is_some()
+                    }
+                    _ => false,
+                }
         }
         IntrinsicOp::Cast => {
             ts.len() == 1
@@ -3263,12 +3347,19 @@ fn check_function_body(
                 }
             }
             Op::Intrinsic { dst, name, args } => {
-                if *name == IntrinsicOp::StrAsBytes || *name == IntrinsicOp::StrFromUtf8 || *name == IntrinsicOp::ReadRegionBytes {
+                let acquires = *name == IntrinsicOp::RefCellTryBorrow
+                    || *name == IntrinsicOp::RefCellTryBorrowMut;
+                if *name == IntrinsicOp::StrAsBytes || *name == IntrinsicOp::StrFromUtf8 || *name == IntrinsicOp::ReadRegionBytes || acquires {
                     let source = Place::local(args[0]);
                     let destination = Place {
                         local: *dst,
                         projections: if *name == IntrinsicOp::StrFromUtf8 {
                             vec![Projection::VariantField(0, 0)]
+                        } else if acquires {
+                            // The consumed shared loan on the cell becomes the
+                            // guard's leaf; an exclusive guard still holds only
+                            // a shared loan, the borrow word supplies exclusion.
+                            vec![Projection::VariantField(1, 0), Projection::Field(0)]
                         } else {
                             Vec::new()
                         },
@@ -3520,7 +3611,10 @@ fn check_function_body(
 fn direct_children(kind: &TypeKind) -> Vec<usize> {
     let mut children = Vec::new();
     match kind {
-        TypeKind::Array { inner, .. } => children.push(*inner),
+        // Cell payloads are inline storage, exactly like a field.
+        TypeKind::Array { inner, .. } | TypeKind::Cell { inner } | TypeKind::RefCell { inner } => {
+            children.push(*inner)
+        }
         TypeKind::Struct { fields, .. } => {
             for field in fields {
                 children.push(field.ty);
@@ -3547,7 +3641,7 @@ fn reference_containment(types: &[Type]) -> Facts {
     for (parent, ty) in types.iter().enumerate() {
         let mut children = direct_children(&ty.kind);
         match ty.kind {
-            TypeKind::Ref { .. } | TypeKind::Slice { .. } => {
+            TypeKind::Ref { .. } | TypeKind::Slice { .. } | TypeKind::Guard { .. } => {
                 contains.set(parent, true);
                 pending.push(parent);
             }
@@ -3646,6 +3740,7 @@ fn check_types(types: &[Type]) -> Result<(), Diagnostic> {
             | TypeKind::Slice { inner, .. }
             | TypeKind::Vec { inner }
             | TypeKind::Box { inner } => children.push(*inner),
+            TypeKind::Guard { reference, .. } => children.push(*reference),
             _ => {}
         }
         for child in children {
@@ -3684,6 +3779,23 @@ fn check_types(types: &[Type]) -> Result<(), Diagnostic> {
             if matches!(types[child].kind, TypeKind::Str | TypeKind::Function { .. }) {
                 return Err(error(1, "E_TYPE", "unsized text or callables cannot be stored by value"));
             }
+        }
+        match &ty.kind {
+            TypeKind::Cell { inner } | TypeKind::RefCell { inner }
+                if matches!(types[*inner].kind, TypeKind::Slice { .. }) =>
+            {
+                return Err(error(1, "E_TYPE", "cell payload must be a sized value"));
+            }
+            _ => {}
+        }
+    }
+    for index in 0..types.len() {
+        if matches!(types[index].kind, TypeKind::Guard { .. }) && guard_target(types, index).is_none() {
+            return Err(error(
+                1,
+                "E_TYPE",
+                "guard requires a shared reference to a refcell",
+            ));
         }
     }
     let mut colors = vec![0u8; types.len()];
@@ -3732,6 +3844,13 @@ fn check_types(types: &[Type]) -> Result<(), Diagnostic> {
                 "E_BORROW",
                 "views cannot be stored in Box, Vec, or owned arrays",
             ));
+        }
+        // A view inside a cell could be replaced through any shared alias,
+        // which per-holder provenance cannot follow. Guards are views too.
+        if matches!(types[i].kind, TypeKind::Cell { .. } | TypeKind::RefCell { .. })
+            && contains_reference.at(i)
+        {
+            return Err(error(1, "E_BORROW", "views cannot be stored in a cell"));
         }
         if matches!(
             types[i].kind,

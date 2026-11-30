@@ -153,7 +153,9 @@ fn mapped_type(value: &ir::Type, types: &[Option<usize>]) -> Result<ir::Type, Di
         }
         ir::TypeKind::Ref { inner, .. } | ir::TypeKind::Slice { inner, .. }
         | ir::TypeKind::Array { inner, .. } | ir::TypeKind::Vec { inner }
-        | ir::TypeKind::Box { inner } => { *inner = mapped(types, *inner)?; }
+        | ir::TypeKind::Box { inner } | ir::TypeKind::Cell { inner }
+        | ir::TypeKind::RefCell { inner } => { *inner = mapped(types, *inner)?; }
+        ir::TypeKind::Guard { reference, .. } => { *reference = mapped(types, *reference)?; }
         _ => {}
     }
     Ok(result)

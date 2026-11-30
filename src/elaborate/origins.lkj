@@ -289,20 +289,31 @@ impl Compiler<'_> {
                         match self.source.declarations[declaration].item {
                             a::Item::Struct(index) => {
                                 let definition = &self.source.structs[index];
-                                let ir::TypeKind::Struct { fields, .. } =
-                                    &self.types[concrete].kind
-                                else {
-                                    continue;
-                                };
                                 let mut children = Vec::new();
-                                for (index, (syntax, field)) in
-                                    definition.fields.iter().zip(fields).enumerate()
-                                {
-                                    children.push((
-                                        syntax.ty,
-                                        field.ty,
-                                        vec![ir::Projection::Field(index)],
-                                    ));
+                                match &self.types[concrete].kind {
+                                    ir::TypeKind::Struct { fields, .. } => {
+                                        for (index, (syntax, field)) in
+                                            definition.fields.iter().zip(fields).enumerate()
+                                        {
+                                            children.push((
+                                                syntax.ty,
+                                                field.ty,
+                                                vec![ir::Projection::Field(index)],
+                                            ));
+                                        }
+                                    }
+                                    // A guard's one sealed leaf is its declared
+                                    // reference field.
+                                    ir::TypeKind::Guard { reference, .. } => {
+                                        if let Some(syntax) = definition.fields.first() {
+                                            children.push((
+                                                syntax.ty,
+                                                *reference,
+                                                vec![ir::Projection::Field(0usize)],
+                                            ));
+                                        }
+                                    }
+                                    _ => continue,
                                 }
                                 (&definition.generics, children)
                             }

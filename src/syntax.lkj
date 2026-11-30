@@ -5388,6 +5388,29 @@ impl Parser {
     }
 }
 
+/// Checked interior mutation: the sealed cell types and their borrow errors
+/// are ordinary library values. Other cell forms keep their refusal.
+fn checked_cell(name: &str) -> bool {
+    let rest = if name.starts_with("std::cell") { &name[9..] }
+        else if name.starts_with("core::cell") { &name[10..] }
+        else { return false; };
+    if rest.is_empty() { return true; }
+    let mut index = 0;
+    while index < 6 {
+        let admitted = match index {
+            0 => "::Cell",
+            1 => "::RefCell",
+            2 => "::Ref",
+            3 => "::RefMut",
+            4 => "::BorrowError",
+            _ => "::BorrowMutError",
+        };
+        if rest == admitted || rest.starts_with(&format!("{}::", admitted)) { return true; }
+        index += 1;
+    }
+    false
+}
+
 pub(crate) fn capability_error(path: &str, span: Span) -> Option<Diagnostic> {
     let owned = if path.starts_with("$std::io_values::") { format!("std::io::{}", &path[17..]) }
         else if path.starts_with("$std::") { format!("std::{}", &path[6..]) }
@@ -5410,7 +5433,7 @@ pub(crate) fn capability_error(path: &str, span: Span) -> Option<Diagnostic> {
         || name == "std::io::Result" || name.starts_with("std::io::Result::")
         || name == "std::io::Error"
         || (name.starts_with("std::io::Error::") && name != "std::io::Error::last_os_error");
-    if value { return None; }
+    if value || checked_cell(name) { return None; }
     if name == "std::thread::scope" || name == "std::time" || name == "std::time::http_date"
         || name == "std::time::local_minute" || name == "std::time::timezone_offset" || name == "std::io::errno_name"
         || name == "std::io::directory_identity" {
@@ -5447,8 +5470,11 @@ pub(crate) fn capability_error(path: &str, span: Span) -> Option<Diagnostic> {
                 "std::process" => {
                     "accept granted ExitStatus, call .set_status(code), and return for cleanup; World.process() is broad host execution authority and does not prove a child capability subset"
                 }
-                "std::cell" | "core::cell" | "std::sync" => {
-                    "use owned values and indices; shared interior mutation is not supported"
+                "std::cell" | "core::cell" => {
+                    "use std::cell::Cell or RefCell; unchecked, lazy and once cells are not supported"
+                }
+                "std::sync" => {
+                    "use owned values and indices; shared ownership and synchronization are not supported"
                 }
                 _ => "this capability is not implemented; pass required values explicitly",
             };

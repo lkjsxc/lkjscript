@@ -37,6 +37,21 @@ pub enum TypeKind {
     Box {
         inner: usize,
     },
+    /// Sealed inline storage whose payload changes through shared references.
+    /// No place projection enters it, so no view of the payload ever exists.
+    Cell {
+        inner: usize,
+    },
+    /// One signed borrow word followed by the payload. Only guards reach it.
+    RefCell {
+        inner: usize,
+    },
+    /// Affine borrow guard. `reference` is its one sealed leaf, a shared
+    /// reference to a RefCell; dereferencing the guard reaches that payload.
+    Guard {
+        reference: usize,
+        mutable: bool,
+    },
     /// Unsized pure borrowed callable. Shared references carry an environment
     /// address and a checked code address; no owned or mutable value exists.
     Function { params: Vec<usize>, result: usize },
@@ -398,6 +413,12 @@ pub enum IntrinsicOp {
     ForeignStart,
     ForeignExchange,
     ForeignFinish,
+    CellNew,
+    CellIntoInner,
+    CellGet,
+    CellReplace,
+    RefCellTryBorrow,
+    RefCellTryBorrowMut,
 }
 impl IntrinsicOp {
     /// Capability-free operations. Unknown additions remain effectful.
@@ -405,7 +426,9 @@ impl IntrinsicOp {
         matches!(self, Self::CharFromU32 | Self::F32FromBits | Self::F32ToBits | Self::F64FromBits | Self::F64ToBits
             | Self::ArrayRepeat | Self::StrLen | Self::StrAsBytes | Self::StrFromUtf8
             | Self::Assert | Self::VecNew | Self::VecLen | Self::VecPush | Self::VecPop
-            | Self::Replace | Self::BoxNew | Self::Cast | Self::Clone)
+            | Self::Replace | Self::BoxNew | Self::Cast | Self::Clone
+            | Self::CellNew | Self::CellIntoInner | Self::CellGet | Self::CellReplace
+            | Self::RefCellTryBorrow | Self::RefCellTryBorrowMut)
     }
 
     pub fn parse(text: &str) -> Option<IntrinsicOp> {
@@ -530,6 +553,12 @@ impl IntrinsicOp {
             "foreign_start" => Some(IntrinsicOp::ForeignStart),
             "foreign_exchange" => Some(IntrinsicOp::ForeignExchange),
             "foreign_finish" => Some(IntrinsicOp::ForeignFinish),
+            "cell_new" => Some(IntrinsicOp::CellNew),
+            "cell_into_inner" => Some(IntrinsicOp::CellIntoInner),
+            "cell_get" => Some(IntrinsicOp::CellGet),
+            "cell_replace" => Some(IntrinsicOp::CellReplace),
+            "refcell_try_borrow" => Some(IntrinsicOp::RefCellTryBorrow),
+            "refcell_try_borrow_mut" => Some(IntrinsicOp::RefCellTryBorrowMut),
 
             _ => None,
         }
@@ -656,6 +685,12 @@ impl IntrinsicOp {
             IntrinsicOp::ForeignStart => "foreign_start",
             IntrinsicOp::ForeignExchange => "foreign_exchange",
             IntrinsicOp::ForeignFinish => "foreign_finish",
+            IntrinsicOp::CellNew => "cell_new",
+            IntrinsicOp::CellIntoInner => "cell_into_inner",
+            IntrinsicOp::CellGet => "cell_get",
+            IntrinsicOp::CellReplace => "cell_replace",
+            IntrinsicOp::RefCellTryBorrow => "refcell_try_borrow",
+            IntrinsicOp::RefCellTryBorrowMut => "refcell_try_borrow_mut",
 
         }
     }
@@ -852,6 +887,23 @@ pub struct CheckedProgram {
 impl CheckedProgram {
     pub fn program(&self) -> &Program {
         &self.program
+    }
+}
+/// Storage reached by dereferencing a guard: its RefCell type, that cell's
+/// payload type, and whether the guard is exclusive. This is table navigation
+/// only; each consumer still validates the instructions that use it.
+pub fn guard_target(types: &[Type], ty: usize) -> Option<(usize, usize, bool)> {
+    let (reference, exclusive) = match &types.get(ty)?.kind {
+        TypeKind::Guard { reference, mutable } => (*reference, *mutable),
+        _ => return None,
+    };
+    let cell = match &types.get(reference)?.kind {
+        TypeKind::Ref { inner, mutable: false } => *inner,
+        _ => return None,
+    };
+    match &types.get(cell)?.kind {
+        TypeKind::RefCell { inner } => Some((cell, *inner, exclusive)),
+        _ => None,
     }
 }
 pub const UNIT: usize = 0;

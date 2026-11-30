@@ -114,9 +114,7 @@ impl Builder<'_, '_> {
         let mut source = self.addressable_with_mutability(value, mutable)?;
         let mut base = place_type(&self.compiler.types, self.function, &source)
             .ok_or_else(|| err(span, "E_TYPE", "invalid range base"))?;
-        while let ir::TypeKind::Ref { inner, .. } | ir::TypeKind::Box { inner } =
-            self.compiler.types[base].kind
-        {
+        while let Some(inner) = self.compiler.pointee(base) {
             source.projections.push(ir::Projection::Deref);
             base = inner;
         }

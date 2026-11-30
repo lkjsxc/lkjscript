@@ -141,7 +141,9 @@ launch() {
     begin=$(date +%s%N)
     # setsid makes cancellation reach the whole suite; timeout is a generous
     # nontermination watchdog, not the measured ten-minute performance target.
-    setsid timeout --kill-after=10s 600s bash -c '
+    # Keep it above the longest inner watchdog (900 s); configuration matrices
+    # also include parser, cache, edit and unit controls after their case runs.
+    setsid timeout --kill-after=10s 1200s bash -c '
         timing=$1
         shift
         begin=$(date +%s%N)
@@ -170,6 +172,7 @@ compiler=$work/generation-2
 # its declared weight; the remaining shell suites use one worker each.
 launch 1 attributes-cfg bash tools/attributes-cfg-test.sh "$compiler"
 launch 1 block-items timeout --kill-after=10s 270s bash tools/block-items-test.sh "$compiler"
+launch 1 cells timeout --kill-after=10s 600s bash tools/cells-test.sh "$compiler"
 launch 1 no-std bash tools/no-std-test.sh "$compiler"
 launch 1 macro-patterns env LKJSCRIPT_MACRO_PATTERN_JOBS=1 bash tools/macro-pattern-parity.sh "$compiler"
 launch 1 macro-imports bash -euc 'handoff_macro_imports "$@"' -- "$compiler"

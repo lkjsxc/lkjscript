@@ -318,6 +318,7 @@ impl Builder<'_, '_> {
                     ir::TypeKind::Box { inner }
                     | ir::TypeKind::Vec { inner }
                     | ir::TypeKind::Array { inner, .. } => pending.push((*inner, in_slice)),
+                    ir::TypeKind::Guard { reference, .. } => pending.push((*reference, in_slice)),
                     ir::TypeKind::Struct { fields, .. } => {
                         for field in fields {
                             pending.push((field.ty, in_slice));

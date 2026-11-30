@@ -32,8 +32,10 @@ Native driver-root registration is checked before bootstrap. After the fixed
 point, independent suites run within the total worker allowance. The default is
 four workers; two and three are also supported. Import precedence reserves two
 slots for its existing pool; macro-pattern and macro-import case runners
-explicitly use one slot each. Timing is measured, not an admission deadline:
-the normal suite watchdog remains generous enough to diagnose slower hosts.
+explicitly use one slot each. Timing is measured, not an admission deadline.
+The outer nontermination watchdog allows twenty minutes, including the parser,
+cache, edit and unit controls after a configuration matrix; individual inner
+suite limits remain intact.
 
 | Suite | Coverage |
 | --- | --- |
@@ -45,6 +47,7 @@ the normal suite watchdog remains generous enough to diagnose slower hosts.
 | match-footprint | Exact inventories and causes, execution/publication/edit refusals, and native internal rollback/precision controls. |
 | attributes-cfg | Both configurations and inline limits, source/IR engine routes, doc inputs/reuse/units, and attribute-parser's 48 controls per engine plus two native depth controls. |
 | block-items | Lexical item lookup, crate-wide block implementations, inert lint attributes, exact refusals, and cold/warm source-unit projection. |
+| cells | Embedded-library Cell controls and Cell, RefCell and guard conformance on both engines in both debug modes and inline limits, including named guard regions and payload destruction; forged guard, callable result, release, origin and storage IR against the checker with independent unchecked-interpreter verdicts; cold/warm source units. An optional second argument compares Rust 2021 at opt0 and opt3. |
 | macro-patterns; macro-imports | Ordinary pattern and import conformance on both engines, debug off/on and inline limits 0/64. |
 | declarative-macros; macro-statements; macro-pattern-recovery | Expansion, scope, statement placement and recovery contracts. |
 | independence | Checker/interpreter/backend dependency boundaries. |
