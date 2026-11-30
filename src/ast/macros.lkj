@@ -71,7 +71,7 @@ pub struct MacroDefinition {
     pub generated_at: Option<(usize, usize)>,
 }
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub enum MacroPosition { Item, Expression, Pattern, Statement { semicolon: bool, braces: bool } }
+pub enum MacroPosition { Item, ImplMember, Expression, Pattern, Statement { semicolon: bool, braces: bool } }
 #[derive(Clone, PartialEq, Eq)]
 pub struct MacroSplice {
     pub block: BlockId, pub first: usize, pub count: usize, pub tail: Option<ExprId>,

@@ -218,7 +218,13 @@ impl Parser {
                 let implementation = &self.program.impls[*index];
                 let target = implementation.target;
                 let trait_impl = implementation.trait_ty.is_some();
-                self.implementation_member(&mut methods, &mut associated, &mut constants, Some(target), trait_impl).is_ok()
+                match self.implementation_member(Some(target), trait_impl) {
+                    Ok(Some(ImplementationMember::Method(id))) => { methods.push(id); true }
+                    Ok(Some(ImplementationMember::Associated(value))) => { associated.push(value); true }
+                    Ok(Some(ImplementationMember::Constant(id))) => { constants.push(id); true }
+                    Ok(None) => true,
+                    Ok(Some(ImplementationMember::Macro(_))) | Err(_) => false,
+                }
             }
             Some(RefusedMemberOwner::Trait(_)) =>
                 self.trait_member(&mut methods, &mut associated, &mut required_constants).is_ok(),

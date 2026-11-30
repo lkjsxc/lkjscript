@@ -1,5 +1,6 @@
 //! One depth-first syntax traversal is shared by normal expansion and replay.
 use super::*;
+use super::super::ImplementationMembers;
 
 fn absent(kind: &str) -> Diagnostic {
     error(Span::default(), "E_MACRO_EXPANSION", &format!("expanded {kind} edge is absent"))
@@ -55,9 +56,7 @@ impl Expander {
                 }
             }
             Item::Impl(id) => {
-                let value = program.impls.get(id).cloned().ok_or_else(|| absent("implementation"))?;
-                for method in value.methods { self.item_node(program, Item::Function(method))?; }
-                for constant in value.constants { self.item_node(program, Item::Constant(constant))?; }
+                self.implementation(program, id)?;
             }
             Item::Trait(id) => {
                 let methods = program.traits.get(id).ok_or_else(|| absent("trait"))?.methods.clone();
@@ -67,6 +66,87 @@ impl Expander {
             Item::Struct(_) | Item::Use(_) | Item::Alias(_) => {}
         }
         Ok(())
+    }
+    fn implementation(&mut self, program: &mut Program, id: usize) -> Result<(), Diagnostic> {
+        if !self.visited.insert((7usize, id)) { return Ok(()); }
+        let value = program.impls.get(id).cloned().ok_or_else(|| absent("implementation"))?;
+        let Some(syntax) = value.authored else {
+            return self.member_bodies(program, &value.methods, &value.constants);
+        };
+        if syntax.macro_members.is_empty() {
+            return self.member_bodies(program, &value.methods, &value.constants);
+        }
+        let target = program.types.get(value.target).ok_or_else(|| absent("implementation target"))?;
+        let (scope, block) = (target.scope, target.block);
+        let constant_owner = if value.generics.is_empty() && value.predicates.is_empty() {
+            Some(value.target)
+        } else { None };
+        let trait_impl = value.trait_ty.is_some();
+        let input = ImplementationMembers {
+            methods: value.methods, constants: value.constants,
+            associated: value.associated, macros: syntax.macro_members,
+        };
+        let output = self.implementation_members(program, input, scope, block, constant_owner, trait_impl)?;
+        let value = &mut program.impls[id];
+        value.methods = output.methods;
+        value.associated = output.associated;
+        value.constants = output.constants;
+        Ok(())
+    }
+    fn member_bodies(&mut self, program: &mut Program, methods: &[usize], constants: &[usize])
+        -> Result<(), Diagnostic> {
+        for id in methods { self.item_node(program, Item::Function(*id))?; }
+        for id in constants { self.item_node(program, Item::Constant(*id))?; }
+        Ok(())
+    }
+    fn implementation_members(&mut self, program: &mut Program, input: ImplementationMembers,
+        scope: ModuleId, block: Option<BlockId>, constant_owner: Option<TypeId>, trait_impl: bool)
+        -> Result<ImplementationMembers, Diagnostic> {
+        let mut output = ImplementationMembers::default();
+        let (mut methods, mut associated, mut constants) = (0usize, 0usize, 0usize);
+        for member in input.macros {
+            if member.methods_before < methods || member.methods_before > input.methods.len()
+                || member.associated_before < associated || member.associated_before > input.associated.len()
+                || member.constants_before < constants || member.constants_before > input.constants.len() {
+                return Err(absent("implementation member slot"));
+            }
+            let prefix_methods = &input.methods[methods..member.methods_before];
+            let prefix_associated = &input.associated[associated..member.associated_before];
+            let prefix_constants = &input.constants[constants..member.constants_before];
+            self.member_bodies(program, prefix_methods, prefix_constants)?;
+            output.methods.extend_from_slice(prefix_methods);
+            output.associated.extend_from_slice(prefix_associated);
+            output.constants.extend_from_slice(prefix_constants);
+            methods = member.methods_before;
+            associated = member.associated_before;
+            constants = member.constants_before;
+            let call = member.invocation;
+            let saved = self.attempt(program);
+            let parsed = self.parse_impl_member(program, call, scope, block, constant_owner, trait_impl);
+            if let Some(expanded) = self.prepared(program, call, saved, parsed, None)? {
+                let expanded = self.implementation_members(program, expanded, scope, block, constant_owner, trait_impl)?;
+                output.methods.extend_from_slice(&expanded.methods);
+                output.associated.extend_from_slice(&expanded.associated);
+                output.constants.extend_from_slice(&expanded.constants);
+            }
+        }
+        self.member_bodies(program, &input.methods[methods..], &input.constants[constants..])?;
+        output.methods.extend_from_slice(&input.methods[methods..]);
+        output.associated.extend_from_slice(&input.associated[associated..]);
+        output.constants.extend_from_slice(&input.constants[constants..]);
+        Ok(output)
+    }
+    fn parse_impl_member(&self, program: &mut Program, call: usize, scope: ModuleId,
+        block: Option<BlockId>, constant_owner: Option<TypeId>, trait_impl: bool)
+        -> Result<ImplementationMembers, Diagnostic> {
+        let invocation = self.invocation(program, call)?;
+        if invocation.position != MacroPosition::ImplMember || invocation.destination != scope || invocation.block != block {
+            return Err(error(invocation.span, "E_MACRO_EXPANSION", "macro invocation has a different implementation destination"));
+        }
+        let (tokens, expansion) = self.begin(program, call, &invocation)?;
+        let members = super::super::implementation_members(program, &tokens, &invocation, expansion, constant_owner, trait_impl)?;
+        program.macro_expansions[expansion].end = crate::ast::macros::inventory(program);
+        Ok(members)
     }
     fn parse_statement(&self, program: &mut Program, call: usize, block: BlockId)
         -> Result<(usize, Vec<Stmt>, Option<ExprId>, bool), Diagnostic> {

@@ -2580,9 +2580,12 @@ fn replay_implementation(source: &SourceReport, projected: &mut a::Program,
     let Some(authored) = &implementation.authored else {
         return Err("implementation has no authored source extent".to_string());
     };
+    if !authored.macro_members.is_empty() {
+        return Err("implementation member macros require their complete expansion context".to_string());
+    }
     let id = projected.impls.len();
     let mut syntax = a::ImplSyntax { header: authored.header, close: authored.close,
-        methods: Vec::new(), refused_members: Vec::new() };
+        methods: Vec::new(), refused_members: Vec::new(), macro_members: Vec::new() };
     let mut members = Vec::new();
     let parsed = if implementation.trait_ty.is_some() || complete {
         let mut extent = authored.header;
@@ -3007,6 +3010,18 @@ fn diagnostic(out: &mut Vec<u8>, value: &a::Diagnostic) {
 // grants no footprint precision: the unconditional overlap check remains first.
 fn recovery_owner_text(out: &mut Vec<u8>, program: &a::Program, failure: &Recovery) {
     let mut selected: Option<(u8, a::Span)> = None;
+    if failure.kind == "macro invocation" {
+        for implementation in &program.impls {
+            let Some(authored) = &implementation.authored else { continue; };
+            if authored.macro_members.iter().any(|member| {
+                let call = &program.macro_invocations[member.invocation];
+                call.parent.is_none() && call.span == failure.span
+            }) {
+                selected = Some((0u8, implementation.span));
+                break;
+            }
+        }
+    }
     if failure.kind == "item" {
         for implementation in &program.impls {
             let Some(authored) = &implementation.authored else { continue; };

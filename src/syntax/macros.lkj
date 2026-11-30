@@ -3,7 +3,7 @@ mod matcher;
 mod expand;
 pub(crate) mod imports;
 pub(crate) mod provenance;
-use super::{FormatOrigin, Parser, Token, TokenKind, recovery_binding_name, identifier_name, identifier_source, lint_attribute};
+use super::{FormatOrigin, ImplementationMembers, Parser, Token, TokenKind, recovery_binding_name, identifier_name, identifier_source, lint_attribute};
 use crate::ast::*;
 use crate::diagnostics::{BlockedRegion, Recovery};
 use std::collections::{BTreeMap, BTreeSet};
@@ -353,6 +353,41 @@ impl Parser {
         if braces { return Ok(()); }
         Err(self.err("parenthesized or bracketed macro items require a semicolon"))
     }
+    pub(super) fn item_macro_invocation(&mut self, attrs: &[Attribute], public: Visibility,
+        position: MacroPosition) -> Result<usize, Diagnostic> {
+        let span = self.token().span;
+        if public != Visibility::Private {
+            return Err(error(span, "E_MACRO_RULE", "macro item visibility belongs to the expanded declarations"));
+        }
+        if attrs.iter().any(|attribute| !lint_attribute(&attribute.name)
+            && !matches!(attribute.name.as_str(), "cfg" | "rustfmt::skip")) {
+            return Err(error(span, "E_UNSUPPORTED_MACRO", "attributes on declarative macro invocations are not supported"));
+        }
+        let path = self.value_path()?;
+        let name_span = self.tokens[self.at - 1usize].span;
+        self.expect("!")?;
+        let braces = self.is("{");
+        let invocation = self.macro_invocation(path.name, span, name_span, position)?;
+        // In an associated item list a braced invocation is already complete.
+        if position != MacroPosition::ImplMember || !braces {
+            if let Err(problem) = self.macro_terminator(braces) {
+                if position == MacroPosition::ImplMember { self.program.macro_invocations.pop(); }
+                return Err(problem);
+            }
+        }
+        if position == MacroPosition::ImplMember {
+            self.program.macro_invocations[invocation].span = self.finish_span(span);
+        }
+        Ok(invocation)
+    }
+    fn expanded_implementation_members(&mut self, constant_owner: Option<TypeId>, trait_impl: bool)
+        -> Result<ImplementationMembers, Diagnostic> {
+        let mut members = ImplementationMembers::default();
+        while self.token().kind != TokenKind::End {
+            if let Some(member) = self.implementation_member(constant_owner, trait_impl)? { members.push(member); }
+        }
+        Ok(members)
+    }
     fn macro_tree(&mut self) -> Result<Vec<MacroToken>, Diagnostic> {
         if self.token().kind != TokenKind::Symbol || !opening(&self.token().text) { return Err(self.err("expected macro delimiter")); }
         let start = self.token().span;
@@ -660,6 +695,28 @@ fn items(program: &mut Program, tokens: &[MacroToken], invocation: &MacroInvocat
     for id in first_impl..program.impls.len() { program.macro_expansions[expansion].implementations.push(id); }
     program.macro_expansions[expansion].items = items.clone();
     Ok(items)
+}
+
+fn implementation_members(program: &mut Program, tokens: &[MacroToken], invocation: &MacroInvocation,
+    expansion: usize, constant_owner: Option<TypeId>, trait_impl: bool) -> Result<ImplementationMembers, Diagnostic> {
+    let first_function = program.functions.len();
+    let first_impl = program.impls.len();
+    let mut parser = parser(program, tokens, invocation, Some(expansion));
+    let result = parser.expanded_implementation_members(constant_owner, trait_impl);
+    let diagnostic = parser.diagnostics.first().cloned();
+    if result.is_ok() && diagnostic.is_none() { parser.record_macro_identifiers(); }
+    *program = parser.program;
+    if let Some(problem) = diagnostic { return Err(problem); }
+    let mut members = result?;
+    for index in 0usize..members.associated.len() {
+        members.associated[index].member_expansion = Some(expansion);
+    }
+    let origin = &mut program.macro_expansions[expansion];
+    for id in first_function..program.functions.len() { origin.functions.push(id); }
+    for id in first_impl..program.impls.len() { origin.implementations.push(id); }
+    for id in &members.methods { origin.items.push(Item::Function(*id)); }
+    for id in &members.constants { origin.items.push(Item::Constant(*id)); }
+    Ok(members)
 }
 
 fn statements(program: &mut Program, tokens: &[MacroToken], invocation: &MacroInvocation,

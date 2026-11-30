@@ -3313,3 +3313,23 @@ The HTTP and TCP branches establish the next first-cause group for ordinary
 impl-member macro expansion. HTTPS captures its `todo!("H2")` override as an
 expression before defining the inner helper. That expression needs defining
 and consuming scope evidence when carried through a generated definition.
+
+## Implementation member macros in Sōzu
+
+The ten pinned commands use the same source, provider, generated, and library
+bytes as the generated-definition census. The compiler preserves all 7,352
+previous ordered identities and all 112 checked objects. There are 30 new
+blocked generated-method rows and zero new checked rows. Ordinary diagnostics
+fall from 4,652 to 4,650.
+
+| Prior first cause | Observations | Current first cause |
+| --- | ---: | --- |
+| HTTP state machine at `lib/src/http.lkj:57:1` | 90 | Dynamic trait syntax at the same invocation |
+| TCP state machine at `lib/src/tcp.lkj:51:1` | 56 | Dynamic trait syntax at `lib/src/tcp.lkj:606:51` |
+| TCP state machine at `lib/src/tcp.lkj:51:1` | 30 | `RefCell` at `lib/src/lib.lkj:340:18` |
+| TCP state machine at `lib/src/tcp.lkj:51:1` | 10 | Dynamic trait syntax at `lib/src/tcp.lkj:1016:45` |
+
+The TCP invocation expands its inherent members. In the HTTP trait impl,
+`_fn_impl!` reaches the dynamic trait types in the `ready` method signature.
+The 102 HTTPS observations still reach the opaque outer expression captured
+by the generated definition.

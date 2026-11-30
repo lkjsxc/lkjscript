@@ -1,6 +1,6 @@
 //! Replay declarative expansion from its original token-bearing source program.
 //! Receipts are compared with regenerated topology; flags never authorize an origin.
-use crate::ast::{Diagnostic, MacroToken, Program, Span};
+use crate::ast::{Diagnostic, MacroPosition, MacroToken, Program, Span};
 use std::collections::BTreeSet;
 
 fn failure(span: Span, detail: &str) -> Diagnostic {
@@ -24,11 +24,16 @@ fn valid_declaration(program: &Program, owner: usize, span: Span) -> bool {
         && program.files.get(span.file).is_some_and(|file|
             file.crate_root == owner && span.end <= file.byte_len)
 }
+fn has_member_origins(program: &Program) -> bool {
+    program.impls.iter().any(|owner| owner.associated.iter().any(|member| member.member_expansion.is_some()))
+        || program.traits.iter().any(|owner| owner.associated.iter().any(|member| member.member_expansion.is_some()))
+}
 fn source_input(program: &Program) -> Result<(), Diagnostic> {
     if program.resolved || program.macros_expanded || program.macro_input.is_some()
         || !program.macro_expansions.is_empty() || !program.macro_aliases.is_empty() || !program.macro_pattern_aliases.is_empty()
         || !program.macro_inputs.is_empty() || !program.macro_captures.is_empty()
             || !program.macro_identifier_uses.is_empty() || !program.macro_parse_writes.is_empty()
+            || has_member_origins(program)
     {
         return Err(failure(Span::default(), "macro replay input is not an unexpanded source program"));
     }
@@ -99,11 +104,30 @@ fn source_input(program: &Program) -> Result<(), Diagnostic> {
             }
         }
     }
-    for invocation in &program.macro_invocations {
+    let mut member_calls = BTreeSet::new();
+    for implementation in &program.impls {
+        let Some(syntax) = &implementation.authored else { continue; };
+        if syntax.macro_members.is_empty() { continue; }
+        let target = program.types.get(implementation.target)
+            .ok_or_else(|| failure(syntax.header, "macro implementation target is absent"))?;
+        for member in &syntax.macro_members {
+            let call = program.macro_invocations.get(member.invocation)
+                .ok_or_else(|| failure(syntax.header, "implementation macro invocation is absent"))?;
+            if !member_calls.insert(member.invocation) || call.position != MacroPosition::ImplMember
+                || call.destination != target.scope || call.block != target.block
+                || call.span.file != syntax.header.file || call.span.file != syntax.close.file
+                || call.span.start < syntax.header.end || call.span.end > syntax.close.start
+                || call.span.start >= call.span.end {
+                return Err(failure(call.span, "macro invocation has no unique authored implementation owner"));
+            }
+        }
+    }
+    for (index, invocation) in program.macro_invocations.iter().enumerate() {
         if invocation.scope >= program.scopes.len() || invocation.span.file >= program.files.len()
             || invocation.parent.is_some() || invocation.output_offset.is_some()
             || invocation.destination != invocation.scope
-            || (matches!(invocation.position, crate::ast::MacroPosition::Statement { .. }) && invocation.block.is_none())
+            || (matches!(invocation.position, MacroPosition::Statement { .. }) && invocation.block.is_none())
+            || (invocation.position == MacroPosition::ImplMember && !member_calls.contains(&index))
             || invocation.block.is_some_and(|id| id >= program.blocks.len()
                 || program.blocks[id].scope != invocation.destination)
         {
@@ -128,6 +152,7 @@ pub(crate) fn validate(program: &Program) -> Result<(), Diagnostic> {
             || !program.macro_inputs.is_empty() || !program.macro_captures.is_empty()
             || !program.macro_identifier_uses.is_empty()
             || !program.macro_parse_writes.is_empty()
+            || has_member_origins(program)
         {
             return Err(failure(Span::default(), "macro origins require their unexpanded token-bearing input"));
         }

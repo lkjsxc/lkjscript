@@ -42,6 +42,7 @@ fn topology(program: &a::Program) -> String {
             a::MacroPosition::Item => word(&mut out, 0usize),
             a::MacroPosition::Expression => word(&mut out, 1usize),
             a::MacroPosition::Pattern => word(&mut out, 3usize),
+            a::MacroPosition::ImplMember => word(&mut out, 4usize),
             a::MacroPosition::Statement { semicolon, braces } => {
                 word(&mut out, 2usize); word(&mut out, if semicolon { 1usize } else { 0usize });
                 word(&mut out, if braces { 1usize } else { 0usize });

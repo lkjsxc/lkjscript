@@ -244,6 +244,7 @@ pub struct AssociatedType {
     pub bounds: Vec<TypeId>,
     pub value: Option<TypeId>,
     pub span: Span,
+    pub member_expansion: Option<usize>,
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -268,11 +269,21 @@ pub struct Trait {
 }
 
 #[derive(Clone, PartialEq, Eq)]
+pub struct ImplMacroMember {
+    pub invocation: usize,
+    pub methods_before: usize,
+    pub associated_before: usize,
+    pub constants_before: usize,
+}
+
+#[derive(Clone, PartialEq, Eq)]
 pub struct ImplSyntax {
     pub header: Span,
     pub close: Span,
     pub methods: Vec<Span>,
     pub refused_members: Vec<Span>,
+    /// The macro edges and their slots in the unexpanded member lists.
+    pub macro_members: Vec<ImplMacroMember>,
 }
 
 #[derive(Clone, PartialEq, Eq)]

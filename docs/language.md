@@ -2568,6 +2568,21 @@ and replay traversal. Captured binders obey ordinary shadowing, block imports
 cover the destination block, and ownership, views and cleanup retain their ordinary
 rules.
 
+An inherent or trait implementation can invoke declarative macros in member
+position. The output may contain methods, associated constants, associated
+types, nested member invocations or no members. The implementation's ordinary
+rules govern which members are legal, duplicate names, trait conformance,
+visibility, and the meanings of `Self` and receiver parameters. A brace-delimited
+call ends at its closing brace. Parenthesized and bracketed calls require a
+semicolon. Expansion preserves order within each member kind and uses the
+ordinary method and associated-item parser. Failed member output rolls back
+that invocation's syntax and provenance. Exact replay binds the authored
+invocation to its implementation and reproduces its destination member lists. Partial checking
+requires a complete expansion context to replay an implementation that uses
+member macros. Inherent member names introduced by expansion must be unique
+on overlapping receiver types. The overlap check uses receiver types and
+implicit sizedness. Additional bounds can leave a conservative refusal.
+
 A declarative item invocation can emit private `macro_rules!` definitions in
 its destination module. A definition takes effect at its position in the
 transcribed output. Later output and authored syntax can invoke it, including

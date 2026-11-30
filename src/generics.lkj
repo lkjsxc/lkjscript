@@ -570,6 +570,73 @@ fn constant_receiver_nominal(source: &Program, target: TypeId) -> Option<bool> {
     None
 }
 
+fn inherent_member_overlap(source: &Program, left: &Impl, right: &Impl) -> Result<bool, Diagnostic> {
+    if let (Some(a), Some(b)) = (constant_receiver_nominal(source, left.target), constant_receiver_nominal(source, right.target)) {
+        if a != b { return Ok(false); }
+    }
+    let mut terms = Vec::new();
+    let mut next = 0usize;
+    let left_env = variables(source, &left.generics, &mut terms, &mut next);
+    let right_env = variables(source, &right.generics, &mut terms, &mut next);
+    let a = signature_type(source, left.target, &left_env, &mut terms)?;
+    let b = signature_type(source, right.target, &right_env, &mut terms)?;
+    let mut sized = Vec::new();
+    for parameter in &left.generics {
+        if parameter_requires_sized(source, parameter) { sized.push(*left_env.get(&parameter.name).unwrap()); }
+    }
+    for parameter in &right.generics {
+        if parameter_requires_sized(source, parameter) { sized.push(*right_env.get(&parameter.name).unwrap()); }
+    }
+    Ok(!unknown(&terms, a) && !unknown(&terms, b) && unify(source, &terms, vec![(a, b)], &sized))
+}
+
+fn expanded_inherent_members(source: &Program) -> Result<(), Diagnostic> {
+    let mut generated_methods = BTreeSet::new();
+    let mut generated_constants = BTreeSet::new();
+    for origin in &source.macro_expansions {
+        if source.macro_invocations[origin.invocation].position != MacroPosition::ImplMember { continue; }
+        for item in &origin.items {
+            match item {
+                Item::Function(id) => { generated_methods.insert(*id); }
+                Item::Constant(id) => { generated_constants.insert(*id); }
+                _ => (),
+            }
+        }
+    }
+    if generated_methods.is_empty() && generated_constants.is_empty() { return Ok(()); }
+    let mut members: BTreeMap<String, Vec<(usize, Span, bool)>> = BTreeMap::new();
+    for (owner, implementation) in source.impls.iter().enumerate() {
+        if implementation.trait_ty.is_some() { continue; }
+        let mut entries: Vec<(String, Span, bool)> = Vec::new();
+        for id in &implementation.methods {
+            let method = &source.functions[*id];
+            entries.push((method.name.clone(), method.span, generated_methods.contains(id)));
+        }
+        for id in &implementation.constants {
+            let constant = &source.constants[*id];
+            entries.push((constant.name.clone(), constant.span, generated_constants.contains(id)));
+        }
+        for (name, span, generated) in entries {
+            if !members.contains_key(&name) { members.insert(name.clone(), Vec::new()); }
+            members.get_mut(&name).unwrap().push((owner, span, generated));
+        }
+    }
+    // Earlier source could contain authored duplicates even with no member
+    // macro. Check collisions involving a newly transcribed declaration here.
+    for entries in members.values() {
+        for (index, (left, span, generated)) in entries.iter().enumerate() {
+            if !*generated { continue; }
+            for (other, (right, _, _)) in entries.iter().enumerate() {
+                if index == other { continue; }
+                if left == right || inherent_member_overlap(source, &source.impls[*left], &source.impls[*right])? {
+                    return Err(Diagnostic::new(*span, "E_NAME", "duplicate inherent implementation member"));
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 fn coherence(source: &Program) -> Result<(), Diagnostic> {
     for declaration in &source.traits {
         let mut members = BTreeSet::<String>::new();
@@ -733,7 +800,7 @@ fn coherence(source: &Program) -> Result<(), Diagnostic> {
             }
         }
     }
-    Ok(())
+    expanded_inherent_members(source)
 }
 
 #[derive(Clone)]

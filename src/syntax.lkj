@@ -12,6 +12,37 @@ use crate::ast::*;
 use crate::diagnostics::{BlockedRegion, Recovery};
 use std::collections::{BTreeMap, BTreeSet};
 
+enum ImplementationMember {
+    Method(usize),
+    Associated(AssociatedType),
+    Constant(usize),
+    Macro(usize),
+}
+
+#[derive(Default)]
+struct ImplementationMembers {
+    methods: Vec<usize>,
+    associated: Vec<AssociatedType>,
+    constants: Vec<usize>,
+    macros: Vec<ImplMacroMember>,
+}
+
+impl ImplementationMembers {
+    fn push(&mut self, member: ImplementationMember) {
+        match member {
+            ImplementationMember::Method(id) => self.methods.push(id),
+            ImplementationMember::Associated(value) => self.associated.push(value),
+            ImplementationMember::Constant(id) => self.constants.push(id),
+            ImplementationMember::Macro(invocation) => self.macros.push(ImplMacroMember {
+                invocation,
+                methods_before: self.methods.len(),
+                associated_before: self.associated.len(),
+                constants_before: self.constants.len(),
+            }),
+        }
+    }
+}
+
 #[derive(Clone, PartialEq, Eq)]
 enum TokenKind {
     Ident,
@@ -2194,18 +2225,7 @@ impl Parser {
             return self.library_crate_item(library_crate, &attrs, public, start);
         }
         if self.macro_item_ahead() {
-            let span = self.token().span;
-            if !matches!(public, Visibility::Private) { return Err(Diagnostic::new(span, "E_MACRO_RULE", "macro item visibility belongs to the expanded declarations")); }
-            if attrs.iter().any(|attribute| !lint_attribute(&attribute.name)
-                && !matches!(attribute.name.as_str(), "cfg" | "rustfmt::skip")) {
-                return Err(Diagnostic::new(span, "E_UNSUPPORTED_MACRO", "attributes on declarative macro invocations are not supported"));
-            }
-            let path = self.value_path()?;
-            let name_span = self.tokens[self.at - 1usize].span;
-            self.expect("!")?;
-            let braces = self.is("{");
-            let invocation = self.macro_invocation(path.name, span, name_span, MacroPosition::Item)?;
-            self.macro_terminator(braces)?;
+            let invocation = self.item_macro_invocation(&attrs, public, MacroPosition::Item)?;
             return Ok(Item::MacroInvocation(invocation));
         }
         if self.is("fn") || (self.is("const") && self.tokens[self.at + 1].text == "fn")
@@ -3378,6 +3398,7 @@ impl Parser {
             bounds,
             value,
             span: self.finish_span(span),
+            member_expansion: None,
         })
     }
     fn trait_member(
@@ -3460,23 +3481,20 @@ impl Parser {
     }
     fn implementation_member(
         &mut self,
-        methods: &mut Vec<usize>,
-        associated: &mut Vec<AssociatedType>,
-        constants: &mut Vec<usize>,
         constant_owner: Option<TypeId>,
         trait_impl: bool,
-    ) -> Result<(), Diagnostic> {
+    ) -> Result<Option<ImplementationMember>, Diagnostic> {
         let attrs = self.attrs(true)?;
         if !self.enabled(&attrs)? {
             self.skip_disabled()?;
-            return Ok(());
+            return Ok(None);
         }
         let public = self.visibility()?;
         if self.is("fn") || (self.is("const") && self.tokens[self.at + 1].text == "fn")
             || self.declaration_probe && self.declaration_probe_function() {
-            methods.push(self.function(attrs, public, false)?);
+            Ok(Some(ImplementationMember::Method(self.function(attrs, public, false)?)))
         } else if self.is("type") {
-            associated.push(self.associated_type()?);
+            Ok(Some(ImplementationMember::Associated(self.associated_type()?)))
         } else if self.is("const") {
             let Some(owner) = constant_owner else {
                 return Err(self.unsupported("associated constants require a nongeneric implementation"));
@@ -3484,11 +3502,13 @@ impl Parser {
             if trait_impl && public != Visibility::Private {
                 return Err(Diagnostic::new(self.token().span, "E_TYPE", "a trait implementation constant cannot have visibility"));
             }
-            constants.push(self.constant(public, Some(owner))?);
+            Ok(Some(ImplementationMember::Constant(self.constant(public, Some(owner))?)))
+        } else if self.macro_item_ahead() && !self.is_macro_rules_definition() {
+            let invocation = self.item_macro_invocation(&attrs, public, MacroPosition::ImplMember)?;
+            Ok(Some(ImplementationMember::Macro(invocation)))
         } else {
-            return Err(self.unsupported("impl item"));
+            Err(self.unsupported("impl item"))
         }
-        Ok(())
     }
     fn closed_impl_member(&self, start: usize, end: usize) -> bool {
         // Only plain member prefixes have an independently known footprint.
@@ -3544,11 +3564,9 @@ impl Parser {
         let predicates = self.where_clause(&mut generics)?;
         self.expect("{")?;
         let header = self.finish_span(attrs.first().map(|attr| attr.span).unwrap_or(span));
-        let mut methods = Vec::new();
+        let mut members = ImplementationMembers::default();
         let mut method_spans = Vec::new();
         let mut refused = Vec::new();
-        let mut associated = Vec::new();
-        let mut constants = Vec::new();
         let constant_owner = if self.declaration_probe || generics.is_empty() && predicates.is_empty() {
             Some(target)
         } else { None };
@@ -3557,12 +3575,15 @@ impl Parser {
                 return Err(self.err("unterminated impl"));
             }
             let start = self.at;
-            let before = methods.len();
-            let result = self.implementation_member(&mut methods, &mut associated, &mut constants, constant_owner, trait_ty.is_some());
+            let result = self.implementation_member(constant_owner, trait_ty.is_some());
             match result {
-                Ok(()) if methods.len() != before =>
-                    method_spans.push(self.finish_span(self.tokens[start].span)),
-                Ok(()) => (),
+                Ok(Some(member)) => {
+                    if matches!(member, ImplementationMember::Method(_)) {
+                        method_spans.push(self.finish_span(self.tokens[start].span));
+                    }
+                    members.push(member);
+                }
+                Ok(None) => (),
                 Err(error) => {
                     let before = self.recovery.len();
                     self.recover_region_context(start, "item", error, true);
@@ -3586,11 +3607,12 @@ impl Parser {
             predicates,
             target,
             trait_ty,
-            methods,
-            associated,
-            constants,
+            methods: members.methods,
+            associated: members.associated,
+            constants: members.constants,
             span: self.finish_span(span),
-            authored: Some(crate::ast::ImplSyntax { header, close, methods: method_spans, refused_members }),
+            authored: Some(ImplSyntax { header, close, methods: method_spans, refused_members,
+                macro_members: members.macros }),
         });
         Ok(id)
     }
