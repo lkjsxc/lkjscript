@@ -127,6 +127,17 @@ contains all 80 completed states. Its digest is bound in the Astra record. Both
 frozen help versions still require complete repeat cohorts and actual first-input
 gate evidence before a workflow improvement is claimed.
 
+## File-outline repeat
+
+Three fresh Luna commands trials repeated cases 06, 07 and 19 on `3e2b69c2f`
+with the same tasks, adapter and allowances. All ten `file-outline` requests
+succeeded. Changed first proposals rose from zero to one, and case 07 passed its
+checker and differed from the exact historical target. Case 06 found both target
+functions and stopped at the cost of replacing their bodies. Case 19 exhausted
+its tool allowance after the adapter refused a literal `--request` option. This
+comparison uses the original baseline and includes the intervening help and
+compiler changes.
+
 ## Run the fixed population
 
 Use an already built compiler. The runner freezes its exact bytes once per output
