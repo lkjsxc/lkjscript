@@ -1870,6 +1870,20 @@ impl Parser {
         }
         Ok(true)
     }
+    fn field_lints(&mut self) -> Result<(), Diagnostic> {
+        if !self.is("#") || !self.tokens.get(self.at + 1usize)
+            .is_some_and(|token| token.kind == TokenKind::Symbol && token.text == "[")
+            || !self.tokens.get(self.at + 2usize).is_some_and(|token|
+                token.kind == TokenKind::Ident && (lint_attribute(identifier_name(&token.text))
+                    || identifier_name(&token.text) == "cfg_attr")) {
+            return Ok(());
+        }
+        let attrs = self.attrs(false)?;
+        if let Some(attribute) = attrs.iter().find(|attribute| !lint_attribute(&attribute.name)) {
+            return Err(Diagnostic::new(attribute.span, "E_PARSE", "this field position supports only lint attributes"));
+        }
+        Ok(())
+    }
     // Disabled declarations retain syntax errors, but no speculative declarations,
     // producer state, diagnostics or includes. Unsupported grammar stays token-only.
     fn skip_disabled(&mut self) -> Result<(), Diagnostic> {
@@ -4850,6 +4864,7 @@ impl Parser {
             let mut fields = Vec::new();
             let mut base = None;
             while !self.is("}") {
+                self.field_lints()?;
                 if self.take("..") {
                     base = Some(self.expr(true)?);
                     self.take(",");
@@ -5293,6 +5308,7 @@ impl Parser {
             let mut fields = Vec::new();
             let mut rest = false;
             while !self.is("}") {
+                self.field_lints()?;
                 if self.take("..") {
                     rest = true;
                     self.take(",");

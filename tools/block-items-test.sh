@@ -27,6 +27,8 @@ for mode in off on; do
         fi
     done <<'CASES'
 capture_type|5:21|E_TYPE a block item cannot use enclosing generic parameter T
+capture_lifetime|4:21|E_TYPE a block item cannot use enclosing generic parameter 'a
+capture_loop_shadow|6:29|E_NAME a block item cannot capture local answer
 capture_shadowed_value|6:25|E_NAME a block item cannot capture local answer
 capture_value|4:25|E_NAME a block item cannot capture local value
 const_no_capture|4:24|E_NAME a block item cannot capture local input

@@ -400,6 +400,7 @@ impl<'a> Resolver<'a> {
                 declaration_namespaces(program, Item::Module(id)),
             )?;
         }
+        result.index_block_lifetime_binders();
         let mut problems = result.library_declarations();
         for problem in result.imports() { problems.push(problem); }
         // Freeze each block's hoisted value slots after explicit/glob selection.
@@ -1605,6 +1606,14 @@ fn resolve_nodes(result: &mut Program, resolver: &Resolver<'_>) -> Result<()> {
                 "impl Trait requires at least one trait bound"));
         }
     }
+    if !resolver.item_boundaries.is_empty() {
+        for function in &result.functions {
+            for predicate in &function.outlives {
+                resolver.check_block_lifetime(&predicate.target.name, predicate.target.span)?;
+                for bound in &predicate.bounds { resolver.check_block_lifetime(&bound.name, bound.span)?; }
+            }
+        }
+    }
     for id in 0..result.types.len() {
         if result.constant_arguments.contains_key(&id) { continue; }
         if result.impl_traits.get(&id).is_some_and(|form| form.result.is_some()) {
@@ -1614,8 +1623,13 @@ fn resolve_nodes(result: &mut Program, resolver: &Resolver<'_>) -> Result<()> {
         let node = &mut result.types[id];
         let scope = node.scope;
         let span = node.span;
-        if let Type::Path(path) = &mut node.kind {
-            resolver.resolve_path(scope, path, Namespace::Type, span)?;
+        match &mut node.kind {
+            Type::Path(path) => {
+                if path.name.starts_with('\'') { resolver.check_block_lifetime(&path.name, span)?; }
+                resolver.resolve_path(scope, path, Namespace::Type, span)?;
+            }
+            Type::Ref { lifetime, .. } if !lifetime.is_empty() => resolver.check_block_lifetime(lifetime, span)?,
+            _ => {}
         }
     }
     for (id, span) in &result.array_length_spans {

@@ -248,6 +248,7 @@ pub(super) fn expand(program: &mut Program, resolver: &Resolver<'_>) -> Result<(
         else {
             continue;
         };
+        program.for_patterns.insert(body, pattern);
         let range = matches!(program.exprs[iterator].kind, Expr::Range { .. });
         let mut expansion = Expansion {
             program,

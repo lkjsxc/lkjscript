@@ -74,6 +74,9 @@ impl ValueContexts {
                 _ => {}
             }
         }
+        for (body, pattern) in &program.for_patterns {
+            result.entries.insert(*body, pattern_names(program, &[*pattern]));
+        }
         result
     }
 
@@ -85,6 +88,31 @@ impl ValueContexts {
 }
 
 impl Resolver<'_> {
+    pub(super) fn index_block_lifetime_binders(&mut self) {
+        if self.item_boundaries.is_empty() { return; }
+        for node in &self.program.types {
+            let mut lifetime = node.higher_ranked.as_ref().map(|name: &String| name.as_str());
+            if let Type::Path(path) = &node.kind {
+                if let Some(marked) = path.name.as_str().strip_prefix(crate::syntax::higher_ranked::CALLABLE_PREFIX) {
+                    lifetime = marked.split_once(':').map(|(_, name): (&str, &str)| name);
+                }
+            }
+            let Some(lifetime) = lifetime else { continue; };
+            let key = (node.span.file, lifetime.to_string());
+            if !self.generic_ranges.contains_key(&key) { self.generic_ranges.insert(key.clone(), Vec::new()); }
+            self.generic_ranges.get_mut(&key).unwrap().push(node.span);
+        }
+    }
+
+    pub(super) fn check_block_lifetime(&self, name: &str, span: Span) -> Result<()> {
+        if self.item_boundaries.is_empty() { return Ok(()); }
+        if self.generic_ranges.get(&(span.file, name.to_string()))
+            .is_some_and(|ranges: &Vec<Span>| self.generic_range(ranges, span)) {
+            return Ok(());
+        }
+        self.check_block_generic(name, Namespace::Type, None, span)
+    }
+
     pub(super) fn check_block_self(&self, span: Span) -> Result<()> {
         let Some(boundary) = self.item_boundary(span) else { return Ok(()); };
         if matches!(boundary.item, Item::Trait(_) | Item::Impl(_)) { return Ok(()); }

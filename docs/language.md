@@ -172,7 +172,8 @@ part in crate-wide coherence and method selection even in an unreachable block
 or an unused function. Named traits still have their lexical scope. A disabled
 declaration contributes no name or implementation. Block constants use the
 ordinary constant initializer rules and check in their declaring context even
-when unused. Static storage remains outside the source subset.
+when unused. Source-unit projections retain active block implementations and
+their lexical declarations. Static storage remains outside the source subset.
 
 An inherent implementation on a nongeneric struct or enum may declare `const`
 members. A value path such as `Ready::EMPTY` selects the member of that exact
@@ -418,9 +419,10 @@ a surviving semicolon still discards that value, including across macro splices.
 Statements also accept inert `rustfmt::skip` and lint attributes. The
 `allow`, `warn`, `deny`, `forbid` and `expect` lists can contain lint
 names, tool paths such as `clippy::or_fun_call`, and a final string
-`reason = "..."`. They are also accepted on expressions, match arms, fields,
-variants and items. Selected lint attributes retain their authored extent and
-do not change emitted IR. Unknown non-lint attribute refusals are unchanged.
+`reason = "..."`. They are also accepted on expressions, match arms, fields
+in declarations, constructors and patterns, variants and items. Selected lint
+attributes retain their authored extent and do not change emitted IR. Unknown
+non-lint attribute refusals are unchanged.
 Match arms accept outer `#[cfg(...)]` with the same predicates. Disabled arms
 must parse as arms and contribute no names, macro expansions or pattern coverage.
 Enabled arms keep their source order and ordinary guard, ownership and exhaustiveness rules.

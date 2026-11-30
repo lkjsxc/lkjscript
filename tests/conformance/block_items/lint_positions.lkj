@@ -15,10 +15,16 @@ enum Choice {
 #[deny(unsafe_code)]
 pub fn probe() -> i64 {
     #[allow(clippy::let_unit_value, reason = "no semantic effect")]
-    let result = Choice::Number(Number { value: 40 });
+    let result = Choice::Number(Number {
+        #[forbid(unsafe_code)]
+        value: 40,
+    });
     let number = match result {
         #[expect(dead_code)]
-        Choice::Number(value) => value.value,
+        Choice::Number(Number {
+            #[cfg_attr(all(), warn(unused))]
+            value,
+        }) => value,
     };
     #[cfg_attr(all(), warn(clippy::all))]
     { number + 2 }

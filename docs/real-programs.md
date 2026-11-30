@@ -3260,3 +3260,32 @@ and unresolved logging macros (642 rows), the DOM tokenizer's cfg-dependent
 unsafe SIMD member (584), Sōzu's unresolved external crate binding (382), and
 nom's higher-ranked trait bound at `src/number/mod.lkj:1356:6` (374).
 All 18 tracked nom observations retain their preceding first reasons.
+
+## Block items and lint attributes in nom
+
+The ordinary census uses the ten pinned root and configuration commands from
+the regional-witness capture, with identical source, provider, generated, and
+library bytes. The candidate retains all 7,352 ordered item identities and all
+88 existing complete checked records. It checks 112 observations. The 24
+additions come from 12 unchanged nom items in both configurations, including
+five `ToUsize` methods, formatting and error helpers, and `branch::alt`.
+
+Ordinary records fall from 4,660 to 4,652. In each configuration the disabled
+block implementation at `src/error.lkj:523:5` and the inert statement lint at
+`src/number/complete.lkj:1355:5` clear their primary and recovery records.
+Both configurations retain all other ordinary records.
+
+| Previous first cause in the 374-observation cohort | Checked now | First cause at `src/traits.lkj:507:18` |
+| --- | ---: | ---: |
+| Implementation inside the disabled test function | 18 | 292 |
+| Statement lint attribute | 4 | 60 |
+
+The 352 remaining observations point to the unsafe branch in the string
+`split_at_position_mode` implementation. The largest remaining reasons are
+an incomplete implementation owner (206), a possible competitor for receiver
+selection or destruction (56), and a receiver whose bounded-parameter evidence
+is incomplete (40). All 18 previously tracked `combinator`, `branch`, and
+`bytes` observations remain blocked. The result measures independent item
+closures. The full nom root still refuses. Test the string split with ordinary
+checked slicing in a separate reduction and replay the exact affected owners
+before claiming additional unchanged-source admissions.

@@ -637,6 +637,8 @@ pub struct Program {
     pub macro_pattern_aliases: Vec<macros::MacroPatternAlias>,
     pub pattern_exports: Vec<macros::PatternExport>,
     pub function_patterns: std::collections::BTreeMap<usize, Vec<(usize, PatternId)>>,
+    /// The binding at the entrance to a source for body, retained through expansion.
+    pub for_patterns: std::collections::BTreeMap<BlockId, PatternId>,
     pub macro_inputs: Vec<(String, Vec<u8>)>,
     pub macro_captures: Vec<MacroCapture>,
     pub macro_identifier_uses: Vec<Span>,
