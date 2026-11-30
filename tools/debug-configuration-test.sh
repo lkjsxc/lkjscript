@@ -146,11 +146,11 @@ done
 if "$compiler" run "$work/off.lkjir" --debug-assertions on > "$work/out" 2> "$work/err"; then fail 'IR accepted a new source configuration'; fi
 grep -q E_USAGE "$work/err"
 # Configured statements use ordinary lowering, preserve tails and discard speculative captures.
-for specimen in selection tails capture_rollback; do
+for specimen in selection tails capture_rollback attribute; do
     cp "tests/conformance/pass/cfg_statement_$specimen.lkj" "$work/source/statement_$specimen.lkj"
 done
 for setting in on off; do
-    for specimen in selection tails capture_rollback; do
+    for specimen in selection tails capture_rollback attribute; do
         statement_args=("statement_$specimen.lkj" --source-dir "$work/source" --library-dir "$PWD/library" --entry probe --debug-assertions "$setting")
         for limit in 0 64; do
             for engine in native interpreter; do
@@ -172,7 +172,7 @@ for setting in on off; do
     done
 done
 negative statement_broken 'fn probe()->i64 { #[cfg(any())] if true { let = 1i64; } 42i64 }' E_PARSE
-negative statement_attribute 'fn probe()->i64 { #[allow(unused)] 1i64; 42i64 }' E_UNSUPPORTED
+negative statement_nonlint_attribute 'fn probe()->i64 { #[inline] 1i64; 42i64 }' E_UNSUPPORTED
 negative statement_name 'fn probe()->i64 { #[cfg(all())] if false { missing_name(); } 42i64 }' E_NAME
 negative statement_semicolon 'fn probe()->i64 { #[cfg(all())] if true { 42i64 } else { 17i64 }; }' E_TYPE
 negative statement_binding 'fn probe()->i64 { #[cfg(any())] let removed = 42i64; removed }' E_NAME

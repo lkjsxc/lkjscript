@@ -10,7 +10,7 @@ pub fn probe() -> i64 {
         enum Choice { Other }
         struct Value(i64);
         const EXTRA: i64 = 20;
-        fn combine(value: Value, choice: Choice) -> i64 {
+        pub(crate) fn combine(value: Value, choice: Choice) -> i64 {
             match choice { Choice::Other => value.0 + EXTRA }
         }
         result

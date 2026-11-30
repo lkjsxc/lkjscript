@@ -63,14 +63,16 @@ fn main(mut world: World) {
             else if name == "const_static" { start + 3usize } else { start + 6usize };
     }
     let extent = site(&source, start, end);
-    let marker = if matches!(name.as_str(), "tt" | "ident") { source.find("unsafe").unwrap() }
+    let marker = if matches!(name.as_str(), "tt" | "ident") || name == "const_attribute" && phase != "before" {
+        source.find("unsafe").unwrap()
+    }
         else if matches!(name.as_str(), "block_capture" | "expr_capture") { source.find("fn denied").unwrap() } else { start };
     let expected_cause = site(&source, marker, marker);
     let code = if matches!(name.as_str(), "block_capture" | "expr_capture" | "const_static") { "E_PARSE" } else { "E_UNSUPPORTED" };
     let message = match name.as_str() {
         "item_static" | "mutable_static" => "unsupported construct: static",
         "block_capture" | "expr_capture" => "expected \u{60}{\u{60}, found \u{60}fn\u{60}",
-        "const_attribute" => "ordinary statements support only cfg or rustfmt::skip attributes",
+        "const_attribute" if phase == "before" => "ordinary statements support only cfg or rustfmt::skip attributes",
         "const_static" => "keyword cannot begin this expression",
         _ => "unsupported construct: unsafe",
     };

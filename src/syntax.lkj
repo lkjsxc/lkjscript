@@ -3733,10 +3733,16 @@ impl Parser {
         Ok((statements, tail))
     }
 
-    fn block_item_ahead(&self) -> bool {
-        self.declaration_probe && self.declaration_probe_item() || self.library_crate_ahead().is_some()
+    fn block_item_ahead(&mut self) -> bool {
+        if self.declaration_probe && self.declaration_probe_item() { return true; }
+        let start = self.at;
+        // A bare visibility prefix selects item parsing only for the supported
+        // declaration forms. Other qualified refusals keep their original site.
+        let item = self.visibility().is_ok() && (self.library_crate_ahead().is_some()
             || self.token().kind == TokenKind::Ident && matches!(self.token().text.as_str(),
-                "fn" | "const" | "struct" | "enum" | "use" | "type" | "trait" | "impl" | "pub")
+                "fn" | "const" | "struct" | "enum" | "use" | "type" | "trait" | "impl"));
+        self.at = start;
+        item
     }
 
     fn block_item(&mut self, attrs: Vec<Attribute>, start: Span) -> Result<BlockPart, Diagnostic> {
@@ -3767,7 +3773,7 @@ impl Parser {
             let declaration = self.is_macro_rules_definition()
                 || self.block_item_ahead()
                 || (self.token().kind == TokenKind::Ident && matches!(self.token().text.as_str(),
-                    "mod" | "extern" | "static" | "union"));
+                    "mod" | "extern" | "static" | "union" | "pub"));
             if attrs.is_empty() && self.program.attrs.len() != inner_attributes {
                 if self.is("}") { return Ok(BlockPart::Skipped); }
                 return self.block_part();

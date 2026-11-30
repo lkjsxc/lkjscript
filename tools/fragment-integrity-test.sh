@@ -77,7 +77,14 @@ for mode in off on; do
             [[ $status == 1 && ! -s $work/output ]] || fail "$name baseline refusal"
             "$work/verify" "$source" "$name" before "$(<"$source")" < "$work/error" \
                 > "$work/catalog-before" 2> "$work/verifier-error" || fail "$name baseline exact inventory"
-            cmp "$work/catalog-before" "$work/catalog" || fail "$name changed identities or ordinary primary diagnostics"
+            if [[ $name == const_attribute ]]; then
+                # The verifier checks both primary diagnostics. The admitted
+                # lint exposes the underlying unsafe refusal on the same item.
+                cmp <(head -n -1 "$work/catalog-before") <(head -n -1 "$work/catalog") ||
+                    fail "$name changed catalog identities"
+            else
+                cmp "$work/catalog-before" "$work/catalog" || fail "$name changed identities or ordinary primary diagnostics"
+            fi
         fi
         for engine in native interpreter; do
             status=0
@@ -158,7 +165,7 @@ for engine in "${run_engines[@]}"; do
         "$engine" "$((($(date +%s%N) - internal_started_ns) / 1000000))"
 done
 printf 'ok fragment integrity: %s exact inventories, %s source/IR values and %s execution/publication/edit refusals; both configurations\n' "$inventories" "$values" "$refusals"
-if [[ -n $baseline ]]; then printf 'ok fragment integrity baseline: catalog identities, primary diagnostics and accepted IR retained; unsafe unit suffix changes checked to blocked\n'; fi
+if [[ -n $baseline ]]; then printf 'ok fragment integrity baseline: catalog identities and accepted IR retained; exact primary diagnostics include the underlying refusal exposed by an inert lint\n'; fi
 if [[ -n $witness ]]; then
     printf 'ok fragment integrity Rust: %s values, %s shared qualified/syntax refusals and %s explicit Rust-valid boundaries\n' "$rust_values" "$rust_refusals" "$rust_boundaries"
 fi
