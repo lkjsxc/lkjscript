@@ -5,12 +5,12 @@ tree=$2
 seed=$3
 cd "$tree"
 # The test root retains the exact historical module graph. Only the test entry
-# is new, and for 12 a wrapper in the module exposes a private renderer.
+# is new; the historical compiler sources and source API remain unchanged.
 sed '/^pub fn main(mut world:/,$d; /^pub fn main(world:/,$d' src/main.lkj > src/behavior_probe.lkj
 case "$id" in
 11)
     cat >> src/behavior_probe.lkj <<'SOURCE'
-pub fn main() -> i64 {
+pub fn main(mut world: World) {
     assert!(resolve::intrinsic_name("bool"));
     assert!(resolve::intrinsic_name("u8"));
     assert!(resolve::intrinsic_name("u16"));
@@ -37,12 +37,7 @@ pub fn main() -> i64 {
     assert!(resolve::intrinsic_name("Directory"));
     assert!(resolve::intrinsic_name("ReadDirectory"));
     assert!(resolve::intrinsic_name("ReadFile"));
-    assert!(resolve::intrinsic_name("Image"));
-    assert!(resolve::intrinsic_name("Channel"));
-    assert!(resolve::intrinsic_name("Worker"));
-    assert!(resolve::intrinsic_name("ReadRegion"));
     assert!(resolve::intrinsic_name("ForeignCommand"));
-    assert!(resolve::intrinsic_name("ForeignSession"));
     assert!(resolve::intrinsic_name("NullDevice"));
     assert!(resolve::intrinsic_name("File"));
     assert!(resolve::intrinsic_name("Process"));
@@ -87,34 +82,13 @@ pub fn main() -> i64 {
     assert!(!elaborate::semantic::intrinsic_method_name("Clone"));
     assert!(!elaborate::semantic::intrinsic_method_name("push_back"));
     assert!(!elaborate::semantic::intrinsic_method_name("$order"));
-    42i64
+    world.stdout().write(b"behavior probe passed\n");
 }
-SOURCE
-    ;;
-12)
-    cat >> src/structure_refactor.lkj <<'SOURCE'
-pub fn behavior_probe() -> Result<(), String> {
-    let text = "struct Data { n: i64 } fn combine(value: &Data, add: i64) -> i64 { value.n + add } fn main() -> i64 { let data = Data { n: 3i64 }; combine(&data, 4i64) }";
-    let parsed = syntax::parse(text).map_err(|problem| problem.message)?;
-    let resolved = crate::resolve::resolve(&parsed).map_err(|problem| problem.message)?;
-    let raw = crate::elaborate::elaborate_resolved(&resolved).map_err(|problem| problem.message)?;
-    let checked = crate::check::check(raw).map_err(|problem| problem.message)?;
-    let inputs = vec![(resolved.files[0usize].path.clone(), text.as_bytes().to_vec())];
-    let catalog = semantic::catalog(&resolved, &inputs, &checked)?;
-    let target = edit::item(&catalog, "combine")?;
-    let unit = parse_unit(&catalog, target, &inputs)?;
-    assert_eq!(crate::structure_refactor::annotations::render(&catalog, &unit, "&Data")?, "&crate::Data");
-    assert_eq!(crate::structure_refactor::annotations::render(&catalog, &unit, "ForeignSession")?, "ForeignSession");
-    Ok(())
-}
-SOURCE
-    cat >> src/behavior_probe.lkj <<'SOURCE'
-pub fn main() -> i64 { structure_refactor::behavior_probe().unwrap(); 42i64 }
 SOURCE
     ;;
 20)
     cat >> src/behavior_probe.lkj <<'SOURCE'
-pub fn main() -> i64 {
+pub fn main(mut world: World) {
     let text = "// café\nfn callee(value: i64) -> i64 { value + 1i64 }\nfn main() -> i64 { callee(41i64) }";
     let parsed = syntax::parse(text).unwrap_or_else(|_| panic!("parse"));
     let resolved = resolve::resolve(&parsed).unwrap_or_else(|_| panic!("resolve"));
@@ -128,16 +102,20 @@ pub fn main() -> i64 {
     assert!(!full.references.is_empty());
     assert!(declarations.references.is_empty());
     assert!(declarations.unresolved.is_empty());
-    assert_eq!(full.items.len(), declarations.items.len());
+    assert!(full.items.iter().any(|item| item.kind == "call-site"));
+    assert!(!declarations.items.iter().any(|item| item.kind == "call-site"));
+    assert!(declarations.by_identity.contains_key(&"callee".to_string()));
+    assert!(declarations.by_identity.contains_key(&"callee::param:value".to_string()));
+    assert!(declarations.by_identity.contains_key(&"main".to_string()));
     assert_eq!(full.input_digest, declarations.input_digest);
-    for item in &full.items {
-        let other = &declarations.items[*declarations.by_identity.get(&item.identity).unwrap()];
+    for item in &declarations.items {
+        let other = &full.items[*full.by_identity.get(&item.identity).unwrap()];
         assert_eq!(item.text, other.text);
         assert_eq!(item.signature, other.signature);
         assert_eq!(item.start, other.start);
         assert_eq!(item.end, other.end);
     }
-    42i64
+    world.stdout().write(b"behavior probe passed\n");
 }
 SOURCE
     ;;
@@ -150,10 +128,12 @@ if ! "$seed" build src/behavior_probe.lkj --library-dir library --runtime-source
     if [[ $id == 20 ]] && grep -Eq 'catalog_items|references_recorded' api-build.log; then exit 1; fi
     exit 2
 fi
-# A scalar entry binary returns an exit status, whereas the interpreter driver
-# prints its value. The native executable must return the fixture's sentinel.
+# Successful execution must explicitly publish the sentinel after all assertions.
 set +e
-./behavior-probe
+./behavior-probe > api-result.log 2>&1
 status=$?
 set -e
+cat api-result.log
+echo "probe exit=$status"
 test "$status" = 0
+grep -Fxq 'behavior probe passed' api-result.log

@@ -43,6 +43,22 @@ case "$id" in
     cmp before source/main.lkj
     test ! -e source/.lkjscript-edit.pending
     ;;
+4)
+    # Instrumented pages-read counts decoded logical requests, not raw reads.
+    printf 'fn leaf() -> i64 { 1i64 }\nfn empty() -> i64 { 0i64 }\nfn main() -> i64 { 0i64' > source/main.lkj
+    for ((i=0;i<35;i++)); do printf ' + leaf()' >> source/main.lkj; done
+    printf ' }\n' >> source/main.lkj
+    index
+    query references main > facts
+    cat facts
+    read -r count work <<< "$(sed -n 's/.*cursor=none facts=\([0-9]*\) pages-read=\([0-9]*\).*/\1 \2/p' facts)"
+    test "$count" -gt 16
+    test "$work" -eq "$(((count+15)/16))"
+    query references empty > facts
+    cat facts
+    expect 'fact=empty-indexed-result' facts
+    expect 'cursor=none facts=1 pages-read=2' facts
+    ;;
 5)
     cat > source/main.lkj <<'SOURCE'
 struct Record { number: i64 }
@@ -82,7 +98,7 @@ SOURCE
     ;;
 12)
     printf '%s\n' 'struct Data { n: i64 } fn combine(value: &Data, add: i64) -> i64 { value.n + add } fn main() -> i64 { let data = Data { n: 3i64 }; combine(&data, 4i64) }' > source/main.lkj
-    apply '{"op":"change-signature","id":"combine","parameters":["combine::param:add","combine::param:value"]}'
+    apply '{"version":1,"operations":[{"op":"change-signature","id":"combine","parameters":["combine::param:add","combine::param:value"]}]}'
     expect 'crate::Data' source/main.lkj
     test "$("$compiler" run source/main.lkj --no-library --no-store)" = 7
     ;;
@@ -175,6 +191,8 @@ SOURCE
         query references "std::scope::$identity" > facts
         expect 'kind=lexical-name.*claim=partial' facts
     done
+    query references std::scope::shadowed > facts
+    reject 'kind=local-value' facts
     query references std::scope::outer > facts
     expect '^"std::scope::outer::param:target".*kind=local-value' facts
     query uses std::scope::target > facts
@@ -343,32 +361,36 @@ SOURCE
     set -x
     # The behavior includes instruction selection, not only arithmetic equality.
     # A noncomplementary pair must not be fused.
-    for form in exact32 exact64 mismatch32; do
+    for form in exact32 exact64 mismatch32 mismatch64; do
         case "$form" in
         exact32) type=u32; amount=7; other=25; input=0x81234567; expected=3473032842;;
-        exact64) type=u64; amount=17; other=47; input=0x8123456789abcdef; expected=16552568854433776853;;
+        exact64) type=u64; amount=17; other=47; input=0x8123456789abcdef; expected=16642982679703438549;;
         mismatch32) type=u32; amount=7; other=24; input=0x81234567; expected=1728202378;;
+        mismatch64) type=u64; amount=17; other=46; input=0x8123456789abcdef; expected=17544828505084380373;;
         esac
         # Use a separate function and disable inlining so both engine values
         # and emitted rotate instructions actually exercise the selection.
         printf 'fn rotate(value: %s) -> %s { (value >> %s%s) | (value << %s%s) }\nfn main() -> %s { rotate(%s%s) }\n' "$type" "$type" "$amount" "$type" "$other" "$type" "$type" "$input" "$type" > source/main.lkj
-        "$compiler" build source/main.lkj --no-library --no-store --inline-limit 0 -o "$form"
+        "$compiler" build source/main.lkj --no-library --no-store --no-opt --inline-limit 0 -o "$form"
         # Compare native/interpreter results against arithmetic in the host below.
-        actual=$("$compiler" run source/main.lkj --no-library --no-store --inline-limit 0)
-        interpreted=$("$compiler" run source/main.lkj --no-library --no-store --engine interpreter)
+        actual=$("$compiler" run source/main.lkj --no-library --no-store --no-opt --inline-limit 0)
+        interpreted=$("$compiler" run source/main.lkj --no-library --no-store --no-opt --engine interpreter)
         test "$actual" = "$interpreted"
-        # objdump -D is needed for sectionless native images; use binary view
-        # only if the ELF lacks executable sections (tested on the control).
-        objdump -d "$form" > "$form.asm"
-        if ! grep -q '^[[:space:]]*[0-9a-f].*:' "$form.asm"; then
-            objdump -D -b binary -m i386:x86-64 "$form" > "$form.asm"
-        fi
+        test "$actual" = "$expected"
+        # Sectionless ELF: decode the executable segment starting at the entry.
+        read -r offset base size <<< "$(readelf -lW "$form" | awk '$1=="LOAD" && $0 ~ / R E / {print $2,$3,$5; exit}')"
+        entry=$(readelf -h "$form" | awk '/Entry point address:/ {print $NF}')
+        [[ -n $offset && -n $base && -n $size && -n $entry ]] || exit 2
+        start=$((offset+entry-base)); stop=$((offset+size))
+        [[ $start -ge $((offset)) && $start -lt $stop ]] || exit 2
+        objdump -D -b binary -m i386:x86-64 --start-address="$start" --stop-address="$stop" "$form" > "$form.asm"
     done
-    exact32=$(grep -Ec '[[:space:]]ror[lq]?[[:space:]]' exact32.asm || true)
-    mismatch32=$(grep -Ec '[[:space:]]ror[lq]?[[:space:]]' mismatch32.asm || true)
-    exact64=$(grep -Ec '[[:space:]]ror[lq]?[[:space:]]' exact64.asm || true)
+    exact32=$(grep -Ec '[[:space:]]ror[lq]?[[:space:]]+\$0x7,%e|[[:space:]]ror[lq]?[[:space:]]+\$0x7,%r[0-9]+d' exact32.asm || true)
+    mismatch32=$(grep -Ec '[[:space:]]ror[lq]?[[:space:]]+\$0x7,%e|[[:space:]]ror[lq]?[[:space:]]+\$0x7,%r[0-9]+d' mismatch32.asm || true)
+    exact64=$(grep -Ec '[[:space:]]ror[lq]?[[:space:]]+\$0x11,%r' exact64.asm || true)
+    mismatch64=$(grep -Ec '[[:space:]]ror[lq]?[[:space:]]+\$0x11,%r' mismatch64.asm || true)
     test "$exact32" -gt "$mismatch32"
-    test "$exact64" -gt "$mismatch32"
+    test "$exact64" -gt "$mismatch64"
     ;;
 *)
     echo "case $id: no executable oracle" >&2; exit 2;;

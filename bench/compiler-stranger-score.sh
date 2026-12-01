@@ -15,7 +15,7 @@ mkdir "$out"
 mkdir "$out/baseline" "$out/controls" "$out/candidates"
 if [[ $explicit_only = 0 ]]; then tar -xzf bench/compiler-stranger-data/baseline-first-proposals.tar.gz -C "$out/baseline"; fi
 cases=$(jq -r '.cases[].id' bench/compiler-stranger-cases.json)
-# Controls are intentionally explicit; only target-pass / parent-fail is eligible.
+# Controls are intentionally explicit; newly qualified cases require a killed near-miss.
 for id in $cases; do
     for variant in target parent near-miss; do
         dest="$out/controls/$id-$variant"
@@ -32,7 +32,7 @@ for id in $cases; do
 done > "$out/control-plan.tsv"
 # Unimplemented oracle cases have explicit unavailable controls; no full builds.
 while IFS=$'\t' read -r dest id variant; do
-    if [[ $id = 4 || $id = 6 ]]; then
+    if [[ $id = 6 ]]; then
         mkdir "$dest"
         jq -n --argjson case "$id" --arg input "$variant" '{case:$case,input:$input,result:"unavailable",stage:"no-oracle"}' > "$dest/result.json"
     else
@@ -40,12 +40,13 @@ while IFS=$'\t' read -r dest id variant; do
     fi
 done < "$out/control-plan.tsv" | xargs -0 -r -n3 -P4 "$repo/bench/compiler-stranger-behavior.sh"
 # A near-miss is an additional negative control where implemented. Preserve
-# ambiguous or unsuccessful near-misses instead of changing the score.
+# ambiguous or unsuccessful legacy near-misses instead of changing their score.
 : > "$out/covered.tsv"
 for id in $cases; do
     parent=$(jq -r .result "$out/controls/$id-parent/result.json")
     target=$(jq -r .result "$out/controls/$id-target/result.json")
     near=$(jq -r '.result + ":" + .stage' "$out/controls/$id-near-miss/result.json")
+    case "$id" in 4|9|11|12|17|20) [[ $near = fail:behavior ]] || continue;; esac
     if [[ $parent = fail && $target = pass ]]; then printf '%s\t%s\n' "$id" "$near" >> "$out/covered.tsv"; fi
 done
 # Record one row per archived trial, including unavailable or empty proposals.

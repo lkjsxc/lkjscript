@@ -38,6 +38,7 @@ case "$input" in parent|target) ;; near-miss)
     1) sed -i 's/crate::resolve::intrinsic_name(name)/crate::resolve::intrinsic_name(name) \&\& name != "ForeignSession"/' "$tree/src/structure_refactor.lkj";;
     7) sed -i '/^pub(super) fn path_qualifications(/,/let mut at = path_start(file, span);/s/let mut at = path_start(file, span);/let mut at = token_at(\&file.tokens, span.start);/' "$tree/src/semantic/references.lkj";;
     12) sed -i 's/crate::resolve::intrinsic_type_name(name)/crate::resolve::intrinsic_name(name)/' "$tree/src/structure_refactor.lkj";;
+    4) sed -i 's/Ok(page) => { self.fact_pages.insert(key, page.clone()); }/Ok(page) => { if page.is_some() { self.fact_pages.insert(key, page.clone()); } }/' "$tree/src/semantic_store.lkj";;
     3) sed -i 's/if before.embedded_sources.contains(\&normal(\&change.file))/if false \&\& before.embedded_sources.contains(\&normal(\&change.file))/' "$tree/src/driver/structure.lkj";;
     5) sed -i 's/if scan < file.tokens.len() \&\& file.tokens\[scan\].text == "ref" { scan += 1usize; }/if false \&\& scan < file.tokens.len() \&\& file.tokens[scan].text == "ref" { scan += 1usize; }/' "$tree/src/semantic/references.lkj";;
     8) sed -i 's/\.or_else(|| self_claim.as_ref().map(|claim| claim.1.clone()))/ /' "$tree/src/semantic.lkj";;
@@ -51,6 +52,7 @@ case "$input" in parent|target) ;; near-miss)
     18) sed -i 's/while emitted < limit \&\& emitted < changed {/while emitted <= limit \&\& emitted < changed {/' "$tree/src/meaning.lkj";;
     19) git show "$parent:src/semantic/references.lkj" > "$tree/src/semantic/references.lkj";;
     20) sed -i 's/catalog_mode(program, inputs, checked, \&None, false)/catalog_mode(program, inputs, checked, \&None, true)/' "$tree/src/semantic.lkj";;
+    17) sed -i 's/if bits == 32u8 || bits == 64u8/if bits == 32u8/' "$tree/src/native/scalar.lkj";;
     *) stage=near-miss-not-defined; exit 0;;
     esac
     ;;
@@ -65,6 +67,14 @@ case "$input" in parent|target) ;; near-miss)
     done < <(jq -r 'keys[]' "$input/gate-01-files.json")
     ;;
 esac
+# Case 4 uses a test-only work counter in place of the existing raw-read count.
+if [[ $id == 4 ]]; then
+    stage=instrumentation
+    path="$tree/src/semantic_store.lkj"
+    [[ $(grep -cxF "        self.reads += 1usize;" "$path") == 1 ]] || exit 0
+    [[ $(grep -cE "^    fn page_checked.*\{$" "$path") == 1 ]] || exit 0
+    sed -i '/^        self.reads += 1usize;$/d; /^    fn page_checked.*{$/a\        self.reads += 1usize;' "$path"
+fi
 stage=build
 git show "$rev:seed/lkjscript.gz" | gzip -dc > "$out/seed"
 chmod +x "$out/seed"
@@ -72,7 +82,7 @@ if ! (cd "$tree"; timeout --kill-after=5s 300s "$out/seed" build src/main.lkj --
 sha256sum "$out/compiler" > "$out/compiler.sha256"
 stage=behavior
 set +e
-if [[ $id == 11 || $id == 12 || $id == 20 ]]; then
+if [[ $id == 11 || $id == 20 ]]; then
     timeout --kill-after=5s 300s bash "$repo/bench/compiler-stranger-behavior-api.sh" "$id" "$tree" "$out/seed" > "$out/behavior.log" 2>&1
 else
     timeout --kill-after=5s 180s bash "$repo/bench/compiler-stranger-behavior-check.sh" "$id" "$out/compiler" "$tree/library" > "$out/behavior.log" 2>&1
