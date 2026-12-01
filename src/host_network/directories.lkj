@@ -264,7 +264,23 @@ pub(super) fn beneath(a: &mut Assembler, label: Label) {
     a.store(BP, -56, A);
     a.lea(D, BP, -72);
     a.immediate(R10, 24);
+    // A concurrent rename can make a scoped lookup inconclusive. Keep the
+    // same dirfd, path and open_how for at most 64 attempts.
+    let retry = a.label();
+    let resolved = a.label();
+    a.immediate(C, 64);
+    a.store(BP, -120, C);
+    a.bind(retry);
     syscall(a, 437);
+    a.immediate(C, (-11i64) as u64);
+    a.compare(A, C);
+    a.condition(5, resolved);
+    a.load(C, BP, -120);
+    a.lea(C, C, -1);
+    a.store(BP, -120, C);
+    a.test(C, true);
+    a.condition(5, retry);
+    a.bind(resolved);
     let done = a.label();
     let fallback = a.label();
     a.immediate(C, (-38i64) as u64);
