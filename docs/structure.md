@@ -40,6 +40,22 @@ protocol and cursor, is subject to `--bytes`. A bound that cannot contain a
 valid reply refuses before writing stdout. See the authenticated snapshot
 contract in [IR](ir.md).
 
+`neighborhood` combines the existing authenticated file-outline, declaration,
+reference and checked-instance facts into one bounded direct-neighborhood query.
+Use `--kind neighborhood --id src/math.lkj` to start with a source file, or
+`--kind neighborhood --id math::increment` for a canonical declaration. It
+returns the root's authored definition and location, direct dependency/user
+identities with their metadata and source signatures, and independently checked
+instance signatures when demanded. Neighbor bodies are **not** expanded and
+`--depth` must be 1. A missing checked instance, unknown referenced identity,
+or partial source-reference coverage is explicitly labelled unavailable.
+References and inverse users are recorded-site claims, not a proof of global
+completeness. The query reads the existing immutable authenticated index, not
+the filesystem; stale pointers retain `freshness=not-asserted`. Its bounds,
+cursor authentication and cross-producer checks are identical to other queries.
+For a snapshot built before the file-membership fact existed, a file-neighborhood
+request refuses; a new indexed build is required.
+
 `file-outline` bridges a source path to authored declaration identities. Use
 `--kind file-outline --id src/math.lkj` with the same snapshot selectors as
 other queries. The path is relative to `--source-dir` when selected. An

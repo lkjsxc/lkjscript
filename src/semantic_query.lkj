@@ -35,9 +35,28 @@ fn schedule(state: &mut Vec<Work>, kind: &str, identity: &str, depth: usize) {
     if depth > 1usize && expanded(kind) { state.push(work(&format!("@{kind}"), identity, depth - 1usize)); }
     state.push(work(kind, identity, depth));
 }
+// The neighborhood is always one edge deep. Only its root has authored text;
+// adjacent declarations contribute identities, locations and checked signatures.
+fn neighborhood(state: &mut Vec<Work>, identity: &str) {
+    state.push(work("text", identity, 1usize));
+    state.push(work("@neighborhood-uses", identity, 1usize));
+    state.push(work("uses", identity, 1usize));
+    state.push(work("@neighborhood-references", identity, 1usize));
+    state.push(work("references", identity, 1usize));
+    state.push(work("callees", identity, 1usize));
+    state.push(work("callers", identity, 1usize));
+    state.push(work("checked-signature", identity, 1usize));
+    state.push(work("signature", identity, 1usize));
+    state.push(work("meta", identity, 1usize));
+    state.push(work("neighborhood", identity, 1usize));
+}
 fn start(options: &Options) -> Vec<Work> {
     let mut state = Vec::new();
-    if options.kind == "slice" {
+    if options.kind == "neighborhood" {
+        if options.identity.ends_with(".lkj") {
+            state.push(work("@file-neighborhood", &options.identity, 1usize));
+        } else { neighborhood(&mut state, &options.identity); }
+    } else if options.kind == "slice" {
         state.push(work("@slice", &options.identity, options.depth));
         state.push(work("text", &options.identity, 1usize));
         state.push(work("meta", &options.identity, 1usize));
@@ -99,12 +118,15 @@ fn unhex(text: &str) -> Option<Vec<u8>> {
     Some(out)
 }
 pub fn run<Q: store::QueryAccess>(store: &mut Q, selector: &str, options: &Options) -> Result<String, String> {
-    if !matches!(options.kind.as_str(), "outline" | "file-outline" | "item" | "text" | "slice" | "signature" | "meta" | "references" |
+    if !matches!(options.kind.as_str(), "outline" | "file-outline" | "neighborhood" | "item" | "text" | "slice" | "signature" | "meta" | "references" |
         "uses" | "callers" | "callees" | "impls" | "instances" | "type" | "layout" | "authority" | "contracts" | "dependents") {
-        return Err("E_QUERY_KIND expected outline|file-outline|signature|meta|text|item|slice|references|uses|callers|callees|impls|instances|type|layout|authority|contracts|dependents; see lkjscript query --help".to_string());
+        return Err("E_QUERY_KIND expected neighborhood|outline|file-outline|signature|meta|text|item|slice|references|uses|callers|callees|impls|instances|type|layout|authority|contracts|dependents; see lkjscript query --help".to_string());
     }
     if options.limit == 0usize || options.bytes == 0usize || options.depth == 0usize {
         return Err("E_QUERY_BOUND --limit, --bytes and --depth must be positive".to_string());
+    }
+    if options.kind == "neighborhood" && options.depth != 1usize {
+        return Err("E_QUERY_BOUND neighborhood only reports direct edges; use --depth 1".to_string());
     }
     let snapshot = semantic_store::open(&mut *store, selector, &options.snapshot)?;
     // Selection reads authenticated metadata, never the current source tree.
@@ -112,7 +134,8 @@ pub fn run<Q: store::QueryAccess>(store: &mut Q, selector: &str, options: &Optio
     let mut reader = semantic_store::Reader::new(snapshot.clone());
     let mut choices: Vec<String> = Vec::new();
     let mut detail = String::new();
-    let file_outline = options.kind == "file-outline";
+    let file_outline = options.kind == "file-outline" ||
+        (options.kind == "neighborhood" && options.identity.ends_with(".lkj"));
     let candidates = if file_outline { Vec::new() } else { semantic::selector_candidates(&options.identity, "QUERY")? };
     for candidate in candidates {
         if let Some(page) = reader.page(&mut *store, "meta", &candidate, 0usize)? {
@@ -161,24 +184,40 @@ pub fn run<Q: store::QueryAccess>(store: &mut Q, selector: &str, options: &Optio
         if emitted >= options.limit || steps >= budget { state.push(current); break; }
         steps += 1usize;
         let hidden = current.kind.starts_with('@');
-        let query_kind = if current.kind == "@slice" { "@references" } else { current.kind.as_str() };
+        let neighbor = current.kind.starts_with("neighbor-");
+        let query_kind = match current.kind.as_str() {
+            "@slice" | "@neighborhood-references" => "@references",
+            "@neighborhood-uses" => "@uses",
+            "neighbor-meta" => "meta",
+            "neighbor-signature" => "signature",
+            "neighbor-checked-signature" => "checked-signature",
+            _ => current.kind.as_str(),
+        };
         let value = reader.page(&mut *store, query_kind, &current.identity, current.page)?;
         let page = match value {
             Some(page) => page,
             None => {
+                if current.kind == "@file-neighborhood" {
+                    return Err(format!("E_QUERY_ID no authenticated file neighborhood for {} in this snapshot; build with --index; see lkjscript query --help", semantic::quote(&current.identity)));
+                }
                 if hidden { continue; }
-                if file_outline {
+                if current.kind == "file-outline" {
                     return Err(format!("E_QUERY_ID no file outline for {} in this snapshot; use a source path and an index that records file outlines; see lkjscript query --help", semantic::quote(&current.identity)));
                 }
-                if reader.page(&mut *store, "meta", &current.identity, 0usize)?.is_none() {
-                    if current.identity.ends_with(".lkj") {
-                        return Err(format!("E_QUERY_ID no {} fact for {}; use --kind file-outline --id PATH to find declarations in a source file; see lkjscript query --help",
-                            current.kind, semantic::quote(&current.identity)));
+                if neighbor {
+                    semantic_store::Page { lines: vec![semantic_facts::fact(&current.identity, "protocol", "unavailable",
+                        &format!("kind={} reason=missing-authenticated-{}-fact", current.kind, query_kind))], next: None }
+                } else {
+                    if reader.page(&mut *store, "meta", &current.identity, 0usize)?.is_none() {
+                        if current.identity.ends_with(".lkj") {
+                            return Err(format!("E_QUERY_ID no {} fact for {}; use --kind file-outline --id PATH to find declarations in a source file; see lkjscript query --help",
+                                current.kind, semantic::quote(&current.identity)));
+                        }
+                        return Err(format!("E_QUERY_ID no {} fact for {}; use --kind outline --id crate and copy a returned identity; see lkjscript query --help", current.kind, semantic::quote(&current.identity)));
                     }
-                    return Err(format!("E_QUERY_ID no {} fact for {}; use --kind outline --id crate and copy a returned identity; see lkjscript query --help", current.kind, semantic::quote(&current.identity)));
+                    semantic_store::Page { lines: vec![semantic_facts::fact(&current.identity, "protocol", "empty-indexed-result",
+                        &format!("kind={} claim=recorded-facts-only", current.kind))], next: None }
                 }
-                semantic_store::Page { lines: vec![semantic_facts::fact(&current.identity, "protocol", "empty-indexed-result",
-                    &format!("kind={} claim=recorded-facts-only", current.kind))], next: None }
             }
         };
         if current.offset >= page.lines.len() {
@@ -191,13 +230,24 @@ pub fn run<Q: store::QueryAccess>(store: &mut Q, selector: &str, options: &Optio
         if hidden {
             let depth = current.depth;
             let is_slice = current.kind == "@slice";
+            let is_file_member = current.kind == "@file-neighborhood";
+            let is_neighbor = matches!(current.kind.as_str(), "@neighborhood-references" | "@neighborhood-uses");
             let child_kind = if is_slice { "signature".to_string() } else { current.kind[1usize..].to_string() };
             state.push(current);
+            // The hidden edge keys carry canonical declaration IDs from the
+            // authenticated catalog. Never scrape identity guesses from text.
             let mut cyclic = false;
             for ancestor in &state { if ancestor.identity == line { cyclic = true; } }
             if !cyclic {
-                if is_slice && depth > 1usize { state.push(work("@slice", &line, depth - 1usize)); }
-                schedule(&mut state, &child_kind, &line, depth);
+                if is_file_member { neighborhood(&mut state, &line); }
+                else if is_neighbor {
+                    state.push(work("neighbor-checked-signature", &line, 1usize));
+                    state.push(work("neighbor-signature", &line, 1usize));
+                    state.push(work("neighbor-meta", &line, 1usize));
+                } else {
+                    if is_slice && depth > 1usize { state.push(work("@slice", &line, depth - 1usize)); }
+                    schedule(&mut state, &child_kind, &line, depth);
+                }
             }
         } else {
             let mut continuation_state = state.clone();

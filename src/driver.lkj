@@ -230,7 +230,8 @@ fn options(bytes: Vec<Vec<u8>>) -> Result<Options, String> {
     if out.command == "--help" || out.command == "-h" || out.command == "delta" {
         return Ok(out);
     }
-    if out.command == "query" && out.query.kind == "file-outline" {
+    if out.command == "query" && (out.query.kind == "file-outline" ||
+        (out.query.kind == "neighborhood" && out.query.identity.ends_with(".lkj"))) {
         if out.no_library && out.query.identity.starts_with("$std/") {
             return Err("E_QUERY_ID no standard library is selected for this file outline".to_string());
         }

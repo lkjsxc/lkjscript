@@ -198,6 +198,7 @@ pub fn build_emitted(catalog: &semantic::Catalog, checked: &ir::CheckedProgram, 
     result.empty("outline", "crate"); result.empty("@outline", "crate");
     for source in &catalog.module_sources {
         result.empty("file-outline", &source.file);
+        result.empty("@file-neighborhood", &source.file);
         if source.identity != "crate" && !catalog.by_identity.contains_key(&source.identity) {
             result.add("meta", &source.identity, fact(&source.identity, "source-claim", "module-root", "kind=module"));
         }
@@ -214,6 +215,9 @@ pub fn build_emitted(catalog: &semantic::Catalog, checked: &ir::CheckedProgram, 
             &format!("kind={} parent={} file={} start={} end={} file-sha256={} item-sha256={} references-complete={}{}",
                 item.kind, semantic::quote(&item.parent), semantic::quote(&item.file), item.start, item.end,
                 item.file_digest, item.text_digest, item.references_complete, origin)));
+        result.add("neighborhood", &item.identity, fact(&item.identity, "source-claim", "direct-neighborhood",
+            &format!("edges=direct-only transitive=false reference-coverage={} users-coverage=recorded-sites checked-instance-coverage=demanded source-freshness=not-asserted",
+                if item.references_complete { "complete" } else { "partial-unavailable" })));
         if item.generated_from.is_empty() {
             result.add("meta", &item.identity, fact(&item.identity, "source-claim", "identity",
                 &format!("signature={} body={} scope=semantic-namespace-path body-locals=token-body-epoch",
@@ -238,6 +242,7 @@ pub fn build_emitted(catalog: &semantic::Catalog, checked: &ir::CheckedProgram, 
             result.add("outline", &item.parent, signature);
         }
         result.add("@outline", &item.parent, item.identity.clone());
+        if file_top_level { result.add("@file-neighborhood", &item.file, item.identity.clone()); }
         if item.generated_from.is_empty() {
             for (index, chunk) in chunks(&item.text).iter().enumerate() {
                 result.add("text", &item.identity, fact(&item.identity, "source-claim", "text",
@@ -310,10 +315,23 @@ pub fn build_emitted(catalog: &semantic::Catalog, checked: &ir::CheckedProgram, 
     let program = checked.program();
     let relations = authority::relations(checked);
     let effects = crate::check::authority_summaries(checked);
+    let mut checked_sources = BTreeSet::new();
     for (index, function) in program.functions.iter().enumerate() {
         let identity = &catalog.instance_ids[index];
         let source = &catalog.instance_sources[index];
         let source_mapping = if source.is_empty() { "unavailable" } else { source.as_str() };
+        if !source.is_empty() { checked_sources.insert(source.clone()); }
+        let mut parameters = String::new();
+        for parameter in 0usize..function.params {
+            if !parameters.is_empty() { parameters.push_str(", "); }
+            parameters.push_str(&semantic::ir_type_name(program, function.locals[parameter].ty));
+        }
+        let checked_signature = fact(identity, "checked-ir", "checked-signature",
+            &format!("source-claim={} parameters={} result={} instance={} signature-coverage=checked-instance-only",
+                semantic::quote(source_mapping), semantic::quote(&parameters),
+                semantic::quote(&semantic::ir_type_name(program, function.result)), semantic::quote(identity)));
+        result.add("checked-signature", identity, checked_signature.clone());
+        if !source.is_empty() { result.add("checked-signature", source, checked_signature); }
         let native_size = match native_sizes.get(&function.name) {
             Some(bytes) => format!("native-bytes={bytes} native-emitted={} native-size=producer-measurement", *bytes != 0usize),
             None => "native-bytes=unavailable".to_string(),
@@ -360,6 +378,12 @@ pub fn build_emitted(catalog: &semantic::Catalog, checked: &ir::CheckedProgram, 
                     &format!("caller-instance={} callee-instance={} mapping=source-claim cleanup={}", semantic::quote(identity), semantic::quote(target), cleanup));
                 edge(&mut result, "dependents", target_source, source, "source-claim", "change=signature checked-instance-call=true conservative=true");
             }
+        }
+    }
+    for item in &catalog.items {
+        if !checked_sources.contains(&item.identity) {
+            result.add("checked-signature", &item.identity, fact(&item.identity, "protocol", "unavailable",
+                "kind=checked-signature reason=no-demanded-checked-instance source-signature-is-only-a-source-claim"));
         }
     }
     let layouts = native::semantic::layouts(checked).map_err(|problem| problem.message)?;

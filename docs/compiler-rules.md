@@ -393,6 +393,10 @@ Preserve this behavior at its present scope.
 - Authenticate ordinary roots before payload allocation and verify owned bytes and exact EOF.
  Version-three query containers authenticate the fixed manifest, EOF and requested bounded
  nodes, charging the full stream. Preserve the exact `VerifiedPayload` domain.
+- Authenticated source navigation must distinguish checked instance signatures from
+ source-only claims, mark unproved/missing relations unavailable, and stop after
+ one direct edge without expanding neighbor bodies. Count changed first proposals
+ and first checker passes; a successful query reply alone is not agent progress.
 - Default to 256 MiB of published compiler-owned bytes per Directory. Evict oldest producer
  generations. Each worker gets one quarter of the base budget (512 MiB with four workers and
  768 MiB with eight, including the base).
