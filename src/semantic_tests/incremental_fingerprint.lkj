@@ -1,4 +1,4 @@
-//! Fixed schema-9 fingerprint vectors, independently checked from AST coordinates.
+//! Fixed schema-10 fingerprint vectors, independently checked from AST coordinates.
 use crate::{ast, elaborate, resolve, source};
 
 fn multi_inputs() -> Vec<(String, Vec<u8>)> {
@@ -249,27 +249,27 @@ pub fn dump() -> String {
     out
 }
 
-/// Fixed schema-9 records are checked independently from exported AST coordinates.
+/// Fixed schema-10 records are checked independently from exported AST coordinates.
 /// The body hashes and refusal outcomes retain the previous fixed contract.
 fn expected(case: usize) -> String {
     match case {
-        0usize => "case 0 multi-base\nsome cb19dc56d7e0b6546915d29c8725c0f54a9280792093c5c648b7faf44b9c87d2 6\nbody 0 empty\nbody 1 4cbba832175686dacb7e8f39a244ed8b4f33239a65f284e31c1253848d318e95\nbody 2 3ef043c83bc7c7e5f1646595d391eeded8d1501ef6628cbcd5e0cf9dd4176579\nbody 3 366d80ad3b958cbdd4249af7ba4b709b9b6fa55b504ee045cf2ef842bc8c0a3a\nbody 4 9f3ca80399c69a3f9a93915e5754ffa5e21bd62e17bc94e8f76f6ce130307551\nbody 5 f04df8fd64b957042c2b62f3ca5821196676aa7024b94e7c45a68dc4558a41e1\nend\n".to_string(),
-        1usize => "case 1 multi-reversed-functions\nsome 6673e6ed8880e9380b82e7b61fe0cfbc33cc05f3dfd912b1750d9b328634261b 6\nbody 0 f04df8fd64b957042c2b62f3ca5821196676aa7024b94e7c45a68dc4558a41e1\nbody 1 9f3ca80399c69a3f9a93915e5754ffa5e21bd62e17bc94e8f76f6ce130307551\nbody 2 366d80ad3b958cbdd4249af7ba4b709b9b6fa55b504ee045cf2ef842bc8c0a3a\nbody 3 3ef043c83bc7c7e5f1646595d391eeded8d1501ef6628cbcd5e0cf9dd4176579\nbody 4 4cbba832175686dacb7e8f39a244ed8b4f33239a65f284e31c1253848d318e95\nbody 5 empty\nend\n".to_string(),
-        2usize => "case 2 duplicate-parsed-later\nsome cb19dc56d7e0b6546915d29c8725c0f54a9280792093c5c648b7faf44b9c87d2 6\nbody 0 empty\nbody 1 4cbba832175686dacb7e8f39a244ed8b4f33239a65f284e31c1253848d318e95\nbody 2 3ef043c83bc7c7e5f1646595d391eeded8d1501ef6628cbcd5e0cf9dd4176579\nbody 3 366d80ad3b958cbdd4249af7ba4b709b9b6fa55b504ee045cf2ef842bc8c0a3a\nbody 4 9f3ca80399c69a3f9a93915e5754ffa5e21bd62e17bc94e8f76f6ce130307551\nbody 5 f04df8fd64b957042c2b62f3ca5821196676aa7024b94e7c45a68dc4558a41e1\nend\n".to_string(),
-        3usize => "case 3 duplicate-parsed-first\nsome cb19dc56d7e0b6546915d29c8725c0f54a9280792093c5c648b7faf44b9c87d2 6\nbody 0 empty\nbody 1 4cbba832175686dacb7e8f39a244ed8b4f33239a65f284e31c1253848d318e95\nbody 2 3ef043c83bc7c7e5f1646595d391eeded8d1501ef6628cbcd5e0cf9dd4176579\nbody 3 366d80ad3b958cbdd4249af7ba4b709b9b6fa55b504ee045cf2ef842bc8c0a3a\nbody 4 9f3ca80399c69a3f9a93915e5754ffa5e21bd62e17bc94e8f76f6ce130307551\nbody 5 20df9286b5b47e7f8d1c878dfba28ed577d2c52dc3aaf66e4aa4f50097420cde\nend\n".to_string(),
+        0usize => "case 0 multi-base\nsome 0b5dbe6d287850c1fb3cfab5b54f1907eb9af829bbbe62b509d06288f4222622 6\nbody 0 empty\nbody 1 4cbba832175686dacb7e8f39a244ed8b4f33239a65f284e31c1253848d318e95\nbody 2 3ef043c83bc7c7e5f1646595d391eeded8d1501ef6628cbcd5e0cf9dd4176579\nbody 3 366d80ad3b958cbdd4249af7ba4b709b9b6fa55b504ee045cf2ef842bc8c0a3a\nbody 4 9f3ca80399c69a3f9a93915e5754ffa5e21bd62e17bc94e8f76f6ce130307551\nbody 5 f04df8fd64b957042c2b62f3ca5821196676aa7024b94e7c45a68dc4558a41e1\nend\n".to_string(),
+        1usize => "case 1 multi-reversed-functions\nsome 338abcc1d489831c5290c9912ad9e90202ccf7317969a5fd5f1768bc4d16a811 6\nbody 0 f04df8fd64b957042c2b62f3ca5821196676aa7024b94e7c45a68dc4558a41e1\nbody 1 9f3ca80399c69a3f9a93915e5754ffa5e21bd62e17bc94e8f76f6ce130307551\nbody 2 366d80ad3b958cbdd4249af7ba4b709b9b6fa55b504ee045cf2ef842bc8c0a3a\nbody 3 3ef043c83bc7c7e5f1646595d391eeded8d1501ef6628cbcd5e0cf9dd4176579\nbody 4 4cbba832175686dacb7e8f39a244ed8b4f33239a65f284e31c1253848d318e95\nbody 5 empty\nend\n".to_string(),
+        2usize => "case 2 duplicate-parsed-later\nsome 0b5dbe6d287850c1fb3cfab5b54f1907eb9af829bbbe62b509d06288f4222622 6\nbody 0 empty\nbody 1 4cbba832175686dacb7e8f39a244ed8b4f33239a65f284e31c1253848d318e95\nbody 2 3ef043c83bc7c7e5f1646595d391eeded8d1501ef6628cbcd5e0cf9dd4176579\nbody 3 366d80ad3b958cbdd4249af7ba4b709b9b6fa55b504ee045cf2ef842bc8c0a3a\nbody 4 9f3ca80399c69a3f9a93915e5754ffa5e21bd62e17bc94e8f76f6ce130307551\nbody 5 f04df8fd64b957042c2b62f3ca5821196676aa7024b94e7c45a68dc4558a41e1\nend\n".to_string(),
+        3usize => "case 3 duplicate-parsed-first\nsome 0b5dbe6d287850c1fb3cfab5b54f1907eb9af829bbbe62b509d06288f4222622 6\nbody 0 empty\nbody 1 4cbba832175686dacb7e8f39a244ed8b4f33239a65f284e31c1253848d318e95\nbody 2 3ef043c83bc7c7e5f1646595d391eeded8d1501ef6628cbcd5e0cf9dd4176579\nbody 3 366d80ad3b958cbdd4249af7ba4b709b9b6fa55b504ee045cf2ef842bc8c0a3a\nbody 4 9f3ca80399c69a3f9a93915e5754ffa5e21bd62e17bc94e8f76f6ce130307551\nbody 5 20df9286b5b47e7f8d1c878dfba28ed577d2c52dc3aaf66e4aa4f50097420cde\nend\n".to_string(),
         4usize => "case 4 missing-bodyless-source\nnone\nend\n".to_string(),
         5usize => "case 5 duplicate-first-truncated\nnone\nend\n".to_string(),
-        6usize => "case 6 ignored-invalid-function-file\nsome b45c3d2b76454b1cf563daa4bc15cfd4729a4e577833104f8cc4e70d4a2d4568 6\nbody 0 empty\nbody 1 empty\nbody 2 3ef043c83bc7c7e5f1646595d391eeded8d1501ef6628cbcd5e0cf9dd4176579\nbody 3 366d80ad3b958cbdd4249af7ba4b709b9b6fa55b504ee045cf2ef842bc8c0a3a\nbody 4 9f3ca80399c69a3f9a93915e5754ffa5e21bd62e17bc94e8f76f6ce130307551\nbody 5 f04df8fd64b957042c2b62f3ca5821196676aa7024b94e7c45a68dc4558a41e1\nend\n".to_string(),
+        6usize => "case 6 ignored-invalid-function-file\nsome 8fcf8762f7c75385c25a80e70fad2873cacde297484e3b494c84bcbc0026a720 6\nbody 0 empty\nbody 1 empty\nbody 2 3ef043c83bc7c7e5f1646595d391eeded8d1501ef6628cbcd5e0cf9dd4176579\nbody 3 366d80ad3b958cbdd4249af7ba4b709b9b6fa55b504ee045cf2ef842bc8c0a3a\nbody 4 9f3ca80399c69a3f9a93915e5754ffa5e21bd62e17bc94e8f76f6ce130307551\nbody 5 f04df8fd64b957042c2b62f3ca5821196676aa7024b94e7c45a68dc4558a41e1\nend\n".to_string(),
         7usize => "case 7 reversed-body-bounds\nnone\nend\n".to_string(),
         8usize => "case 8 body-past-eof\nnone\nend\n".to_string(),
         9usize => "case 9 overlapping-bodies\nnone\nend\n".to_string(),
         10usize => "case 10 type-past-eof\nnone\nend\n".to_string(),
-        11usize => "case 11 unparsed-order\nsome 7bcc7d2cba264b5690eee83eb46a1653b7e143ed82faf0dd8d2d9c604ce3949c 6\nbody 0 empty\nbody 1 4cbba832175686dacb7e8f39a244ed8b4f33239a65f284e31c1253848d318e95\nbody 2 3ef043c83bc7c7e5f1646595d391eeded8d1501ef6628cbcd5e0cf9dd4176579\nbody 3 366d80ad3b958cbdd4249af7ba4b709b9b6fa55b504ee045cf2ef842bc8c0a3a\nbody 4 9f3ca80399c69a3f9a93915e5754ffa5e21bd62e17bc94e8f76f6ce130307551\nbody 5 f04df8fd64b957042c2b62f3ca5821196676aa7024b94e7c45a68dc4558a41e1\nend\n".to_string(),
-        12usize => "case 12 unparsed-duplicate\nsome 050df682a1b0327a36e696f01be38f881dce9957d631221d8ef851673c9c5dfd 6\nbody 0 empty\nbody 1 4cbba832175686dacb7e8f39a244ed8b4f33239a65f284e31c1253848d318e95\nbody 2 3ef043c83bc7c7e5f1646595d391eeded8d1501ef6628cbcd5e0cf9dd4176579\nbody 3 366d80ad3b958cbdd4249af7ba4b709b9b6fa55b504ee045cf2ef842bc8c0a3a\nbody 4 9f3ca80399c69a3f9a93915e5754ffa5e21bd62e17bc94e8f76f6ce130307551\nbody 5 f04df8fd64b957042c2b62f3ca5821196676aa7024b94e7c45a68dc4558a41e1\nend\n".to_string(),
-        13usize => "case 13 include-base\nsome a1ad7bcae6bfe94d27031239234cef1b102d619359ad2e8ec1e318552ebd8d35 2\nbody 0 1086b8a175d4faf302d9cba3952e6c5993afba025c2123560d2f0b6bdfbe979b\nbody 1 6de380ea28ddebf42cafa84572c96a2784d6421fb89134ebd0daca249516e6ee\nend\n".to_string(),
-        14usize => "case 14 include-parsed-body\nsome bcd04791d52242d727046cb05c8decb3bb63ea651bd5b9a9bbe63d5c71bf1c89 2\nbody 0 1086b8a175d4faf302d9cba3952e6c5993afba025c2123560d2f0b6bdfbe979b\nbody 1 7c661f9a5e9dbdc8c3c46376af8060132c245f34dd18859e01cfaa6e9ffbfb49\nend\n".to_string(),
-        15usize => "case 15 include-binary-payload\nsome be984870eb238ca17c339cb8a8ccf344acc8428de4bf873fbfc9cd66c169b54d 2\nbody 0 1086b8a175d4faf302d9cba3952e6c5993afba025c2123560d2f0b6bdfbe979b\nbody 1 6de380ea28ddebf42cafa84572c96a2784d6421fb89134ebd0daca249516e6ee\nend\n".to_string(),
-        16usize => "case 16 include-string-payload\nsome 2677c29cbabe806b3f7c6387e23c9df495fd1830adf436d48a68bc53eb189aa2 2\nbody 0 1086b8a175d4faf302d9cba3952e6c5993afba025c2123560d2f0b6bdfbe979b\nbody 1 6de380ea28ddebf42cafa84572c96a2784d6421fb89134ebd0daca249516e6ee\nend\n".to_string(),
+        11usize => "case 11 unparsed-order\nsome 847f572e633b783c6ae22a1f70f1a4843e4a8863e2787964d059a43e082548bf 6\nbody 0 empty\nbody 1 4cbba832175686dacb7e8f39a244ed8b4f33239a65f284e31c1253848d318e95\nbody 2 3ef043c83bc7c7e5f1646595d391eeded8d1501ef6628cbcd5e0cf9dd4176579\nbody 3 366d80ad3b958cbdd4249af7ba4b709b9b6fa55b504ee045cf2ef842bc8c0a3a\nbody 4 9f3ca80399c69a3f9a93915e5754ffa5e21bd62e17bc94e8f76f6ce130307551\nbody 5 f04df8fd64b957042c2b62f3ca5821196676aa7024b94e7c45a68dc4558a41e1\nend\n".to_string(),
+        12usize => "case 12 unparsed-duplicate\nsome 23d9c34e8a27f76306a376f778a428c671bad21ada074c0e35338b0a6c6e2af4 6\nbody 0 empty\nbody 1 4cbba832175686dacb7e8f39a244ed8b4f33239a65f284e31c1253848d318e95\nbody 2 3ef043c83bc7c7e5f1646595d391eeded8d1501ef6628cbcd5e0cf9dd4176579\nbody 3 366d80ad3b958cbdd4249af7ba4b709b9b6fa55b504ee045cf2ef842bc8c0a3a\nbody 4 9f3ca80399c69a3f9a93915e5754ffa5e21bd62e17bc94e8f76f6ce130307551\nbody 5 f04df8fd64b957042c2b62f3ca5821196676aa7024b94e7c45a68dc4558a41e1\nend\n".to_string(),
+        13usize => "case 13 include-base\nsome 69e7951e6542159b33c2824e28c78b95e7d058d4dea0f7414db8952fd4945d31 2\nbody 0 1086b8a175d4faf302d9cba3952e6c5993afba025c2123560d2f0b6bdfbe979b\nbody 1 6de380ea28ddebf42cafa84572c96a2784d6421fb89134ebd0daca249516e6ee\nend\n".to_string(),
+        14usize => "case 14 include-parsed-body\nsome 341768faf8f33fbbb7bf73d9f9b9d5356822250d86a7d0a59aa4a218f927b217 2\nbody 0 1086b8a175d4faf302d9cba3952e6c5993afba025c2123560d2f0b6bdfbe979b\nbody 1 7c661f9a5e9dbdc8c3c46376af8060132c245f34dd18859e01cfaa6e9ffbfb49\nend\n".to_string(),
+        15usize => "case 15 include-binary-payload\nsome 935d0d8bf701784f90557cfc6ceed1d2577b1212a43daf0c592e9fe97e6b1037 2\nbody 0 1086b8a175d4faf302d9cba3952e6c5993afba025c2123560d2f0b6bdfbe979b\nbody 1 6de380ea28ddebf42cafa84572c96a2784d6421fb89134ebd0daca249516e6ee\nend\n".to_string(),
+        16usize => "case 16 include-string-payload\nsome ed5f5659a10439abaf2005337a169288f82589be86ca01227a705d809afc3a8d 2\nbody 0 1086b8a175d4faf302d9cba3952e6c5993afba025c2123560d2f0b6bdfbe979b\nbody 1 6de380ea28ddebf42cafa84572c96a2784d6421fb89134ebd0daca249516e6ee\nend\n".to_string(),
         _ => panic!("unknown fingerprint golden {case}"),
     }
 }
@@ -289,38 +289,38 @@ fn fixed_topology_vectors() {
     let enabled = elaborate::incremental::fingerprint(&program, &inputs, &included).unwrap();
     program.configuration.debug_assertions = false;
     let disabled = elaborate::incremental::fingerprint(&program, &inputs, &included).unwrap();
-    assert_eq!(disabled.shape, "8ef1da0fe47217c53b1935bd7a7db2b2ec8bd6492ba9c2cd56fb07ca853acabe", "explicit debug assertions off topology");
+    assert_eq!(disabled.shape, "b5a35340e8181018cb396e1f526111d68c7543b57fcec47981b3e1eaf9eea2dc", "explicit debug assertions off topology");
     assert_eq!(enabled.bodies, disabled.bodies, "configuration preserves body hashes");
     // Doctest is independently bound even though ordinary commands disable it.
     program.configuration.doctest = true;
     let doctest_off = elaborate::incremental::fingerprint(&program, &inputs, &included).unwrap();
-    assert_eq!(doctest_off.shape, "cbed51e78c219cd6410c0e832e0c78e05f3de9e8a87134e1ebcea9a81b006fc5", "explicit doctest with debug assertions off topology");
+    assert_eq!(doctest_off.shape, "7efa50d20410a403a3523dee3bb6897569db31936944028c1247e39d6882877e", "explicit doctest with debug assertions off topology");
     assert_eq!(disabled.bodies, doctest_off.bodies, "doctest preserves body hashes");
     program.configuration.debug_assertions = true;
     let doctest_on = elaborate::incremental::fingerprint(&program, &inputs, &included).unwrap();
-    assert_eq!(doctest_on.shape, "2f1f0f6876d723c183f2b6bd8fea512ca1aa1580b239ef493e3a4e820275856a", "explicit doctest with debug assertions on topology");
+    assert_eq!(doctest_on.shape, "176a7ae1fbc307e39009fc133bc50181d588a27bec63d40607e2e632d737cb04", "explicit doctest with debug assertions on topology");
     assert_eq!(enabled.bodies, doctest_on.bodies, "doctest preserves body hashes");
     // Independently encoded doc words distinguish all existing configuration modes.
     program.configuration.doc = true;
     program.configuration.debug_assertions = false;
     program.configuration.doctest = false;
     let doc_0_0 = elaborate::incremental::fingerprint(&program, &inputs, &included).unwrap();
-    assert_eq!(doc_0_0.shape, "505f2a2b1f18186285560304b20f59125d0afe53290b8d8c8652e6f4042193e0", "explicit doc topology 0/0");
+    assert_eq!(doc_0_0.shape, "742a6d4768c4ff381c94c12b6faa52713cb9d4edfc8853276c6a8f6177c78173", "explicit doc topology 0/0");
     assert_eq!(enabled.bodies, doc_0_0.bodies, "doc preserves body hashes");
     program.configuration.debug_assertions = false;
     program.configuration.doctest = true;
     let doc_0_1 = elaborate::incremental::fingerprint(&program, &inputs, &included).unwrap();
-    assert_eq!(doc_0_1.shape, "a2bc26f55f51d078817945d57068eca6a90edb71a1ab795545ebcf28de70a904", "explicit doc topology 0/1");
+    assert_eq!(doc_0_1.shape, "53393b3f860f0e747e83e77d3bf55af46c016a0167840dedc2d601a6519ba7bf", "explicit doc topology 0/1");
     assert_eq!(enabled.bodies, doc_0_1.bodies, "doc preserves body hashes");
     program.configuration.debug_assertions = true;
     program.configuration.doctest = false;
     let doc_1_0 = elaborate::incremental::fingerprint(&program, &inputs, &included).unwrap();
-    assert_eq!(doc_1_0.shape, "aeee66e8ecbc7c587166310f21d8f333e0886aba2a2f6e773f8e85b87321f66c", "explicit doc topology 1/0");
+    assert_eq!(doc_1_0.shape, "78b2ea6a1bf1767cec8eb34830c1ffc2dd813a6aa03ab8b65c0729ae386f333a", "explicit doc topology 1/0");
     assert_eq!(enabled.bodies, doc_1_0.bodies, "doc preserves body hashes");
     program.configuration.debug_assertions = true;
     program.configuration.doctest = true;
     let doc_1_1 = elaborate::incremental::fingerprint(&program, &inputs, &included).unwrap();
-    assert_eq!(doc_1_1.shape, "98eea23a61b151e6ffe4b7a503916d35cf713a188b086338a04d9c58793b3033", "explicit doc topology 1/1");
+    assert_eq!(doc_1_1.shape, "41f1769b29b0f713d5df9c0972e6918d707b2a62c5f81e665fe95b2e7c03dc48", "explicit doc topology 1/1");
     assert_eq!(enabled.bodies, doc_1_1.bodies, "doc preserves body hashes");
 
 }

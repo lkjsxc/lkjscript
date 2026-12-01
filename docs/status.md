@@ -14,10 +14,10 @@
   [Borrowed objects](language.md#borrowed-trait-objects),
   [owned objects](language.md#owned-trait-objects),
   [document revision](../examples/README.md#document-revision)
-- Checking units stream authenticated schedules, bindings and diagnostic tables.
-  A document method edit rechecks `revision` and reuses `app`. The compiler
-  method edit now elaborates one definition and rechecks one IR body in 9.52 s,
-  down from 42.03 s for the matched baseline. Warm and cold IR exports agree.
+- Authenticated units recheck `revision` and reuse `app` on document edits.
+  Compiler method edits elaborate/check one definition/body (42.03 to 9.52 s).
+  Compact topology cuts paired warm means 7.06% (12.418 to 11.542 s).
+  Parsing remains the largest phase; warm and cold IR exports agree.
   [Unit contracts](units.md), [warm re-check](../bench/compiler-warm-check.md), [unit scale](../bench/unit-scale.md#at-fixed-checking-frontier)
 - Checked edits replace calls and insert statements. File outlines resolve to checked identities.
   Stranger baselines had 51 submissions across 49 gate inputs. Changed first

@@ -15,9 +15,21 @@ fn word(out: &mut Vec<u8>, value: usize) {
 fn bytes(out: &mut Vec<u8>, value: &[u8]) {
     word(out, value.len()); out.extend_from_slice(value);
 }
-fn span(out: &mut Vec<u8>, value: a::Span) {
-    word(out, value.file); word(out, value.start); word(out, value.end);
-    word(out, value.line); word(out, value.column);
+// The fingerprint is hashed, never decoded. Keep its compact canonical
+// framing separate from the fixed-width checkpoint and catalog format.
+fn shape_word(out: &mut Vec<u8>, mut value: usize) {
+    while value >= 128usize {
+        out.push(((value & 127usize) as u8) | 128u8);
+        value >>= 7usize;
+    }
+    out.push(value as u8);
+}
+fn shape_bytes(out: &mut Vec<u8>, value: &[u8]) {
+    shape_word(out, value.len()); out.extend_from_slice(value);
+}
+fn shape_span(out: &mut Vec<u8>, value: a::Span) {
+    shape_word(out, value.file); shape_word(out, value.start); shape_word(out, value.end);
+    shape_word(out, value.line); shape_word(out, value.column);
 }
 struct Reader<'a> { data: &'a [u8], at: usize }
 impl<'a> Reader<'a> {
@@ -74,10 +86,10 @@ pub fn fingerprint(source: &a::Program, inputs: &[(String, Vec<u8>)], included_l
     if !source.macro_expansions.is_empty() { return None; }
     // Deferred formatting helpers are body-dependent and absent from this catalog.
     if source.exprs.iter().any(|expr| matches!(&expr.kind, a::Expr::Macro { name, .. } if name == "format_args")) { return None; }
-    let mut data = b"lkjscript-front-topology-9"[..].to_vec();
-    word(&mut data, source.configuration.debug_assertions as usize);
-    word(&mut data, source.configuration.doctest as usize);
-    word(&mut data, source.configuration.doc as usize);
+    let mut data = b"lkjscript-front-topology-10"[..].to_vec();
+    shape_word(&mut data, source.configuration.debug_assertions as usize);
+    shape_word(&mut data, source.configuration.doctest as usize);
+    shape_word(&mut data, source.configuration.doc as usize);
     let mut bodies = vec![String::new(); source.functions.len()];
     // Locate each path once without changing the first-match input contract.
     let mut first_input: BTreeMap<String, usize> = BTreeMap::new();
@@ -107,10 +119,11 @@ pub fn fingerprint(source: &a::Program, inputs: &[(String, Vec<u8>)], included_l
         }
     }
     let mut source_paths = BTreeSet::new();
+    shape_word(&mut data, source.files.len());
     for (file, descriptor) in source.files.iter().enumerate() {
         let raw = &inputs[file_inputs[file]?].1;
         source_paths.insert(descriptor.path.clone());
-        bytes(&mut data, descriptor.path.as_bytes()); word(&mut data, descriptor.crate_root);
+        shape_bytes(&mut data, descriptor.path.as_bytes()); shape_word(&mut data, descriptor.crate_root);
         let mut regions: Vec<(usize, usize, usize)> = Vec::new();
         for index in &file_functions[file] {
             let function = &source.functions[*index];
@@ -123,67 +136,73 @@ pub fn fingerprint(source: &a::Program, inputs: &[(String, Vec<u8>)], included_l
             }
         }
         regions.sort();
+        shape_word(&mut data, regions.len());
         let mut at = 0usize;
         for (start, end, index) in regions {
             if start < at { return None; }
-            bytes(&mut data, &raw[at..start]); word(&mut data, start); word(&mut data, end);
+            shape_bytes(&mut data, &raw[at..start]); shape_word(&mut data, start); shape_word(&mut data, end);
             bodies[index] = sha256::hex_digest(&raw[start..end]);
             at = end;
         }
-        bytes(&mut data, &raw[at..]);
+        shape_bytes(&mut data, &raw[at..]);
     }
     // Includes which are not parsed source files still affect elaboration.
+    let mut external_count = 0usize;
+    for (path, _) in inputs {
+        if !source_paths.contains(path) { external_count += 1usize; }
+    }
+    shape_word(&mut data, external_count);
     for (path, raw) in inputs {
-        if !source_paths.contains(path) { bytes(&mut data, path.as_bytes()); bytes(&mut data, raw); }
+        if !source_paths.contains(path) { shape_bytes(&mut data, path.as_bytes()); shape_bytes(&mut data, raw); }
     }
     // A parsed source file can also be included as data by an unchanged peer.
     // Bind actual include results here. Authored literals and deterministic
     // built-in expansions are already covered by their containing source bytes.
-    word(&mut data, included_literals.len());
+    shape_word(&mut data, included_literals.len());
     for id in included_literals {
-        word(&mut data, *id);
+        shape_word(&mut data, *id);
         match &source.exprs.get(*id)?.kind {
-            a::Expr::String(value) => { word(&mut data, 1); bytes(&mut data, value.as_bytes()); }
-            a::Expr::Bytes(value) => { word(&mut data, 2); bytes(&mut data, value); }
+            a::Expr::String(value) => { shape_word(&mut data, 1); shape_bytes(&mut data, value.as_bytes()); }
+            a::Expr::Bytes(value) => { shape_word(&mut data, 2); shape_bytes(&mut data, value); }
             _ => return None,
         }
     }
-    word(&mut data, source.types.len());
+    shape_word(&mut data, source.types.len());
     for node in &source.types {
-        span(&mut data, node.span); word(&mut data, node.scope);
-        word(&mut data, node.block.map_or(0, |id| id + 1));
+        shape_span(&mut data, node.span); shape_word(&mut data, node.scope);
+        shape_word(&mut data, node.block.map_or(0, |id| id + 1));
         let raw = &inputs[file_inputs[node.span.file]?].1;
         if node.span.start > node.span.end || node.span.end > raw.len() { return None; }
-        bytes(&mut data, &raw[node.span.start..node.span.end]);
+        shape_bytes(&mut data, &raw[node.span.start..node.span.end]);
     }
-    word(&mut data, source.exprs.len());
+    shape_word(&mut data, source.exprs.len());
     for node in &source.exprs {
-        span(&mut data, node.span); word(&mut data, node.scope);
-        word(&mut data, node.block.map_or(0, |id| id + 1));
+        shape_span(&mut data, node.span); shape_word(&mut data, node.scope);
+        shape_word(&mut data, node.block.map_or(0, |id| id + 1));
     }
-    word(&mut data, source.patterns.len());
+    shape_word(&mut data, source.patterns.len());
     for node in &source.patterns {
-        span(&mut data, node.span); word(&mut data, node.scope);
-        word(&mut data, node.block.map_or(0, |id| id + 1));
+        shape_span(&mut data, node.span); shape_word(&mut data, node.scope);
+        shape_word(&mut data, node.block.map_or(0, |id| id + 1));
     }
-    word(&mut data, source.blocks.len());
+    shape_word(&mut data, source.blocks.len());
     for node in &source.blocks {
-        span(&mut data, node.span); word(&mut data, node.scope);
-        word(&mut data, node.parent.map_or(0, |id| id + 1));
+        shape_span(&mut data, node.span); shape_word(&mut data, node.scope);
+        shape_word(&mut data, node.parent.map_or(0, |id| id + 1));
     }
-    word(&mut data, source.scopes.len());
+    shape_word(&mut data, source.scopes.len());
     for scope in &source.scopes {
-        bytes(&mut data, scope.path.as_bytes()); word(&mut data, scope.parent.map_or(0, |v| v + 1));
-        word(&mut data, scope.crate_root);
+        shape_bytes(&mut data, scope.path.as_bytes()); shape_word(&mut data, scope.parent.map_or(0, |v| v + 1));
+        shape_word(&mut data, scope.crate_root);
     }
-    word(&mut data, source.functions.len());
+    shape_word(&mut data, source.functions.len());
     for (index, function) in source.functions.iter().enumerate() {
-        span(&mut data, function.span);
-        word(&mut data, function.body.map_or(0, |v| v + 1));
+        shape_span(&mut data, function.span);
+        shape_word(&mut data, function.body.map_or(0, |v| v + 1));
         match source.function_owner(a::FunctionId { index }) {
-            a::FunctionOwner::Free => word(&mut data, 0),
-            a::FunctionOwner::Implementation(owner) => { word(&mut data, 1); word(&mut data, owner.index); }
-            a::FunctionOwner::Trait(owner) => { word(&mut data, 2); word(&mut data, owner.index); }
+            a::FunctionOwner::Free => shape_word(&mut data, 0),
+            a::FunctionOwner::Implementation(owner) => { shape_word(&mut data, 1); shape_word(&mut data, owner.index); }
+            a::FunctionOwner::Trait(owner) => { shape_word(&mut data, 2); shape_word(&mut data, owner.index); }
         }
     }
     // Local item declarations may affect peers; do not resume them.

@@ -108,3 +108,52 @@ checked snapshot nor a linked artifact. Both admitted document variants
 match the output oracle on both engines and when linked by unit. Both
 compiler variants print identical help on both engines and the expected
 edited stats route label.
+
+## Compact topology encoding (2026-12-01)
+
+On source `68b9f2be56c0e400dde568d7d9b9f488ea5748a2`, the stored-seed
+baseline producer was `0144211748143b70b3d2931b8aa3a4bcc56f17db81ae75a9e8d795ca28ece542`;
+the compact-topology fixed-point producer was
+`e7d2aa2cacc1520b279fc7acd9ad05e0108a9b328914383c82b2c722d6e58958`.
+The same-host, tmpfs benchmark gave these single-invocation results:
+
+| Compiler route | Baseline wall / RSS KiB | Candidate wall / RSS KiB | Checked / reused (both) |
+| --- | ---: | ---: | ---: |
+| base-cold | 75.17 s / 1474440 | 77.20 s / 1470848 | 23535 / 0 |
+| base-warm | 9.17 s / 1110996 | 11.77 s / 1113220 | 0 / 23535 |
+| body-warm | 9.83 s / 1161712 | 13.09 s / 1166060 | 1 / 23534 |
+| body-cold | 60.92 s / 1468592 | 74.66 s / 1472180 | 23535 / 0 |
+
+The candidate's warm timing occurred at higher host load (1/5/15-minute
+averages 16.92/13.04/11.61 vs 15.34/12.72/11.10 at entry; other concurrent
+jobs changed during both runs). Thus these single timings do not demonstrate
+an overall gain. An additional alternating comparison used the same checked
+source tree and each producer's own warm store, flipping the same method body
+in both directions. The order was AB BA BA AB AB BA, with six warm edits per
+producer. Baseline elapsed compiler seconds: 13.964, 13.735, 13.194, 12.130,
+10.803, 10.463. Candidate: 13.302, 12.906, 12.838, 9.591, 10.587, 9.808.
+Compiler-reported mean 12.382 to 11.505 s; external wall mean 12.418 to
+11.542 s (**7.06% reduction**); mean key hashing 2.125 to
+1.254 s (**40.97% reduction**); mean peak RSS 1162479 to 1172317 KiB (+0.85%).
+Every invocation elaborated one definition and checked one of 23535 bodies.
+The largest remaining measured phase was full-root parsing (candidate mean
+3.287 s), followed by checkpoint restoration (1.772 s). These are shared-host
+wall measurements, not a controlled-clock CPU microbenchmark.
+
+The separately instrumented baseline sampled 13421 CPU samples, of which
+4497 (33.5%) were in SHA-256 compression. Its 176 MiB executable (vs 52 MiB
+uninstrumented) increases producer hashing, so sample proportions are not a
+speedup prediction. Four source-only compression trials hashing a 100 MiB
+zero stream matched the independent digest but did not yield reliable gains:
+rotating eight-round roles, full constant-schedule unroll, wide duplicate-word
+rotations, and retained compression scratch. See the optimization ledger.
+
+Topology schema 10 uses canonical unsigned base-128 scalars instead of padded
+64-bit words and adds explicit counts for files, body regions and external
+inputs. All prior fingerprint fields remain; exact body hashes, authenticated
+checkpoint format, and independent checked-IR admission are unchanged. The
+new topology domain deliberately misses older fingerprints. An independent
+Rust encoder using the prior fixed AST fixtures and system SHA-256 reproduced
+all schema-9 golden values before computing the schema-10 goldens. The native
+closed-core suite passed 212 contracts. The stored-seed bootstrap reached a
+byte-identical current-emitter fixed point after the bridge.

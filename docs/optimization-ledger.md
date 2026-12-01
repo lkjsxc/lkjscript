@@ -125,3 +125,18 @@ Their results describe those generations.
 | Geometric linear-memory growth | Avoid a collection on each page-growth request in the former runtime. | Change the allocator only, retry exact size on refusal and compare matched large-list medians. | 35M total median 21.713 → 4.459 s, pressure collections 14,230 → 1. The 50M case still failed during destruction. | Kept in that runtime, retired at the direct-native cutover. | Amortized growth removed the measured cliff. The newer backend has its own allocation contract. | `c60c3cbaf`, `57ea0dcfd` |
 | Operand caching, compact repeats and dead function emission | Avoid stack traffic, expanded array IR and unreachable emitted code in the prior generator. | Cache the top operand, lower repeats to one operation and omit unreachable functions. | Hello ELF 9,393,606 → 83,398 bytes for the bundle. Both 16- and 8,192-element repeats used six locals and eight operations. | Kept in that generator. | The representation and size controls passed. The bundle result does not isolate the operand cache. | `964ceae03:docs/status.md` |
 | Allocator size class in the allocation header | Avoid recomputing a class on release. | Keep the class in the existing header and index release directly. Compare two native generations. | 40.39/40.15 → 36.79/35.95 s, with unchanged corpus outcomes. | Kept in that generator. | Two faster generations reproduced compiler bytes and retained native corpus parity. | `6648d4089` |
+
+## Warm-check topology follow-up (2026-12-01)
+
+Same source revision and native inline64 producers as the warm-check follow-up.
+SHA trials were isolated 100 MiB exact-digest tests; timings are user seconds.
+The earlier source-only cuts were retested on the current producer, not on the
+historical frozen compiler. None changes the cryptographic implementation.
+
+| Idea | Method | Result | Verdict |
+| --- | --- | --- | --- |
+| Eight-round rotating roles | Remove role assignments with limited unrolling | 1.08, 1.00 to 0.91, 1.11 | Cut: noise |
+| Full scalar constant-schedule unroll | Literal constants and helper calls | 0.95, 1.00 to 1.17, 1.21 | Cut: slower |
+| Wide duplicate-word rotations | Replace 32-bit shift/or with 64-bit shifts | 0.96, 0.93, 1.14 to 1.56, 1.33, 1.42 | Cut: slower; existing native rotate selection |
+| Retained compression scratch | Avoid per-block schedule and constant initialization | 1.03, 0.92, 1.08 to 1.32, 1.07, 1.17 | Cut: slower |
+| Canonically compact topology scalars | Preserve all fields, use minimal base-128 words and explicit collection framing | Six alternating warm edits per producer: 12.418 to 11.542 s (7.06%); key hashing 2.125 to 1.254 s; RSS +0.85% | Keep: matched paired warm reduction; single unmatched cold/warm samples remain load-confounded. [Warm-check follow-up](../bench/compiler-warm-check.md#compact-topology-encoding-2026-12-01) |
