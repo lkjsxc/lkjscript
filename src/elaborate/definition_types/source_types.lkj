@@ -20,6 +20,7 @@ enum Work {
     Slice,
     Array(a::TypeId, String, usize),
     Tuple(usize),
+    Function(usize, Vec<String>),
 }
 
 impl Infer<'_, '_> {
@@ -170,7 +171,15 @@ impl Infer<'_, '_> {
                             pending.push(Work::Source { id, environment });
                         }
                     }
-                    a::Type::Function { .. } => values.push(self.blocked()),
+                    a::Type::Function { params, result, authority } => {
+                        pending.push(Work::Function(params.len(), authority));
+                        pending.push(Work::Source { id: result, environment });
+                        let mut index = params.len();
+                        while index != 0usize {
+                            index -= 1usize;
+                            pending.push(Work::Source { id: params[index], environment });
+                        }
+                    }
                 },
                 Work::Qualified { id, qualification, name, args, environment } => {
                     let receiver = values.pop().expect("qualified inference receiver");
@@ -222,6 +231,11 @@ impl Infer<'_, '_> {
                     } else {
                         self.shaped(Shape::Tuple(fields))
                     });
+                }
+                Work::Function(count, authority) => {
+                    let result = values.pop().expect("callable inference result");
+                    let params = take_values(&mut values, count);
+                    values.push(self.shaped(Shape::Function(params, result, authority)));
                 }
                 Work::Path {
                     id,

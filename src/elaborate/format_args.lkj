@@ -26,7 +26,7 @@ impl Compiler<'_> {
         let result = self.names.library_type("fmt", "Result", span)?;
         let result = self.named_type(&result, &BTreeMap::new(), span)?;
         let id = self.types.len();
-        self.types.push(ir::Type { name: self.source.declarations[declaration].name.clone(), kind: ir::TypeKind::Function { params: vec![parameter], result } });
+        self.types.push(ir::Type { name: self.source.declarations[declaration].name.clone(), kind: ir::TypeKind::Function { params: vec![parameter], result, authority: Vec::new() } });
         self.type_keys.insert(key, id);
         self.applications.insert(id, (self.source.declarations[declaration].name.clone(), Vec::new()));
         Ok(id)
@@ -34,7 +34,7 @@ impl Compiler<'_> {
     fn format_helper(&mut self, site: usize, text: &str, argument_types: Vec<usize>, environment: usize, signature: usize, span: a::Span) -> Result<usize> {
         let key = (span.file, site, text.to_string(), argument_types.clone());
         if let Some(function) = self.formats.helpers.get(&key) { return Ok(*function); }
-        let ir::TypeKind::Function { params, result } = self.types[signature].kind.clone() else { unreachable!() };
+        let ir::TypeKind::Function { params, result, .. } = self.types[signature].kind.clone() else { unreachable!() };
         let environment = self.reference(environment, false);
         let function = ir::Function { authority: None,
             file: span.file, name: format!("$format:{}:{}:{}", span.file, site, self.formats.helpers.len()),
@@ -159,7 +159,7 @@ impl Builder<'_, '_> {
         if args.len() != 2usize { return Err(err(span, "E_TYPE", "format invocation needs a callable and formatter")); }
         let path = self.compiler.names.library_type("fmt", "__FormatThunk", span)?;
         let signature = self.compiler.named_type(&path, &BTreeMap::new(), span)?;
-        let ir::TypeKind::Function { params, result } = self.compiler.types[signature].kind.clone() else { unreachable!() };
+        let ir::TypeKind::Function { params, result, .. } = self.compiler.types[signature].kind.clone() else { unreachable!() };
         let ty = self.compiler.reference(signature, false);
         let callee = self.expr(args[0], Some(ty))?;
         let formatter = self.expr(args[1], Some(params[0]))?;

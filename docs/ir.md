@@ -83,8 +83,8 @@ The first seven types must match this primitive prefix exactly, including names.
 | `refcell TYPE` | One signed 64-bit borrow word followed by the payload. Only a guard reaches the payload. |
 | `guard shared\|mut REF` | Affine borrow guard. REF must be `ref shared C` with C a `refcell`. It is one address, and its only reference leaf is that sealed REF. |
 | `str` | Unsized immutable UTF-8 text; values require a shared reference. |
-| `dyn` ... `endtype` | Sealed unsized interface with ordered monomorphic method slots, carried by shared or exclusive references or an owning Box. |
-| `function RESULT PARAM ...` | Unsized borrowed-call signature. Parameters must be sized values and the result must be owned, sized and contain no views. Only shared references may carry this type. |
+| `dyn [drop-authority OP ...]` ... `endtype` | Sealed unsized interface with ordered monomorphic slots and an owning cleanup ceiling, carried by shared or exclusive references or an owning Box. Omitted cleanup authority is empty. |
+| `function RESULT PARAM ... [authority OP ...]` | Unsized borrowed-call signature with an advertised host ceiling, empty when omitted. Parameters must be sized values and the result must be owned, sized and contain no views. Only shared references may carry this type. |
 | `world`, `arguments`, `environment`, `exit_status`, `stdout`, `stdin`, `stderr`, `directory`, `read_directory`, `file`, `read_file`, `foreign_command`, `foreign_session`, `image`, `channel`, `worker`, `read_region`, `null_device`, `process`, `clock`, `child`, `listener`, `connector`, `tcp_port`, `temporary_files`, `readiness`, `entropy`, `stop` | Affine authority-bearing values. |
 
 All type indices must exist. Recursive by-value layouts reject; introduce Box or
@@ -134,7 +134,8 @@ derived set; this also applies to recursive and custom-destructor edges. The
 function's own derived host set must be a subset of its declaration. A callee body
 change within its declared ceiling leaves callers' host summaries unchanged.
 Borrowed-callable and dyn-witness coercions likewise use the target's declared set
-when present, and their current implicit empty contract rejects nonempty sets.
+when present, otherwise its derived set, and independently prove containment
+in the selected interface contract. Erased contracts default to the empty set.
 Pure intrinsics do not consume authority. Cleanup names such as `file_close` are host
 operations even though they are not intrinsic instructions.
 The capability-free intrinsic set is `char_from_u32`, `f32_from_bits`,
@@ -153,7 +154,7 @@ or `(authenticated import; declared ceiling)` for an imported callee, without
 claiming the operation occurs in the current callee body.
 Source-less text IR locates the declaration at its actual directive; explicit
 source records preserve the supplied file/line/column. Function binary framing
-(`LKJIRF02`, full program `LKJIRB04`) includes the optional bound and position.
+(`LKJIRF02`, full program `LKJIRB05`) includes the optional bound and position.
 Decoding supplies no admission. Exported unit headers carry the same field;
 imports match bound presence and set, and independently checked local closures
 use authenticated dependency summaries. Reused body proofs do not skip this
@@ -528,25 +529,33 @@ Function referents are unsized and non-Data, and have no mutable reference,
 by-value constructor or container representation. Source formatting keeps its
 implementation marker and descriptor fields private.
 
-Binding requires a non-destructor target with the exact signature and a checked
-transitive effect summary containing only pure operations. This includes direct
-calls, other bound targets, structural cleanup and custom destructors; imported
-summaries must be authenticated. Invoking a descriptor checks its borrow together
-with all explicit arguments. The independent interpreter validates descriptor
-metadata, actual environment cells, target signatures and target effects before
-execution. The native emitter and unit linker preserve the target relocation.
+Binding requires a non-destructor target with the exact signature. Its effective
+host authority, using its declared ceiling when present and otherwise its derived
+closure, must fit the function type's advertised set. This obligation applies to
+every Bind, including constructions in unused functions. Construction does not
+execute the target. Invoke contributes the advertised set independently of which
+concrete target is visible, and checks the descriptor's borrow with all arguments.
+Imported signatures and summaries must match authenticated producer interfaces.
 
-Pure calls may allocate while rendering, trap or fail to terminate. They receive
-no ambient capability, and their results cannot return views. Pure means
-capability-free: a pure call may still change cell contents reachable through
-its shared environment or arguments. An Invoke retains
-a borrowed-call residual; the effect restriction is not a termination proof.
-There is no general source syntax for constructing these callables in this slice.
+The independent interpreter derives concrete body effects and validates every
+function declaration before trusting its ceiling. It checks each selected type
+contract separately, so success with a broader type cannot authorize a narrower
+one. It also validates descriptor metadata, environment cells and signatures.
+Native emission and unit linkage retain the existing target relocation and ABI.
+
+An empty interface still permits allocation, mutation through existing cell
+access, traps and nontermination. Contracts never supply capabilities. Results
+cannot return views; the descriptor's own returned-view contracts remain ordinary
+loan contracts. The source form is a shared borrowed closure coerced to
+`&fn[OP,...](Args) -> Result`; omitting the list means empty authority. Generic
+Fn/FnMut/FnOnce calls keep their concrete specialization route.
 
 ## Trait interfaces
 
-An interface is a `type NAME dyn` block containing ordered
-`slot NAME shared|mut RESULT PARAM ...` declarations, followed by `endtype`.
+An interface is a `type NAME dyn [drop-authority OP ...]` block containing ordered
+`slot NAME shared|mut RESULT PARAM ... [authority OP ...]` declarations, followed
+by `endtype`. Omitted sets are empty. These canonical operation vectors belong
+to type identity and contain no diagnostic locations.
 The receiver is implicit input zero; explicit parameters start at one. Each slot
 has exact monomorphic parameter/result types and a unique nonempty diagnostic
 name. Its return contract follows the slot as `slot-from static`,
@@ -556,10 +565,11 @@ syntax. A contract is present exactly when the result contains views.
 Receiver-derived origins must select input zero without projections and remain
 bounded: erased and concrete pointees never acquire an exact type identity.
 
-A top-level `witness INTERFACE PAYLOAD none|DROP_FUNCTION METHOD ...` binds
+A top-level `witness owned|borrowed INTERFACE PAYLOAD none|DROP_FUNCTION METHOD ...` binds
 one exact interface and sized concrete payload to one exact checked function
 per slot. Witness indices follow declaration order. The optional drop entry
-must equal the payload's registered custom destructor. An owning binding must
+must equal the payload's registered custom destructor. Its explicit ownership
+mode must match the binding destination. An owning binding must
 consume a completely initialized `box PAYLOAD` and produce `box INTERFACE`.
 The exact concrete box type proves the allocation layout. The allocation's
 sealed allocator header supplied by `box_new` remains intact across erasure.
@@ -576,10 +586,15 @@ from static/shared storage. A concrete stored-reference origin under the
 receiver is shortened to the outer borrowed-object lifetime. All bodies still
 obey the ordinary external-view-write restriction.
 
-Payloads and slot parameters/results cannot carry authority. All witness
-methods, optional custom drop entry and structural cleanup for owning bindings
-have independently derived pure transitive operation closures. Bare `dyn` has
-no owned value layout. Ordinary `borrow` reborrows a reference or the payload of
+Capabilities in payloads, parameters and results retain ordinary ownership and
+returned-origin checks. Each method target's effective host authority must fit
+its slot. Every owning witness, including unused ones, separately proves that
+custom destruction plus complete structural payload cleanup fits the interface's
+drop set. Nested owning dyn values consume their own drop promises; references
+stop cleanup traversal. Borrowed witnesses acquire no owning cleanup obligation.
+DynCall consumes the selected slot promise; constructing a descriptor charges
+no latent methods. Owning cleanup consumes the type's drop promise even in a
+unit with no visible concrete witness. Bare `dyn` has no owned value layout. Ordinary `borrow` reborrows a reference or the payload of
 an erased box, preserving its immutable witness and full loan ancestry. Its
 receiver mode must exactly match the selected slot at `dyn-call`.
 
@@ -592,7 +607,9 @@ ABI. The interpreter independently validates signatures, effects and returned
 origins before entry execution, then checks witness IDs, concrete cells and
 loans during binding, reborrowing, dispatch and drop. Unit interfaces retain public
 slot contracts; serialized implementations, proof reuse and native fragment
-identities retain the relevant witness linkage. A changed witness cannot reuse
+identities retain all slot/drop sets, witness ownership modes and linkage.
+Canonical source/text set order and diagnostic movement do not change meaning.
+A changed witness cannot reuse
 an old body proof or table.
 
 ## Returned views

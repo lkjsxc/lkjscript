@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 pub(super) struct Catalog {
     interfaces: BTreeMap<usize, usize>,
     owners: BTreeMap<usize, usize>,
-    bindings: BTreeMap<(usize, usize), usize>,
+    bindings: BTreeMap<(usize, usize, bool), usize>,
     pub(super) witnesses: Vec<ir::DynWitness>,
 }
 
@@ -34,7 +34,7 @@ impl Compiler<'_> {
         let interface = self.types.len();
         self.types.push(ir::Type {
             name: crate::generics::dyn_traits::interface_name(self.source, owner),
-            kind: ir::TypeKind::Dyn { slots: Vec::new() },
+            kind: ir::TypeKind::Dyn { slots: Vec::new(), drop_authority: declaration.drop_authority.clone() },
         });
         // Reserve identity before resolving nested interface references.
         self.dyns.interfaces.insert(owner, interface);
@@ -58,19 +58,19 @@ impl Compiler<'_> {
             let result = self.resolve(function.result, &substitution)?;
             let (mut return_source, _) = self.return_source(*method, &function, &locals, result, &substitution)?;
             erase_self_origin(&mut return_source);
-            slots.push(ir::DynSlot { name: function.name, mutable, params, result, return_source });
+            let authority = match super::authority_contracts::source_bound(&function) {
+                Some(bound) => bound.operations, None => Vec::new(),
+            };
+            slots.push(ir::DynSlot { authority, name: function.name, mutable, params, result, return_source });
         }
-        self.types[interface].kind = ir::TypeKind::Dyn { slots };
+        self.types[interface].kind = ir::TypeKind::Dyn { slots, drop_authority: declaration.drop_authority };
         Ok(interface)
     }
 
-    pub(super) fn dyn_witness(&mut self, interface: usize, payload: usize, span: a::Span) -> Result<usize> {
-        if let Some(id) = self.dyns.bindings.get(&(interface, payload)) { return Ok(*id); }
+    pub(super) fn dyn_witness(&mut self, interface: usize, payload: usize, owned: bool, span: a::Span) -> Result<usize> {
+        if let Some(id) = self.dyns.bindings.get(&(interface, payload, owned)) { return Ok(*id); }
         if !self.source_sized(payload) {
             return Err(err(span, "E_UNSUPPORTED", "dyn unsizing requires a concrete sized payload"));
-        }
-        if !crate::check::is_data(&self.types, payload) {
-            return Err(err(span, "E_CAPABILITY", "dyn payloads cannot contain capabilities"));
         }
         let owner = *self.dyns.owners.get(&interface)
             .ok_or_else(|| err(span, "E_TYPE", "dyn interface has no resolved trait owner"))?;
@@ -117,8 +117,8 @@ impl Compiler<'_> {
             selected
         };
         let id = self.dyns.witnesses.len();
-        self.dyns.witnesses.push(ir::DynWitness { interface, payload, methods, drop });
-        self.dyns.bindings.insert((interface, payload), id);
+        self.dyns.witnesses.push(ir::DynWitness { owned, interface, payload, methods, drop });
+        self.dyns.bindings.insert((interface, payload, owned), id);
         Ok(id)
     }
 }
@@ -129,7 +129,7 @@ impl Builder<'_, '_> {
         if let ir::TypeKind::Box { inner: interface } = self.compiler.types[target].kind {
             if matches!(self.compiler.types[interface].kind, ir::TypeKind::Dyn { .. }) {
                 if let ir::TypeKind::Box { inner: payload } = self.compiler.types[value.1].kind {
-                    let witness = self.compiler.dyn_witness(interface, payload, span)?;
+                    let witness = self.compiler.dyn_witness(interface, payload, true, span)?;
                     let dst = self.temp(target);
                     self.emit(ir::Op::DynBind { dst, witness, source: value.0 }, span.line);
                     return Ok(Some((dst, target)));
@@ -141,7 +141,7 @@ impl Builder<'_, '_> {
         let ir::TypeKind::Ref { inner: payload, mutable: source_mutable } = self.compiler.types[value.1].kind else { return Ok(None); };
         if interface == payload { return Ok(None); }
         if mutable && !source_mutable { return Err(err(span, "E_BORROW", "a shared reference cannot become an exclusive dyn reference")); }
-        let witness = self.compiler.dyn_witness(interface, payload, span)?;
+        let witness = self.compiler.dyn_witness(interface, payload, false, span)?;
         let source = if source_mutable && !mutable {
             let source = self.borrow(ir::Place { local: value.0, projections: vec![ir::Projection::Deref] }, false, span.line)?.0;
             self.emit(ir::Op::Drop { place: ir::Place::local(value.0) }, span.line);
@@ -168,7 +168,7 @@ impl Builder<'_, '_> {
             }
         }
         let kind = self.compiler.types[base].kind.clone();
-        let ir::TypeKind::Dyn { slots } = kind else { return Ok(None); };
+        let ir::TypeKind::Dyn { slots, .. } = kind else { return Ok(None); };
         let mut selected: Option<(usize, ir::DynSlot)> = None;
         for (index, slot) in slots.iter().enumerate() { if slot.name == name { selected = Some((index, slot.clone())); break; } }
         let (slot, signature) = selected.ok_or_else(|| err(span, "E_TRAIT", "method is not declared by the dyn interface"))?;

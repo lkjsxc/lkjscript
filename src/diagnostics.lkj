@@ -4,10 +4,9 @@ mod borrow_edits;
 mod consumer_edits;
 mod site_edits;
 mod iterator_edits;
-use crate::ast::{Span, Type};
+use crate::ast::Span;
 use crate::source::SourceReport;
 use crate::syntax::footprint::DeclarationFootprint;
-use std::collections::BTreeSet;
 
 #[derive(Clone)]
 pub struct BlockedRegion {
@@ -50,26 +49,7 @@ fn complete_lexical_unsupported(report: &mut SourceReport) {
     iterator_edits::complete(&report.program, &mut report.diagnostics);
     consumer_edits::complete(&report.program, &mut report.diagnostics);
     borrow_edits::complete(&report.program, &mut report.diagnostics);
-    let mut seen: BTreeSet<(usize, usize, usize)> = BTreeSet::new();
-    for problem in &report.diagnostics {
-        seen.insert((problem.file, problem.line, problem.column));
-    }
-    for node in &report.program.types {
-        let span = node.span;
-        if matches!(node.kind, Type::Function { .. })
-            && seen.insert((span.file, span.line, span.column))
-        {
-            let mut problem = crate::ast::Diagnostic::new(
-                span,
-                "E_UNSUPPORTED",
-                "unsupported construct: function pointer",
-            );
-            if let Some(file) = report.program.files.get(span.file) {
-                problem.path = file.path.clone();
-            }
-            report.diagnostics.push(problem);
-        }
-    }
+
 }
 
 /// Machine-applicable replacements refer to byte offsets in this exact input,

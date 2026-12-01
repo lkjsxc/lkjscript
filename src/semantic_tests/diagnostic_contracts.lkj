@@ -283,19 +283,15 @@ fn unsupported_diagnostics_use_parsed_constructs_and_ignore_literal_text() {
             for value in values {}
             let slice = &bytes[1..3];
             let repeated = vec![0; 3];
-            let pointer: fn(i64) -> i64;
+            let pointer: &fn(i64) -> i64;
+            let effectful: &fn[stdout_write](i64) -> i64;
             loop { break 7; }
         }
     "#);
     let mut report = source::parse_bundle_report(&input);
     assert!(report.diagnostics.is_empty(), "{:?}", report.diagnostics);
     diagnostics::complete_unsupported(&mut report);
-    assert_eq!(report.diagnostics.len(), 1);
-    assert_eq!(report.diagnostics[0].code, "E_UNSUPPORTED");
-    assert_eq!(
-        report.diagnostics[0].message,
-        "unsupported construct: function pointer"
-    );
+    assert!(report.diagnostics.is_empty(), "{:?}", report.diagnostics);
     assert!(report.blocked.is_empty());
 }
 
@@ -441,7 +437,7 @@ fn unsupported_diagnostics_preserve_specific_existing_errors() {
     for (text, kind) in vec![
         (
             "fn consume(callback: fn(i64) -> i64) {}".to_string(),
-            "function pointer".to_string(),
+            "unsized values need a borrowed type".to_string(),
         ),
         (
             "fn probe() { let v: Vec<i64> = Vec::new(); for x in &v {} }".to_string(),
@@ -454,10 +450,13 @@ fn unsupported_diagnostics_preserve_specific_existing_errors() {
             Ok(_) => panic!("unsupported definition accepted: {kind}"),
             Err(errors) => errors,
         };
-        assert!(
-            errors.iter().any(|error| error.code == "E_UNSUPPORTED"),
-            "{kind}: {errors:?}"
-        );
+        let mut specific = false;
+        for error in &errors {
+            if error.code == "E_UNSUPPORTED" && error.message.contains(kind.as_str()) {
+                specific = true;
+            }
+        }
+        assert!(specific, "{kind}: {errors:?}");
         for error in errors {
             report.diagnostics.push(error);
         }

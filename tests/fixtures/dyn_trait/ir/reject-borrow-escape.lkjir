@@ -13,7 +13,7 @@ endtype
 type "Payload" struct copy "value" 3
 type "&Payload" ref shared 8
 type "&dyn Value" ref shared 7
-witness 7 8 none 0
+witness borrowed 7 8 none 0
 fn "read" 1 3
 local "self" 9 let
 local "result" 3 let

@@ -1,5 +1,6 @@
 //! Rust-compatible syntax to explicit IR. Inference lives here; IR trusts none of it.
 mod assignment;
+mod authority_contracts;
 mod associated_bindings;
 mod borrow_cleanup;
 mod borrow_order;
@@ -75,6 +76,7 @@ enum TypeKey {
     Constant(usize),
     ConstantArray(usize, usize),
     Tuple(Vec<usize>),
+    Function(Vec<usize>, usize, Vec<String>),
     Vec(usize),
     Box(usize),
     World,
@@ -619,6 +621,7 @@ fn elaborate_definitions(
     c.definition_types = evidence.types;
     c.closures.evidence = evidence.closures;
     instantiate_type_headers(source, &mut c, all_library)?;
+    c.instantiate_authority_implementations()?;
     let empty: BTreeMap<String, usize> = BTreeMap::new();
     for i in 0..source.functions.len() {
         let f = &source.functions[i];
@@ -1005,6 +1008,20 @@ impl Compiler<'_> {
                 name.push(')');
                 (TypeKey::Tuple(ids), name)
             }
+            ir::TypeKind::Function { params, result, authority } => {
+                let mut name = "fn[".to_string();
+                for (index, operation) in authority.iter().enumerate() {
+                    if index != 0usize { name.push(','); }
+                    name.push_str(operation);
+                }
+                name.push_str("](");
+                for (index, parameter) in params.iter().enumerate() {
+                    if index != 0usize { name.push(','); }
+                    name.push_str(&format!("t{parameter}"));
+                }
+                name.push_str(&format!(")->t{result}"));
+                (TypeKey::Function(params.clone(), *result, authority.clone()), name)
+            }
             ir::TypeKind::Vec { inner } => (TypeKey::Vec(*inner), format!("Vec<t{inner}>")),
             ir::TypeKind::Box { inner } => (TypeKey::Box(*inner), format!("Box<t{inner}>")),
             ir::TypeKind::World => (TypeKey::World, "World".to_string()),
@@ -1344,21 +1361,7 @@ impl Compiler<'_> {
                 break;
             }
         }
-        let mut authority = None;
-        // Rigid generic verification uses abstract callee stubs. The ceiling is
-        // checked on every real monomorphic instance, with its complete closure.
-        if self.contracts.is_none() {
-            for attribute in &source.attrs {
-                if attribute.name == "authority" {
-                    let mut names = BTreeSet::new();
-                    for name in &attribute.args { names.insert(name.clone()); }
-                    let mut operations = Vec::new();
-                    for name in names { operations.push(name); }
-                    authority = Some(ir::AuthorityCeiling { operations, file: attribute.span.file,
-                        line: attribute.span.line, column: attribute.span.column });
-                }
-            }
-        }
+        let authority = authority_contracts::source_bound(&source);
         self.functions.push(ir::Function { authority,
             file: source.span.file,
             name,
@@ -2919,6 +2922,7 @@ impl Builder<'_, '_> {
         if let Some(target) = expected {
             if target != value.1 {
                 if let Some(converted) = self.dyn_coercion(value, target, span)? { return Ok(converted); }
+            if let Some(value) = self.callable_coercion(value, target, span)? { return Ok(value); }
                 if let (
                     ir::TypeKind::Ref {
                         inner: want,
@@ -4490,7 +4494,7 @@ impl Builder<'_, '_> {
         self.complete_call_application(expression, index, &mut sub, span)?;
         let function = self
             .compiler
-            .instantiate(index, sub.clone())
+            .instantiate_call(index, sub.clone())
             .map_err(|problem| self.iterator_diagnostic(index, args, &values, span, problem))?;
         let mut regional: Option<(usize, crate::generics::trait_regions::Argument)> = None;
         if associated.is_some() {

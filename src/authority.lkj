@@ -211,7 +211,6 @@ fn enqueue(
 }
 fn cleanup(
     program: &Program,
-    owned: &[bool],
     first: usize,
     stamp: usize,
     visited: &mut [usize],
@@ -252,10 +251,8 @@ fn cleanup(
             }
             TypeKind::Vec { inner } | TypeKind::Box { inner }
             | TypeKind::Cell { inner } | TypeKind::RefCell { inner } => pending.push(*inner),
-            TypeKind::Dyn { .. } => {
-                for (index, witness) in program.dyn_witnesses.iter().enumerate() {
-                    if owned[index] && witness.interface == ty { pending.push(witness.payload); }
-                }
+            TypeKind::Dyn { drop_authority, .. } => {
+                for name in drop_authority { operation(operations, name, line, column, true); }
             }
             TypeKind::File | TypeKind::ReadFile => operation(operations, "file_close", line, column, true),
             TypeKind::Image => operation(operations, "image_close", line, column, true),
@@ -362,7 +359,6 @@ pub struct Relations {
 }
 pub fn relations(checked: &CheckedProgram) -> Vec<Relations> {
     let program = checked.program();
-    let owned = program.owned_dyn_witnesses();
     let mut seen = vec![false; program.functions.len()];
     let mut visited_types = vec![0usize; program.types.len()];
     let mut result = Vec::new();
@@ -373,21 +369,25 @@ pub fn relations(checked: &CheckedProgram) -> Vec<Relations> {
         for (position, instruction) in function.body.iter().enumerate() {
             if !live[position] { continue; }
             match &instruction.op {
-                Op::Call { function, .. } | Op::Bind { function, .. } => enqueue(*function, false, &mut seen, &mut calls),
-                Op::DynBind { witness, .. } => {
-                    for target in &program.dyn_witnesses[*witness].methods { enqueue(*target, false, &mut seen, &mut calls); }
+                Op::Call { function, .. } => enqueue(*function, false, &mut seen, &mut calls),
+                Op::Invoke { callee, .. } => {
+                    if let TypeKind::Ref { inner, .. } = program.types[function.locals[*callee].ty].kind {
+                        if let TypeKind::Function { authority, .. } = &program.types[inner].kind {
+                            for name in authority { operation(&mut operations, name, instruction.line, instruction.column, false); }
+                        }
+                    }
                 }
                 Op::DynCall { callee, slot, .. } => {
                     if let TypeKind::Ref { inner, .. } = program.types[function.locals[*callee].ty].kind {
-                        for witness in &program.dyn_witnesses {
-                            if witness.interface == inner { enqueue(witness.methods[*slot], false, &mut seen, &mut calls); }
+                        if let TypeKind::Dyn { slots, .. } = &program.types[inner].kind {
+                            for name in &slots[*slot].authority { operation(&mut operations, name, instruction.line, instruction.column, false); }
                         }
                     }
                 }
                 Op::Intrinsic { name, .. } if effect(*name) =>
                     operation(&mut operations, name.as_str(), instruction.line, instruction.column, false),
                 Op::Drop { place } | Op::DropIf { place } => cleanup(
-                    program, &owned, place_type(program, function, place), index + 1usize,
+                    program, place_type(program, function, place), index + 1usize,
                     &mut visited_types, &mut seen, &mut calls, &mut operations,
                     instruction.line, instruction.column,
                 ),
@@ -402,7 +402,6 @@ pub fn relations(checked: &CheckedProgram) -> Vec<Relations> {
 pub fn analyze(checked: &CheckedProgram, entry: usize) -> Result<Report, String> {
     let manifest = manifest(checked, entry)?;
     let program = checked.program();
-    let owned = program.owned_dyn_witnesses();
     let mut seen = vec![false; program.functions.len()];
     let mut visited_types = vec![0usize; program.types.len()];
     let mut pending: Vec<(usize, bool)> = Vec::new();
@@ -420,14 +419,18 @@ pub fn analyze(checked: &CheckedProgram, entry: usize) -> Result<Report, String>
                 continue;
             }
             match &instruction.op {
-                Op::Call { function, .. } | Op::Bind { function, .. } => enqueue(*function, false, &mut seen, &mut pending),
-                Op::DynBind { witness, .. } => {
-                    for target in &program.dyn_witnesses[*witness].methods { enqueue(*target, false, &mut seen, &mut pending); }
+                Op::Call { function, .. } => enqueue(*function, false, &mut seen, &mut pending),
+                Op::Invoke { callee, .. } => {
+                    if let TypeKind::Ref { inner, .. } = program.types[function.locals[*callee].ty].kind {
+                        if let TypeKind::Function { authority, .. } = &program.types[inner].kind {
+                            for name in authority { operation(&mut operations, name, instruction.line, instruction.column, false); }
+                        }
+                    }
                 }
                 Op::DynCall { callee, slot, .. } => {
                     if let TypeKind::Ref { inner, .. } = program.types[function.locals[*callee].ty].kind {
-                        for witness in &program.dyn_witnesses {
-                            if witness.interface == inner { enqueue(witness.methods[*slot], false, &mut seen, &mut pending); }
+                        if let TypeKind::Dyn { slots, .. } = &program.types[inner].kind {
+                            for name in &slots[*slot].authority { operation(&mut operations, name, instruction.line, instruction.column, false); }
                         }
                     }
                 }
@@ -439,7 +442,7 @@ pub fn analyze(checked: &CheckedProgram, entry: usize) -> Result<Report, String>
                     false,
                 ),
                 Op::Drop { place } | Op::DropIf { place } => cleanup(
-                    program, &owned,
+                    program,
                     place_type(program, function, place),
                     index + 1,
                     &mut visited_types,

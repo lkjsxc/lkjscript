@@ -187,12 +187,26 @@ fn type_term(
                 Term::Named("$array".to_string(), values)
             }
             Type::Tuple(_) => Term::Named("tuple".to_string(), values),
-            Type::Function { .. } => Term::Named("fn".to_string(), values),
+            Type::Function { authority, .. } => Term::Named(callable_term_name(authority), values),
         };
         let value = push(terms, term);
         done.insert(ty, value);
     }
     *done.get(&id).unwrap()
+}
+
+fn callable_term_name(operations: &[String]) -> String {
+    let mut names = BTreeSet::<String>::new();
+    for operation in operations { names.insert(operation.clone()); }
+    let mut name = "fn[".to_string();
+    let mut first = true;
+    for operation in names {
+        if !first { name.push(','); }
+        first = false;
+        name.push_str(&operation);
+    }
+    name.push(']');
+    name
 }
 
 fn plain_trait_term(terms: &[Term], bound: usize) -> usize {
@@ -945,7 +959,7 @@ fn infer(
             Type::Dyn(_) => "$dyn".to_string(),
             Type::Slice(_) => "[]".to_string(),
             Type::Array { .. } => continue,
-            Type::Function { .. } => "fn".to_string(),
+            Type::Function { authority, .. } => callable_term_name(authority),
             _ => continue,
         };
         if let Term::Named(name, kids) = &terms[a] {
@@ -3352,6 +3366,18 @@ fn signatures(source: &Program) -> Result<(), Diagnostic> {
                 Some(f) => f,
                 None => continue,
             };
+            // Written implementation contracts may narrow a trait promise, but
+            // cannot reserve extra authority even when today's body is smaller.
+            if let Some(promise) = expected.attrs.iter().find(|attribute: &&Attribute| -> bool { attribute.name == "authority" }) {
+                if let Some(bound) = actual.attrs.iter().find(|attribute: &&Attribute| -> bool { attribute.name == "authority" }) {
+                    for operation in &bound.args {
+                        if !promise.args.contains(operation) {
+                            return Err(Diagnostic::new(bound.span, "E_AUTHORITY", &format!(
+                                "implementation method {} exceeds its trait authority promise: {operation}", actual.name)));
+                        }
+                    }
+                }
+            }
             let mut aenv = actual_env.clone();
             let mut eenv = expected_env.clone();
             for i in 0..actual.generics.len() {

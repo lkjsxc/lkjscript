@@ -602,6 +602,17 @@ fn ir_source(program: &a::Program, catalog: &Catalog, free: &BTreeMap<String, St
     };
     Some((source, name[end..].to_string()))
 }
+fn ir_trait_adapter(program: &a::Program, catalog: &Catalog, free: &BTreeMap<String, String>, name: &str)
+    -> Option<(String, String, String)> {
+    if !name.starts_with("$trait-authority:") { return None; }
+    let adapter = &name[17usize..];
+    let at = adapter.find(':')?;
+    let method = numeric(&adapter[..at])?;
+    if method >= program.functions.len()
+        || !matches!(program.function_owner(a::FunctionId { index: method }), a::FunctionOwner::Trait(_)) { return None; }
+    let (target, arguments) = ir_source(program, catalog, free, &adapter[at + 1usize..])?;
+    Some((catalog.function_ids[method].clone(), target, arguments))
+}
 fn nominal_ir_head(name: &str, canonical: bool) -> String {
     if canonical { declaration_path(name) } else { module_name(name) }
 }
@@ -1292,13 +1303,23 @@ fn catalog_mode(program: &a::Program, inputs: &[(String, Vec<u8>)], checked: &ir
     }
     let mut instance_keys: BTreeSet<String> = BTreeSet::new();
     for function in &checked.program().functions {
-        let (source, raw) = match ir_source(program, &result, &ir_sources, &function.name) {
-            Some(value) => value,
-            None => (String::new(), String::new()),
+        let adapter = ir_trait_adapter(program, &result, &ir_sources, &function.name);
+        let (source, raw) = match &adapter {
+            Some((promise, _, arguments)) => (promise.clone(), arguments.clone()),
+            None => match ir_source(program, &result, &ir_sources, &function.name) {
+                Some(value) => value,
+                None => (String::new(), String::new()),
+            },
         };
         let arguments = instance_arguments(checked.program(), &raw);
-        let identity = if source.is_empty() { format!("ir:{}", function.name) }
-            else { format!("ir:{}{}", source_path(&source), arguments) };
+        // The selected interface and concrete declaration have separate source
+        // identities. Arena ordinals in generated helper names are not meaning.
+        let identity = match &adapter {
+            Some((promise, target, _)) => format!("ir:trait-authority:{}=>{}{}",
+                source_path(promise), source_path(target), arguments),
+            None => if source.is_empty() { format!("ir:{}", function.name) }
+                else { format!("ir:{}{}", source_path(&source), arguments) },
+        };
         if !instance_keys.insert(identity.clone()) {
             return Err(format!("{} E_IDENTITY duplicate checked instance identity", quote(&identity)));
         }

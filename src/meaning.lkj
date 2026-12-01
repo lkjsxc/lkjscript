@@ -13,7 +13,7 @@ pub fn projection(program: &ir::Program) -> ir::Program {
         let ty = &mut value.types[index];
         ty.name = String::new();
         match &mut ty.kind {
-            ir::TypeKind::Dyn { slots } => {
+            ir::TypeKind::Dyn { slots, .. } => {
                 for index in 0usize..slots.len() { slots[index].name = String::new(); }
             }
             ir::TypeKind::Struct { fields, .. } => {
@@ -96,7 +96,7 @@ pub(crate) mod verified {
     fn remap(ty: &mut ir::Type, mapping: &BTreeMap<usize, usize>, labels: bool) {
         if !labels { ty.name = String::new(); }
         match &mut ty.kind {
-            ir::TypeKind::Dyn { slots } => {
+            ir::TypeKind::Dyn { slots, .. } => {
                 for at in 0usize..slots.len() {
                     let slot = &mut slots[at];
                     if !labels { slot.name = String::new(); }
@@ -104,7 +104,7 @@ pub(crate) mod verified {
                     slot.result = *mapping.get(&slot.result).unwrap();
                 }
             }
-            ir::TypeKind::Function { params, result } => {
+            ir::TypeKind::Function { params, result, .. } => {
                 for index in 0usize..params.len() { params[index] = *mapping.get(&params[index]).unwrap(); }
                 *result = *mapping.get(result).unwrap();
             }
@@ -245,7 +245,8 @@ pub(crate) mod verified {
     }
     fn witness_identity(program: &ir::Program, catalog: &semantic::Catalog, shapes: &[String], index: usize) -> String {
         let witness = &program.dyn_witnesses[index];
-        let mut bytes = b"lkjscript-ir-dynamic-witness-1\0"[..].to_vec();
+        let mut bytes = b"lkjscript-ir-dynamic-witness-2\0"[..].to_vec();
+        word(&mut bytes, if witness.owned { 1u64 } else { 0u64 });
         text(&mut bytes, &shapes[witness.interface]);
         text(&mut bytes, &shapes[witness.payload]);
         word(&mut bytes, witness.methods.len() as u64);
@@ -316,35 +317,15 @@ pub(crate) mod verified {
         out
     }
     pub fn authority_sets(checked: &ir::CheckedProgram, catalog: &semantic::Catalog) -> BTreeMap<String, BTreeSet<String>> {
-        let relations = authority::relations(checked);
-        let mut edges: Vec<Vec<usize>> = Vec::new();
-        for relation in &relations {
-            let mut children = Vec::new();
-            for (callee, _) in &relation.calls { children.push(*callee); }
-            edges.push(children);
-        }
-        let (groups, membership) = components(&edges);
-        let mut effects: Vec<BTreeSet<String>> = vec![BTreeSet::new(); groups.len()];
-        let mut remaining = groups.len();
-        while remaining != 0usize {
-            remaining -= 1usize;
-            let mut values: BTreeSet<String> = BTreeSet::new();
-            for function in &groups[remaining] {
-                for operation in &relations[*function].operations {
-                    values.insert(format!("effect:{}", operation.name));
-                }
-                for callee in &edges[*function] {
-                    let group = membership[*callee];
-                    if group != remaining {
-                        for effect in &effects[group] { values.insert(effect.clone()); }
-                    }
-                }
-            }
-            effects[remaining] = values;
-        }
+        let summaries = crate::check::authority_summaries(checked);
         let mut result = BTreeMap::new();
         for index in 0usize..checked.program().functions.len() {
-            let mut values = effects[membership[index]].clone();
+            let mut values: BTreeSet<String> = BTreeSet::new();
+            for operation in &summaries[index] {
+                if ir::authority_operation(operation) {
+                    values.insert(format!("effect:{}", operation));
+                }
+            }
             if entry_grants::validate(checked.program(), index).is_ok() {
                 let manifest = match authority::manifest(checked, index) { Ok(value) => value, Err(_) => continue };
                 if manifest.full_world { values.insert("grant:World".to_string()); }
@@ -597,8 +578,8 @@ fn include(map: &mut Vec<Option<usize>>, order: &mut Vec<usize>, index: usize) {
 fn children(kind: &ir::TypeKind) -> Vec<usize> {
     let mut out = Vec::new();
     match kind {
-        ir::TypeKind::Function { params, result } => { out.extend_from_slice(params); out.push(*result); }
-        ir::TypeKind::Dyn { slots } => {
+        ir::TypeKind::Function { params, result, .. } => { out.extend_from_slice(params); out.push(*result); }
+        ir::TypeKind::Dyn { slots, .. } => {
             for slot in slots { out.extend_from_slice(&slot.params); out.push(slot.result); }
         }
         ir::TypeKind::Struct { fields, .. } => {
@@ -619,7 +600,7 @@ fn children(kind: &ir::TypeKind) -> Vec<usize> {
 fn remap_type(value: &mut ir::Type, types: &[Option<usize>], diagnostic_metadata: bool) {
     if !diagnostic_metadata { value.name = String::new(); }
     match &mut value.kind {
-        ir::TypeKind::Dyn { slots } => {
+        ir::TypeKind::Dyn { slots, .. } => {
             for at in 0usize..slots.len() {
                 let slot = &mut slots[at];
                 if !diagnostic_metadata { slot.name = String::new(); }
@@ -627,7 +608,7 @@ fn remap_type(value: &mut ir::Type, types: &[Option<usize>], diagnostic_metadata
                 slot.result = types[slot.result].unwrap();
             }
         }
-        ir::TypeKind::Function { params, result } => {
+        ir::TypeKind::Function { params, result, .. } => {
             for index in 0usize..params.len() { params[index] = types[params[index]].unwrap(); }
             *result = types[*result].unwrap();
         }

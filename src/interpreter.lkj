@@ -564,8 +564,7 @@ struct Interpreter<'a, H: Host> {
     flow: Vec<Option<Flow>>,
     texts: BTreeMap<(usize, Vec<u8>), Location>,
     images: BTreeMap<String, (usize, Vec<u8>, Location)>,
-    pure_targets: BTreeSet<usize>,
-    owned_dyn_witnesses: Vec<bool>,
+    authority_operations: Vec<Vec<String>>,
     site: Site,
     result: Option<Scalar>,
 }
@@ -2527,7 +2526,7 @@ impl<H: Host> Interpreter<'_, H> {
                 let declaration = self.program.dyn_witnesses.get(witness)
                     .ok_or_else(|| self.invalid("dynamic binding has an unknown witness"))?;
                 let payload = declaration.payload;
-                if declaration.interface != interface || !matches!(self.kind(interface)?, TypeKind::Dyn { .. }) {
+                if declaration.owned || declaration.interface != interface || !matches!(self.kind(interface)?, TypeKind::Dyn { .. }) {
                     return Err(self.invalid("dynamic binding witness belongs to another interface"));
                 }
                 let (source_ty, source_mutable) = self.reference_type(self.local(&frame, source)?.ty)?;
@@ -2584,7 +2583,6 @@ impl<H: Host> Interpreter<'_, H> {
                 reference.referent = signature;
                 reference.callable = Some(function);
                 self.callable_target(&reference)?;
-                self.pure_target(function)?;
                 self.put_local(&frame, dst, Value::Reference(reference))?;
             }
             Op::Invoke { dst, callee, args } => {
@@ -2823,8 +2821,7 @@ fn run_inner<'a, H: Host>(
         flow,
         texts: BTreeMap::new(),
         images: BTreeMap::new(),
-        pure_targets: BTreeSet::new(),
-        owned_dyn_witnesses: Vec::new(),
+        authority_operations: Vec::new(),
         site,
         result: None,
     };
@@ -3121,8 +3118,7 @@ pub(crate) fn assert_reference_reuse() {
         flow: Vec::new(),
         texts: BTreeMap::new(),
         images: BTreeMap::new(),
-        pure_targets: BTreeSet::new(),
-        owned_dyn_witnesses: Vec::new(),
+        authority_operations: Vec::new(),
         site: Site {
             function: 0,
             file: 0,

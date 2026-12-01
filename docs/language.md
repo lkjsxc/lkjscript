@@ -1013,9 +1013,13 @@ loan, including through aggregates. Objects may occupy local view aggregates,
 parameters and results, but cannot outlive their concrete payload or enter
 owned heap containers. Shared objects are Copy; exclusive objects are affine.
 
-This slice admits one nongeneric trait with `&self` or `&mut self`
-methods, no associated types, supertraits or generic methods, and no authority
-in its payload, method parameters/results or transitive method effects.
+The interface admits one nongeneric trait with `&self` or `&mut self`
+methods, no associated types, supertraits or generic methods. A method's
+`#[authority(...)]` declaration supplies its erased slot ceiling; an absent
+method declaration supplies the existing empty erased ceiling. Explicit
+capability arguments and capability-bearing payloads retain ordinary loans,
+ownership and returned-view checks. A borrowed view acquires no payload cleanup
+obligation.
 Rust-incompatible trait signatures report `E0038` at the `dyn` token.
 Supertraits, associated-type bindings, lifetime-generic methods, by-value
 receivers and `Self: Sized` method exclusions retain their specific refusals.
@@ -1035,10 +1039,14 @@ payload, and an exclusive method needs mutable access to the box. `&*owner` and
 The erased box moves like any other box. Its destruction runs the concrete
 payload's custom destructor and field cleanup before releasing the allocation.
 Explicit drop, scope exit, replacement and early return use the same cleanup.
-The payload contains no capabilities or views, and its entire cleanup closure
-must be capability-free. Any declared authority ceiling for a witness target
-or cleanup function must be empty. `Rc<dyn Trait>` and downcasting remain
-outside the supported forms.
+The payload cannot contain views. Its capabilities remain affine owners.
+A trait-level `#[drop_authority(file_close, file_write)]` bounds complete
+owning cleanup, including custom Drop and every structural field cleanup.
+An absent attribute means empty owning cleanup; it does not constrain static
+destruction of the concrete type. Methods and destruction have independent
+promises. Every owning witness is checked even when unused, and borrowing an
+owner does not charge its cleanup promise. `Rc<dyn Trait>` and downcasting
+remain outside the supported forms.
 
 ## Declared regions and closures
 
@@ -1674,19 +1682,58 @@ changing that body within its contract preserves the caller's host summary.
 The function's own body-derived set must fit its declaration. A generic declaration
 holds for each monomorphic instance in the program; refusal names that instance.
 
-Free and block functions and methods in inherent or trait implementations accept
-the attribute. Trait declarations/defaults, other items, fields, inner attributes
-and repeated authority attributes refuse. Selected `cfg_attr` payloads use the same
+Free and block functions, inherent and trait implementation methods, and trait
+required/default methods accept the attribute. Other items, fields, inner
+attributes and repeated authority attributes refuse. Selected `cfg_attr` payloads use the same
 rule. `E_AUTHORITY` locates an unknown name at its token, or an exceeded bound at its
 attribute, with the first forbidden operation and one finite call path. Independent
 units carry the bound in authenticated exported signatures and apply the same rule.
 A path may end at a callee's declared ceiling even when its body uses no host
-operation. Borrowed callables and dyn witnesses still require an empty host
-contract, so a target declaring a nonempty ceiling cannot enter those interfaces.
+operation. Trait-selected direct and generic calls consume the trait's declared
+promise, even if the concrete implementation declares a narrower one. Ordinary
+checked forwarding adapters preserve this selection after specialization. Raw
+implementation declarations remain separate facts. An implementation without
+its own declaration must still fit any trait promise; an absent static trait
+promise retains unbounded static behavior. Unused implementations/defaults and
+actual generic instances are checked. Rigid generic verification consumes a
+declared abstract trait promise and refuses an unknown abstract trait obligation
+under a bounded root; a trap stub is never evidence that that method is empty.
 `query --kind authority` reports `declared-bound` beside conservative
 `reachable-effects`. Bound presence and set are checked meaning; source position is
-metadata. A checked edit that exceeds any bound publishes no source. Trait-method
-contracts, dyn/callable ceilings and effect-polymorphic bounds remain separate work.
+metadata. A checked edit that exceeds any bound publishes no source or writer
+state. Module ceilings and effect-polymorphic bounds remain separate work.
+
+### Shared erased callable signatures
+
+A shared closure reference can be coerced when a borrowed callable type is
+expected:
+
+```rust
+#[authority(stdout_write)]
+fn consume(call: &fn[stdout_write](&mut Stdout) -> i64, out: &mut Stdout) -> i64 {
+    call(out)
+}
+```
+
+The operation list attaches to the function type. `&fn(Args) -> Result` and
+`&fn[](Args) -> Result` both promise no host operations; names canonicalize
+with the same vocabulary as function attributes. The target's effective contract
+must fit that promise even when the descriptor is never invoked. Calls charge
+the complete advertised set, so a smaller current target body does not narrow
+caller facts. Distinct erased contracts require exact type agreement; this
+slice introduces no erased-contract subtyping.
+
+The closure environment stays borrowed and must outlive every use. Only shared
+closures coerce; mutable/once environments and mutable erased references retain
+explicit refusals. Arguments are sized and results are owned, sized values
+without views. A function may return the borrowed descriptor under its ordinary
+input-derived loan contract. Generic `Fn`, `FnMut` and `FnOnce` uses remain
+monomorphized and retain their existing acceptance.
+
+Dyn slots follow the same effective-target subset rule. A `DynCall` consumes
+its selected method promise; `Box<dyn Trait>` cleanup consumes the separately
+declared drop promise. Both work from authenticated imported interfaces without
+requiring the producer's private bodies or a local set of concrete witnesses.
 
 ## Checked IR and execution
 

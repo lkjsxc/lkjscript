@@ -19,7 +19,7 @@ fn children(kind: &a::Type, pending: &mut Vec<usize>) {
             pending.push(*inner)
         }
         a::Type::Tuple(fields) | a::Type::Dyn(fields) => pending.extend_from_slice(fields),
-        a::Type::Function { params, result } => {
+        a::Type::Function { params, result, .. } => {
             pending.extend_from_slice(params);
             pending.push(*result);
         }

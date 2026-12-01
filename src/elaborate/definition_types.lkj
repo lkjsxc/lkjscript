@@ -32,6 +32,7 @@ enum Shape {
     Projection(a::DeclarationId, String, Variable, Vec<Variable>),
     Source(a::TypeId),
     Dyn(usize),
+    Function(Vec<Variable>, Variable, Vec<String>),
     Opaque(a::TypeId, Vec<String>, Vec<Variable>),
     Vec(Variable),
     Box(Variable),
@@ -50,6 +51,9 @@ impl Shape {
                 vec![*v]
             }
             Self::Array(element, length) => vec![*element, *length],
+            Self::Function(params, result, _) => {
+                let mut children = params.clone(); children.push(*result); children
+            }
             Self::Projection(_, _, receiver, arguments) => {
                 let mut children = vec![*receiver]; children.extend_from_slice(arguments); children
             }
@@ -349,6 +353,11 @@ impl DefinitionTypes {
                 }
                 Shape::Source(source) => compiler.resolve_if_known(source, substitutions)?,
                 Shape::Dyn(owner) => Some(compiler.dyn_interface(owner, span)?),
+                Shape::Function(params, _, authority) => {
+                    let result = values[params.len()];
+                    values.truncate(params.len());
+                    Some(compiler.borrowed_callable_type(values, result, authority, span)?)
+                }
                 Shape::Opaque(source, names, _) => {
                     let mut captured = BTreeMap::new();
                     for index in 0..names.len() { captured.insert(names[index].clone(), values[index]); }
@@ -367,6 +376,9 @@ impl DefinitionTypes {
                             "E_UNSUPPORTED",
                             "mutable str views are not implemented",
                         ));
+                    }
+                    if mutable && matches!(compiler.types[values[0]].kind, ir::TypeKind::Function { .. }) {
+                        return Err(err(span, "E_UNSUPPORTED", "borrowed callable references must be shared"));
                     }
                     Some(compiler.reference(values[0], mutable))
                 }
@@ -633,6 +645,11 @@ impl Infer<'_, '_> {
                 let declaration = &self.source.traits[owner];
                 format!("dyn {}", crate::names::qualified(&declaration.module, &declaration.name))
             }
+            Some(Shape::Function(params, result, authority)) => {
+                let mut names = Vec::new();
+                for parameter in params { names.push(self.display_variable(parameter)); }
+                super::semantic::callable_type_name(&names, &self.display_variable(result), &authority)
+            }
             Some(Shape::Vec(inner)) => format!("Vec<{}>", self.display_variable(inner)),
             Some(Shape::Box(inner)) => format!("Box<{}>", self.display_variable(inner)),
             Some(Shape::Ref(mutable, inner)) => format!(
@@ -804,6 +821,11 @@ impl Infer<'_, '_> {
                     true
                 }
                 (Some(Shape::Dyn(x)), Some(Shape::Dyn(y))) if x == y => true,
+                (Some(Shape::Function(xs, xr, xa)), Some(Shape::Function(ys, yr, ya)))
+                    if xs.len() == ys.len() && xa == ya => {
+                    for index in 0..xs.len() { pending.push((xs[index], ys[index])); }
+                    pending.push((*xr, *yr)); true
+                }
                 (Some(Shape::Constant(x)), Some(Shape::Constant(y))) if x == y => true,
                 (Some(Shape::ConstantRigid(x)), Some(Shape::ConstantRigid(y))) if x == y => true,
                 (Some(Shape::Constant(_) | Shape::ConstantRigid(_)), _)
@@ -989,6 +1011,21 @@ impl Infer<'_, '_> {
         }
     }
     fn coerce_referents(&mut self, mut from: Variable, to: Variable, span: a::Span) -> Result<()> {
+        if let Some(Shape::Function(params, result, _)) = self.shape(to) {
+            if matches!(self.shape(from), Some(Shape::Function(..))) { return self.unify(from, to, span); }
+            if let Some(Shape::Closure(expression, _)) = self.shape(from) {
+                let closure = self.definition.closures.get(&expression).unwrap().clone();
+                if closure.arguments.len() != params.len() {
+                    return Err(err(span, "E_TYPE", "borrowed callable parameter count differs"));
+                }
+                for index in 0..params.len() { self.unify(closure.arguments[index], params[index], span)?; }
+                self.unify(closure.result, result, span)?;
+                // Constrain only the signature. The concrete environment and
+                // its erased interface retain distinct definition identities.
+                return Ok(());
+            }
+            return Ok(()); // Construction checks the concrete shared closure.
+        }
         if matches!(self.shape(to), Some(Shape::Dyn(_))) {
             if matches!(self.shape(from), Some(Shape::Dyn(_))) { return self.unify(from, to, span); }
             // Construction checks the concrete implementation. Unsizing never

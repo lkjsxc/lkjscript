@@ -97,7 +97,7 @@ refuse_source contract_direct 3:1 stdout_write bounded native --inline-limit 64
 
 # Unknown operation names point to the identifier; structural attribute errors
 # use the same stable code and never silently discard a declared bound.
-for name in unknown duplicate trait_declaration misplaced malformed; do
+for name in unknown duplicate misplaced malformed; do
     status=0
     "$compiler" check "$fixtures/$name.lkj" --library-dir "$library" --no-store \
         > "$work/output" 2> "$work/error" || status=$?
@@ -109,6 +109,8 @@ for name in unknown duplicate trait_declaration misplaced malformed; do
     fi
     refusals=$((refusals + 1))
 done
+
+"$compiler" check "$fixtures/trait_declaration.lkj" --library-dir "$library" --no-store > "$work/output" 2> "$work/error" || fail 'trait declaration ceiling'
 
 # A small native harness calls the independent checker directly. Neither text
 # nor binary encoding is an admission proof, and imports must retain their

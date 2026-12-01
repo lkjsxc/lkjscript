@@ -91,6 +91,14 @@ can construct `CheckedUnit`.
 The stored interface contains exact normalized types, native layouts, Copy
 and ownership structure, destructor bindings, function parameter/result
 types, mutability, returned-view origin contracts and reachable authority.
+Callable types carry canonical host-operation sets; dyn types carry each method
+slot promise and a separate owning-cleanup promise. These sets participate in
+exact imported-type comparison and authenticated body identity. A consumer
+that receives an owning dyn value charges its type's cleanup promise even when
+no concrete witness is visible in that unit. Every owned witness in its defining
+unit must independently prove custom and structural cleanup containment.
+Static trait promise adapters retain separate identities from the narrower
+implementation; imported calls preserve the selected trait promise.
 It also binds the target ABI, defining-unit linkage identities and the
 dependency-interface closure. Type and function indices are remapped and
 compared structurally; equal names alone are insufficient.

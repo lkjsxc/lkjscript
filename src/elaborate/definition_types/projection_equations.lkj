@@ -26,6 +26,11 @@ impl Infer<'_, '_> {
             match (self.shape(left), self.shape(right)) {
                 (Some(Shape::Atom(left)), Some(Shape::Atom(right))) if left == right => {}
                 (Some(Shape::Dyn(left)), Some(Shape::Dyn(right))) if left == right => {}
+                (Some(Shape::Function(lp, lr, la)), Some(Shape::Function(rp, rr, ra))) => {
+                    if lp.len() != rp.len() || la != ra { return false; }
+                    for index in 0..lp.len() { pending.push((lp[index], rp[index])); }
+                    pending.push((lr, rr));
+                }
                 (Some(Shape::Projection(ld, lm, lr, la)), Some(Shape::Projection(rd, rm, rr, ra))) => {
                     if ld != rd || lm != rm || la.len() != ra.len() { return false; }
                     pending.push((lr, rr));
@@ -378,6 +383,11 @@ impl Infer<'_, '_> {
                     for index in 0..a.len() {
                         pending.push((a[index], b[index]));
                     }
+                }
+                (Some(Shape::Function(ap, ar, aa)), Some(Shape::Function(bp, br, ba)))
+                    if ap.len() == bp.len() && aa.as_slice() == ba.as_slice() => {
+                    for index in 0..ap.len() { pending.push((ap[index], bp[index])); }
+                    pending.push((ar, br));
                 }
                 (Some(Shape::Nominal(ad, a)), Some(Shape::Nominal(bd, b)))
                     if ad == bd && a.len() == b.len() =>

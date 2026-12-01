@@ -231,6 +231,8 @@ fn validate_selected(
             Ok(body) => {
                 compiler.functions[function] = body;
                 checked_roots.insert(function);
+                let promise = compiler.trait_authority_adapter(index, function)?;
+                checked_roots.insert(promise);
             }
             Err(problem) => problems.push(problem),
         }
@@ -260,10 +262,14 @@ fn validate_selected(
         }
     }
 
-    // A call uses a checked declaration's signature, or an identified declared
-    // trait/builtin contract. It does not recursively re-check a specialization
-    // of the callee. Each production definition has its own rigid root above;
-    // nongeneric free functions still go through the normal concrete pipeline.
+    // An explicit promise needs the actual effects of ordinary unbounded
+    // helpers. Abstract dispatch remains a declaration obligation, never proof
+    // that its trap placeholder is pure. Unbounded roots keep the existing
+    // declaration-only verifier path and every concrete instance is still checked.
+    expand_authority_dependencies(compiler, &mut checked_roots, &mut next_type, &mut problems)?;
+
+    // Calls through declared bounds use those promises; other source calls are
+    // independently checked concrete instances in the production pipeline.
     let mut declared = BTreeSet::<usize>::new();
     for function in compiler.instance_names.values() {
         declared.insert(*function);
@@ -284,6 +290,10 @@ fn validate_selected(
     for function in compiler.formats.helpers.values() { declared.insert(*function); }
     let callable_functions = compiler.assumed_callable_functions();
     let builtin_methods = compiler.validate_builtin_methods()?;
+    for (index, function) in compiler.functions.iter().enumerate() {
+        if super::authority_contracts::adapter(function) { checked_roots.insert(index); }
+    }
+    let mut unknown_authority = BTreeSet::<usize>::new();
     let contracts = compiler.contracts.as_ref().unwrap();
     for index in 0..compiler.functions.len() {
         let function = &mut compiler.functions[index];
@@ -333,6 +343,9 @@ fn validate_selected(
                 "verification call has no declaration or trait contract",
             ));
         }
+        if function.authority.is_none() && contracts.methods.contains_key(&index) {
+            unknown_authority.insert(index);
+        }
         function.body = vec![ir::Instruction {
             file: None,
             column: 1,
@@ -341,6 +354,9 @@ fn validate_selected(
             },
             line: 1,
         }];
+    }
+    if let Err(problem) = super::authority_contracts::check_abstract(compiler, &checked_roots, &unknown_authority) {
+        problems.push(problem);
     }
     if let Err(problem) = compiler.check_phantom_types() { problems.push(problem); }
     let mut refinement = compiler.closures.checked_functions.clone();
@@ -379,6 +395,94 @@ fn validate_selected(
         },
         problems,
     ))
+}
+
+fn expand_authority_dependencies(
+    compiler: &mut Compiler<'_>, checked: &mut BTreeSet<usize>, next_type: &mut usize,
+    problems: &mut Vec<a::Diagnostic>,
+) -> Result<()> {
+    // These bodies contribute temporary effect evidence. A use-specific
+    // specialization must not replace the source definition's dispatch/capture
+    // choices that the concrete elaborator later replays.
+    let source_methods = compiler.method_selections.clone();
+    let source_closures = compiler.closures.evidence.clone();
+    let mut pending = Vec::new();
+    let mut queued = BTreeSet::<usize>::new();
+    let mut scanned = 0usize;
+    let mut next = 0usize;
+    loop {
+        // Adapter bodies are complete at construction. In particular, a raw
+        // implementation with no written bound still has its trait obligation.
+        while scanned < compiler.functions.len() {
+            let function = &compiler.functions[scanned];
+            if super::authority_contracts::adapter(function) { checked.insert(scanned); }
+            if checked.contains(&scanned) && function.authority.is_some() && queued.insert(scanned) {
+                pending.push(scanned);
+            }
+            scanned += 1usize;
+        }
+        if next == pending.len() { break; }
+        let function = pending[next];
+        next += 1usize;
+        if !checked.contains(&function) && compiler.functions[function].body.is_empty() {
+            let abstract_call = compiler.contracts.as_ref().unwrap().methods.contains_key(&function);
+            if abstract_call { continue; }
+            let mut source: Option<super::PendingFunction> = None;
+            for (index, candidate) in &compiler.pending_functions {
+                if *index == function { source = Some(candidate.clone()); break; }
+            }
+            let Some(source) = source else { continue; };
+            let body = match source {
+                super::PendingFunction::Source(instance) => {
+                    if compiler.source.functions[instance.source].body.is_none() { continue; }
+                    let definition = &compiler.source.functions[instance.source];
+                    let generic_owner = match compiler.source.function_owner(a::FunctionId { index: instance.source }) {
+                        a::FunctionOwner::Implementation(owner) => compiler.source.impls[owner.index].generics
+                            .iter().any(|parameter: &a::GenericParam| -> bool { !parameter.lifetime }),
+                        a::FunctionOwner::Trait(_) => true,
+                        _ => false,
+                    };
+                    let generic = generic_owner || definition.generics.iter().any(|parameter: &a::GenericParam| -> bool { !parameter.lifetime });
+                    let abstract_arguments = instance.substitutions.values().any(|ty: &usize| -> bool { compiler.depends_on_rigid(*ty) });
+                    // Generic storage and unbounded helper effects remain actual
+                    // instance obligations. Their empty verifier layouts cannot
+                    // establish a universal effect-polymorphic proof.
+                    if generic && abstract_arguments { continue; }
+                    if generic {
+                        // Fully concrete helper instances use the same recorded
+                        // source dispatch choices as production elaboration.
+                        let contracts = compiler.contracts.take();
+                        let body = compiler.compile_function(function, &instance);
+                        compiler.contracts = contracts;
+                        body
+                    } else {
+                        let scope = compiler.contracts.as_ref().unwrap().active_scope;
+                        compiler.contracts.as_mut().unwrap().active_scope = instance.source;
+                        compiler.assume_input_type_outlives(instance.source, &instance.substitutions);
+                        let body = compiler.compile_function(function, &instance);
+                        compiler.contracts.as_mut().unwrap().active_scope = scope;
+                        body
+                    }
+                }
+                super::PendingFunction::Derived(instance) => compiler.compile_derived(function, &instance),
+            };
+            match body {
+                Ok(body) => { compiler.functions[function] = body; checked.insert(function); }
+                Err(problem) => { problems.push(problem); continue; }
+            }
+        }
+        if !compiler.functions[function].body.is_empty() { checked.insert(function); }
+        while *next_type < compiler.types.len() {
+            compiler.register_drop(*next_type)?;
+            *next_type += 1usize;
+        }
+        for called in super::authority_contracts::verification_calls(compiler, function) {
+            if compiler.functions[called].authority.is_none() && queued.insert(called) { pending.push(called); }
+        }
+    }
+    compiler.method_selections = source_methods;
+    compiler.closures.evidence = source_closures;
+    Ok(())
 }
 
 impl Compiler<'_> {
@@ -1789,7 +1893,7 @@ impl super::Builder<'_, '_> {
         }
         let called = self
             .compiler
-            .instantiate(index, substitutions.clone())
+            .instantiate_call(index, substitutions.clone())
             .map_err(|problem| super::at_use_site(problem, span))?;
         self.compiler.record_static_contract(called, index, substitutions, None);
         let result = self.compiler.functions[called].result;

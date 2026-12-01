@@ -24,32 +24,9 @@ impl<H: Host> Interpreter<'_, H> {
         Ok(())
     }
     fn dyn_payload(&self, first: usize) -> Result<(), RunError> {
-        self.dyn_sized(first)?;
-        let mut pending = vec![first];
-        let mut seen: BTreeSet<usize> = BTreeSet::new();
-        while let Some(ty) = pending.pop() {
-            if !seen.insert(ty) { continue; }
-            match self.kind(ty)? {
-                TypeKind::Unit | TypeKind::Bool | TypeKind::Char | TypeKind::Int { .. }
-                | TypeKind::F32 | TypeKind::F64 | TypeKind::Str => {}
-                // A nested borrowed interface is a data boundary. Its slots
-                // are validated globally, not traversed as owned payload fields.
-                TypeKind::Dyn { .. } => {}
-                TypeKind::Ref { inner, .. } | TypeKind::Slice { inner, .. } | TypeKind::Array { inner, .. }
-                | TypeKind::Vec { inner } | TypeKind::Box { inner }
-                | TypeKind::Cell { inner } | TypeKind::RefCell { inner } => pending.push(*inner),
-                TypeKind::Guard { reference, .. } => {
-                    self.guard_types(ty)?;
-                    pending.push(*reference);
-                }
-                TypeKind::Struct { fields, .. } => { for field in fields { pending.push(field.ty); } }
-                TypeKind::Enum { variants, .. } => {
-                    for variant in variants { for field in &variant.fields { pending.push(field.ty); } }
-                }
-                _ => return Err(self.invalid("dynamic payload contains authority or an erased callable")),
-            }
-        }
-        Ok(())
+        // Capabilities remain explicit fields/arguments. Ordinary value,
+        // ownership and returned-origin validation govern their access.
+        self.dyn_sized(first)
     }
     fn dyn_leaves(&self, first: usize) -> Result<Vec<(Vec<Projection>, bool)>, RunError> {
         let mut result: Vec<(Vec<Projection>, bool)> = Vec::new();
@@ -236,7 +213,7 @@ impl<H: Host> Interpreter<'_, H> {
     }
     pub(super) fn validate_dyn_objects(&mut self) -> Result<(), RunError> {
         for (interface, ty) in self.program.types.iter().enumerate() {
-            if let TypeKind::Dyn { slots } = &ty.kind {
+            if let TypeKind::Dyn { slots, .. } = &ty.kind {
                 let mut names: BTreeSet<String> = BTreeSet::new();
                 for slot in slots {
                     if slot.name.is_empty() || !names.insert(slot.name.clone()) {
@@ -248,9 +225,8 @@ impl<H: Host> Interpreter<'_, H> {
                 }
             }
         }
-        let mut targets: BTreeSet<usize> = BTreeSet::new();
         for witness in &self.program.dyn_witnesses {
-            let TypeKind::Dyn { slots } = self.kind(witness.interface)? else {
+            let TypeKind::Dyn { slots, .. } = self.kind(witness.interface)? else {
                 return Err(self.invalid("dynamic witness does not name an interface"));
             };
             self.dyn_payload(witness.payload)?;
@@ -269,7 +245,6 @@ impl<H: Host> Interpreter<'_, H> {
                     || self.reference_type(function.locals[0].ty)? != (witness.payload, true) {
                     return Err(self.invalid("dynamic witness drop signature differs"));
                 }
-                targets.insert(drop);
             }
             for (index, slot) in slots.iter().enumerate() {
                 let target = witness.methods[index];
@@ -291,28 +266,24 @@ impl<H: Host> Interpreter<'_, H> {
                 if !self.dyn_contract_matches(&expected, &actual) {
                     return Err(self.invalid("dynamic witness returned origins exceed its interface"));
                 }
-                targets.insert(target);
             }
         }
-        if self.program.dyn_witnesses.is_empty() { return Ok(()); }
-        let mut owned = vec![false; self.program.dyn_witnesses.len()];
-        for function in &self.program.functions {
-            for instruction in &function.body {
-                if let Op::DynBind { dst, witness, .. } = instruction.op {
-                    if let Some(local) = function.locals.get(dst) {
-                        if matches!(self.kind(local.ty)?, TypeKind::Box { .. }) {
-                            if let Some(owned) = owned.get_mut(witness) { *owned = true; }
-                        }
+        self.validate_authority()?;
+        for witness in &self.program.dyn_witnesses {
+            let TypeKind::Dyn { slots, drop_authority } = self.kind(witness.interface)? else { unreachable!() };
+            for (index, slot) in slots.iter().enumerate() {
+                self.target_authority(witness.methods[index], &slot.authority)?;
+            }
+            if witness.owned {
+                let mut operations = BTreeSet::new();
+                let mut calls = BTreeSet::new();
+                self.authority_cleanup(witness.payload, &mut operations, &mut calls)?;
+                for operation in operations {
+                    if !drop_authority.contains(&operation) {
+                        return Err(self.invalid("dynamic payload cleanup exceeds its drop authority"));
                     }
                 }
-            }
-        }
-        self.owned_dyn_witnesses = owned;
-        for target in targets { self.pure_target(target)?; }
-        for index in 0usize..self.program.dyn_witnesses.len() {
-            if self.owned_dyn_witnesses[index] {
-                let payload = self.program.dyn_witnesses[index].payload;
-                self.pure_closure(None, Some(payload))?;
+                for target in calls { self.target_authority(target, drop_authority)?; }
             }
         }
         Ok(())
@@ -320,7 +291,7 @@ impl<H: Host> Interpreter<'_, H> {
     pub(super) fn dyn_box(&self, interface: usize, child: Location, index: usize) -> Result<(), RunError> {
         let witness = self.program.dyn_witnesses.get(index)
             .ok_or_else(|| self.invalid("dynamic binding has an unknown witness"))?;
-        if witness.interface != interface || !matches!(self.kind(interface)?, TypeKind::Dyn { .. })
+        if !witness.owned || witness.interface != interface || !matches!(self.kind(interface)?, TypeKind::Dyn { .. })
             || self.cell(child)?.ty != witness.payload {
             return Err(self.invalid("dynamic box differs from witness payload or interface"));
         }
@@ -356,7 +327,7 @@ impl<H: Host> Interpreter<'_, H> {
     }
     pub(super) fn dyn_target(&self, reference: &Reference, slot: usize) -> Result<usize, RunError> {
         let witness = &self.program.dyn_witnesses[self.dyn_reference(reference)?];
-        let TypeKind::Dyn { slots } = self.kind(witness.interface)? else { unreachable!() };
+        let TypeKind::Dyn { slots, .. } = self.kind(witness.interface)? else { unreachable!() };
         let declaration = slots.get(slot).ok_or_else(|| self.invalid("dynamic invocation slot is absent"))?;
         if declaration.mutable != reference.mutable { return Err(self.invalid("dynamic invocation receiver mode differs")); }
         witness.methods.get(slot).copied().ok_or_else(|| self.invalid("dynamic invocation witness slot is absent"))

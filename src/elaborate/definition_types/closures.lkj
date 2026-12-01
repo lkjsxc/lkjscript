@@ -175,6 +175,7 @@ impl Infer<'_, '_> {
                 let closure = self.definition.closures.get(&expression).unwrap();
                 Some((closure.arguments.clone(), closure.result))
             }
+            Shape::Function(params, result, _) if produced => Some((params, result)),
             Shape::Rigid(name) => self.callable_parameters.get(&name).cloned(),
             Shape::Opaque(ty, names, values) => {
                 let environment = self.opaque_environment(ty, &names, &values)?;

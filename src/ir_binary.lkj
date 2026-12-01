@@ -17,6 +17,9 @@ fn bytes(out: &mut Vec<u8>, value: &[u8]) {
     word(out, value.len()); out.extend_from_slice(value);
 }
 fn text(out: &mut Vec<u8>, value: &str) { bytes(out, value.as_bytes()); }
+fn strings(out: &mut Vec<u8>, values: &[String]) {
+    word(out, values.len()); for value in values { text(out, value); }
+}
 fn indices(out: &mut Vec<u8>, values: &[usize]) {
     word(out, values.len()); for value in values { word(out, *value); }
 }
@@ -60,12 +63,14 @@ fn ty(out: &mut Vec<u8>, value: &ir::Type) {
         ir::TypeKind::Cell { inner } => { out.push(44); word(out, *inner); }
         ir::TypeKind::RefCell { inner } => { out.push(45); word(out, *inner); }
         ir::TypeKind::Guard { reference, mutable } => { out.push(46); word(out, *reference); boolean(out, *mutable); }
-        ir::TypeKind::Function { params, result } => { out.push(41); indices(out, params); word(out, *result); }
-        ir::TypeKind::Dyn { slots } => {
-            out.push(43); word(out, slots.len());
+        ir::TypeKind::Function { params, result, authority } => {
+            out.push(41); indices(out, params); word(out, *result); strings(out, authority);
+        }
+        ir::TypeKind::Dyn { slots, drop_authority } => {
+            out.push(43); strings(out, drop_authority); word(out, slots.len());
             for slot in slots {
                 text(out, &slot.name); boolean(out, slot.mutable); indices(out, &slot.params);
-                word(out, slot.result); returns(out, &slot.return_source);
+                word(out, slot.result); returns(out, &slot.return_source); strings(out, &slot.authority);
             }
         }
         ir::TypeKind::Str => out.push(12),
@@ -190,7 +195,7 @@ pub fn write_function(value: &ir::Function) -> Vec<u8> {
     function(&mut out, value); out
 }
 pub fn write(program: &ir::Program) -> Vec<u8> {
-    let mut out = b"LKJIRB04"[..].to_vec();
+    let mut out = b"LKJIRB05"[..].to_vec();
     word(&mut out, program.sources.len());
     for source in &program.sources { text(&mut out, source); }
     word(&mut out, program.types.len());
@@ -201,7 +206,7 @@ pub fn write(program: &ir::Program) -> Vec<u8> {
     for (ty, function) in &program.destructors { word(&mut out, *ty); word(&mut out, *function); }
     word(&mut out, program.dyn_witnesses.len());
     for witness in &program.dyn_witnesses {
-        word(&mut out, witness.interface); word(&mut out, witness.payload);
+        word(&mut out, witness.interface); word(&mut out, witness.payload); boolean(&mut out, witness.owned);
         indices(&mut out, &witness.methods);
         match witness.drop { None => out.push(0), Some(function) => { out.push(1); word(&mut out, function); } }
     }
@@ -252,6 +257,10 @@ impl<'a> Reader<'a> {
         self.at += count; Some(value)
     }
     fn text(&mut self) -> Option<String> { String::from_utf8(self.bytes()?).ok() }
+    fn strings(&mut self) -> Option<Vec<String>> {
+        let count = self.count(1)?; let mut result = Vec::new();
+        for _ in 0..count { result.push(self.text()?); } Some(result)
+    }
     fn indices(&mut self) -> Option<Vec<usize>> {
         let count = self.count(1)?; let mut result = Vec::new();
         for _ in 0..count { result.push(self.word()?); } Some(result)
@@ -300,14 +309,15 @@ impl<'a> Reader<'a> {
             44 => ir::TypeKind::Cell { inner: self.word()? },
             45 => ir::TypeKind::RefCell { inner: self.word()? },
             46 => ir::TypeKind::Guard { reference: self.word()?, mutable: self.boolean()? },
-            41 => ir::TypeKind::Function { params: self.indices()?, result: self.word()? },
+            41 => ir::TypeKind::Function { params: self.indices()?, result: self.word()?, authority: self.strings()? },
             43 => {
-                let count = self.count(5)?; let mut slots = Vec::new();
+                let drop_authority = self.strings()?;
+                let count = self.count(6)?; let mut slots = Vec::new();
                 for _ in 0..count {
                     slots.push(ir::DynSlot { name: self.text()?, mutable: self.boolean()?,
-                        params: self.indices()?, result: self.word()?, return_source: self.returns()? });
+                        params: self.indices()?, result: self.word()?, return_source: self.returns()?, authority: self.strings()? });
                 }
-                ir::TypeKind::Dyn { slots }
+                ir::TypeKind::Dyn { slots, drop_authority }
             }
             12 => ir::TypeKind::Str,
             13 => ir::TypeKind::World,
@@ -447,7 +457,7 @@ pub fn read_function(data: &[u8]) -> Option<ir::Function> {
     if input.done() { Some(function) } else { None }
 }
 pub fn read(data: &[u8]) -> Option<ir::Program> {
-    if !data.starts_with(b"LKJIRB04") { return None; }
+    if !data.starts_with(b"LKJIRB05") { return None; }
     let mut input = Reader::new(&data[8..]);
     let count = input.count(1)?; let mut sources = Vec::new();
     for _ in 0..count { sources.push(input.text()?); }
@@ -457,11 +467,11 @@ pub fn read(data: &[u8]) -> Option<ir::Program> {
     for _ in 0..count { functions.push(input.function()?); }
     let count = input.count(2)?; let mut destructors = Vec::new();
     for _ in 0..count { destructors.push((input.word()?, input.word()?)); }
-    let count = input.count(4)?; let mut dyn_witnesses = Vec::new();
+    let count = input.count(5)?; let mut dyn_witnesses = Vec::new();
     for _ in 0..count {
-        let interface = input.word()?; let payload = input.word()?; let methods = input.indices()?;
+        let interface = input.word()?; let payload = input.word()?; let owned = input.boolean()?; let methods = input.indices()?;
         let drop = match input.byte()? { 0 => None, 1 => Some(input.word()?), _ => return None };
-        dyn_witnesses.push(ir::DynWitness { interface, payload, methods, drop });
+        dyn_witnesses.push(ir::DynWitness { owned, interface, payload, methods, drop });
     }
     if input.done() { Some(ir::Program { sources, types, functions, destructors, dyn_witnesses }) } else { None }
 }

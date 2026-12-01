@@ -91,6 +91,7 @@ pub enum Type {
     Function {
         params: Vec<TypeId>,
         result: TypeId,
+        authority: Vec<String>,
     },
     Never,
 }
@@ -256,6 +257,8 @@ pub struct AssociatedConstant {
 
 #[derive(Clone, PartialEq, Eq)]
 pub struct Trait {
+    /// Owning dyn cleanup promise; static concrete destruction is unchanged.
+    pub drop_authority: Vec<String>,
     pub name: String,
     pub module: String,
     pub generics: Vec<GenericParam>,

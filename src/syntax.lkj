@@ -916,6 +916,7 @@ enum TypeFrame {
         span: Span,
         params: Vec<TypeId>,
         path: Option<Path>,
+        authority: Vec<String>,
     },
     Path {
         span: Span,
@@ -933,7 +934,7 @@ enum TypeFrame {
 
 enum TypeListKind {
     Tuple,
-    Function,
+    Function(Vec<String>),
     Callable(Path),
 }
 
@@ -1768,7 +1769,10 @@ impl Parser {
     fn no_authority(&self, attrs: &[Attribute]) -> Result<(), Diagnostic> {
         for attribute in attrs {
             if attribute.name == "authority" {
-                return Err(Diagnostic::new(attribute.span, "E_AUTHORITY", "authority requires a function or implementation method"));
+                return Err(Diagnostic::new(attribute.span, "E_AUTHORITY", "authority requires a function or method"));
+            }
+            if attribute.name == "drop_authority" {
+                return Err(Diagnostic::new(attribute.span, "E_AUTHORITY", "drop_authority requires a trait declaration"));
             }
         }
         Ok(())
@@ -1776,7 +1780,7 @@ impl Parser {
     fn admit_attribute(&self, input: &AttributeInput, crate_header: bool) -> Result<(), Diagnostic> {
         let name = input.attribute.name.as_str();
         let span = input.diagnostic;
-        if name == "authority" {
+        if name == "authority" || name == "drop_authority" {
             let Some((start, end)) = input.arguments.filter(|_| input.parentheses) else {
                 return Err(Diagnostic::new(span, "E_AUTHORITY", "authority requires a parenthesized operation set"));
             };
@@ -1898,7 +1902,7 @@ impl Parser {
                     continue;
                 }
                 if inner {
-                    if input.attribute.name == "authority" {
+                    if input.attribute.name == "authority" || input.attribute.name == "drop_authority" {
                         return Err(Diagnostic::new(extent, "E_AUTHORITY", "authority requires an outer function attribute"));
                     }
                     if input.attribute.name == "cfg" {
@@ -2263,7 +2267,13 @@ impl Parser {
 
     fn item(&mut self, attrs: Vec<Attribute>, public: Visibility, start: Span) -> Result<Item, Diagnostic> {
         if !self.is("fn") && !(self.is("const") && self.tokens[self.at + 1usize].text == "fn") {
-            self.no_authority(&attrs)?;
+            if self.is("trait") {
+                for attribute in &attrs {
+                    if attribute.name == "authority" {
+                        return Err(Diagnostic::new(attribute.span, "E_AUTHORITY", "authority belongs on trait methods; use drop_authority for owning dyn cleanup"));
+                    }
+                }
+            } else { self.no_authority(&attrs)?; }
         }
         if self.declaration_probe && self.is("unsafe")
             && self.tokens.get(self.at + 1usize).is_some_and(|token|
@@ -2289,7 +2299,7 @@ impl Parser {
             return Ok(Item::Enum(self.enumeration(attrs, public)?));
         }
         if self.is("trait") {
-            return Ok(Item::Trait(self.trait_item(public)?));
+            return Ok(Item::Trait(self.trait_item(attrs, public)?));
         }
         if self.is("impl") {
             return Ok(Item::Impl(self.impl_item(&attrs)?));
@@ -2720,6 +2730,7 @@ impl Parser {
         params: Vec<TypeId>,
         path: Option<Path>,
         result: TypeId,
+        authority: Vec<String>,
     ) -> TypeId {
         match path {
             Some(mut path) => {
@@ -2727,7 +2738,7 @@ impl Parser {
                 path.args = vec![tuple, result];
                 self.add_finished_type(Type::Path(path), span)
             }
-            None => self.add_finished_type(Type::Function { params, result }, span),
+            None => self.add_finished_type(Type::Function { params, result, authority }, span),
         }
     }
 
@@ -2808,13 +2819,29 @@ impl Parser {
                             kind: TypeListKind::Tuple,
                         });
                     } else if self.take("fn") {
+                        let mut names = BTreeSet::new();
+                        if self.take("[") {
+                            while !self.is("]") {
+                                let token = self.token().clone();
+                                let name = identifier_name(&token.text);
+                                if token.kind != TokenKind::Ident || !crate::ir::authority_operation(name) {
+                                    return Err(Diagnostic::new(token.span, "E_AUTHORITY", &format!("unknown authority operation {name}")));
+                                }
+                                names.insert(name.to_string());
+                                self.at += 1usize;
+                                if !self.take(",") { break; }
+                            }
+                            self.expect("]")?;
+                        }
+                        let mut authority = Vec::new();
+                        for name in names { authority.push(name); }
                         self.expect("(")?;
                         frames.push(TypeFrame::List {
                             span,
                             items: Vec::new(),
                             comma: false,
                             pending: false,
-                            kind: TypeListKind::Function,
+                            kind: TypeListKind::Function(authority),
                         });
                     } else {
                         if self.is("dyn") || self.is("*") || self.is("for") {
@@ -2960,7 +2987,7 @@ impl Parser {
                         frames.push(TypeFrame::Parse);
                         continue;
                     }
-                    let path = match kind {
+                    let (path, authority) = match kind {
                         TypeListKind::Tuple => {
                             value = if items.len() == 1 && !comma {
                                 items[0]
@@ -2969,22 +2996,23 @@ impl Parser {
                             };
                             continue;
                         }
-                        TypeListKind::Function => None,
-                        TypeListKind::Callable(path) => Some(path),
+                        TypeListKind::Function(authority) => (None, authority),
+                        TypeListKind::Callable(path) => (Some(path), Vec::new()),
                     };
                     if self.take("->") {
                         frames.push(TypeFrame::FunctionResult {
                             span,
                             params: items,
                             path,
+                            authority,
                         });
                         frames.push(TypeFrame::Parse);
                     } else {
-                        value = self.callable_type(span, items, path, 1);
+                        value = self.callable_type(span, items, path, 1, authority);
                     }
                 }
-                TypeFrame::FunctionResult { span, params, path } => {
-                    value = self.callable_type(span, params, path, value);
+                TypeFrame::FunctionResult { span, params, path, authority } => {
+                    value = self.callable_type(span, params, path, value, authority);
                 }
                 TypeFrame::Path {
                     span,
@@ -3168,6 +3196,9 @@ impl Parser {
     fn function(&mut self, attrs: Vec<Attribute>, public: Visibility, require_body: bool) -> Result<usize, Diagnostic> {
         let mut bounded = false;
         for attribute in &attrs {
+            if attribute.name == "drop_authority" {
+                return Err(Diagnostic::new(attribute.span, "E_AUTHORITY", "drop_authority requires a trait declaration"));
+            }
             if attribute.name == "authority" {
                 if bounded { return Err(Diagnostic::new(attribute.span, "E_AUTHORITY", "repeated authority attribute")); }
                 bounded = true;
@@ -3299,7 +3330,7 @@ impl Parser {
         while !self.is(end) {
             let span = self.token().span;
             for attr in self.attrs(false)? {
-                if attr.name == "authority" {
+                if attr.name == "authority" || attr.name == "drop_authority" {
                     return Err(Diagnostic::new(attr.span, "E_AUTHORITY", "authority requires a function or implementation method"));
                 }
                 if attr.name == "cfg" {
@@ -3389,7 +3420,7 @@ impl Parser {
         while !self.is("}") {
             let start = self.token().span;
             for attr in self.attrs(false)? {
-                if attr.name == "authority" {
+                if attr.name == "authority" || attr.name == "drop_authority" {
                     return Err(Diagnostic::new(attr.span, "E_AUTHORITY", "authority requires a function or implementation method"));
                 }
                 if attr.name == "cfg" {
@@ -3489,7 +3520,9 @@ impl Parser {
             self.skip_disabled()?;
             return Ok(());
         }
-        self.no_authority(&attrs)?;
+        if !self.is("fn") && !(self.is("const") && self.tokens[self.at + 1].text == "fn") {
+            self.no_authority(&attrs)?;
+        }
         if self.is("fn") || (self.is("const") && self.tokens[self.at + 1].text == "fn")
             || self.declaration_probe && self.declaration_probe_function() {
             methods.push(self.function(attrs, Visibility::Private, false)?);
@@ -3513,7 +3546,18 @@ impl Parser {
         }
         Ok(())
     }
-    fn trait_item(&mut self, public: Visibility) -> Result<usize, Diagnostic> {
+    fn trait_item(&mut self, attrs: Vec<Attribute>, public: Visibility) -> Result<usize, Diagnostic> {
+        let mut drop_authority = Vec::new();
+        let mut bounded = false;
+        for attribute in &attrs {
+            if attribute.name == "drop_authority" {
+                if bounded { return Err(Diagnostic::new(attribute.span, "E_AUTHORITY", "repeated drop_authority attribute")); }
+                bounded = true;
+                let mut names = BTreeSet::new();
+                for name in &attribute.args { names.insert(name.clone()); }
+                for name in names { drop_authority.push(name); }
+            }
+        }
         let span = self.token().span;
         self.expect("trait")?;
         let name = self.ident()?;
@@ -3544,6 +3588,7 @@ impl Parser {
         }
         let id = self.program.traits.len();
         self.program.traits.push(Trait {
+            drop_authority,
             name,
             module: self.module.clone(),
             generics,

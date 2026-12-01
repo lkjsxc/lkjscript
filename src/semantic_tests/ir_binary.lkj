@@ -29,7 +29,9 @@ fn rich() -> ir::Program {
         ir::TypeKind::Image, ir::TypeKind::Channel, ir::TypeKind::Worker, ir::TypeKind::ReadRegion, ir::TypeKind::F32,
         ir::TypeKind::Cell { inner: 3 }, ir::TypeKind::RefCell { inner: 4 },
         ir::TypeKind::Guard { reference: 8, mutable: false }, ir::TypeKind::Guard { reference: 8, mutable: true },
-        ir::TypeKind::Dyn { slots: vec![ir::DynSlot {
+        ir::TypeKind::Function { params: vec![4], result: 4, authority: vec!["stdout_write".to_string()] },
+        ir::TypeKind::Dyn { drop_authority: vec!["file_close".to_string()], slots: vec![ir::DynSlot {
+            authority: vec!["file_read".to_string()],
             name: "read".to_string(), mutable: false, params: vec![4], result: 4, return_source: None,
         }] },
     ];
@@ -118,6 +120,7 @@ fn rich() -> ir::Program {
         });
     }
     let dyn_witnesses = vec![ir::DynWitness {
+        owned: true,
         interface, payload: 6, methods: vec![0], drop: Some(1),
     }];
     ir::Program { sources: vec!["root.lkj".to_string(), "control\n:雪.lkj".to_string()],
@@ -165,7 +168,7 @@ fn malformed_data_and_canonical_encoding() {
         vec![255u8, 255, 255, 255, 255, 255, 255, 255, 255, 129, 0],
         vec![255u8, 255, 255, 255, 255, 255, 255, 255, 255, 1],
     ] {
-        let mut hostile = b"LKJIRB04"[..].to_vec(); hostile.extend_from_slice(&tail);
+        let mut hostile = b"LKJIRB05"[..].to_vec(); hostile.extend_from_slice(&tail);
         assert!(ir_binary::read(&hostile).is_none());
     }
     let function = empty_function();

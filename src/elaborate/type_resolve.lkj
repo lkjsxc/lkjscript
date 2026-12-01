@@ -59,6 +59,7 @@ enum Work {
         fields: usize,
         span: a::Span,
     },
+    Function { params: usize, authority: Vec<String>, span: a::Span },
     Struct {
         id: usize,
         source: usize,
@@ -108,6 +109,17 @@ impl Resolution {
 }
 
 impl Compiler<'_> {
+    pub(super) fn borrowed_callable_type(
+        &mut self, params: Vec<usize>, result: usize, authority: Vec<String>, span: a::Span,
+    ) -> Result<usize> {
+        for parameter in &params { self.require_source_sized(*parameter, span)?; }
+        self.require_source_sized(result, span)?;
+        if self.has_view(result) {
+            return Err(err(span, "E_TYPE", "borrowed callable requires sized parameters and an owned result"));
+        }
+        Ok(self.intern(String::new(), ir::TypeKind::Function { params, result, authority }))
+    }
+
     // Inference and witness replay already know every nominal argument. These
     // are not written omissions and must never pick a declaration's defaults.
     pub(super) fn nominal_type(&mut self, declaration: a::DeclarationId,
@@ -236,12 +248,14 @@ impl Compiler<'_> {
                                 });
                             }
                         }
-                        a::Type::Function { .. } => {
-                            return Err(err(
-                                node.span,
-                                "E_UNSUPPORTED",
-                                "function pointer types are not implemented",
-                            ));
+                        a::Type::Function { params, result, authority } => {
+                            work.pending.push(Work::Function { params: params.len(), authority: authority.clone(), span: node.span });
+                            work.pending.push(Work::Source { id: *result, environment });
+                            let mut index = params.len();
+                            while index != 0usize {
+                                index -= 1usize;
+                                work.pending.push(Work::Source { id: params[index], environment });
+                            }
                         }
                         a::Type::Never => work.values.push(ir::UNIT),
                     }
@@ -375,6 +389,9 @@ impl Compiler<'_> {
                             "mutable str views are not implemented",
                         ));
                     }
+                    if mutable && matches!(self.types[inner].kind, ir::TypeKind::Function { .. }) {
+                        return Err(err(span, "E_UNSUPPORTED", "borrowed callable references must be shared"));
+                    }
                     work.values.push(self.reference(inner, mutable));
                 }
                 Work::Slice { span } => {
@@ -413,6 +430,12 @@ impl Compiler<'_> {
                     let copy = fields.iter().all(|field| is_copy(&self.types, field.ty));
                     let id = self.intern(String::new(), ir::TypeKind::Struct { fields, copy });
                     work.values.push(id);
+                }
+                Work::Function { params, authority, span } => {
+                    let result = work.values.pop().expect("callable result");
+                    let parameters = work.take_values(params);
+                    let ty = self.borrowed_callable_type(parameters, result, authority, span)?;
+                    work.values.push(ty);
                 }
                 Work::Struct {
                     id,

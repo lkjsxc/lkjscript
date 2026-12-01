@@ -135,7 +135,7 @@ fn survey_ty(inspector: &Inspector<'_>, facts: &mut Facts, index: usize, plan: &
                 }
             }
         }
-        a::Type::Function { params, result } => {
+        a::Type::Function { params, result, .. } => {
             survey_boundary(inspector, facts, node.span, contract, "nominal, generic or callable type inputs");
             for parameter in params { survey_ty(inspector, facts, *parameter, plan, contract); }
             survey_ty(inspector, facts, *result, plan, contract);

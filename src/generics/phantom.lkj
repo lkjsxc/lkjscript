@@ -55,7 +55,7 @@ pub(super) fn validate(source: &Program) -> Result<(), Diagnostic> {
                 }
                 Type::Tuple(fields) => pending.extend_from_slice(fields),
                 Type::Slice(inner) | Type::Array { inner, .. } => pending.push(*inner),
-                Type::Function { params, result } => {
+                Type::Function { params, result, .. } => {
                     pending.extend_from_slice(params); pending.push(*result);
                 }
                 Type::Dyn(_) => return Err(Diagnostic::new(syntax.span, "E_UNSUPPORTED", "PhantomData of dyn interfaces is not implemented yet")),

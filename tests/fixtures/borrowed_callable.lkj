@@ -86,16 +86,16 @@ fn malformed(out: &mut Stdout) -> usize {
     changed.functions[0].locals[1].ty = ir::U64;
     count += refused(changed, "E_TYPE", true, out);
     let mut changed = input();
-    changed.types[10].kind = TypeKind::Function { params: vec![ir::I64; 6], result: 9 };
+    changed.types[10].kind = TypeKind::Function { authority: Vec::new(), params: vec![ir::I64; 6], result: 9 };
     count += refused(changed, "E_TYPE", true, out);
     let mut changed = input();
     changed.types[11].kind = TypeKind::Ref { inner: 10, mutable: true };
     count += refused(changed, "E_UNSUPPORTED", true, out);
     let mut changed = input();
-    changed.types[10].kind = TypeKind::Function { params: vec![ir::I64; 7], result: 8 };
+    changed.types[10].kind = TypeKind::Function { authority: Vec::new(), params: vec![ir::I64; 7], result: 8 };
     count += refused(changed, "E_TYPE", true, out);
     let mut changed = input();
-    changed.types[10].kind = TypeKind::Function { params: vec![10usize], result: 9 };
+    changed.types[10].kind = TypeKind::Function { authority: Vec::new(), params: vec![10usize], result: 9 };
     count += refused(changed, "E_TYPE", true, out);
     let mut changed = input();
     changed.functions[1].locals.push(local("owned_callable", 10));
@@ -166,7 +166,7 @@ fn effect_program(transitive: bool) -> ir::Program {
     let mut program = input();
     let file = program.types.len();
     program.types.push(ir::Type { name: "File".to_string(), kind: TypeKind::File });
-    program.types[10].kind = TypeKind::Function { params: vec![file], result: ir::UNIT };
+    program.types[10].kind = TypeKind::Function { authority: Vec::new(), params: vec![file], result: ir::UNIT };
     let operations = if transitive {
         vec![Op::Drop { place: Place::local(0) }, Op::Call { dst: 2, function: 2, args: vec![1usize] }, Op::Return { src: 2 }]
     } else {
@@ -213,7 +213,7 @@ fn custom_destructor_effect(transitive: bool, out: &mut Stdout) -> usize {
             ir::Variant { name: "Err".to_string(), fields: vec![ir::Field { name: "error".to_string(), ty: ir::I64 }] },
         ], copy: true,
     } });
-    program.types[10].kind = TypeKind::Function { params: vec![owner], result: ir::UNIT };
+    program.types[10].kind = TypeKind::Function { authority: Vec::new(), params: vec![owner], result: ir::UNIT };
     program.functions[0].locals[1] = local("marker", owner);
     let field = Place { local: 0, projections: vec![Projection::Deref, Projection::Field(0)] };
     if transitive {

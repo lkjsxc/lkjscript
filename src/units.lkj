@@ -472,6 +472,19 @@ fn function_identity(program: &ast::Program, index: usize) -> String {
     }
 }
 fn function_name(source: &ast::Program, program: &ir::Program, raw: &str, free: &BTreeMap<String, usize>) -> String {
+    if raw.starts_with("$trait-authority:") {
+        let adapter = &raw[17usize..];
+        if let Some(at) = adapter.find(':') {
+            if let Some(method) = number(&adapter[..at]) {
+                if method < source.functions.len()
+                    && matches!(source.function_owner(ast::FunctionId { index: method }), ast::FunctionOwner::Trait(_)) {
+                    let target = function_name(source, program, &adapter[at + 1usize..], free);
+                    return format!("$trait-authority:{}:{target}", function_identity(source, method));
+                }
+            }
+        }
+        return raw.to_string();
+    }
     let end = raw.find('<').unwrap_or(raw.len());
     let base = &raw[..end];
     let mut result = match base.rfind("$f") {

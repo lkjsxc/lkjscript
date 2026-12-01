@@ -91,6 +91,9 @@ impl DefinitionTypes {
             }
             Shape::Opaque(ty, _, _) => super::super::semantic::identity_type_name(source, ty),
             Shape::Projected(_, _) | Shape::Closure(_, _) => return None,
+            Shape::Function(params, _, authority) => {
+                super::super::semantic::callable_type_name(&values[..params.len()], &values[params.len()], &authority)
+            }
             Shape::Vec(_) => format!("Vec<{}>", values[0]),
             Shape::Box(_) => format!("Box<{}>", values[0]),
             Shape::Ref(mutable, _) => format!("&{}{}", if mutable { "mut " } else { "" }, values[0]),

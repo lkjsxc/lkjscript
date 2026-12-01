@@ -156,15 +156,30 @@ fn type_name_form(program: &a::Program, ty: usize, canonical: bool) -> String {
             }
             out
         }
-        a::Type::Function { params, result } => {
-            let mut out = "fn(".to_string();
-            for (index, parameter) in params.iter().enumerate() {
-                if index != 0 { out.push_str(", "); }
-                out.push_str(&type_name_form(program, *parameter, canonical));
-            }
-            out.push_str(") -> "); out.push_str(&type_name_form(program, *result, canonical)); out
+        a::Type::Function { params, result, authority } => {
+            let mut parameters = Vec::new();
+            for parameter in params { parameters.push(type_name_form(program, *parameter, canonical)); }
+            callable_type_name(&parameters, &type_name_form(program, *result, canonical), authority)
         }
     }
+}
+
+pub(super) fn callable_type_name(params: &[String], result: &str, authority: &[String]) -> String {
+    let mut out = "fn".to_string();
+    if !authority.is_empty() {
+        out.push('[');
+        for (index, operation) in authority.iter().enumerate() {
+            if index != 0usize { out.push(','); }
+            out.push_str(operation);
+        }
+        out.push(']');
+    }
+    out.push('(');
+    for (index, parameter) in params.iter().enumerate() {
+        if index != 0usize { out.push_str(", "); }
+        out.push_str(parameter);
+    }
+    out.push_str(") -> "); out.push_str(result); out
 }
 
 pub fn intrinsic_method_name(name: &str) -> bool {

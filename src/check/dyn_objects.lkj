@@ -102,7 +102,7 @@ fn compatible(types: &[Type], formal: &Function, target: &Function) -> bool {
 pub(super) fn check_structure(program: &Program) -> Result<(), Diagnostic> {
     let types = &program.types;
     for (interface, ty) in types.iter().enumerate() {
-        let TypeKind::Dyn { slots } = &ty.kind else { continue; };
+        let TypeKind::Dyn { slots, .. } = &ty.kind else { continue; };
         let mut names: BTreeSet<String> = BTreeSet::new();
         for slot in slots {
             if slot.name.is_empty() || !names.insert(slot.name.clone()) {
@@ -110,9 +110,6 @@ pub(super) fn check_structure(program: &Program) -> Result<(), Diagnostic> {
             }
             if !sized(types, slot.result) || slot.params.iter().any(|ty| !sized(types, *ty)) {
                 return Err(error(1, "E_DYN", "dynamic interface requires sized parameters and result"));
-            }
-            if !is_data(types, slot.result) || slot.params.iter().any(|ty| !is_data(types, *ty)) {
-                return Err(error(1, "E_CAPABILITY", "dynamic interface authority parameters and results require authority ceilings"));
             }
             if slot.return_source.is_some() != is_view(types, slot.result) {
                 return Err(error(1, "E_DYN", "dynamic slot returned-loan contract presence differs from result"));
@@ -141,12 +138,9 @@ pub(super) fn check_structure(program: &Program) -> Result<(), Diagnostic> {
     }
     for witness in &program.dyn_witnesses {
         let Some(interface) = types.get(witness.interface) else { return Err(error(1, "E_DYN", "dynamic witness interface is not declared")); };
-        let TypeKind::Dyn { slots } = &interface.kind else { return Err(error(1, "E_DYN", "dynamic witness interface is not a descriptor")); };
+        let TypeKind::Dyn { slots, .. } = &interface.kind else { return Err(error(1, "E_DYN", "dynamic witness interface is not a descriptor")); };
         if witness.payload >= types.len() || !sized(types, witness.payload) {
             return Err(error(1, "E_DYN", "dynamic witness payload must be a declared sized type"));
-        }
-        if !is_data(types, witness.payload) {
-            return Err(error(1, "E_CAPABILITY", "dynamic witness payload carries authority"));
         }
         let expected_drop = program.destructors.iter().find(|entry| entry.0 == witness.payload).map(|entry| entry.1);
         if witness.drop != expected_drop { return Err(error(1, "E_DYN", "dynamic witness drop entry differs from payload destructor")); }
@@ -178,6 +172,7 @@ pub(super) fn binding(program: &Program, function: &Function, dst: usize, witnes
     let destination = function.locals.get(dst).ok_or_else(|| error(line, "E_IR", "unknown local"))?.ty;
     let source = function.locals.get(source).ok_or_else(|| error(line, "E_IR", "unknown local"))?.ty;
     if let TypeKind::Box { inner } = program.types[destination].kind {
+        if !witness.owned { return Err(error(line, "E_DYN", "owning dynamic binding requires an owning witness")); }
         if inner != witness.interface || !matches!(program.types[source].kind,
             TypeKind::Box { inner: payload } if payload == witness.payload) {
             return Err(error(line, "E_DYN", "dynamic box binding differs from witness payload or interface"));
@@ -186,6 +181,7 @@ pub(super) fn binding(program: &Program, function: &Function, dst: usize, witnes
         // address and its allocator-owned layout come from ordinary BoxNew.
         return Ok(());
     }
+    if witness.owned { return Err(error(line, "E_DYN", "borrowed dynamic binding requires a borrowed witness")); }
     let TypeKind::Ref { inner, mutable } = program.types[destination].kind else { return Err(error(line, "E_DYN", "dynamic binding destination must be a reference")); };
     if inner != witness.interface || !matches!(program.types[source].kind, TypeKind::Ref { inner, mutable: source_mutable } if inner == witness.payload && source_mutable == mutable) {
         return Err(error(line, "E_DYN", "dynamic binding reference differs from witness payload, interface, or mode"));
@@ -196,7 +192,7 @@ pub(super) fn binding(program: &Program, function: &Function, dst: usize, witnes
 pub(super) fn call_signature(program: &Program, function: &Function, callee: usize, slot: usize, line: usize) -> Result<Function, Diagnostic> {
     let receiver = function.locals.get(callee).ok_or_else(|| error(line, "E_IR", "unknown local"))?.ty;
     let TypeKind::Ref { inner, mutable } = program.types[receiver].kind else { return Err(error(line, "E_DYN", "dynamic call requires a borrowed descriptor")); };
-    let TypeKind::Dyn { slots } = &program.types[inner].kind else { return Err(error(line, "E_DYN", "dynamic call receiver is not a descriptor")); };
+    let TypeKind::Dyn { slots, .. } = &program.types[inner].kind else { return Err(error(line, "E_DYN", "dynamic call receiver is not a descriptor")); };
     let slot = slots.get(slot).ok_or_else(|| error(line, "E_DYN", "dynamic call slot is not declared"))?;
     if mutable != slot.mutable { return Err(error(line, "E_DYN", "dynamic call receiver mode differs from slot")); }
     let mut formal = signature(slot, receiver);
@@ -207,21 +203,28 @@ pub(super) fn call_signature(program: &Program, function: &Function, callee: usi
 
 pub(super) fn check_effects(program: &Program, operations: &[Vec<String>]) -> Result<(), Diagnostic> {
     let owned = program.owned_dyn_witnesses();
-    for (index, witness) in program.dyn_witnesses.iter().enumerate() {
-        let mut targets = witness.methods.clone();
-        if let Some(drop) = witness.drop { targets.push(drop); }
-        if owned[index] {
-            let mut cleanup_calls = BTreeSet::new();
-            let mut cleanup_operations = BTreeSet::new();
-            units::effects::cleanup(program, &owned, witness.payload, &mut cleanup_calls, &mut cleanup_operations);
-            if !cleanup_operations.is_empty() {
-                return Err(error(1, "E_CAPABILITY", "dynamic witness target has capability effects"));
+    for witness in &program.dyn_witnesses {
+        let TypeKind::Dyn { slots, drop_authority } = &program.types[witness.interface].kind else { unreachable!() };
+        for (index, target) in witness.methods.iter().enumerate() {
+            if units::effects::call_exceeds(&program.functions[*target], &operations[*target], &slots[index].authority).is_some() {
+                return Err(error(1, "E_CAPABILITY", "dynamic witness target has capability effects beyond its slot authority"));
             }
-            for target in cleanup_calls { targets.push(target); }
         }
-        for target in targets {
-            if super::units::effects::call_has_authority(&program.functions[target], &operations[target]) {
-                return Err(error(1, "E_CAPABILITY", "dynamic witness target has capability effects"));
+        // Owning mode is explicit evidence checked at every binding. Validate
+        // even unused owning witnesses; borrowed views owe no payload cleanup.
+        if witness.owned {
+            let mut calls = BTreeSet::new();
+            let mut cleanup = BTreeSet::new();
+            units::effects::cleanup(program, &owned, witness.payload, &mut calls, &mut cleanup);
+            for operation in cleanup {
+                if !drop_authority.contains(&operation) {
+                    return Err(error(1, "E_CAPABILITY", "dynamic witness payload cleanup exceeds its drop authority"));
+                }
+            }
+            for target in calls {
+                if units::effects::call_exceeds(&program.functions[target], &operations[target], drop_authority).is_some() {
+                    return Err(error(1, "E_CAPABILITY", "dynamic witness destructor exceeds its drop authority"));
+                }
             }
         }
     }

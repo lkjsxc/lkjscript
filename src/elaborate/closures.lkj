@@ -1010,6 +1010,40 @@ impl Compiler<'_> {
 }
 
 impl Builder<'_, '_> {
+    pub(super) fn callable_coercion(
+        &mut self, value: (usize, usize), target: usize, span: a::Span,
+    ) -> Result<Option<(usize, usize)>> {
+        let ir::TypeKind::Ref { inner: signature, mutable: false } = self.compiler.types[target].kind else {
+            return Ok(None);
+        };
+        let ir::TypeKind::Function { params, result, .. } = self.compiler.types[signature].kind.clone() else {
+            return Ok(None);
+        };
+        let ir::TypeKind::Ref { inner: environment, mutable: false } = self.compiler.types[value.1].kind else {
+            return Err(err(span, "E_TYPE", "borrowed callable coercion requires a shared closure reference"));
+        };
+        if matches!(self.compiler.types[environment].kind, ir::TypeKind::Function { .. }) {
+            return Err(err(span, "E_TYPE", "borrowed callable type contracts differ"));
+        }
+        if !self.compiler.closures.entries.contains_key(&environment) {
+            return Err(err(span, "E_TYPE", "borrowed callable coercion requires a concrete shared closure"));
+        }
+        let available = self.compiler.callable_signature(environment)
+            .ok_or_else(|| err(span, "E_TYPE", "closure environment is not constructed"))?;
+        if available.kind != Kind::Shared {
+            return Err(err(span, "E_TYPE", "borrowed callable requires a shared closure"));
+        }
+        if available.arguments != params || available.result != result {
+            return Err(err(span, "E_TYPE", "borrowed callable signature differs"));
+        }
+        let function = self.compiler.closure_entry(environment, Kind::Shared, span)?;
+        let dst = self.temp(target);
+        // Bind transfers the existing shared environment loan into the erased
+        // descriptor; its target/authority are independently checked in IR.
+        self.emit(ir::Op::Bind { dst, function, environment: value.0 }, span.line);
+        Ok(Some((dst, target)))
+    }
+
     pub(super) fn closure_expression(
         &mut self,
         expression: a::ExprId,
@@ -1376,6 +1410,28 @@ impl Builder<'_, '_> {
         let mut place = self.addressable(callee)?;
         let mut ty = place_type(&self.compiler.types, self.function, &place)
             .ok_or_else(|| err(span, "E_TYPE", "invalid callable place"))?;
+        let mut erased_place = place.clone();
+        let mut erased_type = ty;
+        while let ir::TypeKind::Ref { inner, .. } = self.compiler.types[erased_type].kind {
+            erased_place.projections.push(ir::Projection::Deref);
+            erased_type = inner;
+        }
+        if let ir::TypeKind::Function { params, result, .. } = self.compiler.types[erased_type].kind.clone() {
+            if args.len() != params.len() {
+                return Err(err(span, "E_TYPE", "callable argument count differs"));
+            }
+            if expected.is_some_and(|ty| ty != result) {
+                return Err(err(span, "E_TYPE", "callable result type differs"));
+            }
+            let receiver = self.borrow(erased_place, false, span.line)?;
+            let mut values = Vec::new();
+            for (argument, parameter) in args.iter().zip(&params) {
+                values.push(self.expr(*argument, Some(*parameter))?.0);
+            }
+            let dst = self.temp(result);
+            self.emit(ir::Op::Invoke { dst, callee: receiver.0, args: values }, span.line);
+            return Ok((dst, result));
+        }
         let proved = self.compiler.closures.evidence.calls.get(&callee).copied();
         let mut dereferences = 0;
         while let ir::TypeKind::Ref { inner, .. } = self.compiler.types[ty].kind {

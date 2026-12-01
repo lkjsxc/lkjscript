@@ -83,7 +83,7 @@ fn fixed_region(source: &Program, ty: TypeId, result: bool) -> Option<Span> {
             }
             Type::Tuple(fields) | Type::Dyn(fields) => { for field in fields { pending.push((*field, fixed)); } }
             Type::Array { inner, .. } | Type::Slice(inner) => pending.push((*inner, fixed)),
-            Type::Function { params, result } => {
+            Type::Function { params, result, .. } => {
                 for parameter in params { pending.push((*parameter, true)); }
                 pending.push((*result, true));
             }

@@ -87,7 +87,7 @@ pub(crate) fn type_children(source: &Program, id: TypeId) -> Vec<TypeId> {
         Type::Ref { inner, .. } | Type::Slice(inner) => vec![*inner],
         Type::Array { inner, .. } => vec![*inner],
         Type::Tuple(v) | Type::Dyn(v) => v.clone(),
-        Type::Function { params, result } => {
+        Type::Function { params, result, .. } => {
             let mut v = params.clone();
             v.push(*result);
             v

@@ -62,7 +62,7 @@ impl Compiler<'_> {
                     pending.push(*inner);
                 }
                 a::Type::Tuple(elements) | a::Type::Dyn(elements) => pending.extend_from_slice(elements),
-                a::Type::Function { params, result } => {
+                a::Type::Function { params, result, .. } => {
                     pending.push(*result);
                     pending.extend_from_slice(params);
                 }

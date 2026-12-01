@@ -22,7 +22,7 @@ type "&mut Part" ref mut 15
 destructor 8 0
 destructor 9 1
 destructor 15 3
-witness 7 8 0
+witness owned 7 8 0
 fn "drop_payload" 1 0
 local "self" 10 let
 local "result" 0 let

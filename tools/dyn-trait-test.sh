@@ -75,7 +75,7 @@ owned_ir=tests/fixtures/dyn_trait/ir/owned-box.lkjir
 owned_refusals=0
 for mutation in destructor layout use-after-move bypass-drop partial-payload; do
     case "$mutation" in
-        destructor) edit=('s/^witness 7 8 0$/witness 7 8 1/'); reason='E_DYN dynamic witness drop entry differs from payload destructor' ;;
+        destructor) edit=('s/^witness owned 7 8 0$/witness owned 7 8 1/'); reason='E_DYN dynamic witness drop entry differs from payload destructor' ;;
         layout) edit=('s/dyn-bind 6 0 4/dyn-bind 6 0 5/' 's/@39:1 drop 5/@39:1 drop 4/'); reason='E_DYN dynamic box binding differs from witness payload or interface' ;;
         use-after-move) edit=('s/@38:1 drop 7/@38:1 drop 6/'); reason='E_MOVE cannot drop erased_owner' ;;
         bypass-drop) edit=('s/@38:1 drop 7/@38:1 drop 7 deref\n@38:2 drop 7/'); reason='E_DYN dynamic payload can only be dropped through its owning box' ;;
@@ -98,12 +98,12 @@ cmp -s "$owned_ir" "$bounded_cleanup" && fail 'cleanup ceiling did not change th
 status=0
 "$compiler" check "$bounded_cleanup" --no-store > "$work/output" 2> "$work/error" || status=$?
 [[ $status == 1 && ! -s $work/output ]] || fail 'owned cleanup ceiling checker status'
-grep -Fq 'E_CAPABILITY dynamic witness target has capability effects' "$work/error" || fail 'owned cleanup ceiling checker reason'
+grep -Fq 'E_CAPABILITY dynamic witness destructor exceeds its drop authority' "$work/error" || fail 'owned cleanup ceiling checker reason'
 status=0
 "$compiler" run "$bounded_cleanup" --unchecked-ir --engine interpreter --no-store \
     > "$work/output" 2> "$work/error" || status=$?
 [[ $status == 1 && ! -s $work/output ]] || fail 'owned cleanup ceiling unchecked interpreter status'
-grep -Fq 'M_INVALID_IR callable target has a nonempty authority ceiling' "$work/error" || fail 'owned cleanup ceiling unchecked interpreter reason'
+grep -Fq 'M_INVALID_IR callable target has capability effects beyond its interface authority' "$work/error" || fail 'owned cleanup ceiling unchecked interpreter reason'
 drop_entries=(explicit_drop vector_first_drop vector_second_drop overwrite_drop early_return_drop scope_drop)
 drop_messages=('removed vector payload' 'first remaining vector payload' 'second remaining vector payload' 'overwritten payload' 'early return payload' 'scope payload')
 drop_routes=0
@@ -124,8 +124,8 @@ done
 unchecked=0
 for name in witness-index slot-index receiver-mode unused-witness return-contract return-origin-missing unsized-payload; do
     case "$name" in
-        witness-index) reason='dynamic binding has an unknown witness' ;;
-        slot-index) reason='dynamic invocation slot is absent' ;;
+        witness-index) reason='unknown dynamic binding witness' ;;
+        slot-index) reason='unknown authority dynamic slot' ;;
         receiver-mode) reason='dynamic witness method signature differs' ;;
         unused-witness) reason='dynamic witness method is absent' ;;
         return-contract) reason='dynamic witness returned origins exceed its interface' ;;

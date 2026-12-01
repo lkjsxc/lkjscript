@@ -187,7 +187,7 @@ impl Compiler<'_> {
                 a::Type::Ref { inner, .. } | a::Type::Slice(inner)
                 | a::Type::Array { inner, .. } => pending.push(*inner),
                 a::Type::Tuple(fields) | a::Type::Dyn(fields) => pending.extend_from_slice(fields),
-                a::Type::Function { params, result } => {
+                a::Type::Function { params, result, .. } => {
                     pending.extend_from_slice(params);
                     pending.push(*result);
                 }

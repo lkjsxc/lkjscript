@@ -65,7 +65,7 @@ pub fn fingerprint(source: &a::Program, inputs: &[(String, Vec<u8>)]) -> Option<
     if !source.macro_expansions.is_empty() { return None; }
     // Deferred formatting helpers are body-dependent and absent from this catalog.
     if source.exprs.iter().any(|expr| matches!(&expr.kind, a::Expr::Macro { name, .. } if name == "format_args")) { return None; }
-    let mut data = b"lkjscript-front-topology-7"[..].to_vec();
+    let mut data = b"lkjscript-front-topology-8"[..].to_vec();
     word(&mut data, source.configuration.debug_assertions as usize);
     word(&mut data, source.configuration.doctest as usize);
     word(&mut data, source.configuration.doc as usize);
@@ -179,6 +179,10 @@ fn key(out: &mut Vec<u8>, value: &TypeKey) {
         TypeKey::Array(inner, size) => { word(out, 2); word(out, *inner); word(out, *size); }
         TypeKey::Constant(value) => { word(out, 34); word(out, *value); }
         TypeKey::ConstantArray(inner, value) => { word(out, 35); word(out, *inner); word(out, *value); }
+        TypeKey::Function(params, result, authority) => {
+            word(out, 38); words(out, params); word(out, *result); word(out, authority.len());
+            for operation in authority { bytes(out, operation.as_bytes()); }
+        }
         TypeKey::Tuple(values) => { word(out, 3); words(out, values); }
         TypeKey::Vec(inner) => { word(out, 4); word(out, *inner); }
         TypeKey::Box(inner) => { word(out, 5); word(out, *inner); }
@@ -212,6 +216,12 @@ fn take_key(input: &mut Reader<'_>) -> Option<TypeKey> {
         11 => TypeKey::Directory, 12 => TypeKey::File, 13 => TypeKey::Process, 14 => TypeKey::Clock,
         36 => TypeKey::TcpPort,
         37 => TypeKey::TemporaryFiles,
+        38 => {
+            let params = take_words(input)?; let result = input.word()?;
+            let count = input.count()?; let mut authority = Vec::new();
+            for _ in 0usize..count { authority.push(input.text()?); }
+            TypeKey::Function(params, result, authority)
+        }
         15 => TypeKey::Child, 16 => TypeKey::Listener, 17 => TypeKey::Connector,
         18 => TypeKey::Readiness, 19 => TypeKey::Entropy, 20 => TypeKey::Stop, 21 => TypeKey::Str,
         22 => TypeKey::Arguments, 23 => TypeKey::Environment, 24 => TypeKey::ExitStatus,
@@ -265,7 +275,7 @@ fn restore(c: &mut Compiler<'_>, data: &[u8]) -> Option<()> {
 }
 
 pub fn encode(fingerprint: &Fingerprint, catalog: &[u8], program: &ir::Program) -> Vec<u8> {
-    let mut out = b"LKJFRONT2"[..].to_vec();
+    let mut out = b"LKJFRONT3"[..].to_vec();
     bytes(&mut out, fingerprint.shape.as_bytes()); word(&mut out, fingerprint.bodies.len());
     for body in &fingerprint.bodies { bytes(&mut out, body.as_bytes()); }
     bytes(&mut out, catalog); bytes(&mut out, &ir_binary::write(program)); out
@@ -301,7 +311,7 @@ pub struct Resumed {
     pub functions: usize,
 }
 pub fn resume<F: FnMut(&str)>(source: &a::Program, fingerprint: &Fingerprint, data: &[u8], mark: &mut F) -> Option<Resumed> {
-    if !data.starts_with(b"LKJFRONT2") { return None; }
+    if !data.starts_with(b"LKJFRONT3") { return None; }
     let mut input = Reader::new(&data[9..]);
     if input.text()? != fingerprint.shape || input.count()? != fingerprint.bodies.len() { return None; }
     let mut changed = BTreeSet::new();

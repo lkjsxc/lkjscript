@@ -292,8 +292,8 @@ fn erasure_contracts() {
                 else { ir_binary::read(&ir_binary::write(&program)).unwrap() };
             let problem = first_refusal(candidate);
             assert_eq!(problem.code, "E_CAPABILITY");
-            let reason = if kind == 0usize { "borrowed callable target has capability effects" }
-                else { "dynamic witness target has capability effects" };
+            let reason = if kind == 0usize { "borrowed callable target has capability effects beyond its interface authority" }
+                else { "dynamic witness target has capability effects beyond its slot authority" };
             assert_eq!(problem.message, reason);
         }
         if kind == 1usize {
@@ -301,7 +301,7 @@ fn erasure_contracts() {
             program.functions.pop();
             let problem = first_refusal(program);
             assert_eq!(problem.code, "E_CAPABILITY");
-            assert_eq!(problem.message, "dynamic witness target has capability effects");
+            assert_eq!(problem.message, "dynamic witness target has capability effects beyond its slot authority");
         }
     }
 }

@@ -2366,7 +2366,7 @@ fn check_shape(
             let TypeKind::Ref { inner: signature, mutable: false } = types[ty(*dst)?].kind else {
                 return Err(error(line, "E_TYPE", "binding requires a shared callable reference"));
             };
-            let TypeKind::Function { params, result } = &types[signature].kind else {
+            let TypeKind::Function { params, result, .. } = &types[signature].kind else {
                 return Err(error(line, "E_TYPE", "binding destination is not a callable"));
             };
             let environment_ty = ty(*environment)?;
@@ -2394,7 +2394,7 @@ fn check_shape(
             let TypeKind::Ref { inner, mutable: false } = types[ty(*callee)?].kind else {
                 return Err(error(line, "E_TYPE", "invocation requires a shared callable reference"));
             };
-            let TypeKind::Function { params, result } = &types[inner].kind else {
+            let TypeKind::Function { params, result, .. } = &types[inner].kind else {
                 return Err(error(line, "E_TYPE", "invocation target is not a callable"));
             };
             if ty(*dst)? != *result || args.len() != params.len() {
@@ -3768,8 +3768,8 @@ fn check_types(types: &[Type]) -> Result<(), Diagnostic> {
     for ty in types {
         let mut children = direct_children(&ty.kind);
         match &ty.kind {
-            TypeKind::Function { params, result } => { children.extend_from_slice(params); children.push(*result); }
-            TypeKind::Dyn { slots } => { for slot in slots { children.extend_from_slice(&slot.params); children.push(slot.result); } }
+            TypeKind::Function { params, result, .. } => { children.extend_from_slice(params); children.push(*result); }
+            TypeKind::Dyn { slots, .. } => { for slot in slots { children.extend_from_slice(&slot.params); children.push(slot.result); } }
             TypeKind::Int { bits, .. } => {
                 if !matches!(*bits, 8 | 16 | 32 | 64 | 128) {
                     return Err(error(1, "E_IR", "unsupported integer representation"));
@@ -3868,7 +3868,7 @@ fn check_types(types: &[Type]) -> Result<(), Diagnostic> {
     }
     let contains_reference = reference_containment(types);
     for i in 0..types.len() {
-        if let TypeKind::Function { params, result } = &types[i].kind {
+        if let TypeKind::Function { params, result, .. } = &types[i].kind {
             if contains_reference.at(*result) || matches!(types[*result].kind, TypeKind::Function { .. } | TypeKind::Dyn { .. } | TypeKind::Str | TypeKind::Slice { .. })
                 || params.iter().any(|ty| matches!(types[*ty].kind, TypeKind::Function { .. } | TypeKind::Dyn { .. } | TypeKind::Str | TypeKind::Slice { .. })) {
                 return Err(error(1, "E_TYPE", "borrowed callable requires sized parameters and an owned result"));
@@ -4215,9 +4215,11 @@ pub(crate) fn refine_return_contracts(
 fn check_bind_effects(program: &Program, operations: &[Vec<String>]) -> Result<(), Diagnostic> {
     for function in &program.functions {
         for instruction in &function.body {
-            if let Op::Bind { function: target, .. } = instruction.op {
-                if units::effects::call_has_authority(&program.functions[target], &operations[target]) {
-                    return Err(error(instruction.line, "E_CAPABILITY", "borrowed callable target has capability effects"));
+            if let Op::Bind { dst, function: target, .. } = instruction.op {
+                let TypeKind::Ref { inner, .. } = program.types[function.locals[dst].ty].kind else { unreachable!() };
+                let TypeKind::Function { authority, .. } = &program.types[inner].kind else { unreachable!() };
+                if units::effects::call_exceeds(&program.functions[target], &operations[target], authority).is_some() {
+                    return Err(error(instruction.line, "E_CAPABILITY", "borrowed callable target has capability effects beyond its interface authority"));
                 }
             }
         }

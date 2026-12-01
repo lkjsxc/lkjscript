@@ -229,6 +229,20 @@ fn fields(words: &[String], start: usize, line: usize) -> Result<Vec<Field>> {
     Ok(result)
 }
 
+fn operation_set(words: &[String]) -> Vec<String> {
+    let mut names = std::collections::BTreeSet::new();
+    for word in words { names.insert(word.clone()); }
+    let mut result = Vec::new();
+    for name in names { result.push(name); }
+    result
+}
+fn parameters_and_authority(words: &[String], start: usize, line: usize) -> Result<(Vec<usize>, Vec<String>)> {
+    let mut at = start;
+    while at < words.len() && words[at] != "authority" { at += 1usize; }
+    let params = indices(&words[..at], start, line)?;
+    let authority = if at < words.len() { operation_set(&words[at + 1usize..]) } else { Vec::new() };
+    Ok((params, authority))
+}
 fn indices(words: &[String], start: usize, line: usize) -> Result<Vec<usize>> {
     let mut result = Vec::new();
     for at in start..words.len() {
@@ -576,14 +590,17 @@ pub fn read(text: &str) -> Result<Program> {
                     continue;
                 }
                 {
-                    let TypeKind::Dyn { slots } = &mut ty.kind else { unreachable!() };
+                    let TypeKind::Dyn { slots, .. } = &mut ty.kind else { unreachable!() };
                     match words[0].as_str() {
-                        "slot" => slots.push(DynSlot {
-                            name: word(&words, 1, line)?.to_string(),
-                            mutable: flag(&words, 2, "mut", "shared", line)?,
-                            result: number(&words, 3, line)?, params: indices(&words, 4, line)?,
-                            return_source: None,
-                        }),
+                        "slot" => {
+                            let result = number(&words, 3, line)?;
+                            let (params, authority) = parameters_and_authority(&words, 4, line)?;
+                            slots.push(DynSlot { authority,
+                                name: word(&words, 1, line)?.to_string(),
+                                mutable: flag(&words, 2, "mut", "shared", line)?,
+                                result, params, return_source: None,
+                            });
+                        }
                         "slot-from" => {
                             let slot = slots.last_mut().ok_or_else(|| error(line, "slot origin needs a slot"))?;
                             if slot.return_source.is_some() { return Err(error(line, "duplicate slot origin")); }
@@ -693,8 +710,18 @@ pub fn read(text: &str) -> Result<Program> {
                         exact(&words, 3, line)?;
                         TypeKind::F64
                     }
-                    "function" => TypeKind::Function { result: number(&words, 3, line)?, params: indices(&words, 4, line)? },
-                    "dyn" => { exact(&words, 3, line)?; TypeKind::Dyn { slots: Vec::new() } }
+                    "function" => {
+                        let result = number(&words, 3, line)?;
+                        let (params, authority) = parameters_and_authority(&words, 4, line)?;
+                        TypeKind::Function { result, params, authority }
+                    }
+                    "dyn" => {
+                        let drop_authority = if words.len() == 3usize { Vec::new() } else {
+                            if word(&words, 3, line)? != "drop-authority" { return Err(error(line, "expected dyn drop-authority set")); }
+                            operation_set(&words[4usize..])
+                        };
+                        TypeKind::Dyn { slots: Vec::new(), drop_authority }
+                    }
                     "str" => {
                         exact(&words, 3, line)?;
                         TypeKind::Str
@@ -804,9 +831,10 @@ pub fn read(text: &str) -> Result<Program> {
                 }
             }
             "witness" => {
-                let drop = if word(&words, 3, line)? == "none" { None } else { Some(number(&words, 3, line)?) };
-                program.dyn_witnesses.push(DynWitness { interface: number(&words, 1, line)?,
-                    payload: number(&words, 2, line)?, drop, methods: indices(&words, 4, line)? });
+                let owned = flag(&words, 1, "owned", "borrowed", line)?;
+                let drop = if word(&words, 4, line)? == "none" { None } else { Some(number(&words, 4, line)?) };
+                program.dyn_witnesses.push(DynWitness { owned, interface: number(&words, 2, line)?,
+                    payload: number(&words, 3, line)?, drop, methods: indices(&words, 5, line)? });
             }
             "destructor" => {
                 exact(&words, 3, line)?;
@@ -1120,16 +1148,29 @@ pub fn write(program: &Program) -> String {
             TypeKind::Char => text.push_str("char"),
             TypeKind::F32 => text.push_str("f32"),
             TypeKind::F64 => text.push_str("f64"),
-            TypeKind::Function { params, result } => {
+            TypeKind::Function { params, result, authority } => {
                 text.push_str(&format!("function {result}"));
                 write_indices(&mut text, params);
+                if !authority.is_empty() {
+                    text.push_str(" authority");
+                    for operation in authority { text.push(' '); text.push_str(&quoted(operation)); }
+                }
             }
             TypeKind::Str => text.push_str("str"),
-            TypeKind::Dyn { slots } => {
-                text.push_str("dyn\n");
+            TypeKind::Dyn { slots, drop_authority } => {
+                text.push_str("dyn");
+                if !drop_authority.is_empty() {
+                    text.push_str(" drop-authority");
+                    for operation in drop_authority { text.push(' '); text.push_str(&quoted(operation)); }
+                }
+                text.push('\n');
                 for slot in slots {
                     text.push_str(&format!("slot {} {} {}", quoted(&slot.name), if slot.mutable { "mut" } else { "shared" }, slot.result));
                     for parameter in &slot.params { text.push_str(&format!(" {parameter}")); }
+                    if !slot.authority.is_empty() {
+                        text.push_str(" authority");
+                        for operation in &slot.authority { text.push(' '); text.push_str(&quoted(operation)); }
+                    }
                     text.push('\n');
                     match &slot.return_source {
                         Some(ReturnSource::Static) => text.push_str("slot-from static\n"),
@@ -1216,7 +1257,7 @@ pub fn write(program: &Program) -> String {
         text.push_str(&format!("destructor {ty} {function}\n"));
     }
     for witness in &program.dyn_witnesses {
-        text.push_str(&format!("witness {} {} ", witness.interface, witness.payload));
+        text.push_str(&format!("witness {} {} {} ", if witness.owned { "owned" } else { "borrowed" }, witness.interface, witness.payload));
         match witness.drop { Some(function) => text.push_str(&format!("{function}")), None => text.push_str("none") }
         for method in &witness.methods { text.push_str(&format!(" {method}")); }
         text.push('\n');

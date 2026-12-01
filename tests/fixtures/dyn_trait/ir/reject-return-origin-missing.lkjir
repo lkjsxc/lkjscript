@@ -14,7 +14,7 @@ type "Payload" struct copy "value" 3
 type "&Payload" ref shared 8
 type "&dyn Select" ref shared 7
 type "&i64" ref shared 3
-witness 7 8 none 0
+witness borrowed 7 8 none 0
 fn "select" 2 11
 return-leaf 0 exact 1
 local "self" 9 let

@@ -121,7 +121,7 @@ impl Builder<'_, '_> {
             ir::Op::DynCall { dst, callee, slot, args } => {
                 let ir::TypeKind::Ref { inner, .. } = self.compiler.types[self.ty(*callee)].kind else { unreachable!() };
                 let kind = self.compiler.types[inner].kind.clone();
-                let ir::TypeKind::Dyn { slots } = kind else { unreachable!() };
+                let ir::TypeKind::Dyn { slots, .. } = kind else { unreachable!() };
                 let contract = slots[*slot].return_source.clone();
                 let mut inputs = vec![*callee]; inputs.extend_from_slice(args);
                 let mut dependencies = BTreeSet::new();
