@@ -174,8 +174,8 @@ fn guarded(n: i64) -> i64 { n }
 fn write(world: &mut World) {
     world.stdout().write(b"ok");
 }
-fn main(world: &mut World) {
-    write(world);
+fn main(mut world: World) {
+    write(&mut world);
     assert_eq!(guarded(2), 2);
 }
 SOURCE

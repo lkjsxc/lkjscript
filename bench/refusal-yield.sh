@@ -157,14 +157,44 @@ certificate() {
     esac
     if jq -e "$query" "$dir/cert.json" >/dev/null; then echo reported; else echo silent; fi
 }
+policy_certificate() {
+    local dir=$1 kind=$2 program=$3 cert_result=$4 status=0
+    if [[ -z $cert ]]; then echo unavailable; return; fi
+    local flag=--policy
+    if [[ $kind == meaning || $kind == harmless ]]; then flag=--refactor; fi
+    timeout 180 "$cert" certificate main.lkj --against main.lkj --source-dir "$dir" \
+        --against-source-dir "$work/base/$program" --library-dir "$library" \
+        --against-library-dir "$library" --no-store "$flag" --format json --limit 100000 \
+        >"$dir/policy.json" 2>"$dir/policy.err" || status=$?
+    case $status in
+        0)
+            jq -e '.version == 1 and .all_other_instances_identical and .counts.omitted == 0' "$dir/policy.json" >/dev/null ||
+                fail "invalid policy certificate: $dir"
+            if [[ $cert_result == not-admitted ]]; then echo error; else echo accept; fi ;;
+        1)
+            if grep -q '^E_CERTIFICATE_POLICY ' "$dir/policy.err"; then
+                jq -e '.version == 1 and .all_other_instances_identical and .counts.omitted == 0' "$dir/policy.json" >/dev/null ||
+                    fail "invalid refused policy certificate: $dir"
+                echo refuse
+            elif [[ $cert_result == not-admitted && ! -s $dir/policy.json ]] &&
+                grep -Eq 'E_[A-Z_]+|[A-Z][0-9]{4}' "$dir/policy.err" &&
+                cmp -s "$dir/cert.err" "$dir/policy.err"; then
+                echo not-admitted
+            else
+                echo error
+            fi ;;
+        *) fail "policy process failure ($status): $dir" ;;
+    esac
+}
 score() {
-    local dir=$1 kind id program description lk_result rust_result cert_result
+    local dir=$1 kind id program description lk_result rust_result cert_result policy_result
     IFS=$'\t' read -r kind id program description < "$dir/seed.tsv"
     lk_result=$(lk_check "$dir")
     rust_result=$(rust_check "$dir")
     cert_result=$(certificate "$dir" "$kind" "$program" "$lk_result")
-    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$kind" "$id" "$program" "$description" "$lk_result" "$rust_result" "$cert_result" > "$dir/result.tsv"
-    echo "$id: $lk_result / $rust_result / $cert_result" >&2
+    policy_result=$(policy_certificate "$dir" "$kind" "$program" "$cert_result")
+    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$kind" "$id" "$program" "$description" "$lk_result" "$rust_result" "$cert_result" "$policy_result" > "$dir/result.tsv"
+    echo "$id: $lk_result / $rust_result / $cert_result / $policy_result" >&2
 }
 # Four independent workers at most. A worker failure aborts the next batch.
 batch() {
@@ -186,7 +216,7 @@ batch() {
 batch baseline "$work"/base/*
 batch score "$work"/edits/*
 {
-    printf 'kind\tid\tprogram\tintent\tlkjscript\trust\tcertificate\n'
+    printf 'kind\tid\tprogram\tintent\tlkjscript\trust\tcertificate\tpolicy\n'
     cat "$work"/edits/*/result.tsv | LC_ALL=C sort
 } > "$work/results.tsv"
 if [[ -n ${REFUSAL_YIELD_RESULTS:-} ]]; then
@@ -196,7 +226,7 @@ if [[ -n ${REFUSAL_YIELD_LOGS:-} ]]; then
     mkdir -p "$REFUSAL_YIELD_LOGS"
     for dir in "$work"/edits/* "$work"/base/*; do
         mkdir -p "$REFUSAL_YIELD_LOGS/${dir##*/}"
-        find "$dir" -maxdepth 1 -type f \( -name '*.err' -o -name 'cert.json' -o -name 'result.tsv' \) \
+        find "$dir" -maxdepth 1 -type f \( -name '*.err' -o -name 'cert.json' -o -name 'policy.json' -o -name 'result.tsv' \) \
             -exec cp -t "$REFUSAL_YIELD_LOGS/${dir##*/}" {} +
     done
 fi
@@ -227,16 +257,22 @@ counts are change reports, not refusals: authority/ceiling changes, requires/ens
 or instance changes respectively; on harmless edits any report counts as an alert.
 Rejected checked inputs cannot produce a certificate, and are shown separately rather than
 counted as reported. Certificate errors are not counted as silence or refusal.
+Policy counts the actual exit status from a second certificate invocation with
+`--policy` (authority/guard) or `--refactor` (meaning/harmless), including
+independent input admission refusals. The parent is the original fixture.
+The parenthesized policy breakdown gives input-admission refusals, admitted
+policy refusals, and errors. A structural policy cannot prove equivalence.
 
-| Seed kind | lkjscript check refused / total | rustc + Clippy refused / total | Certificate branch reported / total (not admitted; errors) |
-| --- | ---: | ---: | ---: |
+| Seed kind | lkjscript check refused / total | rustc + Clippy refused / total | Certificate branch reported / total (not admitted; errors) | Policy refused / total (not admitted; policy; errors) |
+| --- | ---: | ---: | ---: | ---: |
 TEXT
-awk -F '\t' 'NR>1 {k=$1;n[k]++;l[k]+=($5=="refuse");r[k]+=($6=="refuse");c[k]+=($7=="reported");a[k]+=($7=="not-admitted");e[k]+=($7=="error");u[k]+=($7=="unavailable")}
+awk -F '\t' 'NR>1 {k=$1;n[k]++;l[k]+=($5=="refuse");r[k]+=($6=="refuse");c[k]+=($7=="reported");a[k]+=($7=="not-admitted");e[k]+=($7=="error");u[k]+=($7=="unavailable");p[k]+=($8=="refuse");pa[k]+=($8=="not-admitted");pe[k]+=($8=="error");pu[k]+=($8=="unavailable")}
 END {
     split("authority guard meaning harmless",ks," ")
     for (i=1;i<=4;i++) { k=ks[i]; if(n[k]<10) exit 1
         label=(k=="harmless"?"Harmless (false refusals / alerts)":k)
         printf "| %s | %d / %d | %d / %d | ",label,l[k],n[k],r[k],n[k]
-        if(u[k]) printf "unavailable |\n"; else printf "%d / %d (%d; %d) |\n",c[k],n[k],a[k],e[k]
+        if(u[k]) printf "unavailable | "; else printf "%d / %d (%d; %d) | ",c[k],n[k],a[k],e[k]
+        if(pu[k]) printf "unavailable |\n"; else printf "%d / %d (%d; %d; %d) |\n",p[k]+pa[k],n[k],pa[k],p[k],pe[k]
     }
 }' "$work/results.tsv"
