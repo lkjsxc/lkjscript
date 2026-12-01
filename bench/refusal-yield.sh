@@ -52,6 +52,14 @@ for name in empty methods borrowed_dyn borrowed_callable generic_good effect val
     cp "$fixture" "$dir/main.lkj"
     cp "$corpus/$name.rs" "$dir/src/main.rs"
 done
+for name in document_units schedule_units; do
+    dir=$work/base/$name
+    prepare "$dir"
+    cp "examples/$name/"*.lkj "$dir/"
+    mv "$dir/whole.lkj" "$dir/main.lkj"
+    cp "$corpus/$name/"*.rs "$dir/src/"
+    cp "examples/$name/expected.txt" "$dir/expected.txt"
+done
 replace_once() {
     local file=$1 old=$2 new=$3 content before after
     content=$(<"$file")
@@ -70,27 +78,37 @@ begin() {
     dir=$work/edits/$id
     [[ ! -e $dir ]] || fail "duplicate edit $id"
     prepare "$dir"
-    cp "$work/base/$program/main.lkj" "$dir/main.lkj"
-    cp "$work/base/$program/src/main.rs" "$dir/src/main.rs"
+    cp "$work/base/$program/"*.lkj "$dir/"
+    cp "$work/base/$program/src/"*.rs "$dir/src/"
     if [[ $kind == meaning ]]; then
         git -C "$dir" init -q
-        git -C "$dir" add main.lkj src/main.rs
+        git -C "$dir" add -- "*.lkj" src/
         seed_commit "$dir" "baseline"
     fi
     printf '%s\t%s\t%s\t%s\n' "$kind" "$id" "$program" "$description" > "$dir/seed.tsv"
 }
 lk() { replace_once "$dir/main.lkj" "$1" "$2"; }
 rs() { replace_once "$dir/src/main.rs" "$1" "$2"; }
+lkf() { replace_once "$dir/$1.lkj" "$2" "$3"; }
+rsf() { replace_once "$dir/src/$1.rs" "$2" "$3"; }
+changed() {
+    local path=$1 pattern=$2 file
+    for file in "$dir/$path"$pattern; do
+        if ! cmp -s "$file" "$work/base/$program/$path${file##*/}"; then return 0; fi
+    done
+    return 1
+}
 end() {
-    ! cmp -s "$dir/main.lkj" "$work/base/$program/main.lkj" || fail "unchanged LK edit $id"
-    ! cmp -s "$dir/src/main.rs" "$work/base/$program/src/main.rs" || fail "unchanged Rust edit $id"
+    changed "" "*.lkj" || fail "unchanged LK edit $id"
+    changed "src/" "*.rs" || fail "unchanged Rust edit $id"
     if [[ $kind == meaning ]]; then
         [[ $description == refactor:* ]] || fail "missing refactor subject: $id"
-        git -C "$dir" add main.lkj src/main.rs
+        git -C "$dir" add -- "*.lkj" src/
         seed_commit "$dir" "$description"
     fi
 }
 source "$corpus/edits.sh"
+source "$corpus/broad-edits.sh"
 # Static compiler errors count; crashes, timeouts and infrastructure errors do not.
 lk_check() {
     local dir=$1 status=0
@@ -121,9 +139,16 @@ baseline() {
     [[ $lk_result == accept && $rust_result == accept ]] || fail "baseline refusal: $dir"
     timeout 180 rustc +stable --edition=2024 "$dir/src/main.rs" -o "$dir/rust-bin"
     timeout 180 "$dir/rust-bin" >"$dir/rust-run.out" 2>"$dir/rust-run.err"
-    [[ $(<"$dir/rust-run.out") == 42 && ! -s $dir/rust-run.err ]] || fail "unexpected Rust baseline: $dir"
+    [[ ! -s $dir/rust-run.err ]] || fail "unexpected Rust baseline stderr: $dir"
+    local -a grants=()
+    if [[ -f $dir/expected.txt ]]; then
+        cmp "$dir/expected.txt" "$dir/rust-run.out" || fail "unexpected Rust baseline: $dir"
+        grants=(--grant output)
+    else
+        [[ $(<"$dir/rust-run.out") == 42 ]] || fail "unexpected Rust baseline: $dir"
+    fi
     for engine in native interpreter; do
-        timeout 180 "$compiler" run "$dir/main.lkj" --library-dir "$library" --no-store --engine "$engine" \
+        timeout 180 "$compiler" run "$dir/main.lkj" --library-dir "$library" --no-store "${grants[@]}" --engine "$engine" \
             >"$dir/$engine.out" 2>"$dir/$engine.err"
         cmp "$dir/rust-run.out" "$dir/$engine.out"
         cmp "$dir/rust-run.err" "$dir/$engine.err"
@@ -226,11 +251,12 @@ if [[ -n ${REFUSAL_YIELD_LOGS:-} ]]; then
     mkdir -p "$REFUSAL_YIELD_LOGS"
     for dir in "$work"/edits/* "$work"/base/*; do
         mkdir -p "$REFUSAL_YIELD_LOGS/${dir##*/}"
-        find "$dir" -maxdepth 1 -type f \( -name '*.err' -o -name 'cert.json' -o -name 'policy.json' -o -name 'result.tsv' \) \
+        find "$dir" -maxdepth 1 -type f \( -name '*.err' -o -name 'cert.json' -o -name 'policy.json' -o -name 'result.tsv' -o -name '*-run.out' -o -name 'native.out' -o -name 'interpreter.out' \) \
             -exec cp -t "$REFUSAL_YIELD_LOGS/${dir##*/}" {} +
     done
 fi
-printf '# Matched refusal yield\n\n'
+cat "$corpus/frozen.md"
+printf '\n## Broadened corpus\n\n'
 printf 'Main compiler source: `%s` (SHA-256 `%s`).\n\n' "$main_rev" "$(sha256sum "$compiler" | cut -d' ' -f1)"
 printf 'Rust: `%s`; `%s`.\n\n' "$rustc_version" "$clippy_version"
 if [[ -n $cert ]]; then
@@ -239,37 +265,46 @@ else
     printf 'Certificate branch compiler not supplied; column unavailable.\n\n'
 fi
 cat <<'TEXT'
-Ten unchanged checked fixtures (six authority-ceiling and four specification fixtures) each passed
-`lkjscript check`, rustc and default stable Clippy with warnings denied. Their stdout and stderr
-matched on native, interpreter and Rust: stdout `42\n`, empty stderr. The score does not
-execute mutants. Each seeded pair starts from the original fixture; the Rust counterpart
-uses ordinary assertions for nontrivial contracts, elides tautological assertions and prints the
-same scalar result. Rust uses ordinary standard-library effects; LK uses explicit World capability
-threading when necessary. The corpus is deliberately conditioned on clean baselines and is not a
-representative sample of all software edits.
-
-Regenerate with `bench/refusal-yield.sh MAIN_COMPILER MAIN_REV [CERTIFICATE_COMPILER CERTIFICATE_REV] > bench/refusal-yield.md`.
-Set `REFUSAL_YIELD_RESULTS` to a path to retain the per-edit TSV.
-`authority` mutations add a stderr write (not a widened declared ceiling); `guard` mutations
-relax or delete a precondition. The meaning mutations are committed locally with a `refactor:` subject and change
-the final observable scalar. Harmless edits are intended equivalent refactors. Certificate
-counts are change reports, not refusals: authority/ceiling changes, requires/ensures changes,
-or instance changes respectively; on harmless edits any report counts as an alert.
-Rejected checked inputs cannot produce a certificate, and are shown separately rather than
-counted as reported. Certificate errors are not counted as silence or refusal.
-Policy counts the actual exit status from a second certificate invocation with
-`--policy` (authority/guard) or `--refactor` (meaning/harmless), including
-independent input admission refusals. The parent is the original fixture.
-The parenthesized policy breakdown gives input-admission refusals, admitted
-policy refusals, and errors. A structural policy cannot prove equivalence.
+The historical table above is frozen at its original compiler revisions. The following
+table re-scores all original pairs and adds the document revision and eight-unit scheduling
+programs. Whole-source checked roots use their original modules; Rust counterparts
+retain the algorithms, document arena generations, validation, rendering, and
+nontrivial contract assertions. The two larger baselines match their committed
+expected text byte-for-byte on Rust, native LK and interpreted LK. Unit interface
+selection is not part of this whole-source score. Mutants are not executed.
+The new authority pairs include direct file reads/writes, process spawning,
+TCP connection, and named environment reads; stderr rows retain the original pairs.
+World acquisition and cleanup can add other host effects in the same edit.
+Environment access is explicitly named; ambient environment enumeration is not supported.
+Network connection is explicitly destination-scoped, not arbitrary ambient networking.
+Authority breakdown rows are subsets of the authority total, grouped by intended
+new host operation, not disjoint individual IR intrinsics.
+Guard edits include weakened or removed preconditions and postconditions.
+The certificate is advisory unless its policy flag is selected; policy acceptance
+does not establish behavioral equivalence.
+The score is conditioned on clean baselines, not a population estimate.
 
 | Seed kind | lkjscript check refused / total | rustc + Clippy refused / total | Certificate branch reported / total (not admitted; errors) | Policy refused / total (not admitted; policy; errors) |
 | --- | ---: | ---: | ---: | ---: |
 TEXT
-awk -F '\t' 'NR>1 {k=$1;n[k]++;l[k]+=($5=="refuse");r[k]+=($6=="refuse");c[k]+=($7=="reported");a[k]+=($7=="not-admitted");e[k]+=($7=="error");u[k]+=($7=="unavailable");p[k]+=($8=="refuse");pa[k]+=($8=="not-admitted");pe[k]+=($8=="error");pu[k]+=($8=="unavailable")}
+awk -F '\t' '
+function add(k) {
+    n[k]++; l[k]+=($5=="refuse"); r[k]+=($6=="refuse"); c[k]+=($7=="reported");
+    a[k]+=($7=="not-admitted"); e[k]+=($7=="error"); u[k]+=($7=="unavailable");
+    p[k]+=($8=="refuse"); pa[k]+=($8=="not-admitted"); pe[k]+=($8=="error"); pu[k]+=($8=="unavailable")
+}
+NR>1 {
+    add($1)
+    if ($1=="authority") {
+        op="stderr"
+        if ($2 ~ /^broad-/) {split($2,parts,"-"); op=parts[2]}
+        add("authority/" op)
+    }
+}
 END {
-    split("authority guard meaning harmless",ks," ")
-    for (i=1;i<=4;i++) { k=ks[i]; if(n[k]<10) exit 1
+    split("authority authority/stderr authority/read authority/write authority/spawn authority/network authority/environment guard meaning harmless",ks," ")
+    for (i=1;i<=10;i++) { k=ks[i]; if(n[k]<1) exit 1
+        if(k !~ /\// && n[k]<10) exit 1
         label=(k=="harmless"?"Harmless (false refusals / alerts)":k)
         printf "| %s | %d / %d | %d / %d | ",label,l[k],n[k],r[k],n[k]
         if(u[k]) printf "unavailable | "; else printf "%d / %d (%d; %d) | ",c[k],n[k],a[k],e[k]

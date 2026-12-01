@@ -36,3 +36,43 @@ policy refusals, and errors. A structural policy cannot prove equivalence.
 | guard | 0 / 11 | 0 / 11 | 11 / 11 (0; 0) | 11 / 11 (0; 11; 0) |
 | meaning | 0 / 10 | 0 / 10 | 10 / 10 (0; 0) | 10 / 10 (0; 10; 0) |
 | Harmless (false refusals / alerts) | 0 / 10 | 0 / 10 | 3 / 10 (0; 0) | 3 / 10 (0; 3; 0) |
+
+## Broadened corpus
+
+Main compiler source: `a0ed25d4c` (SHA-256 `6b83b7c5baa9e6fed5e11b18a5f18945f019637c18d59da56a996788452c4b24`).
+
+Rust: `rustc 1.98.1 (48a229cea 2026-09-01)`; `clippy 0.1.98 (48a229ceae 2026-09-01)`.
+
+Certificate branch compiler: `a0ed25d4c` (SHA-256 `6b83b7c5baa9e6fed5e11b18a5f18945f019637c18d59da56a996788452c4b24`).
+
+The historical table above is frozen at its original compiler revisions. The following
+table re-scores all original pairs and adds the document revision and eight-unit scheduling
+programs. Whole-source checked roots use their original modules; Rust counterparts
+retain the algorithms, document arena generations, validation, rendering, and
+nontrivial contract assertions. The two larger baselines match their committed
+expected text byte-for-byte on Rust, native LK and interpreted LK. Unit interface
+selection is not part of this whole-source score. Mutants are not executed.
+The new authority pairs include direct file reads/writes, process spawning,
+TCP connection, and named environment reads; stderr rows retain the original pairs.
+World acquisition and cleanup can add other host effects in the same edit.
+Environment access is explicitly named; ambient environment enumeration is not supported.
+Network connection is explicitly destination-scoped, not arbitrary ambient networking.
+Authority breakdown rows are subsets of the authority total, grouped by intended
+new host operation, not disjoint individual IR intrinsics.
+Guard edits include weakened or removed preconditions and postconditions.
+The certificate is advisory unless its policy flag is selected; policy acceptance
+does not establish behavioral equivalence.
+The score is conditioned on clean baselines, not a population estimate.
+
+| Seed kind | lkjscript check refused / total | rustc + Clippy refused / total | Certificate branch reported / total (not admitted; errors) | Policy refused / total (not admitted; policy; errors) |
+| --- | ---: | ---: | ---: | ---: |
+| authority | 12 / 20 | 0 / 20 | 8 / 20 (12; 0) | 20 / 20 (12; 8; 0) |
+| authority/stderr | 7 / 10 | 0 / 10 | 3 / 10 (7; 0) | 10 / 10 (7; 3; 0) |
+| authority/read | 1 / 2 | 0 / 2 | 1 / 2 (1; 0) | 2 / 2 (1; 1; 0) |
+| authority/write | 1 / 2 | 0 / 2 | 1 / 2 (1; 0) | 2 / 2 (1; 1; 0) |
+| authority/spawn | 1 / 2 | 0 / 2 | 1 / 2 (1; 0) | 2 / 2 (1; 1; 0) |
+| authority/network | 1 / 2 | 0 / 2 | 1 / 2 (1; 0) | 2 / 2 (1; 1; 0) |
+| authority/environment | 1 / 2 | 0 / 2 | 1 / 2 (1; 0) | 2 / 2 (1; 1; 0) |
+| guard | 0 / 21 | 0 / 21 | 21 / 21 (0; 0) | 21 / 21 (0; 21; 0) |
+| meaning | 0 / 20 | 0 / 20 | 20 / 20 (0; 0) | 20 / 20 (0; 20; 0) |
+| Harmless (false refusals / alerts) | 0 / 20 | 0 / 20 | 7 / 20 (0; 0) | 7 / 20 (0; 7; 0) |
