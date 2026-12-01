@@ -1,0 +1,156 @@
+#!/usr/bin/env bash
+# Independent whole-program and unit-local checked-instance comparisons.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+export LC_ALL=C
+compiler=$(realpath "${1:-target/lkjscript}")
+library=$PWD/library
+umask 077
+mkdir -p target
+work=$(mktemp -d "$PWD/target/unit-certificate.XXXXXX")
+trap 'status=$?; if ((status)) || [[ ${LKJSCRIPT_UNIT_CERTIFICATE_KEEP:-0} == 1 ]]; then echo "unit certificate fixture: $work" >&2; else rm -rf "$work"; fi' EXIT
+mkdir "$work/store"
+head -c 32 /dev/urandom > "$work/key"
+store=(--store "$work/store" --store-key "$work/key")
+for variant in s-parent s-body s-interface s-generic s-guard; do
+    mkdir "$work/$variant"
+    cp examples/schedule_units/*.lkj "$work/$variant/"
+done
+for variant in d-parent d-widen d-guard; do
+    mkdir "$work/$variant"
+    cp examples/document_units/*.lkj "$work/$variant/"
+done
+warm() {
+    "$compiler" check-units units.lkj --source-dir "$work/$1" --library-dir "$library" "${store[@]}"
+}
+# Warm the parent and candidate before a concrete body edit, at their own roots.
+warm s-parent >"$work/s-parent.warm"
+warm s-body >"$work/s-body.baseline"
+sed -i 's/{} days/{} day(s)/' "$work/s-body/core.lkj"
+/usr/bin/time -f '%e' -o "$work/s-body.recheck.time" "$compiler" check-units units.lkj --source-dir "$work/s-body" --library-dir "$library" "${store[@]}" >"$work/s-body.warm"
+grep -F 'checked=1 reused=7' "$work/s-body.warm"
+sed -i 's/pub fn days(value: usize)/pub fn days(value: usize, suffix: \&str)/; s/format!("{} days", value)/format!("{} {}", value, suffix)/' "$work/s-interface/core.lkj"
+sed -i -E 's/days\((project.horizon|summary.wait|entry.delay)\)/days(\1, "days")/g' "$work/s-interface/report.lkj"
+sed -i 's/items.push(item);/let value = item; items.push(value);/' "$work/s-generic/core.lkj"
+sed -i '/#\[ensures(result >= left)\]/d' "$work/s-guard/core.lkj"
+sed -i 's/#\[authority()\]/#[authority(stdout_write)]/' "$work/d-widen/app.lkj"
+sed -i '/#\[requires(depth <= 8usize)\]/d' "$work/d-guard/components.lkj"
+for variant in s-interface s-generic s-guard d-parent d-widen d-guard; do
+    warm "$variant" >"$work/$variant.warm"
+done
+unit() {
+    local variant=$1 parent=$2
+    shift 2
+    "$compiler" certificate units.lkj --against units.lkj --unit-builds --source-dir "$work/$variant" \
+        --against-source-dir "$work/$parent" --library-dir "$library" --against-library-dir "$library" \
+        "${store[@]}" "$@"
+}
+whole() {
+    local variant=$1 parent=$2
+    shift 2
+    "$compiler" certificate whole.lkj --against whole.lkj --source-dir "$work/$variant" \
+        --against-source-dir "$work/$parent" --library-dir "$library" --against-library-dir "$library" \
+        --no-store "$@"
+}
+# Unit labels preserve source-resolved impl/trait owners. The whole-program
+# label projection does not yet carry them. This fixture-only bijection uses
+# explicit declaration families, not name-suffix or cardinality matching.
+map_document_guard() {
+    awk '
+    {
+        sub(/^ir:\$trait-authority:components::Component::lay_out:<components::(Checklist|Heading|Paragraph) as components::Component>::lay_out</,"ir:$trait-authority:components::lay_out<")
+        sub(/^ir:<components::(Checklist|Heading|Paragraph) as components::Component>::lay_out</,"ir:components::lay_out<")
+        sub(/^ir:components::Document::/,"ir:components::")
+        sub(/^ir:std::arena::Arena<T, Kind>::/,"ir:std::arena::")
+        sub(/^ir:std::prelude::Option<T>::/,"ir:std::prelude::")
+        gsub(/\$family::implementation:[0-9]+=/,"$family::implementation=")
+        depth=0; out=""
+        for(i=1;i<=length($0);i++){
+            c=substr($0,i,1); if(c=="<")depth++; if(c==">")depth--
+            if(c==","&&depth==1)c=";"; out=out c
+        }
+        print out
+    }'
+}
+for variant in s-body s-interface s-generic s-guard d-widen d-guard; do
+    parent=${variant:0:1}-parent
+    start=$(date +%s%N)
+    unit "$variant" "$parent" --format json --limit 100000 >"$work/$variant.unit.json"
+    stop=$(date +%s%N)
+    awk -v a="$start" -v b="$stop" 'BEGIN{printf "%.3f\n",(b-a)/1e9}' >"$work/$variant.unit.time"
+    start=$(date +%s%N)
+    whole "$variant" "$parent" --format json --limit 100000 >"$work/$variant.whole.json"
+    stop=$(date +%s%N)
+    awk -v a="$start" -v b="$stop" 'BEGIN{printf "%.3f\n",(b-a)/1e9}' >"$work/$variant.whole.time"
+    for mode in unit whole; do
+        jq -e '.all_other_instances_identical and .counts.omitted == 0
+            and .counts.parent_instances == (.counts.identical + .counts.modified + .counts.removed)
+            and .counts.candidate_instances == (.counts.identical + .counts.modified + .counts.added)' "$work/$variant.$mode.json" >/dev/null
+        jq -r '.changes[]|select(.kind=="instance")|.identity' "$work/$variant.$mode.json" | sort -u >"$work/$variant.$mode.ids"
+    done
+    if [[ $variant == d-guard ]]; then
+        map_document_guard <"$work/$variant.unit.ids" | sort >"$work/$variant.mapped.ids"
+        test "$(wc -l <"$work/$variant.mapped.ids")" -eq "$(sort -u "$work/$variant.mapped.ids" | wc -l)"
+        diff -u "$work/$variant.whole.ids" "$work/$variant.mapped.ids"
+    else
+        diff -u "$work/$variant.whole.ids" "$work/$variant.unit.ids"
+    fi
+    test -s "$work/$variant.whole.ids"
+    printf '%s changed=%s unit_seconds=%s whole_seconds=%s\n' "$variant" "$(wc -l <"$work/$variant.whole.ids")" "$(cat "$work/$variant.unit.time")" "$(cat "$work/$variant.whole.time")"
+done
+jq -e '.counts.modified==1 and .counts.by_kind["unit-interface"]==0
+    and ([.unit_claims[]|select(.unit!="core" and (.claim|startswith("identical-authenticated")))]|length)==7' "$work/s-body.unit.json" >/dev/null
+jq -e '[.unit_claims[]|select(.dependency_changed==true)]|length==7' "$work/s-generic.unit.json" >/dev/null
+jq -e '[.unit_claims[]|select(.dependency_changed==true)]|length==7' "$work/s-interface.unit.json" >/dev/null
+unit s-body s-parent >"$work/s-body.human"
+cat "$work/s-body.human"
+for variant in s-guard d-guard; do
+    parent=${variant:0:1}-parent
+    if unit "$variant" "$parent" --policy --limit 0 --format json >"$work/$variant.policy.json" 2>"$work/$variant.policy.err"; then
+        echo "policy unexpectedly accepted $variant" >&2; exit 1
+    fi
+    grep -q 'E_CERTIFICATE_POLICY' "$work/$variant.policy.err"
+    jq -e '.counts.omitted>0 and (.changes|length)==0' "$work/$variant.policy.json" >/dev/null
+done
+if unit s-body s-parent --refactor --limit 0 >"$work/refactor.out" 2>"$work/refactor.err"; then
+    echo 'refactor unexpectedly accepted body edit' >&2; exit 1
+fi
+grep -q 'E_CERTIFICATE_POLICY' "$work/refactor.err"
+# A wider declared ceiling without a gained reachable effect is permitted.
+unit d-widen d-parent --policy --limit 0 >/dev/null
+# Actual host-effect gains must refuse; added/removed instances appear once in
+# human output, although all category counts and JSON rows remain present.
+for variant in p-parent p-effect; do
+    mkdir "$work/$variant"
+    cat >"$work/$variant/units.lkj" <<'MANIFEST'
+const UNITS: &[&str] = &["app=app.lkj"];
+const DEPENDS: &[&str] = &[];
+const ENTRY: &str = "app::main";
+MANIFEST
+done
+cat >"$work/p-parent/app.lkj" <<'SOURCE'
+fn old_only() -> i64 { 1 }
+pub fn main(mut world: World) {
+    assert_eq!(old_only(), 1);
+    world.stdout().write(b"ok");
+}
+SOURCE
+cat >"$work/p-effect/app.lkj" <<'SOURCE'
+fn new_only() -> i64 { 2 }
+pub fn main(mut world: World) {
+    assert_eq!(new_only(), 2);
+    world.stdout().write(b"ok");
+    world.stderr().write(b"new");
+}
+SOURCE
+unit p-effect p-parent --limit 100000 >"$work/p-effect.human"
+test "$(grep -c '^added .*new_only' "$work/p-effect.human")" = 1
+test "$(grep -c '^removed .*old_only' "$work/p-effect.human")" = 1
+test "$(grep -c 'old_only\|new_only' "$work/p-effect.human")" = 2
+grep -q '^1 changed functions; 1 added functions; 1 removed functions;' "$work/p-effect.human"
+if unit p-effect p-parent --policy --limit 0 --format json >"$work/p-effect.policy.json" 2>"$work/p-effect.policy.err"; then
+    echo 'policy unexpectedly accepted host effect gain' >&2; exit 1
+fi
+grep -q 'new reachable host effects=' "$work/p-effect.policy.err"
+jq -e '.counts.omitted>0 and (.changes|length)==0' "$work/p-effect.policy.json" >/dev/null
+echo 'PASS unit certificate changed-set, presence and policy controls'

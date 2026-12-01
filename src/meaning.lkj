@@ -78,6 +78,25 @@ pub fn exact_identity(checked: &ir::CheckedProgram) -> String {
     bytes.extend_from_slice(&ir_binary::write(checked.program()));
     sha256::hex_digest(&bytes)
 }
+// Exact checked unit review projection: erase only function diagnostic provenance,
+// preserving all normalized labels, layouts' source type graph, calls,
+// grants and literals. Equality of these bytes plus the admitted operation
+// rows and local/import mask is sufficient for every local review fact.
+pub(crate) fn unit_review_projection(program: &ir::Program) -> Vec<u8> {
+    let mut value = program.clone();
+    value.sources = vec![String::new()];
+    for index in 0usize..value.functions.len() {
+        let function = &mut value.functions[index];
+        function.file = 0usize;
+        if let Some(bound) = &mut function.authority { bound.erase_location(); }
+        erase_spec_locations(function);
+        for at in 0usize..function.body.len() {
+            let instruction = &mut function.body[at];
+            instruction.file = None; instruction.line = 0usize; instruction.column = 0usize;
+        }
+    }
+    ir_binary::write(&value)
+}
 fn field(out: &mut String, name: &str) {
     if !out.is_empty() { out.push(','); }
     out.push_str(name);
@@ -417,10 +436,12 @@ pub(crate) mod verified {
         shapes_named(checked, &names)
     }
     fn shapes_named(checked: &ir::CheckedProgram, names: &[String]) -> Result<(Vec<String>, BTreeMap<String, String>, BTreeMap<String, String>), String> {
-        let program = checked.program();
         let layouts = native::semantic::layouts(checked).map_err(|problem| -> String { problem.message })?;
-        let shapes = fingerprints(program, names, &layouts, false);
-        let identities = fingerprints(program, names, &layouts, true);
+        Ok(shapes_for(checked.program(), names, &layouts))
+    }
+    fn shapes_for(program: &ir::Program, names: &[String], layouts: &[native::semantic::Layout]) -> (Vec<String>, BTreeMap<String, String>, BTreeMap<String, String>) {
+        let shapes = fingerprints(program, names, layouts, false);
+        let identities = fingerprints(program, names, layouts, true);
         let mut physical = BTreeMap::new();
         let mut nominal = BTreeMap::new();
         for index in 0usize..program.types.len() {
@@ -430,7 +451,7 @@ pub(crate) mod verified {
                 layouts[index].bytes, layouts[index].alignment, sha256::hex_digest(&bytes)));
             nominal.insert(identity, identities[index].clone());
         }
-        Ok((shapes, physical, nominal))
+        (shapes, physical, nominal)
     }
     fn destructors(checked: &ir::CheckedProgram, ids: &[String]) -> BTreeMap<String, String> {
         let mut values = BTreeMap::new();
@@ -494,8 +515,13 @@ pub(crate) mod verified {
         destructors: BTreeMap<String, String>,
     }
     fn certificate_facts(checked: &ir::CheckedProgram, ids: &[String], names: &[String], policy: bool) -> Result<CertificateFacts, String> {
-        let program = checked.program();
-        let (shapes, layouts, types) = shapes_named(checked, names)?;
+        let layouts = native::semantic::layouts(checked).map_err(|problem| -> String { problem.message })?;
+        let summaries = crate::check::authority_summaries(checked);
+        Ok(certificate_facts_for(checked.program(), ids, names, &layouts, &summaries, &vec![true; ids.len()], policy))
+    }
+    fn certificate_facts_for(program: &ir::Program, ids: &[String], names: &[String],
+        physical: &[native::semantic::Layout], summaries: &[Vec<String>], local: &[bool], policy: bool) -> CertificateFacts {
+        let (shapes, layouts, types) = shapes_for(program, names, physical);
         let mut nominal = Vec::new();
         for name in names {
             let key = format!("ir:type:{name}");
@@ -505,25 +531,25 @@ pub(crate) mod verified {
         for (ty, function) in &program.destructors {
             cleanup.insert(format!("ir:type:{}", names[*ty]), ids[*function].clone());
         }
-        let summaries = crate::check::authority_summaries(checked);
         let mut out = CertificateFacts { instances: BTreeMap::new(), authority: BTreeMap::new(),
             ceilings: BTreeMap::new(), requires: BTreeMap::new(), ensures: BTreeMap::new(),
             guard_clauses: BTreeMap::new(), signatures: BTreeMap::new(), layouts, types, destructors: cleanup };
         for index in 0usize..program.functions.len() {
+            if !local[index] { continue; }
             let name = &ids[index];
             let function = &program.functions[index];
             out.instances.insert(name.clone(), instance(program, ids, &shapes, index));
             let mut actual = host_set(&summaries[index]);
             // Host and child entries have independent checked grant contracts.
             if entry_grants::validate(program, index).is_ok() {
-                if let Ok(manifest) = authority::manifest(checked, index) {
+                if let Ok(manifest) = authority::manifest_program(program, index) {
                     actual.push_str(";grants=");
                     if manifest.full_world { actual.push_str("World,"); }
                     for grant in &manifest.requirements {
                         actual.push_str(&format!("{}:{},", grant.parameter, grant.capability));
                     }
                 }
-            } else if let Ok(manifest) = crate::child_image::manifest(checked, index) {
+            } else if let Ok(manifest) = crate::child_image::manifest_program(program, index) {
                 actual.push_str(";child-grants=");
                 for (parameter, slot) in manifest.slots.iter().enumerate() {
                     actual.push_str(&format!("{parameter}:{},", slot.kind.name()));
@@ -561,7 +587,7 @@ pub(crate) mod verified {
                 _ => {}
             }
         }
-        Ok(out)
+        out
     }
     // Each original positional graph must survive, including repeated clauses.
     // Exact graph preservation is deliberately not a logical implication solver.
@@ -675,6 +701,73 @@ pub(crate) mod verified {
         Ok(Certificate { refused, facts, parent, candidate, identical: parent - modified - removed,
             modified, added, removed, correspondence, display })
     }
+    // Unit evidence is review-only and must have been admitted/authenticated by
+    // the unit driver. Imported placeholder bodies are never compared as local
+    // instances. Their authenticated signatures and effects still enter the
+    // local type, call and authority facts.
+    pub(crate) fn unit_certificate(old: Option<(&ir::Program, &[bool], &[Vec<String>])>,
+        new: Option<(&ir::Program, &[bool], &[Vec<String>])>, policy: bool, refactor: bool) -> Result<Certificate, String> {
+        let mut display = BTreeMap::new();
+        let mut renamed = Vec::new();
+        if let (Some((a, a_local, _)), Some((b, b_local, _))) = (old, new) {
+            if a_local == b_local && ir_binary::write(&super::projection(a)) == ir_binary::write(&super::projection(b)) {
+                for function in &a.functions { renamed.push(format!("ir:{}", function.name)); }
+            }
+        }
+        let empty: Vec<String> = Vec::new();
+        let before = unit_facts(old, &empty, policy, &mut display)?;
+        let after = unit_facts(new, &renamed, policy, &mut display)?;
+        let mut facts = Vec::new();
+        delta(&mut facts, "instance", &before.instances, &after.instances);
+        let mut modified = 0usize; let mut added = 0usize; let mut removed = 0usize;
+        for fact in &facts {
+            if fact.before == "absent" { added += 1usize; }
+            else if fact.after == "absent" { removed += 1usize; }
+            else { modified += 1usize; }
+        }
+        delta(&mut facts, "authority", &before.authority, &after.authority);
+        delta(&mut facts, "ceiling", &before.ceilings, &after.ceilings);
+        delta(&mut facts, "requires", &before.requires, &after.requires);
+        delta(&mut facts, "ensures", &before.ensures, &after.ensures);
+        delta(&mut facts, "signature", &before.signatures, &after.signatures);
+        delta(&mut facts, "layout", &before.layouts, &after.layouts);
+        delta(&mut facts, "type-identity", &before.types, &after.types);
+        delta(&mut facts, "destructor", &before.destructors, &after.destructors);
+        let parent = before.instances.len();
+        let candidate = after.instances.len();
+        let refused = if policy { refusals(&facts, &before, &after, refactor) } else { String::new() };
+        Ok(Certificate { refused, facts, parent, candidate, identical: parent - modified - removed,
+            modified, added, removed, correspondence: "checked-unit-normalized-instance".to_string(), display })
+    }
+    fn unit_facts(input: Option<(&ir::Program, &[bool], &[Vec<String>])>, renamed: &[String], policy: bool,
+        display: &mut BTreeMap<String, String>) -> Result<CertificateFacts, String> {
+        let Some((program, local, operations)) = input else {
+            return Ok(CertificateFacts { instances: BTreeMap::new(), authority: BTreeMap::new(),
+                ceilings: BTreeMap::new(), requires: BTreeMap::new(), ensures: BTreeMap::new(),
+                guard_clauses: BTreeMap::new(), signatures: BTreeMap::new(), layouts: BTreeMap::new(),
+                types: BTreeMap::new(), destructors: BTreeMap::new() });
+        };
+        let mut ids = Vec::new();
+        let mut names = Vec::new();
+        let mut unique: BTreeSet<String> = BTreeSet::new();
+        for (index, function) in program.functions.iter().enumerate() {
+            let id = if renamed.is_empty() { format!("ir:{}", function.name) } else { renamed[index].clone() };
+            if !unique.insert(id.clone()) { return Err("E_CERTIFICATE_IDENTITY duplicate normalized unit instance".to_string()); }
+            display.insert(id.clone(), function.name.clone());
+            ids.push(id);
+        }
+        unique.clear();
+        for ty in &program.types {
+            if !unique.insert(ty.name.clone()) { return Err("E_CERTIFICATE_IDENTITY duplicate normalized unit type".to_string()); }
+            names.push(ty.name.clone());
+        }
+        let mut layouts = Vec::new();
+        for layout in crate::check::units::review_layouts(program).map_err(|problem| -> String { problem.message })? {
+            layouts.push(native::semantic::Layout { bytes: layout.bytes, alignment: layout.alignment,
+                fields: layout.fields, variants: layout.variants, cleanup: layout.cleanup });
+        }
+        Ok(certificate_facts_for(program, &ids, &names, &layouts, operations, local, policy))
+    }
     pub fn changes(before: &semantic::Catalog, old: &ir::CheckedProgram,
         after: &semantic::Catalog, new: &ir::CheckedProgram) -> Result<Vec<Fact>, String> {
         let mut out = Vec::new();
@@ -734,9 +827,22 @@ pub fn certificate(old: &ir::CheckedProgram, new: &ir::CheckedProgram,
         "layout".to_string(), "type-identity".to_string(), "destructor".to_string()];
     let mut counts = vec![0usize; kinds.len()];
     let mut groups: Vec<Vec<usize>> = vec![Vec::new(); kinds.len()];
+    let mut presence: BTreeSet<String> = BTreeSet::new();
+    if format == "human" {
+        for fact in &report.facts {
+            if fact.kind == "instance" && (fact.before == "absent" || fact.after == "absent") {
+                presence.insert(fact.identity.clone());
+            }
+        }
+    }
+    let mut rows = 0usize;
     for (index, fact) in report.facts.iter().enumerate() {
+        // A presence row represents the whole function, not six repetitions
+        // of the same addition/removal. JSON and policy keep every fact.
         let kind = kinds.iter().position(|kind| kind.as_str() == fact.kind.as_str()).unwrap();
         counts[kind] += 1usize;
+        if fact.kind != "instance" && presence.contains(&fact.identity) { continue; }
+        rows += 1usize;
         groups[kind].push(index);
     }
     let units = if units_selected { "checked-or-authenticated-current-producer" } else { "not-selected" };
@@ -744,14 +850,14 @@ pub fn certificate(old: &ir::CheckedProgram, new: &ir::CheckedProgram,
     // changed authority/contract fact in the short default report.
     let mut selected = Vec::new();
     let mut at = 0usize;
-    while selected.len() < limit && selected.len() < report.facts.len() {
+    while selected.len() < limit && selected.len() < rows {
         for group in &groups {
             if selected.len() == limit { break; }
             if at < group.len() { selected.push(group[at]); }
         }
         at += 1usize;
     }
-    let omitted = report.facts.len() - selected.len();
+    let omitted = rows - selected.len();
     let mut out = String::new();
     if format == "json" {
         let old_digest = identity(old);
@@ -784,7 +890,7 @@ pub fn certificate(old: &ir::CheckedProgram, new: &ir::CheckedProgram,
         }
         out.push_str("],\"all_other_instances_identical\":true}\n");
     } else {
-        out.push_str(&review_summary(&counts, omitted));
+        out.push_str(&review_summary(&counts, report.modified, report.added, report.removed, omitted));
         out.push('\n');
         out.push_str(&format!("All other {} checked instances are identical in checked local meaning (parent={} candidate={} modified={} added={} removed={}; called bodies compared separately).\n",
             report.identical, report.parent, report.candidate, report.modified, report.added, report.removed));
@@ -794,6 +900,11 @@ pub fn certificate(old: &ir::CheckedProgram, new: &ir::CheckedProgram,
             let before = review_display(&fact.kind, &fact.before);
             let after = review_display(&fact.kind, &fact.after);
             let name = report.display.get(&fact.identity).map_or(fact.identity.as_str(), |value| value.as_str());
+            if fact.kind == "instance" && presence.contains(&fact.identity) {
+                let change = if fact.before == "absent" { "added" } else { "removed" };
+                out.push_str(&format!("{change} {} level={level}\n", semantic::quote(name)));
+                continue;
+            }
             out.push_str(&format!("{} level={level} changed={}", semantic::quote(name), fact.kind));
             if before != "present" || after != "present" {
                 out.push_str(&format!(" before={} after={}", semantic::quote(before), semantic::quote(after)));
@@ -812,9 +923,11 @@ pub fn certificate(old: &ir::CheckedProgram, new: &ir::CheckedProgram,
     Ok((out, report.refused))
 }
 
-fn review_summary(counts: &[usize], omitted: usize) -> String {
-    let mut out = if counts[0] == 0usize { "No changed functions".to_string() }
-        else { format!("{} changed functions", counts[0]) };
+pub(crate) fn review_summary(counts: &[usize], modified: usize, added: usize, removed: usize, omitted: usize) -> String {
+    let mut out = if modified == 0usize { "No changed functions".to_string() }
+        else { format!("{modified} changed functions") };
+    if added != 0usize { out.push_str(&format!("; {added} added functions")); }
+    if removed != 0usize { out.push_str(&format!("; {removed} removed functions")); }
     for index in 1usize..counts.len() {
         if counts[index] != 0usize {
             let label = match index {
@@ -844,7 +957,7 @@ fn review_summary(counts: &[usize], omitted: usize) -> String {
 }
 
 // Human review preserves readable facts and presence, not opaque digests.
-fn review_display<'a>(kind: &str, value: &'a str) -> &'a str {
+pub(crate) fn review_display<'a>(kind: &str, value: &'a str) -> &'a str {
     if value == "absent" { return value; }
     match kind {
         "instance" | "signature" | "type-identity" | "unit-interface" => "present",

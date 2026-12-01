@@ -842,9 +842,31 @@ claim is made about an arbitrary concurrent filesystem writer or equivalence
 between their selection closures. Without the manifest selectors the report
 explicitly says `unit-interfaces=not-selected`.
 
+For actual unit builds, use `certificate CANDIDATE_MANIFEST --against
+PARENT_MANIFEST --unit-builds --store DIR --store-key KEY`, with separate
+source/library selectors as needed. This selects only the two manifests;
+it cannot be combined with the whole-program optional manifest selectors.
+Counts and change identities cover unit-local instance occurrences, including
+separate instantiations in consuming units; imported signature-only instances
+are compared in their defining units. Unit labels retain resolved declaration
+owners and may differ from whole-program canonical labels. JSON digests identify
+the admitted unit receipt set, not a whole-program IR.
+
+Unit admission seals disposable review-only body receipts under the current
+producer and exact inputs. Identical exact receipts, or identical local checked
+projections plus unchanged checked dependency interfaces and retained template
+projections, prove identical local meaning without reopening the bodies.
+Changed dependency review or template projections force comparison of affected
+units, even when their local receipt matches. Changed bodies are compared with
+the checked type, layout, guard and authority facts. Missing proof requires
+independent admission; receipt eviction can refuse a review, never establish
+equality. Receipts do not establish checker or linker admission. Per-unit
+claims state which evidence justified equality or comparison.
+
 Both forms include all per-kind counts, the parent/candidate instance counts
 and the identical/modified/added/removed partition. The human form leads with
-that summary and omits opaque digests; `--format json` includes review and exact
+that summary, lists added and removed instances separately from changed ones,
+uses one presence row per added or removed instance, and omits opaque digests; `--format json` includes review and exact
 IR digests and per-row fingerprints. Default output includes at most 27
 change rows; `--limit N` bounds rows, not the population checked. Omitted rows
 are counted explicitly. Request a sufficient limit and verify `omitted=0`

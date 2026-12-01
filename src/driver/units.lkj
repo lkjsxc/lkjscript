@@ -8,6 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 mod inputs;
 mod review;
+pub(super) mod certificate;
 const RECORDS: &str = "unit-inputs";
 const PROJECTIONS: &str = "unit-source";
 
@@ -317,7 +318,7 @@ fn admit(
     world: &mut World, unit: &Definition, plan: &mut crate::units::plan_disk::Plan, root: &str, manifest: &str,
     expected: &[Dependency], source_names: &[String], source_identity: &str, records: &mut Records,
     options: &Options, stats: &mut Stats, memo: &mut Memo, review_selected: bool,
-) -> Result<(CheckedUnit, Record, Option<review::Evidence>), String> {
+) -> Result<(CheckedUnit, Record, Option<review::Evidence>, review::Claim), String> {
     let mut interfaces = Vec::new();
     let mut projections = Vec::new();
     {
@@ -386,7 +387,11 @@ fn admit(
         .map_err(|problems: Vec<ast::Diagnostic>| -> String { ir_failure(manifest, problems) })?;
     let instances = crate::units::normalize(&source, &mut program)?;
     let projected = crate::units::project(&unit.name, &source, &files, &instances)?;
-    let review_source = if review_selected { Some(crate::units::review_source(&unit.name, plan.entry(), &source, &instances, &projected)?) } else { None };
+    // Ordinary unit builds prepare disposable review evidence as well. A
+    // review-only refusal must never change ordinary unit admission.
+    let review_source = match crate::units::review_source(&unit.name, plan.entry(), &source, &instances, &projected) {
+        Ok(source) => Some(source), Err(error) if review_selected => return Err(error), Err(_) => None,
+    };
     drop(files);
     drop(instances);
     let projection_bytes = projected.encode();
@@ -433,7 +438,12 @@ fn admit(
         }
     };
     stats.mark("unit_check")?;
-    let review_evidence = match review_source { Some(source) => Some(review::Evidence::derive(&unit, source)?), None => None };
+    let review_evidence = match review_source {
+        Some(source) => match review::Evidence::derive(&unit, source) {
+            Ok(value) => Some(value), Err(error) if review_selected => return Err(error), Err(_) => None,
+        },
+        None => None,
+    };
     if unit.interface().dependencies() != expected { return Err(problem("checked import closure differs from the manifest")); }
     let sources = if unit.program().sources.is_empty() { vec!["<ir>".to_string()] } else { unit.program().sources.clone() };
     let record = Record {
@@ -444,14 +454,16 @@ fn admit(
         requires: Some(projected.requires),
     };
     if !store::inputs_match(world, &record.inputs) { return Err(problem("unit sources changed during checking")); }
-    {
+    let body_claim = {
         let store = memo.store.as_mut().unwrap();
         let key = Interface::store_key(&record.name, &record.input, &record.dependencies);
+        let body_claim = review::publish_body(store, &record, &unit);
         store.put(PROJECTIONS, &record.projection, &projection_bytes);
         store.put(crate::check::units::STORE_NAMESPACE, &key, &unit.interface().encode());
         if let Some(evidence) = &review_evidence { store.put(review::NAMESPACE, &key, &evidence.encode(unit.interface())); }
-    }
-    Ok((unit, record, review_evidence))
+        body_claim
+    };
+    Ok((unit, record, review_evidence, body_claim))
 }
 
 struct Publication {
@@ -487,11 +499,11 @@ impl Drop for Publication {
     }
 }
 pub(super) fn run(world: &mut World, options: &Options, stats: &mut Stats, memo: &mut Memo) -> Result<u8, String> {
-    run_selected(world, options, stats, memo, &mut None)
+    run_selected(world, options, stats, memo, &mut None, &mut None)
 }
 pub(super) fn review_interfaces(world: &mut World, options: &Options, stats: &mut Stats, memo: &mut Memo) -> Result<BTreeMap<String, ReviewIdentity>, String> {
     let mut review = Some(BTreeMap::new());
-    run_selected(world, options, stats, memo, &mut review)?;
+    run_selected(world, options, stats, memo, &mut review, &mut None)?;
     let mut rows = BTreeMap::new();
     for (name, (_, identity)) in review.unwrap() { rows.insert(name, identity); }
     Ok(rows)
@@ -505,7 +517,8 @@ fn record_review(review: &mut Option<BTreeMap<String, (String, ReviewIdentity)>>
     Ok(())
 }
 fn run_selected(world: &mut World, options: &Options, stats: &mut Stats, memo: &mut Memo,
-    review: &mut Option<BTreeMap<String, (String, ReviewIdentity)>>) -> Result<u8, String> {
+    review: &mut Option<BTreeMap<String, (String, ReviewIdentity)>>,
+    bodies: &mut Option<BTreeMap<String, review::Claim>>) -> Result<u8, String> {
     if memo.store.is_none() { return Err(problem("unit commands require an available --store DIRECTORY and --store-key PRIVATE_KEY")); }
     let key = options.store_key.as_ref().ok_or_else(|| problem("missing private store key"))?;
     memo.private_source_digest = Some(sha256::digest(&read_path(world, key)?));
@@ -558,7 +571,7 @@ fn run_selected(world: &mut World, options: &Options, stats: &mut Stats, memo: &
         let request = request_key(&definition, &root, options);
         let cached = memo.store.as_mut().unwrap().get(RECORDS, &request)
             .and_then(|bytes: Vec<u8>| Record::decode(&bytes, &definition.name));
-        let mut ready: Option<(Interface, Record, Option<review::Evidence>)> = None;
+        let mut ready: Option<(Interface, Record, Option<review::Evidence>, Option<review::Claim>)> = None;
         if let Some(record) = cached {
             let mut record = record;
             if record.dependencies == expected && record.dependency_sources == source_identity {
@@ -572,7 +585,12 @@ fn run_selected(world: &mut World, options: &Options, stats: &mut Stats, memo: &
                                 memo.store.as_mut().unwrap().get(review::NAMESPACE, &key)
                                     .and_then(|bytes: Vec<u8>| review::Evidence::decode(&interface, &bytes))
                             } else { None };
-                            if review.is_none() || evidence.is_some() { ready = Some((interface, record, evidence)); }
+                            let body = if bodies.is_some() {
+                                review::selected_body(memo.store.as_mut().unwrap(), &record, &interface)
+                            } else { None };
+                            if (review.is_none() || evidence.is_some()) && (bodies.is_none() || body.is_some()) {
+                                ready = Some((interface, record, evidence, body));
+                            }
                         }
                     }
                 }
@@ -580,7 +598,7 @@ fn run_selected(world: &mut World, options: &Options, stats: &mut Stats, memo: &
         }
         let source_base = match tables.as_ref() { Some(value) => value.source_count(), None => 0usize };
         let mut object: Option<crate::native::units::Object> = None;
-        if let Some((interface, record, _)) = &ready {
+        if let Some((interface, record, _, _)) = &ready {
             if build {
                 let context = context.as_ref().unwrap();
                 let key = crate::native::units::object_key(interface, context, source_base, &record.sources);
@@ -593,11 +611,16 @@ fn run_selected(world: &mut World, options: &Options, stats: &mut Stats, memo: &
         }
         if build && object.is_none() { ready = None; }
         let record = match ready {
-            Some((interface, record, evidence)) => { record_review(review, &interface, evidence)?; reused += 1usize; record }
+            Some((interface, record, evidence, body)) => {
+                record_review(review, &interface, evidence)?;
+                if let Some(rows) = bodies { rows.insert(record.name.clone(), body.unwrap()); }
+                reused += 1usize; record
+            }
             None => {
-                let (unit, record, evidence) = admit(world, &definition, &mut plan, &root, &manifest_path, &expected, &source_names, &source_identity, &mut records, options, stats, memo, review.is_some())?;
+                let (unit, record, evidence, body) = admit(world, &definition, &mut plan, &root, &manifest_path, &expected, &source_names, &source_identity, &mut records, options, stats, memo, review.is_some())?;
                 checked += 1usize;
                 record_review(review, unit.interface(), evidence)?;
+                if let Some(rows) = bodies { rows.insert(record.name.clone(), body); }
                 if build {
                     let context = context.as_ref().unwrap();
                     let generated = match crate::native::units::emit(&unit, context, source_base) {

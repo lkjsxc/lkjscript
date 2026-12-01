@@ -170,6 +170,7 @@ pub struct CheckedUnit {
     exported: Vec<bool>,
     layouts: Vec<Layout>,
     origins: Vec<Binding>,
+    operations: Vec<Vec<String>>,
     interface: Interface,
 }
 impl CheckedUnit {
@@ -178,11 +179,13 @@ impl CheckedUnit {
     pub fn imported(&self, function: usize) -> bool { self.imported[function] }
     pub fn exported(&self, function: usize) -> bool { self.exported[function] }
     pub fn layouts(&self) -> &[Layout] { &self.layouts }
+    pub(crate) fn operations(&self) -> &[Vec<String>] { &self.operations }
     pub fn binding(&self, function: usize) -> Binding {
         if self.imported[function] { self.origins[function].clone() }
         else { Binding { unit: self.interface.name.clone(), interface_identity: self.interface.identity.clone(), name: self.program.functions[function].name.clone() } }
     }
 }
+pub(crate) fn review_layouts(program: &ir::Program) -> Result<Vec<Layout>, Diagnostic> { layout::derive(program) }
 fn problem(message: &str) -> Diagnostic { super::error(1, "E_UNIT", message) }
 fn mapped(mapping: &[Option<usize>], index: usize) -> Result<usize, Diagnostic> {
     match mapping.get(index) {
@@ -411,10 +414,10 @@ fn check_unit_inner(
         name: name.to_string(), input: input.to_string(),
         body: sha256::hex_digest(&ir_binary::write(&program)), identity: String::new(),
         program: header(&program), defined, origins: origins.clone(), dependencies: dependency_list, layouts,
-        effects: effects::contracts(&program, operations),
+        effects: effects::contracts(&program, operations.clone()),
     };
     let (projected, exported, layouts) = projection::project(interface, function_exports, type_exports)?;
     interface = projected;
     interface.identity = sha256::hex_digest(&encoding::encode(&interface, true));
-    Ok(CheckedUnit { program, imported, exported, layouts, origins, interface })
+    Ok(CheckedUnit { program, imported, exported, layouts, origins, operations, interface })
 }

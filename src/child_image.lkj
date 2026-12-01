@@ -96,7 +96,10 @@ fn valid_result(kind: &str) -> bool {
     matches!(kind, "unit" | "bool" | "char" | "f32" | "f64" | "i8" | "i16" | "i32" | "i64" | "i128" | "u8" | "u16" | "u32" | "u64" | "u128")
 }
 pub fn manifest(checked: &ir::CheckedProgram, entry: usize) -> Result<Manifest, String> {
-    let program = checked.program();
+    manifest_program(checked.program(), entry)
+}
+// Positional grant inspection; callers supply admitted IR, never mint authority here.
+pub(crate) fn manifest_program(program: &ir::Program, entry: usize) -> Result<Manifest, String> {
     let function = program.functions.get(entry).ok_or_else(|| problem("entry identity is missing"))?;
     let result = result_kind(&program.types[function.result].kind)
         .ok_or_else(|| problem("child result must be unit or a scalar"))?;
