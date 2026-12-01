@@ -181,6 +181,8 @@ fn spec_clauses(out: &mut Vec<u8>, clauses: &[ir::SpecClause]) {
                 ir::SpecOp::Usize(value) => { out.push(6); fixed(out, *value as usize); }
                 ir::SpecOp::ParamLen(index) => { out.push(7); word(out, *index); }
                 ir::SpecOp::ResultLen => out.push(8),
+                ir::SpecOp::ParamOwnedLen(index) => { out.push(9); word(out, *index); }
+                ir::SpecOp::ResultOwnedLen => out.push(10),
                 ir::SpecOp::Bool(value) => { out.push(0); boolean(out, *value); }
                 ir::SpecOp::Int(value) => { out.push(1); fixed(out, *value as usize); }
                 ir::SpecOp::Param(index) => { out.push(2); word(out, *index); }
@@ -219,7 +221,7 @@ pub fn write_function(value: &ir::Function) -> Vec<u8> {
     function(&mut out, value); out
 }
 pub fn write(program: &ir::Program) -> Vec<u8> {
-    let mut out = b"LKJIRB08"[..].to_vec();
+    let mut out = b"LKJIRB09"[..].to_vec();
     word(&mut out, program.sources.len());
     for source in &program.sources { text(&mut out, source); }
     word(&mut out, program.types.len());
@@ -459,6 +461,8 @@ impl<'a> Reader<'a> {
                     6 => ir::SpecOp::Usize(self.fixed()? as u64),
                     7 => ir::SpecOp::ParamLen(self.word()?),
                     8 => ir::SpecOp::ResultLen,
+                    9 => ir::SpecOp::ParamOwnedLen(self.word()?),
+                    10 => ir::SpecOp::ResultOwnedLen,
                     0 => ir::SpecOp::Bool(self.boolean()?),
                     1 => ir::SpecOp::Int(self.fixed()? as i64),
                     2 => ir::SpecOp::Param(self.word()?),
@@ -508,7 +512,7 @@ pub fn read_function(data: &[u8]) -> Option<ir::Function> {
     if input.done() { Some(function) } else { None }
 }
 pub fn read(data: &[u8]) -> Option<ir::Program> {
-    if !data.starts_with(b"LKJIRB08") { return None; }
+    if !data.starts_with(b"LKJIRB09") { return None; }
     let mut input = Reader::new(&data[8..]);
     let count = input.count(1)?; let mut sources = Vec::new();
     for _ in 0..count { sources.push(input.text()?); }

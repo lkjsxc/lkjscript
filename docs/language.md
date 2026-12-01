@@ -1688,14 +1688,27 @@ observes an immutable slice or string result in a postcondition. These are
 dedicated descriptor observations, with no method lookup or ordinary function
 call. Slice lengths count elements, including zero-sized elements; string lengths
 count UTF-8 bytes, including embedded zero bytes. Subviews report their own count.
-No element contents or owned-container storage are read. Mutable views, arrays,
-Vec/String, nested references, field paths and other receiver forms remain outside
-the fragment.
+No element contents or owned-container storage are read through those
+**view** observations. The separate owned-length observation admits
+`Vec<T>` / `String` owners and exclusively borrowed `&mut Vec<T>` /
+`&mut String` parameters. For returns it admits only owned `Vec<T>` and
+`String`. Shared loans (`&Vec<T>`/`&String`), other nominal wrappers, arrays,
+mutable views, nested references and projected fields are refused. The
+canonical String must have the independently checked exact `$std::string::String`
+non-Copy, single-`bytes: Vec<u8>` representation. Vec counts elements
+(including zero-sized ones), String counts UTF-8 bytes. Neither observation
+performs method lookup, reads elements or executes user code.
 
 All parameter reads and lengths denote **entry values**, including after
 reassignment. A binding such as `mut input: &[u8]` is permitted: only its entry
 length is captured. Snapshots contain scalar words, never references to later
-storage. Result observations describe the value at a normal return before its
+storage. An owned-container parameter is captured once at entry, even if its
+exclusive loan changes its length later. In an `ensures` clause only,
+`old(v.len())` explicitly names that entry count for an owned parameter.
+Bare `v.len()` also means entry count; `result.len()` means return count.
+`old` on a result, shared receiver, arbitrary expression, or in a `requires`
+clause is refused. The existing predicate fragment intentionally has no `+`;
+an exact increment will need separately defined total arithmetic. Result observations describe the value at a normal return before its
 transfer to the caller. `result` cannot also be a parameter name.
 Bindings resolve only to unique named parameters, never ordinary locals, constants
 or globals. Calls, arithmetic, indexing, casts, dereferences, blocks and macros

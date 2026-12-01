@@ -26,6 +26,27 @@ fn length(program: &Program, ty: usize) -> bool {
     }
 }
 
+fn owned_length(types: &[crate::ir::Type], ty: usize, parameter: bool) -> bool {
+    let actual = match types.get(ty).map(|value: &crate::ir::Type| &value.kind) {
+        Some(TypeKind::Ref { inner, mutable: true }) if parameter => *inner,
+        Some(TypeKind::Ref { .. }) => return false,
+        _ => ty,
+    };
+    let Some(value) = types.get(actual) else { return false; };
+    match &value.kind {
+        TypeKind::Vec { .. } => true,
+        TypeKind::Struct { fields, copy: false }
+            if value.name == "$std::string::String" && fields.len() == 1usize
+                && fields[0].name == "bytes" => {
+            matches!(types.get(fields[0].ty).map(|value: &crate::ir::Type| &value.kind),
+                Some(TypeKind::Vec { inner }) if matches!(
+                    types.get(*inner).map(|value: &crate::ir::Type| &value.kind),
+                    Some(TypeKind::Int { bits: 8, signed: false })))
+        }
+        _ => false,
+    }
+}
+
 fn clause(program: &Program, function: &Function, value: &SpecClause, post: bool) -> Result<(), Diagnostic> {
     if (!program.sources.is_empty() && value.file >= program.sources.len())
         || (program.sources.is_empty() && value.file != 0)
@@ -53,6 +74,22 @@ fn clause(program: &Program, function: &Function, value: &SpecClause, post: bool
                 }
                 if !length(program, function.locals[*index].ty) {
                     return Err(error(value, "specification length requires an immutable slice or str reference"));
+                }
+                3
+            }
+            SpecOp::ParamOwnedLen(index) => {
+                if *index >= function.params {
+                    return Err(error(value, "specification owned length parameter is outside the signature"));
+                }
+                if !owned_length(&program.types, function.locals[*index].ty, true) {
+                    return Err(error(value, "specification owned length requires an owned Vec/String or exclusive loan"));
+                }
+                3
+            }
+            SpecOp::ResultOwnedLen => {
+                if !post { return Err(error(value, "owned result length is postcondition-only")); }
+                if !owned_length(&program.types, function.result, false) {
+                    return Err(error(value, "specification owned result length requires an owned Vec/String"));
                 }
                 3
             }

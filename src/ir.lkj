@@ -935,8 +935,12 @@ pub enum SpecOp {
     Usize(u64),
     Param(usize),
     ParamLen(usize),
+    /// Entry count of an owned Vec/String or an exclusive loan thereof.
+    ParamOwnedLen(usize),
     Result,
     ResultLen,
+    /// Owned Vec/String result count captured before return transfer.
+    ResultOwnedLen,
     Not(usize),
     Binary { op: BinaryOp, left: usize, right: usize },
 }

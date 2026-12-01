@@ -54,17 +54,15 @@ usize_boolean.lkj|1:1|boolean operators require bool operands|E_CONTRACT
 usize_mixed.lkj|1:1|equality requires matching bool, i64 or usize operands|E_CONTRACT
 length_mixed.lkj|1:1|ordering requires matching i64 or usize operands|E_CONTRACT
 length_root.lkj|1:1|clause must have type bool|E_CONTRACT
-length_scalar.lkj|1:1|length requires an immutable slice or str reference|E_CONTRACT
-length_array.lkj|1:1|length requires an immutable slice or str reference|E_CONTRACT
-length_array_ref.lkj|1:1|length requires an immutable slice or str reference|E_CONTRACT
-length_nested.lkj|1:1|length requires an immutable slice or str reference|E_CONTRACT
-length_mutable.lkj|1:1|length requires an immutable slice or str reference|E_CONTRACT
+length_scalar.lkj|1:1|length requires an immutable view, owned Vec/String, or exclusive owned-container loan|E_CONTRACT
+length_array.lkj|1:1|length requires an immutable view, owned Vec/String, or exclusive owned-container loan|E_CONTRACT
+length_array_ref.lkj|1:1|length requires an immutable view, owned Vec/String, or exclusive owned-container loan|E_CONTRACT
+length_nested.lkj|1:1|length requires an immutable view, owned Vec/String, or exclusive owned-container loan|E_CONTRACT
+length_mutable.lkj|1:1|length requires an immutable view, owned Vec/String, or exclusive owned-container loan|E_CONTRACT
 length_mutable_str.lkj|2:22|mutable str views are not implemented|E_UNSUPPORTED
-length_vec.lkj|1:1|length requires an immutable slice or str reference|E_CONTRACT
-length_string.lkj|1:1|length requires an immutable slice or str reference|E_CONTRACT
 length_scalar_read.lkj|1:1|can read only bool, i64 or usize parameters|E_CONTRACT
 length_pre_result.lkj|1:1|result is available only in a postcondition|E_CONTRACT
-length_bad_result.lkj|1:1|result length requires an immutable slice or str reference|E_CONTRACT
+length_bad_result.lkj|1:1|result length requires an immutable view or an owned Vec/String|E_CONTRACT
 usize_overflow.lkj|1:1|integer literal is outside the usize range|E_CONTRACT
 usize_negative_zero.lkj|1:1|minus requires a decimal literal in the i64 range|E_CONTRACT
 usize_negative_one.lkj|1:1|minus requires a decimal literal in the i64 range|E_CONTRACT
@@ -91,7 +89,14 @@ method_generic_instance.lkj|8:5|a specification can read only a bool, i64 or usi
 method_impl_const.lkj|3:5|specification contracts require nongeneric or explicitly type-generic functions|E_CONTRACT
 method_impl_instance.lkj|8:5|a specification can read only bool, i64 or usize parameters|E_CONTRACT
 method_impl_lifetime.lkj|3:5|specification contracts require nongeneric or explicitly type-generic functions|E_CONTRACT
-method_receiver_length.lkj|3:5|specification length requires an immutable slice or str reference|E_CONTRACT
+method_receiver_length.lkj|3:5|specification length requires an immutable view, owned Vec/String, or exclusive owned-container loan|E_CONTRACT
 method_receiver.lkj|3:5|a specification can read only bool, i64 or usize parameters|E_CONTRACT
 trait_stronger_pre.lkj|7:5|implementation preconditions must exactly match the trait declaration|E_CONTRACT
 trait_weaker_post.lkj|7:5|implementation postconditions must exactly match the trait declaration|E_CONTRACT
+container_shared.lkj|1:1|exclusive owned-container loan|E_CONTRACT
+container_shared_string.lkj|1:1|exclusive owned-container loan|E_CONTRACT
+container_nonowned.lkj|2:1|exclusive owned-container loan|E_CONTRACT
+container_old_pre.lkj|1:1|only in a postcondition|E_CONTRACT
+container_old_result.lkj|1:1|owned-container entry parameter|E_CONTRACT
+container_old_view.lkj|1:1|owned-container entry parameter|E_CONTRACT
+container_alias_loan.lkj|7:18|conflicts with exclusive borrow held by first|E_BORROW

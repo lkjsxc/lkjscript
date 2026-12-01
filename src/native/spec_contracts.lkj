@@ -12,8 +12,9 @@ fn inputs(clauses: &[ir::SpecClause], used: &mut [bool], count: &mut usize) -> b
         *count = (*count).max(clause.nodes.len());
         for node in &clause.nodes {
             match node {
-                ir::SpecOp::Param(index) | ir::SpecOp::ParamLen(index) => used[*index] = true,
-                ir::SpecOp::Result | ir::SpecOp::ResultLen => result = true,
+                ir::SpecOp::Param(index) | ir::SpecOp::ParamLen(index)
+                | ir::SpecOp::ParamOwnedLen(index) => used[*index] = true,
+                ir::SpecOp::Result | ir::SpecOp::ResultLen | ir::SpecOp::ResultOwnedLen => result = true,
                 _ => {}
             }
         }
@@ -43,7 +44,21 @@ impl Body<'_> {
     pub(super) fn capture_spec_arguments(&mut self) {
         for index in 0..self.spec.parameters.len() {
             if let Some(slot) = self.spec.parameters[index] {
-                if matches!(self.program.types[self.ty(index)].kind, TypeKind::Ref { .. }) {
+                let ty = self.ty(index);
+                let owned_loan = match self.program.types[ty].kind {
+                    TypeKind::Ref { inner, mutable: true } => matches!(self.program.types[inner].kind,
+                        TypeKind::Vec { .. } | TypeKind::Struct { .. }),
+                    _ => false,
+                };
+                let has_descriptor = matches!(self.program.types[ty].kind,
+                    TypeKind::Ref { .. } | TypeKind::Vec { .. } | TypeKind::Struct { .. });
+                if owned_loan {
+                    // Exclusive owned-container loan: read the live owner
+                    // descriptor once, while the ordinary loan is valid.
+                    self.read(index, A);
+                    self.a.load(A, A, 8);
+                } else if has_descriptor {
+                    // Views and owned vectors/Strings keep a length in word 1.
                     self.read_word(index, 1, A);
                 } else {
                     self.read(index, A);
@@ -61,7 +76,8 @@ impl Body<'_> {
         if post {
             if let Some(slot) = self.spec.result {
                 let local = result.ok_or_else(|| self.problem("postcondition has no return value"))?;
-                if matches!(self.program.types[self.function.result].kind, TypeKind::Ref { .. }) {
+                if matches!(self.program.types[self.function.result].kind,
+                    TypeKind::Ref { .. } | TypeKind::Vec { .. } | TypeKind::Struct { .. }) {
                     self.read_word(local, 1, A);
                 } else {
                     self.read(local, A);
@@ -76,7 +92,8 @@ impl Body<'_> {
             let mut unsigned: Vec<bool> = Vec::new();
             for (index, node) in clause.nodes.iter().enumerate() {
                 let is_unsigned = match node {
-                    ir::SpecOp::Usize(_) | ir::SpecOp::ParamLen(_) | ir::SpecOp::ResultLen => true,
+                    ir::SpecOp::Usize(_) | ir::SpecOp::ParamLen(_) | ir::SpecOp::ResultLen
+                    | ir::SpecOp::ParamOwnedLen(_) | ir::SpecOp::ResultOwnedLen => true,
                     ir::SpecOp::Param(parameter) => matches!(
                         self.program.types[self.ty(*parameter)].kind, TypeKind::Int { signed: false, bits: 64 }),
                     ir::SpecOp::Result => matches!(
@@ -87,12 +104,13 @@ impl Body<'_> {
                     ir::SpecOp::Bool(value) => { self.a.immediate(A, if *value { 1 } else { 0 }); }
                     ir::SpecOp::Int(value) => { self.a.immediate(A, *value as u64); }
                     ir::SpecOp::Usize(value) => { self.a.immediate(A, *value); }
-                    ir::SpecOp::Param(parameter) | ir::SpecOp::ParamLen(parameter) => {
+                    ir::SpecOp::Param(parameter) | ir::SpecOp::ParamLen(parameter)
+                    | ir::SpecOp::ParamOwnedLen(parameter) => {
                         let slot = self.spec.parameters[*parameter]
                             .ok_or_else(|| self.problem("contract parameter has no entry snapshot"))?;
                         self.a.load(A, BP, slot);
                     }
-                    ir::SpecOp::Result | ir::SpecOp::ResultLen => {
+                    ir::SpecOp::Result | ir::SpecOp::ResultLen | ir::SpecOp::ResultOwnedLen => {
                         let slot = self.spec.result
                             .ok_or_else(|| self.problem("contract result has no return snapshot"))?;
                         self.a.load(A, BP, slot);

@@ -85,7 +85,7 @@ fn encoded(program: &ir::Program, out: &mut Stdout) {
     assert!(text == *program);
     accepted(&text, out);
     let bytes = ir_binary::write(program);
-    assert!(bytes.starts_with(b"LKJIRB08"));
+    assert!(bytes.starts_with(b"LKJIRB09"));
     let binary = ir_binary::read(&bytes).unwrap();
     assert!(binary == *program);
     accepted(&binary, out);

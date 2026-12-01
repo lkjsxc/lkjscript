@@ -20,6 +20,26 @@ impl<H: Host> Interpreter<'_, H> {
             _ => Ok(false),
         }
     }
+    // This is intentionally independent of source lowering and checked IR.
+    fn spec_owned_length_kind(&self, ty: usize, parameter: bool) -> Result<bool, RunError> {
+        let actual = match self.kind(ty)? {
+            TypeKind::Ref { inner, mutable: true } if parameter => *inner,
+            TypeKind::Ref { .. } => return Ok(false),
+            _ => ty,
+        };
+        match self.kind(actual)? {
+            TypeKind::Vec { .. } => Ok(true),
+            TypeKind::Struct { fields, copy: false } => {
+                if self.program.types[actual].name != "$std::string::String"
+                    || fields.len() != 1usize || fields[0].name != "bytes" {
+                    return Ok(false);
+                }
+                let TypeKind::Vec { inner } = self.kind(fields[0].ty)? else { return Ok(false); };
+                Ok(matches!(self.kind(*inner)?, TypeKind::Int { bits: 8, signed: false }))
+            }
+            _ => Ok(false),
+        }
+    }
     pub(super) fn spec_clause(
         &self, function: &ir::Function, clause: &ir::SpecClause, post: bool,
     ) -> Result<(), RunError> {
@@ -46,6 +66,21 @@ impl<H: Host> Interpreter<'_, H> {
                     }
                     if !self.spec_length_kind(function.locals[*index].ty)? {
                         return Err(self.invalid("specification length requires an immutable slice or str reference"));
+                    }
+                    Kind::Usize
+                }
+                ir::SpecOp::ParamOwnedLen(index) => {
+                    if *index >= function.params || *index >= function.locals.len() {
+                        return Err(self.invalid("specification owned length parameter is outside the signature"));
+                    }
+                    if !self.spec_owned_length_kind(function.locals[*index].ty, true)? {
+                        return Err(self.invalid("specification owned length requires an owned Vec/String or exclusive loan"));
+                    }
+                    Kind::Usize
+                }
+                ir::SpecOp::ResultOwnedLen => {
+                    if !post || !self.spec_owned_length_kind(function.result, false)? {
+                        return Err(self.invalid("specification owned result length is not an owned postcondition"));
                     }
                     Kind::Usize
                 }
@@ -116,7 +151,35 @@ impl<H: Host> Interpreter<'_, H> {
         self.site = previous;
         Ok(())
     }
-    pub(super) fn spec_snapshot(&self, ty: usize, value: &Value) -> Result<Option<u64>, RunError> {
+    fn spec_owned_snapshot(&self, ty: usize, value: &Value, parameter: bool) -> Result<u64, RunError> {
+        let (actual, value) = match self.kind(ty)? {
+            TypeKind::Ref { inner, mutable: true } if parameter => {
+                let Value::Reference(reference) = value else {
+                    return Err(self.invalid("owned-length loan is not a reference"));
+                };
+                let access = self.reference_access(reference)?;
+                // A valid tag alone is not read authority: active overlapping
+                // loans must independently permit reading the owner.
+                self.access(&access, false, true)?;
+                (*inner, self.value(access.cell)?)
+            }
+            _ => (ty, value),
+        };
+        match (self.kind(actual)?, value) {
+            (TypeKind::Vec { .. }, Value::Sequence(items)) => Ok(items.len() as u64),
+            (TypeKind::Struct { .. }, Value::Aggregate { variant: None, fields }) => {
+                let Some(payload) = fields.first() else {
+                    return Err(self.invalid("owned String has no byte owner"));
+                };
+                let Value::Sequence(items) = self.value(*payload)? else {
+                    return Err(self.invalid("owned String bytes are not a vector"));
+                };
+                Ok(items.len() as u64)
+            }
+            _ => Err(self.invalid("owned-length observation has an invalid value")),
+        }
+    }
+    pub(super) fn spec_snapshot(&self, ty: usize, value: &Value, parameter: bool) -> Result<Option<u64>, RunError> {
         match self.kind(ty)? {
             TypeKind::Bool | TypeKind::Int { bits: 64, .. } => {
                 let Value::Bits(word) = value else {
@@ -128,13 +191,13 @@ impl<H: Host> Interpreter<'_, H> {
                 let Value::Reference(reference) = value else {
                     return Err(self.invalid("specification length value is not a reference"));
                 };
-                // Validate the descriptor once at the boundary. Observe its count,
-                // never the backing allocation's extent or the sequence contents.
                 self.reference_access(reference)?;
                 let extent = reference.extent
                     .ok_or_else(|| self.invalid("specification length descriptor has no extent"))?;
                 Ok(Some(extent.count as u64))
             }
+            _ if self.spec_owned_length_kind(ty, parameter)? =>
+                Ok(Some(self.spec_owned_snapshot(ty, value, parameter)?)),
             _ => Ok(None),
         }
     }
@@ -146,7 +209,7 @@ impl<H: Host> Interpreter<'_, H> {
             return Ok(Vec::new());
         }
         let mut values = Vec::new();
-        for (ty, value) in args { values.push(self.spec_snapshot(*ty, value)?); }
+        for (ty, value) in args { values.push(self.spec_snapshot(*ty, value, true)?); }
         Ok(values)
     }
     fn spec_value(
@@ -157,7 +220,8 @@ impl<H: Host> Interpreter<'_, H> {
         let mut kinds: Vec<Kind> = Vec::new();
         for node in &clause.nodes {
             let kind = match node {
-                ir::SpecOp::Usize(_) | ir::SpecOp::ParamLen(_) | ir::SpecOp::ResultLen => Kind::Usize,
+                ir::SpecOp::Usize(_) | ir::SpecOp::ParamLen(_) | ir::SpecOp::ResultLen
+                | ir::SpecOp::ParamOwnedLen(_) | ir::SpecOp::ResultOwnedLen => Kind::Usize,
                 ir::SpecOp::Int(_) => Kind::Int,
                 ir::SpecOp::Param(index) => self.spec_kind(declaration.locals[*index].ty)?,
                 ir::SpecOp::Result => self.spec_kind(declaration.result)?,
@@ -167,9 +231,9 @@ impl<H: Host> Interpreter<'_, H> {
                 ir::SpecOp::Bool(value) => if *value { 1u64 } else { 0u64 },
                 ir::SpecOp::Int(value) => *value as u64,
                 ir::SpecOp::Usize(value) => *value,
-                ir::SpecOp::Param(index) | ir::SpecOp::ParamLen(index) => args.get(*index).copied().flatten()
+                ir::SpecOp::Param(index) | ir::SpecOp::ParamLen(index) | ir::SpecOp::ParamOwnedLen(index) => args.get(*index).copied().flatten()
                     .ok_or_else(|| self.invalid("specification parameter snapshot is missing"))?,
-                ir::SpecOp::Result | ir::SpecOp::ResultLen => result
+                ir::SpecOp::Result | ir::SpecOp::ResultLen | ir::SpecOp::ResultOwnedLen => result
                     .ok_or_else(|| self.invalid("specification return snapshot is missing"))?,
                 ir::SpecOp::Not(source) => {
                     let value = *values.get(*source)

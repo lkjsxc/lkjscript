@@ -23,6 +23,27 @@ fn length(types: &[ir::Type], ty: usize) -> bool {
     }
 }
 
+fn owned_length(types: &[ir::Type], ty: usize, parameter: bool) -> bool {
+    let actual = match types.get(ty).map(|value: &ir::Type| &value.kind) {
+        Some(ir::TypeKind::Ref { inner, mutable: true }) if parameter => *inner,
+        Some(ir::TypeKind::Ref { .. }) => return false,
+        _ => ty,
+    };
+    let Some(value) = types.get(actual) else { return false; };
+    match &value.kind {
+        ir::TypeKind::Vec { .. } => true,
+        ir::TypeKind::Struct { fields, copy: false }
+            if value.name == "$std::string::String" && fields.len() == 1usize
+                && fields[0].name == "bytes" => {
+            matches!(types.get(fields[0].ty).map(|value: &ir::Type| &value.kind),
+                Some(ir::TypeKind::Vec { inner }) if matches!(
+                    types.get(*inner).map(|value: &ir::Type| &value.kind),
+                    Some(ir::TypeKind::Int { bits: 8, signed: false })))
+        }
+        _ => false,
+    }
+}
+
 fn unsigned_decimal(text: &str) -> Option<u64> {
     if text.is_empty() { return None; }
     let mut value = 0u64;
@@ -148,10 +169,13 @@ impl Parser<'_> {
                 return Err(self.problem("result is available only in a postcondition"));
             }
             if observe_length {
-                if !length(self.types, self.result) {
-                    return Err(self.problem("specification result length requires an immutable slice or str reference"));
+                if length(self.types, self.result) {
+                    self.push(ir::SpecOp::ResultLen, Scalar::Usize);
+                } else if owned_length(self.types, self.result, false) {
+                    self.push(ir::SpecOp::ResultOwnedLen, Scalar::Usize);
+                } else {
+                    return Err(self.problem("specification result length requires an immutable view or an owned Vec/String"));
                 }
-                self.push(ir::SpecOp::ResultLen, Scalar::Usize);
                 return Ok(());
             }
             let Some(kind) = scalar(self.types, self.result) else {
@@ -171,10 +195,13 @@ impl Parser<'_> {
             return Err(self.problem(&format!("unknown specification parameter {name}")));
         };
         if observe_length {
-            if !length(self.types, self.locals[index].ty) {
-                return Err(self.problem("specification length requires an immutable slice or str reference"));
+            if length(self.types, self.locals[index].ty) {
+                self.push(ir::SpecOp::ParamLen(index), Scalar::Usize);
+            } else if owned_length(self.types, self.locals[index].ty, true) {
+                self.push(ir::SpecOp::ParamOwnedLen(index), Scalar::Usize);
+            } else {
+                return Err(self.problem("specification length requires an immutable view, owned Vec/String, or exclusive owned-container loan"));
             }
-            self.push(ir::SpecOp::ParamLen(index), Scalar::Usize);
             return Ok(());
         }
         let Some(kind) = scalar(self.types, self.locals[index].ty) else {
@@ -193,6 +220,30 @@ impl Parser<'_> {
                 if token == "!" || token == "(" {
                     if token == "(" { self.comparisons.push(false); }
                     self.operators.push(token);
+                    continue;
+                }
+                if token == "old" {
+                    if !self.post {
+                        return Err(self.problem("old is available only in a postcondition"));
+                    }
+                    // Only old(name.len()) is total: a named entry owned-container
+                    // snapshot, never an arbitrary expression or a return read.
+                    if at + 6usize >= self.attribute.args.len()
+                        || self.attribute.args[at] != "("
+                        || self.attribute.args[at + 2usize] != "."
+                        || self.attribute.args[at + 3usize] != "len"
+                        || self.attribute.args[at + 4usize] != "("
+                        || self.attribute.args[at + 5usize] != ")"
+                        || self.attribute.args[at + 6usize] != ")" {
+                        return Err(self.problem("old requires exactly a named owned-container .len()"));
+                    }
+                    let name = self.attribute.args[at + 1usize].clone();
+                    self.atom(&name, true)?;
+                    if !matches!(self.nodes.last(), Some(ir::SpecOp::ParamOwnedLen(_))) {
+                        return Err(self.problem("old requires an owned-container entry parameter"));
+                    }
+                    at += 7usize;
+                    operand = false;
                     continue;
                 }
                 if token == "-" {

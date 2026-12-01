@@ -1,3 +1,0 @@
-#[requires(input.len() == 0usize)]
-fn restricted(input: Vec<u8>) -> usize { 42usize }
-fn main() -> i64 { 42i64 }

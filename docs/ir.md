@@ -157,7 +157,7 @@ or `(authenticated import; declared ceiling)` for an imported callee, without
 claiming the operation occurs in the current callee body.
 Source-less text IR locates the declaration at its actual directive; explicit
 source records preserve the supplied file/line/column. Function binary framing
-(`LKJIRF04`, full program `LKJIRB08`) includes the optional bound and position.
+(`LKJIRF04`, full program `LKJIRB09`) includes the optional bound and position.
 Decoding supplies no admission. Exported unit headers carry the same field;
 imports match bound presence and set, and independently checked local closures
 use authenticated dependency summaries. Reused body proofs do not skip this
@@ -184,8 +184,10 @@ ensures @0/3:1 result param:0 binary:>:0:1
 ```
 
 Nodes are `bool:true`, `bool:false`, `int:SIGNED_I64`, `usize:UNSIGNED_64`,
-`param:INDEX`, `param_len:INDEX`, `result`, `result_len`, `not:NODE`, or
-`binary:OP:LEFT:RIGHT`. Unsigned literals encode the complete fixed 64-bit range.
+`param:INDEX`, `param_len:INDEX`, `param_owned_len:INDEX`, `result`,
+`result_len`, `result_owned_len`, `not:NODE`, or `binary:OP:LEFT:RIGHT`.
+The owned-length operations are semantically distinct from view-length reads,
+even where one native word happens to contain both counts. Unsigned literals encode the complete fixed 64-bit range.
 Every referenced node strictly precedes its user. Parameter indices address the
 signature and denote entry snapshots, never body-local values. Both result forms
 are legal only in ensures. Scalar reads admit bool and signed/unsigned 64-bit
@@ -194,6 +196,36 @@ integers. Length reads require `Ref { mutable: false, inner }`, where inner is
 proves this shape. Capture descriptor counts once, without retaining view pointers
 or reading elements. Slice counts are elements and string counts are bytes.
 Return lengths are captured before result transfer.
+
+Owned-container length is a separately checked, total observation. Only a
+concrete `Vec<T>` owner, canonical `String` owner, or an **exclusive**
+`&mut Vec<T>` / `&mut String` parameter is admitted; only owned `Vec<T>` or
+`String` results are admitted. A shared `&Vec<T>` / `&String`, an unowned
+view, nested reference, other nominal with the same layout, or a projected
+field is not an owned-container observation. An exclusive parameter must carry
+an ordinary valid, live loan; existing loan checking independently refuses
+aliasing. The concrete vector type has the checked `Vec { inner }` IR kind.
+The canonical String has the exact nominal name `$std::string::String`, one
+non-Copy `bytes` field, and that field must be a `Vec<u8>` IR kind. The name
+alone or the apparent 24-byte layout never grants read authority. Both IR
+checker and raw interpreter validate that complete descriptor independently.
+This bound is an IR representation contract, not a call to a potentially
+user-defined `len` method. Counts are vector element counts (including ZST) or
+String byte counts; no element bytes are inspected.
+
+Parameter observations snapshot the count **once at entry**, before any body
+mutation, including through an exclusive receiver. `old(v.len())` in an
+`ensures` clause denotes exactly this owned-parameter snapshot and lowers to
+`param_owned_len`; it is not a second read at return. Bare `v.len()` already
+has entry-snapshot semantics as other parameter observations do. `old` is
+refused in preconditions, on results, on non-owned parameters, and on any
+other expression; it has no general arbitrary-expression semantics.
+`result.len()` reads the owned result count at a normal return, before
+transfer/drop. No postcondition follows a body trap. Neither a precondition
+nor checked abstract definition may assume a predicate is true. The bounded
+fragment still has no arithmetic; comparing two counts is the admitted
+end-to-end example until a separately specified total arithmetic operator
+is introduced.
 
 The independent structural checker validates source coordinates, every node,
 input/result kinds, exact view shapes, operator membership and a final bool,
@@ -216,7 +248,7 @@ Every witness, even unused and owning, must have exactly those predicate graphs
 on its selected concrete function. The body retains its authored trap sites.
 Authenticated type interfaces and checked graph identity include slot predicates.
 
-Binary function/program formats are `LKJIRF04` / `LKJIRB08`. Predicate nodes,
+Binary function/program formats are `LKJIRF04` / `LKJIRB09`. Predicate nodes,
 clause order and coordinates are losslessly encoded. Semantic comparisons erase
 coordinates but retain graph structure; they do not prove logical equivalence
 between different graphs. Query rendering names nodes once, so shared DAGs have

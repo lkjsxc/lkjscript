@@ -40,6 +40,8 @@ fn specification(clause: &ir::SpecClause) -> String {
             ir::SpecOp::Int(value) => format!("{value}"),
             ir::SpecOp::Usize(value) => format!("{value}usize"),
             ir::SpecOp::ParamLen(index) => format!("arg{index}.len()"),
+            ir::SpecOp::ParamOwnedLen(index) => format!("old(arg{index}.len())"),
+            ir::SpecOp::ResultOwnedLen => "result.len()".to_string(),
             ir::SpecOp::ResultLen => "result.len()".to_string(),
             ir::SpecOp::Param(index) => format!("arg{index}"),
             ir::SpecOp::Result => "result".to_string(),
