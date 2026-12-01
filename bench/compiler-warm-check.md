@@ -157,3 +157,37 @@ Rust encoder using the prior fixed AST fixtures and system SHA-256 reproduced
 all schema-9 golden values before computing the schema-10 goldens. The native
 closed-core suite passed 212 contracts. The stored-seed bootstrap reached a
 byte-identical current-emitter fixed point after the bridge.
+
+## Authored-file parsing follow-up (2026-12-01)
+
+The stored-seed baseline and packed-cache candidate both check the archived
+`4762ee5ff` source. Use
+`TMPDIR=/dev/shm bash bench/compiler-warm-parse.sh BASELINE CANDIDATE 4762ee5ff`.
+Six same-width, novel edits of the same stats-route literal use AB BA BA AB AB BA
+order; novel bytes prevent a return to a previously cached variant from
+measuring a zero-parse hit. These are wall measurements on a shared host.
+
+| Route | Baseline wall | Candidate wall | Baseline load/parse | Candidate load/parse |
+| --- | ---: | ---: | ---: | ---: |
+| Cold base (single) | 51.45 s | 52.33 s | 2.129 s | 2.664 s |
+| Unchanged warm (single) | 6.78 s | 5.80 s | 2.141 s | 0.888 s |
+| Edited warm (six-pair mean) | 7.828 s | 6.803 s | 2.216 s | 0.966 s |
+
+All six edited pairs reduce wall time; mean load/parse drops 56.41% and wall
+13.09%. Mean peak RSS is 1,171,626 -> 1,175,043 KiB (+0.29%). Mean key hash is
+0.866 -> 0.886 s, and checkpoint restoration 1.207 -> 1.254 s. Both producers
+elaborate and independently check one changed body and reuse 23,566. The
+candidate parses exactly one of 313 authored files and replays the other 312;
+the unchanged warm check replays all 313. Cold candidate parses all 313.
+Single cold/unchanged results are not paired means.
+
+The successful authored suffix is a producer-only wire record keyed by exact
+file bytes, configuration, file and ancestor identity, prelude and arena
+append bases. Packs contain up to 32 sequential authored-file records.
+Publish only when dirty and retain visited keys; verify the whole envelope
+before decoding. Discovery, include reads, macro expansion, resolution and IR
+admission remain independent. A topology-changing edit may invalidate later
+absolute arena bases; this is not general relocatable or lazy AST materialization.
+A refused or provider-dependent authored parse is not reused. Warm/cold and
+prior producer edited compiler IR are byte-identical, and both execution engines
+agree. The stored-seed fixed point is retained.

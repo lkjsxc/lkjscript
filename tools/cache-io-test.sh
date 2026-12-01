@@ -99,7 +99,7 @@ use warnings;
 my ($fixture) = @ARGV;
 my $header = length("lkjscript-store-2\n") + 8 + 64;
 my $container_nodes = 0;
-my %allowed = map { $_ => 1 } qw(front native check image inputs-image index inputs-index test inputs-test metadata other);
+my %allowed = map { $_ => 1 } qw(front parse native check image inputs-image index inputs-index test inputs-test metadata other);
 sub read_rows {
     my ($phase) = @_;
     open my $in, '<', "$fixture/$phase.stderr" or die $!;
@@ -140,9 +140,10 @@ sub read_rows {
         $sum += $row->{$_} for qw(read_ns pack_decode_ns pack_retain_ns seal_ns pack_reseal_ns publish_ns prepare_ns metadata_ns stream_write_ns);
     }
     die "phase accounting mismatch $phase\n" unless $sum == $summary->{accounted_ns};
-    # Driver publication is nested inside semantic_index; ordinary commands have
-    # no such phase. The Store counters remain mutually exclusive in both cases.
-    my $driver_store_phases = $stats->{store_io_ms} + ($stats->{semantic_index_ms} // 0);
+    # Driver publication is nested inside semantic_index; authored parse-cache
+    # reads and publication are nested inside load_parse. Store counters
+    # remain mutually exclusive.
+    my $driver_store_phases = $stats->{store_io_ms} + ($stats->{semantic_index_ms} // 0) + (exists $rows{parse} ? ($stats->{load_parse_ms} // 0) : 0);
     die "overlapping stage totals $phase\n" if $sum > $driver_store_phases * 1_000_000;
     return (\%rows, $stats);
 }
@@ -150,7 +151,7 @@ sub category {
     my ($name) = @_;
     return 'metadata' if $name eq '.budget-index';
     return 'native' if $name =~ /^native-/;
-    return $1 if $name =~ /^(inputs-image|front|check|image)-/;
+    return $1 if $name =~ /^(inputs-image|front|check|image|parse)-/;
     die "unexpected owned envelope $name\n";
 }
 sub files {

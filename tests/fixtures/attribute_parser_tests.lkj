@@ -263,3 +263,97 @@ pub fn cfg_depth() -> usize {
     }
     count
 }
+
+// Exercise the complete authored arena suffix, not just a compiled result.
+fn loaded_root(text: &str) -> Program {
+    let mut program = Program::default();
+    program.scopes.push(ModuleScope { path: String::new(), parent: None, crate_root: 0usize });
+    program.files.push(SourceFile { path: "root.lkj".to_string(), crate_root: 0usize, byte_len: text.len() });
+    program.loaded_modules.push(LoadedModule { scope: 0usize, file: 0usize, alternate: String::new() });
+    program
+}
+fn successful(report: &super::ParseReport) {
+    if let Some(error) = report.diagnostics.first() { panic!("{}: {}", error.code, error.message); }
+    assert!(report.recovery.is_empty());
+}
+fn compare_parse_report(left: &super::ParseReport, right: &super::ParseReport) {
+    assert!(left.items == right.items);
+    assert!(left.diagnostics == right.diagnostics);
+    assert_eq!(left.blocked.len(), right.blocked.len());
+    for (a, b) in left.blocked.iter().zip(right.blocked.iter()) {
+        assert!(a.span == b.span && a.path == b.path && a.kind == b.kind && a.reason == b.reason);
+    }
+    assert!(left.recovery.is_empty() && right.recovery.is_empty());
+}
+pub fn parse_cache() -> usize {
+    use super::parse_cache::{Stamp, key_input, encode, restore};
+    let text = r#"
+#![no_std]
+mod child;
+#[cfg(test)] fn excluded() {}
+#[derive(Debug, Hash, Default)]
+struct Pair { left: i64, right: i64 }
+enum Choice { None, One(i64), Named { value: i64 } }
+trait Bound { type Output; fn value(&self) -> Self::Output; }
+impl Bound for Pair { type Output = i64; fn value(&self) -> i64 { self.left } }
+type Fixed = [u8; 4];
+const BYTES: &[u8] = b"abc";
+macro_rules! id { ($x:expr) => { $x }; }
+fn probe<const N: usize>(p: Pair, x: Choice) -> i64 {
+    let Pair { left, right } = p;
+    let values = [1, 2, 3, 4];
+    let f = |v: i64| v + right;
+    let Some(v) = Some(left) else { return 0; };
+    match x { Choice::One(a) if a > v => id!(a), _ => f(values[0]) }
+}
+fn label() -> &'static str { module_path!() }
+fn file() -> &'static str { include_str!("data.txt") }
+"#;
+    let mut before = loaded_root(text);
+    let stamp = Stamp::new(&before);
+    let key = key_input(&before, text, 0usize, 0usize, &stamp).unwrap();
+    let mut ordinary = before.clone();
+    let report = super::parse_file_report(&mut ordinary, text, 0usize, 0usize);
+    successful(&report);
+    let data = encode(&ordinary, &stamp, &report).unwrap();
+    let restored = restore(&mut before, &stamp, &data).unwrap();
+    compare_parse_report(&report, &restored);
+    assert!(before == ordinary, "root arena suffix differs");
+
+    let mut failed = loaded_root(text);
+    assert!(restore(&mut failed, &stamp, &data[..data.len() - 1usize]).is_none());
+    assert!(failed == loaded_root(text));
+    let mut trailing = data.clone(); trailing.push(0u8);
+    assert!(restore(&mut failed, &stamp, &trailing).is_none());
+    assert!(failed == loaded_root(text));
+    assert!(key != key_input(&failed, "fn changed() {}", 0usize, 0usize, &stamp).unwrap());
+    failed.configuration.doc = true;
+    assert!(key != key_input(&failed, text, 0usize, 0usize, &stamp).unwrap());
+    failed.configuration.doc = false;
+    failed.files[0].path = "renamed.lkj".to_string();
+    assert!(key != key_input(&failed, text, 0usize, 0usize, &stamp).unwrap());
+
+    let child = "pub(in crate) fn child() -> &'static str { module_path!() }";
+    let scope = ordinary.modules.iter().find(|module| module.name == "child").unwrap().scope;
+    ordinary.files.push(SourceFile { path: "child.lkj".to_string(), crate_root: 0usize, byte_len: child.len() });
+    ordinary.loaded_modules.push(LoadedModule { scope, file: 1usize, alternate: String::new() });
+    let child_stamp = Stamp::new(&ordinary);
+    let child_key = key_input(&ordinary, child, 1usize, scope, &child_stamp).unwrap();
+    let mut child_cold = ordinary.clone();
+    let child_report = super::parse_file_report(&mut child_cold, child, 1usize, scope);
+    successful(&child_report);
+    let child_data = encode(&child_cold, &child_stamp, &child_report).unwrap();
+    let child_replayed = restore(&mut ordinary, &child_stamp, &child_data).unwrap();
+    compare_parse_report(&child_report, &child_replayed);
+    assert!(ordinary == child_cold, "nonzero arena bases differ");
+    let changed_stamp = Stamp::new(&ordinary);
+    assert!(child_key != key_input(&ordinary, child, 1usize, scope, &changed_stamp).unwrap());
+
+    let refused_text = "fn bad() { let = ; }";
+    let mut refused = loaded_root(refused_text);
+    let refused_stamp = Stamp::new(&refused);
+    let refused_report = super::parse_file_report(&mut refused, refused_text, 0usize, 0usize);
+    assert!(!refused_report.diagnostics.is_empty());
+    assert!(encode(&refused, &refused_stamp, &refused_report).is_none());
+    8usize
+}

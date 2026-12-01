@@ -532,6 +532,21 @@ pub(crate) fn load_report_with_providers<F: FnMut(&str) -> std::result::Result<O
     configuration: BuildConfiguration,
     read: &mut F,
 ) -> SourceReport {
+    load_report_with_parser(root, standard, providers, configuration, read,
+        &mut |program: &mut Program, text: &str, file: FileId, scope: ModuleId| -> syntax::ParseReport {
+            syntax::parse_file_report(program, text, file, scope)
+        })
+}
+
+pub(crate) fn load_report_with_parser<F: FnMut(&str) -> std::result::Result<Option<Vec<u8>>, String>,
+    P: FnMut(&mut Program, &str, FileId, ModuleId) -> syntax::ParseReport>(
+    root: &str,
+    standard: Option<&str>,
+    providers: &[crate::ast::macros::MacroProviderInput],
+    configuration: BuildConfiguration,
+    read: &mut F,
+    parse: &mut P,
+) -> SourceReport {
     let mut diagnostics = Vec::new();
     let mut blocked = Vec::new();
     let mut recovery = Vec::new();
@@ -638,7 +653,8 @@ pub(crate) fn load_report_with_providers<F: FnMut(&str) -> std::result::Result<O
         };
         directories.insert(scope, base);
         let first_expression = program.exprs.len();
-        let parsed = syntax::parse_file_report(&mut program, &text, file, scope);
+        let parsed = if diagnostics.is_empty() { parse(&mut program, &text, file, scope) }
+            else { syntax::parse_file_report(&mut program, &text, file, scope) };
         texts.push(text);
         for failure in parsed.recovery { recovery.push(failure); }
         for literal in expand_includes(&mut program, first_expression, read, &mut diagnostics) {

@@ -2232,6 +2232,20 @@ pub fn main(mut world: World) {
     }
 }
 
+// Sequential authored-file IDs choose a bounded pack. A file key still
+// authenticates the exact source, configuration, and parser arena context.
+struct ParseGroup {
+    index: usize,
+    records: reuse::Records,
+    keys: Vec<String>,
+}
+impl ParseGroup {
+    fn flush(&mut self, store: &mut store::Store) {
+        store.records_retain("parse", &mut self.records, &self.keys);
+        store.flush(&self.records);
+    }
+}
+
 struct Memo {
     store: Option<store::Store>,
     private_source_digest: Option<[u8; 32]>,
@@ -2311,9 +2325,9 @@ impl Memo {
     }
     // One invocation reads a source path once. Stored closure validation and
     // normal loading use the same snapshot, including absent module candidates.
-    fn read_source(&mut self, directory: &mut Directory, root: &str, path: &str, stats: &mut Stats) -> Result<Option<Vec<u8>>, String> {
+    fn read_source(&mut self, directory: &mut Directory, root: &str, path: &str, stats: &mut Stats, track_store: bool) -> Result<Option<Vec<u8>>, String> {
         stats.mark("load_parse")?;
-        if self.store.is_none() && !self.capture_catalog { return read(directory, path); }
+        if !track_store && !self.capture_catalog { return read(directory, path); }
         let key = (root.to_string(), path.to_string());
         if let Some((bytes, digest)) = self.input_snapshot.get(&key) {
             self.inputs.push(store::Input { directory: root.to_string(), path: path.to_string(), digest: digest.clone() });
@@ -2693,30 +2707,91 @@ fn compile_snapshot(
         Some("$std/lib.lkj")
     };
     let absolute_source = options.source_directory.is_none() && options.path.starts_with('/');
-    let mut loaded = source::load_report_with_providers(&root, standard, &options.macro_providers, options.configuration, &mut |path: &str| {
+    // Separate the store loan from the loader's input-snapshot loan. Source
+    // reads still record exact inputs, including absent module candidates.
+    let mut parse_store = memo.store.take();
+    let track_store = parse_store.is_some();
+    let mut parsed_files = 0usize;
+    let mut reused_files = 0usize;
+    // Distinct roots/library mounts and configurations do not displace each
+    // other's records. Within each pack, retain only the current file keys
+    // when publishing, so a sequence of edits cannot grow a pack indefinitely.
+    let mut pack_context = b"lkjscript-authored-parse-pack-1"[..].to_vec();
+    store::push_bytes(&mut pack_context, directory_path.as_bytes());
+    store::push_bytes(&mut pack_context, root.as_bytes());
+    if let Some(path) = options.library_directory.as_ref() {
+        store::push_word(&mut pack_context, 1usize);
+        store::push_bytes(&mut pack_context, path.as_bytes());
+    } else { store::push_word(&mut pack_context, 0usize); }
+    store::push_word(&mut pack_context, options.no_library as usize);
+    store::push_word(&mut pack_context, options.configuration.debug_assertions as usize);
+    store::push_word(&mut pack_context, options.configuration.doctest as usize);
+    store::push_word(&mut pack_context, options.configuration.doc as usize);
+    let pack_prefix = sha256::hex_digest(&pack_context);
+    let mut parse_groups: Vec<ParseGroup> = Vec::new();
+    let mut loaded = source::load_report_with_parser(&root, standard, &options.macro_providers, options.configuration, &mut |path: &str| {
         let result = if options.command == "check-library" && path == "$toolchain/library-check.lkj" {
             Ok(Some("fn main() {}".as_bytes().to_vec()))
         } else if path.starts_with("$std/") {
             match library.as_mut() {
                 Some(directory) => {
-                    memo.read_source(directory, options.library_directory.as_ref().unwrap(), &path[5..], stats)
+                    memo.read_source(directory, options.library_directory.as_ref().unwrap(), &path[5..], stats, track_store)
                 },
                 None => Ok(embedded::library(path)),
             }
         } else if absolute_source && path.starts_with('/') {
-            memo.read_source(&mut directory, &directory_path, &path[1..], stats)
+            memo.read_source(&mut directory, &directory_path, &path[1..], stats, track_store)
         } else {
-            memo.read_source(&mut directory, &directory_path, path, stats)
+            memo.read_source(&mut directory, &directory_path, path, stats, track_store)
         };
         if let Ok(Some(bytes)) = &result {
             if memo.capture_catalog && path.starts_with("$std/") && options.library_directory.is_none() {
                 memo.embedded_sources.push(diagnostic_source_path(path, options));
             }
             memo.protect_source(bytes)?;
-            if memo.store.is_some() || memo.capture_catalog { memo.source_inputs.push((path.to_string(), bytes.clone())); }
+            if track_store || memo.capture_catalog { memo.source_inputs.push((path.to_string(), bytes.clone())); }
         }
         result
+    }, &mut |program: &mut ast::Program, text: &str, file: usize, scope: usize| -> crate::syntax::ParseReport {
+        if let Some(store) = parse_store.as_mut() {
+            let stamp = crate::syntax::parse_cache::Stamp::new(program);
+            if let Some(input) = crate::syntax::parse_cache::key_input(program, text, file, scope, &stamp) {
+                let key = sha256::hex_digest(&input);
+                let index = file / 32usize;
+                let same_group = !parse_groups.is_empty() && parse_groups[0usize].index == index;
+                if !same_group {
+                    if let Some(mut old) = parse_groups.pop() { old.flush(store); }
+                    let group_key = sha256::hex_digest(format!("{pack_prefix}:{index}").as_bytes());
+                    parse_groups.push(ParseGroup {
+                        index, records: store.records_open("parse", &group_key), keys: Vec::new(),
+                    });
+                }
+                let group = parse_groups.get_mut(0usize).unwrap();
+                if let Some(bytes) = group.records.get("parse", &key) {
+                    if let Some(report) = crate::syntax::parse_cache::restore(program, &stamp, &bytes) {
+                        group.keys.push(key);
+                        reused_files += 1usize;
+                        return report;
+                    }
+                }
+                parsed_files += 1usize;
+                let report = crate::syntax::parse_file_report(program, text, file, scope);
+                if let Some(bytes) = crate::syntax::parse_cache::encode(program, &stamp, &report) {
+                    group.records.put("parse", &key, &bytes);
+                    group.keys.push(key);
+                }
+                return report;
+            }
+        }
+        parsed_files += 1usize;
+        crate::syntax::parse_file_report(program, text, file, scope)
     });
+    if let Some(mut group) = parse_groups.pop() {
+        if let Some(store) = parse_store.as_mut() { group.flush(store); }
+    }
+    memo.store = parse_store;
+    stats.count("parse_files_parsed", parsed_files);
+    stats.count("parse_files_reused", reused_files);
     // Discovery uses capability-relative names; diagnostic identities name the
     // same source files as the operating agent opens. Bind both fingerprint
     // sides before resolution so resumed IR carries this exact identity too.

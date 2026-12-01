@@ -109,6 +109,38 @@ pub fn load_report_with_providers<F: FnMut(&str) -> Result<Option<Vec<u8>>, Stri
     source::load_report_with_providers(root, standard, providers, configuration, read)
 }
 
+/// Bridge the authored-file parser callback without moving store authority into
+/// the pure compiler library.
+pub fn load_report_with_parser<F: FnMut(&str) -> Result<Option<Vec<u8>>, String>,
+    P: FnMut(&mut ast::Program, &str, ast::FileId, ast::ModuleId) -> syntax::ParseReport>(
+    root: &str,
+    standard: Option<&str>,
+    providers: &[ast::macros::MacroProviderInput],
+    configuration: ast::BuildConfiguration,
+    read: &mut F,
+    parse: &mut P,
+) -> source::SourceReport {
+    source::load_report_with_parser(root, standard, providers, configuration, read, parse)
+}
+
+pub mod parse_cache_bridge {
+    use crate::{ast, syntax};
+    pub struct Stamp(syntax::parse_cache::Stamp);
+    impl Stamp {
+        pub fn new(program: &ast::Program) -> Self { Self(syntax::parse_cache::Stamp::new(program)) }
+    }
+    pub fn key_input(program: &ast::Program, text: &str, file: ast::FileId, scope: ast::ModuleId,
+        stamp: &Stamp) -> Option<Vec<u8>> {
+        syntax::parse_cache::key_input(program, text, file, scope, &stamp.0)
+    }
+    pub fn encode(program: &ast::Program, stamp: &Stamp, report: &syntax::ParseReport) -> Option<Vec<u8>> {
+        syntax::parse_cache::encode(program, &stamp.0, report)
+    }
+    pub fn restore(program: &mut ast::Program, stamp: &Stamp, data: &[u8]) -> Option<syntax::ParseReport> {
+        syntax::parse_cache::restore(program, &stamp.0, data)
+    }
+}
+
 /// Preserve source-crate access to the retained-body detector in the binary.
 pub fn retained_body_failure(source: &source::SourceReport, problems: &[ast::Diagnostic]) -> bool {
     partial_check::retained_body_failure(source, problems)

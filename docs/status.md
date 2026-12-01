@@ -16,8 +16,9 @@
   [document revision](../examples/README.md#document-revision)
 - Authenticated units recheck `revision` and reuse `app` on document edits.
   Compiler method edits elaborate/check one definition/body (42.03 to 9.52 s).
-  Compact topology cuts paired warm means 7.06% (12.418 to 11.542 s).
-  Parsing remains the largest phase; warm and cold IR exports agree.
+  Compact topology cuts paired warm means 7.06%. Authored parse packs reuse
+  312/313 files; paired parse 2.216 to 0.966 s, wall 7.828 to 6.803 s.
+  Warm and cold IR exports agree.
   [Unit contracts](units.md), [warm re-check](../bench/compiler-warm-check.md), [unit scale](../bench/unit-scale.md#at-fixed-checking-frontier)
 - Checked edits replace calls and insert statements. File outlines resolve to checked identities.
   Stranger baselines had 51 submissions across 49 gate inputs. Changed first

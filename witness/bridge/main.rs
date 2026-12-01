@@ -25,10 +25,11 @@ mod structure_edit {
     pub use lkjscript::structural_error as error;
 }
 mod source {
-    pub use lkjscript::{load_report_with_providers, validate_macro_provider_inputs, generated_source_path, generated_environment_name};
+    pub use lkjscript::{load_report_with_parser, load_report_with_providers, validate_macro_provider_inputs, generated_source_path, generated_environment_name};
     pub use lkjscript::source::*;
 }
 mod syntax {
+    pub use lkjscript::parse_cache_bridge as parse_cache;
     pub use lkjscript::{identifier_name, macro_provider_name};
     pub use lkjscript::syntax::*;
 }

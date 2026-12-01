@@ -376,7 +376,11 @@ Preserve this behavior at its present scope.
 - Choose reference recording before inference. Ordinary/declaration-only work omits export
  vectors. Full capture requires fresh inference or an authenticated full snapshot.
 - Share actual source reads, including absent candidates, within an invocation. Bind runtime
- dependencies to the bytes sealed.
+ dependencies to the bytes sealed. Authored parse records bind exact bytes, configuration,
+ source and scope identity, prelude and append bases. Replay only successful parser suffixes;
+ discover modules and includes and expand macros afresh. On ambiguous context, recovery or
+ changed bases, parse normally. Authenticated packs are disposable producer data, never
+ independent checker admission. Retain current visited keys on pack publication.
 - Cache closed stdout/stderr tests only when both checked original/native effect closures
  allow the four capture operations. Rerun other host/resource/model outcomes.
 - Reuse zero-authority ELF execution only with an exact stable-runner/image/input proof. Keep

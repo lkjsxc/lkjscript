@@ -1,0 +1,103 @@
+#!/usr/bin/env bash
+# Real loader/cache controls: exact bytes, configuration, includes, discovery,
+# topology changes, refusal replay, and authenticated corruption.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+compiler=$(realpath "${1:-target/lkjscript}")
+unset LKJSCRIPT_STORE LKJSCRIPT_STORE_KEY
+umask 077
+mkdir -p target
+work=$(mktemp -d "$PWD/target/parse-cache.XXXXXX")
+trap 'rm -rf -- "$work"' EXIT
+trap 'exit 130' INT
+trap 'exit 143' HUP TERM
+mkdir "$work/source" "$work/store"
+head -c 32 /dev/urandom > "$work/key"
+source="$work/source"
+args=(main.lkj --source-dir "$source" --no-library)
+reuse=(--store "$work/store" --store-key "$work/key")
+fail() { printf 'parse-cache: %s\n' "$*" >&2; cat "$work"/*.err >&2; exit 1; }
+cat > "$source/main.lkj" <<'LKJ'
+mod leaf;
+mod peer;
+#[cfg(debug_assertions)] const EXTRA: i64 = 1;
+#[cfg(not(debug_assertions))] const EXTRA: i64 = 2;
+fn main() -> i64 { leaf::value() + peer::value() + include_bytes!("data.bin")[0] as i64 + EXTRA }
+LKJ
+cat > "$source/leaf.lkj" <<'LKJ'
+macro_rules! answer { () => { 30 }; }
+pub fn value() -> i64 { answer!() }
+LKJ
+cat > "$source/peer.lkj" <<'LKJ'
+pub fn value() -> i64 { 10 }
+LKJ
+printf '\001' > "$source/data.bin"
+cp "$source/leaf.lkj" "$work/leaf.base"
+stat_value() {
+    sed -n 's/^LKJSCRIPT_STATS //p' "$work/$1.err" | jq -er ".$2"
+}
+export_pair() {
+    local label=$1
+    shift
+    "$compiler" ir "${args[@]}" "${reuse[@]}" --stats "$@" -o "$work/$label.warm.lkjir" > "$work/$label.out" 2> "$work/$label.err"
+    "$compiler" ir "${args[@]}" --no-store "$@" -o "$work/$label.cold.lkjir" > "$work/$label.cold.out" 2> "$work/$label.cold.err"
+    cmp "$work/$label.warm.lkjir" "$work/$label.cold.lkjir" || fail "$label changed IR"
+}
+expect_parse() {
+    [[ $(stat_value "$1" parse_files_parsed) == "$2" && $(stat_value "$1" parse_files_reused) == "$3" ]] ||
+        fail "$1 unexpected file selection"
+}
+export_pair initial
+expect_parse initial 3 0
+export_pair unchanged
+expect_parse unchanged 0 3
+sed -i 's/{ 30 }/{ 31 }/' "$source/leaf.lkj"
+export_pair changed
+expect_parse changed 1 2
+printf '\002' > "$source/data.bin"
+export_pair include
+expect_parse include 0 3
+! cmp -s "$work/changed.warm.lkjir" "$work/include.warm.lkjir" || fail "changed include did not change IR"
+for engine in native interpreter; do
+    "$compiler" run "$work/include.warm.lkjir" --engine "$engine" --no-store > "$work/$engine.out" 2> "$work/$engine.err"
+    [[ $(<"$work/$engine.out") == 44 ]] || fail "include/macro value $engine"
+done
+export_pair config --debug-assertions off
+expect_parse config 3 0
+export_pair config-warm --debug-assertions off
+expect_parse config-warm 0 3
+! cmp -s "$work/config.warm.lkjir" "$work/include.warm.lkjir" || fail "configuration did not change IR"
+
+# A count-changing edit may change subsequent absolute arena bases.
+printf 'pub fn value() -> i64 { let n = 31; n }\n' > "$source/leaf.lkj"
+export_pair topology
+# Reusing a clean prefix must not change refused diagnostics or discovery.
+refused() {
+    local label=$1
+    local rc=0
+    "$compiler" check "${args[@]}" "${reuse[@]}" > "$work/$label.warm.out" 2> "$work/$label.warm.err" || rc=$?
+    [[ $rc == 1 ]] || fail "$label warm accepted"
+    rc=0
+    "$compiler" check "${args[@]}" --no-store > "$work/$label.cold.out" 2> "$work/$label.cold.err" || rc=$?
+    [[ $rc == 1 ]] || fail "$label cold accepted"
+    cmp "$work/$label.warm.err" "$work/$label.cold.err" || fail "$label diagnostic changed"
+    cmp "$work/$label.warm.out" "$work/$label.cold.out" || fail "$label output changed"
+}
+printf 'pub fn value() -> i64 { let = ; }\n' > "$source/leaf.lkj"
+refused syntax
+cp "$work/leaf.base" "$source/leaf.lkj"
+mkdir "$source/leaf"
+cp "$source/leaf.lkj" "$source/leaf/mod.lkj"
+refused discovery
+rm -rf "$source/leaf"
+# A clean restored input must work after refusals. Pack replacement can
+# discard old versions or a suffix not visited by a refused invocation.
+export_pair restored
+export_pair restored-warm
+expect_parse restored-warm 0 3
+# A corrupt authenticated envelope must be a miss, not a partial arena write.
+find "$work/store" -maxdepth 1 -name 'parse-*' -type f -exec sh -c 'printf corrupt > "$1"' -- {} \;
+export_pair corrupt
+expect_parse corrupt 3 0
+[[ $(stat_value corrupt store_rejected) -gt 0 ]] || fail "corruption was not rejected"
+printf 'ok authored parse cache (file reuse, include/macro/config changes, topology, exact refusal, corruption)\n'

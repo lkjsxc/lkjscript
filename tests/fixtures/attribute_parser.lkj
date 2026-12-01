@@ -17,6 +17,7 @@ pub fn attribute_failure() -> usize { syntax::attribute_parser_tests::attribute_
 pub fn disabled_items() -> usize { syntax::attribute_parser_tests::disabled_items() }
 pub fn cfg_depth() -> usize { syntax::attribute_parser_tests::cfg_depth() }
 pub fn cfg_attributes() -> usize { syntax::attribute_parser_tests::cfg_attributes() }
+pub fn parse_cache() -> usize { syntax::attribute_parser_tests::parse_cache() }
 pub fn main() -> usize {
-    probe_success() + probe_failure() + attribute_failure() + disabled_items() + cfg_attributes()
+    probe_success() + probe_failure() + attribute_failure() + disabled_items() + cfg_attributes() + parse_cache()
 }

@@ -174,7 +174,8 @@ impl Store {
         Some(raw)
     }
 
-    pub fn records(&mut self, namespace: &str, group: &str, keys: &[String]) -> reuse::Records {
+    // The parse loader discovers requested keys while consuming the pack.
+    pub fn records_open(&mut self, namespace: &str, group: &str) -> reuse::Records {
     let mut records = reuse::Records::packed(&self.producer, &self.secret, namespace, group);
     if let Some(raw) = self.raw(namespace, group) {
         let bytes = raw.bytes().len();
@@ -188,6 +189,10 @@ impl Store {
         }
         if !loaded { self.discard(namespace, group); }
     }
+    records
+}
+
+    pub fn records_retain(&mut self, namespace: &str, records: &mut reuse::Records, keys: &[String]) {
     let span = self.io_begin();
     records.retain(namespace, keys);
     let elapsed = self.io_end(span);
@@ -195,8 +200,13 @@ impl Store {
         row.pack_retain_calls = io_add(row.pack_retain_calls, 1usize, &mut row.overflow);
         row.pack_retain_ns = io_add(row.pack_retain_ns, elapsed, &mut row.overflow);
     }
-    records
 }
+
+    pub fn records(&mut self, namespace: &str, group: &str, keys: &[String]) -> reuse::Records {
+        let mut records = self.records_open(namespace, group);
+        self.records_retain(namespace, &mut records, keys);
+        records
+    }
 
     fn writable(&mut self) -> bool {
     let span = self.io_begin();
@@ -780,6 +790,7 @@ fn io_category(namespace: &str) -> &str {
     else {
         match namespace {
             "front" => "front",
+            "parse" => "parse",
             "check" => "check",
             "image" => "image",
             "inputs-image" => "inputs-image",

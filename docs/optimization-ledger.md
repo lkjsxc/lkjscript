@@ -140,3 +140,11 @@ historical frozen compiler. None changes the cryptographic implementation.
 | Wide duplicate-word rotations | Replace 32-bit shift/or with 64-bit shifts | 0.96, 0.93, 1.14 to 1.56, 1.33, 1.42 | Cut: slower; existing native rotate selection |
 | Retained compression scratch | Avoid per-block schedule and constant initialization | 1.03, 0.92, 1.08 to 1.32, 1.07, 1.17 | Cut: slower |
 | Canonically compact topology scalars | Preserve all fields, use minimal base-128 words and explicit collection framing | Six alternating warm edits per producer: 12.418 to 11.542 s (7.06%); key hashing 2.125 to 1.254 s; RSS +0.85% | Keep: matched paired warm reduction; single unmatched cold/warm samples remain load-confounded. [Warm-check follow-up](../bench/compiler-warm-check.md#compact-topology-encoding-2026-12-01) |
+
+## Authored-file parse reuse (2026-12-01)
+
+| Approach | Measured result | Verdict |
+| --- | --- | --- |
+| Authenticated per-file arena suffixes, temporary decoded arenas | First novel edit load/parse 3.327 -> 2.349 s, wall 11.50 -> 11.71 s | Rejected: not half the phase and wall did not improve. |
+| Direct transactional suffix append, fast canonical varint decoding, individual envelopes | Six novel paired edits: load/parse 2.405 -> 1.407 s, wall 8.412 -> 7.560 s | Insufficient: 41.5% parse reduction. Individual files caused 315 budget-header probes and 575 ms metadata in one warm probe. |
+| Bounded 32-file authenticated packs with exact file keys | Six paired edits: load/parse 2.216 -> 0.966 s (-56.41%), wall 7.828 -> 6.803 s (-13.09%), 312/313 files reused, 1/23,567 IR bodies checked | Kept. [Matched authored-file benchmark](../bench/compiler-warm-check.md#authored-file-parsing-follow-up-2026-12-01). |

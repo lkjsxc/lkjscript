@@ -77,6 +77,8 @@ same_build cold
 same_build warm
 (( $(field "$test_directory/warm.log" store_hits) > 0 )) || fail "warm store reused no entries"
 (( $(field "$test_directory/warm.log" checked_reused) > 0 )) || fail "warm bodies were not reused"
+(( $(field "$test_directory/warm.log" parse_files_parsed) == 0 )) || fail "unchanged authored files were parsed again"
+(( $(field "$test_directory/warm.log" parse_files_reused) > 0 )) || fail "authored file parsing was not reused"
 (( $(field "$test_directory/warm.log" emitted_reused) > 0 )) || fail "warm native functions were not reused"
 cached_build image-warm
 cmp "$test_directory/expected" "$test_directory/result"
@@ -815,4 +817,5 @@ done
 wait "${children[0]}"
 children=()
 (( observed == 1 )) || fail "disappearance test did not observe the open store"
+bash tools/parse-cache-test.sh "$compiler"
 printf 'ok authenticated store (identity, byte reproduction, rejection, hostile entries, unavailable storage, concurrent publication)\n'
