@@ -2662,8 +2662,8 @@ fn resolution_identity(loaded: &source::SourceReport, files: &[String],
     if program.resolved || program.macro_input.is_some() || !program.macro_expansions.is_empty()
         || !program.macro_providers.is_empty() || !program.macro_inputs.is_empty()
         || !program.source_includes.is_empty() || files.len() != program.files.len()
-        || files.iter().any(|key| key.len() != 65usize) { return None; }
-    let mut data = b"lkjscript-pre-resolution-2"[..].to_vec();
+        || files.iter().any(|key| key.is_empty()) { return None; }
+    let mut data = b"lkjscript-pre-resolution-3"[..].to_vec();
     let mut paths = BTreeMap::new();
     store::push_word(&mut data, files.len());
     for (id, file) in program.files.iter().enumerate() {
@@ -2813,6 +2813,8 @@ fn compile_snapshot(
     }, &mut |program: &mut ast::Program, text: &str, file: usize, scope: usize| -> crate::syntax::ParseReport {
         if let Some(store) = parse_store.as_mut() {
             let stamp = crate::syntax::parse_cache::Stamp::new(program);
+            // Resolution still binds the current absolute body arena bases.
+            let resolution_context = format!(":{}:{}:{}", program.exprs.len(), program.patterns.len(), program.blocks.len());
             if let Some(input) = crate::syntax::parse_cache::key_input(program, text, file, scope, &stamp) {
                 let key = sha256::hex_digest(&input);
                 let index = file / 32usize;
@@ -2829,7 +2831,7 @@ fn compile_snapshot(
                     if bytes.len() >= 65usize {
                         if let Ok(identity) = String::from_utf8(bytes[..65usize].to_vec()) {
                             if let Some(report) = crate::syntax::parse_cache::restore(program, &stamp, &bytes[65usize..]) {
-                                resolution_files.push(identity);
+                                resolution_files.push(format!("{identity}{resolution_context}"));
                                 group.keys.push(key);
                                 reused_files += 1usize;
                                 return report;
@@ -2848,7 +2850,7 @@ fn compile_snapshot(
                     payload.extend_from_slice(&bytes);
                     group.records.put("parse", &key, &payload);
                     group.keys.push(key);
-                    resolution_files.push(identity);
+                    resolution_files.push(format!("{identity}{resolution_context}"));
                 } else { resolution_files.push(String::new()); }
                 return report;
             }

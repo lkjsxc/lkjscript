@@ -377,9 +377,12 @@ Preserve this behavior at its present scope.
  vectors. Full capture requires fresh inference or an authenticated full snapshot.
 - Share actual source reads, including absent candidates, within an invocation. Bind runtime
  dependencies to the bytes sealed. Authored parse records bind exact bytes, configuration,
- source and scope identity, prelude and append bases. Replay only successful parser suffixes;
- discover modules and includes and expand macros afresh. On ambiguous context, recovery or
- changed bases, parse normally. Authenticated packs are disposable producer data, never
+ source and scope identity, prelude, and exact declaration, type, module and macro append bases.
+ Relocate expression, pattern and block suffix references (including synthesized let-else names)
+ with checked offsets; reject references into a shifted prefix. Replay only successful parser
+ suffixes; discover modules and includes and expand macros afresh. On ambiguous context,
+ recovery or changed nonrelocatable bases, parse normally. Resolution keys additionally bind
+ current absolute body bases. Authenticated packs are disposable producer data, never
  independent checker admission. Retain current visited keys on pack publication.
 - Cache closed stdout/stderr tests only when both checked original/native effect closures
  allow the four capture operations. Rerun other host/resource/model outcomes.

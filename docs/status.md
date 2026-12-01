@@ -7,27 +7,23 @@
 - Authority ceilings cover functions, traits, dyn/shared callables and owned-dyn
   cleanup. Unit ceilings preserve callers after in-ceiling host edits.
   [Authority ceilings](language.md#declared-authority-ceilings)
-- Borrowed and owned trait objects run on both engines. The owned suite passed
-  five IR refusals and 24 drop-order observations against Rust, with a byte-identical
-  stored-seed fixed point. The document revision exercises arena edits, owned
-  dynamic components and an explicit output ceiling.
+- Both engines support borrowed/owned dyn; 5 IR refusals, 24 Rust drop-order
+  comparisons and byte-identical seed fixed point passed. Document revision
+  exercises arena edits, owned dyn and an output ceiling.
   [Borrowed objects](language.md#borrowed-trait-objects),
   [owned objects](language.md#owned-trait-objects),
   [document revision](../examples/README.md#document-revision)
-- Authenticated units recheck `revision` and reuse `app` on document edits.
-  Compiler method edits elaborate/check one definition/body (42.03 to 9.52 s).
-  Compact topology cuts paired warm means 7.06%. Authored parse packs reuse
-  312/313 files; paired parse 2.216 to 0.966 s, wall 7.828 to 6.803 s.
-  Literal replay extends to topology-preserving arithmetic and local renames;
-  each rechecks one body. Shifted arenas still miss.
+- Units recheck `revision`, reuse `app`. Method edits: one definition/body,
+  42.03 to 9.52 s. Compact topology: -7.06% warm wall. Parse packs: 312/313
+  reused, parse 2.216 to 0.966 s, wall 7.828 to 6.803 s. Arithmetic and
+  renames replay one body. Shifted expression/pattern/block parse suffixes
+  relocate; other bases stay exact. Shifted frontend topology still misses.
   [Unit contracts](units.md), [warm re-check](../bench/compiler-warm-check.md), [unit scale](../bench/unit-scale.md#at-fixed-checking-frontier)
-- Checked edits replace calls and insert statements. File outlines resolve to checked identities.
-  Stranger baselines had 51 submissions across 49 gate inputs. Changed first
-  proposals in files/commands were 15/0 for Luna and 20/13 for Astra. The full
-  Luna commands repeat had 5/20 changed first proposals, all checker-passing.
-  The case 06 replay request shrank from 7,526 to 998 bytes. Insertion repeats
-  scored 2/3 and 1/3 from a baseline of 1/3. Request/apply guidance moved changed
-  checker-passing first submissions for 07/19 from 0/2 to 3/4.
+- Checked call replacements, statement insertions and outline identities.
+  Stranger: 51 submissions/49 inputs; changed first files/commands Luna 15/0,
+  Astra 20/13. Luna commands repeat: 5/20 changed, all passed. Case 06
+  replay 7,526 to 998 bytes. Insertion repeats 2/3, 1/3 (baseline 1/3).
+  Guidance: changed passing first submissions 07/19, 0/2 to 3/4.
   [Checked editing](structure.md), [Stranger benchmark](../bench/compiler-stranger.md#full-luna-commands-repeat)
 - The unchanged-source census is an integration measurement. Checked cells
   preserve 112 checked objects and 7,352 item identities. Recovery inside

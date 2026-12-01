@@ -8,8 +8,8 @@ use crate::diagnostics::BlockedRegion;
 use super::ParseReport;
 use wire::*;
 
-// Authored parse IDs and synthesized local names depend on absolute arena
-// positions. Bind every append base, rather than relocating a prior file's IDs.
+// Bind declaration, type, module and macro bases exactly. Body arenas are
+// suffix-local and can be relocated by the typed wire reader.
 // The normal parser does not read other files' bodies during authored parsing.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Stamp {
@@ -93,7 +93,7 @@ pub(crate) fn key_input(program: &Program, source: &str, file: FileId, scope: Mo
         || !program.macro_expansions.is_empty() || !program.macro_parse_writes.is_empty() {
         return None;
     }
-    let mut out = b"lkjscript-authored-parse-1"[..].to_vec();
+    let mut out = b"lkjscript-authored-parse-2"[..].to_vec();
     put_bool(&mut out, &program.configuration.debug_assertions);
     put_bool(&mut out, &program.configuration.doctest);
     put_bool(&mut out, &program.configuration.doc);
@@ -118,7 +118,9 @@ pub(crate) fn key_input(program: &Program, source: &str, file: FileId, scope: Mo
         ancestor = parent.parent;
     }
     put_bool(&mut out, &false);
-    stamp.write(&mut out);
+    let mut stable = *stamp;
+    stable.exprs = 0usize; stable.patterns = 0usize; stable.blocks = 0usize;
+    stable.write(&mut out);
     put_vec_u8(&mut out, source.as_bytes());
     Some(out)
 }
@@ -392,9 +394,10 @@ fn restore_into(program: &mut Program, stamp: &Stamp, data: &[u8]) -> Option<Par
     if take_usize(&mut input)? != stamp.macro_invocations { return None; }
     if take_usize(&mut input)? != stamp.scopes { return None; }
     if take_usize(&mut input)? != stamp.types { return None; }
-    if take_usize(&mut input)? != stamp.exprs { return None; }
-    if take_usize(&mut input)? != stamp.patterns { return None; }
-    if take_usize(&mut input)? != stamp.blocks { return None; }
+    let exprs = take_usize(&mut input)?;
+    let patterns = take_usize(&mut input)?;
+    let blocks = take_usize(&mut input)?;
+    input.set_body_bases([(exprs, stamp.exprs), (patterns, stamp.patterns), (blocks, stamp.blocks)]);
     if take_usize(&mut input)? != stamp.functions { return None; }
     if take_usize(&mut input)? != stamp.structs { return None; }
     if take_usize(&mut input)? != stamp.enums { return None; }
@@ -429,15 +432,15 @@ fn restore_into(program: &mut Program, stamp: &Stamp, data: &[u8]) -> Option<Par
     for _ in 0usize..input.count()? {
         let id = take_usize(&mut input)?;
         if id < stamp.functions || id - stamp.functions >= (program.functions.len() - stamp.functions) || delta.function_patterns.contains_key(&id) { return None; }
-        delta.function_patterns.insert(id, take_vec_tuple_usize_usize(&mut input)?);
+        delta.function_patterns.insert(id, take_parameter_patterns(&mut input)?);
     }
     for _ in 0usize..input.count()? {
-        let id = take_usize(&mut input)?;
+        let id = take_body_id(&mut input, BodyArena::Block)?;
         if id < stamp.blocks || id - stamp.blocks >= (program.blocks.len() - stamp.blocks) || delta.for_patterns.contains_key(&id) { return None; }
-        delta.for_patterns.insert(id, take_usize(&mut input)?);
+        delta.for_patterns.insert(id, take_body_id(&mut input, BodyArena::Pattern)?);
     }
     for _ in 0usize..input.count()? {
-        let id = take_usize(&mut input)?;
+        let id = take_body_id(&mut input, BodyArena::Pattern)?;
         if id < stamp.patterns || id - stamp.patterns >= (program.patterns.len() - stamp.patterns) || delta.macro_pattern_bindings.contains_key(&id) { return None; }
         delta.macro_pattern_bindings.insert(id, take_tuple_usize_bool_bool(&mut input)?);
     }

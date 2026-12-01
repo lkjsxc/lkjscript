@@ -166,3 +166,19 @@ done
 sed -i 's/^    begin$/    bogus/' "$source/leaf.lkj"
 refused resolve-missing-local
 printf 'ok resolution cache (loop arithmetic, binding rename and exact missing-local refusal)\n'
+
+cat > "$source/main.lkj" <<'LKJ'
+mod leaf;
+mod peer;
+fn main() -> i64 { leaf::value() + peer::value() }
+LKJ
+printf 'pub fn value() -> i64 { 31 }\n' > "$source/leaf.lkj"
+printf 'pub fn value() -> i64 { let n = 10; n }\n' > "$source/peer.lkj"
+export_pair relocation-base
+printf 'pub fn value() -> i64 { let n = 31; { n + 1 } }\n' > "$source/leaf.lkj"
+export_pair relocation-grow
+expect_parse relocation-grow 1 2
+printf 'pub fn value() -> i64 { 31 }\n' > "$source/leaf.lkj"
+export_pair relocation-shrink
+expect_parse relocation-shrink 1 2
+printf 'ok relocated body arenas (growing and shrinking prefixes, exact IR)\n'

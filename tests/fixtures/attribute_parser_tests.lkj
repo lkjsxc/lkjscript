@@ -407,7 +407,7 @@ fn file() -> &'static str { include_str!("data.txt") }
     let mut damaged = new_program.clone();
     crate::resolve::bind_lexical_scopes(&mut damaged);
     assert!(super::parse_cache::restore_resolution(&mut damaged, &patch[..patch.len() - 1usize]).is_none());
-    15usize
+    15usize + relocated_parse_cache()
 }
 
 fn resolution_fixture(text: &str) -> (Program, Option<Vec<u8>>) {
@@ -418,4 +418,61 @@ fn resolution_fixture(text: &str) -> (Program, Option<Vec<u8>>) {
     program.items = report.items.clone();
     let key = super::parse_cache::resolution_input(&program, &stamp, &report, text, 0usize, 0usize);
     (program, key)
+}
+
+fn relocation_prefix(text: &str, child: &str) -> (Program, usize) {
+    let mut program = loaded_root(text);
+    let report = super::parse_file_report(&mut program, text, 0usize, 0usize);
+    successful(&report);
+    program.items = report.items;
+    let scope = program.modules.iter().find(|module| module.name == "child").unwrap().scope;
+    program.files.push(SourceFile { path: "child.lkj".to_string(), crate_root: 0usize, byte_len: child.len() });
+    program.loaded_modules.push(LoadedModule { scope, file: 1usize, alternate: String::new() });
+    (program, scope)
+}
+fn relocated_parse_cache() -> usize {
+    use super::parse_cache::{Stamp, key_input, encode, restore};
+    let small = "mod child; fn seed() -> i64 { 1 }";
+    let large = "mod child; fn seed() -> i64 { let n = 1; { n + 2 } }";
+    let child = r#"
+#[derive(Debug, Hash, Default)]
+struct Pair { left: i64, right: i64 }
+enum Choice { None, One(i64), Named { value: i64 } }
+macro_rules! id { ($x:expr) => { $x }; }
+fn probe((x, y): (i64, i64), p: Pair, choice: Choice) -> i64 {
+    let Some(v): Option<i64> = Some(x) else { return 0; };
+    let mut total = v;
+    for k in [1, 2] { total += k; }
+    let f = |n: i64| -> i64 { n + y };
+    let Pair { left, right } = p;
+    let _pair = Pair { left, right };
+    match choice { Choice::One(a) if a > v => id!(a), _ => f(total) }
+}
+fn local() -> i64 { fn inner() -> i64 { 1 } inner() }
+"#;
+    let mut controls = 0usize;
+    for (old, new) in vec![(small.to_string(), large.to_string()), (large.to_string(), small.to_string())] {
+        let (mut stored, scope) = relocation_prefix(&old, child);
+        let (mut current, current_scope) = relocation_prefix(&new, child);
+        assert_eq!(scope, current_scope);
+        let old_stamp = Stamp::new(&stored);
+        let current_stamp = Stamp::new(&current);
+        assert!(old_stamp != current_stamp);
+        assert!(key_input(&stored, child, 1usize, scope, &old_stamp) ==
+            key_input(&current, child, 1usize, scope, &current_stamp));
+        let report = super::parse_file_report(&mut stored, child, 1usize, scope);
+        successful(&report);
+        let record = encode(&stored, &old_stamp, &report).unwrap();
+        let mut expected = current.clone();
+        let expected_report = super::parse_file_report(&mut expected, child, 1usize, scope);
+        successful(&expected_report);
+        let mut rejected = current.clone();
+        assert!(restore(&mut rejected, &current_stamp, &record[..record.len() - 1usize]).is_none());
+        assert!(rejected == current, "shifted failed decode changed the prefix");
+        let restored = restore(&mut current, &current_stamp, &record).unwrap();
+        compare_parse_report(&expected_report, &restored);
+        assert!(current == expected, "relocated Program differs from ordinary parsing");
+        controls += 2usize;
+    }
+    controls
 }
