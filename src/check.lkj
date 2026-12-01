@@ -9,6 +9,7 @@ mod io;
 mod dyn_objects;
 mod image_data;
 mod spec_contracts;
+pub(crate) mod refactor_equivalence;
 pub(crate) mod scoped;
 
 fn error(line: usize, code: &str, message: &str) -> Diagnostic {

@@ -284,3 +284,6 @@ fi
 test ! -s "$work/stable-collision.out"
 grep -q 'E_CERTIFICATE_IDENTITY ambiguous canonical function label' "$work/stable-collision.err"
 printf 'ok certificate: stable concrete instances, exact admission identities, ambiguous correspondence refusal\n'
+
+# Independent checked-IR refactor equivalence controls.
+bash tools/certificate-refactor-test.sh "$compiler"

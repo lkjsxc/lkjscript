@@ -311,6 +311,7 @@ parallel_step 1 object-graphs timeout --kill-after=10s "${check_timeout[600]}" b
 parallel_step 1 document-units timeout --kill-after=10s "${check_timeout[600]}" bash tools/document-units-test.sh "$check_binary"
 parallel_step 1 schedule-units timeout --kill-after=10s "${check_timeout[600]}" bash tools/schedule-units-test.sh "$check_binary"
 parallel_step 1 unit-certificate timeout --kill-after=10s "${check_timeout[600]}" bash tools/unit-certificate-test.sh "$check_binary"
+parallel_step 1 certificate-refactor timeout --kill-after=10s "${check_timeout[600]}" bash tools/certificate-refactor-test.sh "$check_binary"
 parallel_step 1 real-programs timeout --kill-after=10s "${check_timeout[600]}" bash tools/real-programs-test.sh "$check_binary"
 parallel_step 1 package-source timeout --kill-after=10s "${check_timeout[600]}" bash tools/programs-package-test.sh "$check_binary"
 parallel_step 1 concrete-unit-policy timeout --kill-after=10s "${check_timeout[600]}" bash tools/programs-unit-policy-test.sh "$check_binary"

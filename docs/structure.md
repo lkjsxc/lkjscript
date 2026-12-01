@@ -884,10 +884,31 @@ can pass; replaced clauses refuse even if logically stronger or equivalent.
 Removed functions or dyn slots with baseline clauses refuse as well. This
 rule does not prove logical implication or runtime reachability.
 
-`--refactor` implies `--policy` and refuses any changed certificate review row,
-including unit-interface rows when selected. It is a conservative structural
-gate, not a proof of behavioral equivalence or a claim about unselected
-templates. Both flags retain the normal report on stdout (including JSON);
+`--refactor` implies `--policy` and refuses changed review rows unless the
+independent checked-IR equivalence checker establishes one of two narrow
+witnesses:
+
+- Adjacent fresh initializers in a straight-line prefix can commute when their
+  checked local footprints are disjoint, neither performs a host operation,
+  and at most one can trap. Only scalar reads, constants and arithmetic, and
+  empty vector construction are supported; reverse cleanup of the two scalar
+  bindings can commute as well.
+- A new direct helper can be expanded into its only caller if it is not a
+  host/child entry, test, bound callable, witness or destructor, has no
+  contract, authority ceiling or reachable host effects, and the exact typed
+  body agrees after expansion. Supported expansions are whole-body positional
+  scalar forwarding and straight-line unit helpers with caller-parameter
+  copies/reborrows. This is privacy within a closed checked root, not proof of
+  authored source visibility, which raw IR does not encode.
+
+Both witnesses compare complete typed operation graphs under a bijective local
+renumbering and checked instance correspondence. Diagnostic coordinates and
+resource exhaustion are not equivalence claims. Changed unit-interface rows and changes in primary `--unit-builds`
+comparisons still refuse. Arithmetic regrouping, operand commutation, and changed
+formatting lowering are not proved. Human output and the optional JSON
+`equivalence` array name every witnessed function independently of row limit;
+other changed rows retain the ordinary refusal. Both flags retain the normal
+report on stdout (including JSON);
 each refused row is named on stderr with `E_CERTIFICATE_POLICY` and status 1.
 The gate considers all rows even when `--limit 0` hides them. Without either
 flag, changes remain advisory and do not change the exit status.

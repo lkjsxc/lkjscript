@@ -617,7 +617,7 @@ pub(crate) mod verified {
         }
         join(&gained)
     }
-    fn refusals(facts: &[Fact], before: &CertificateFacts, after: &CertificateFacts, refactor: bool) -> String {
+    fn refusals(facts: &[Fact], before: &CertificateFacts, after: &CertificateFacts, refactor: bool, witnesses: &crate::check::refactor_equivalence::Witnesses) -> String {
         let mut out = String::new();
         for fact in facts {
             let mut reason = String::new();
@@ -634,7 +634,12 @@ pub(crate) mod verified {
                     if !preserved { reason = "baseline clause removed or changed".to_string(); }
                 }
             }
-            if reason.is_empty() && refactor { reason = "checked meaning changed under --refactor".to_string(); }
+            if reason.is_empty() && refactor {
+                let explained = (fact.kind == "instance" && witnesses.functions.contains_key(&fact.identity))
+                    || (fact.before == "absent" && witnesses.helpers.contains(&fact.identity)
+                        && matches!(fact.kind.as_str(), "instance" | "authority" | "ceiling" | "requires" | "ensures" | "signature"));
+                if !explained { reason = "checked meaning changed under --refactor".to_string(); }
+            }
             if !reason.is_empty() {
                 if !out.is_empty() { out.push('\n'); }
                 out.push_str(&format!("E_CERTIFICATE_POLICY {} changed={} {reason}", semantic::quote(&fact.identity), fact.kind));
@@ -644,6 +649,7 @@ pub(crate) mod verified {
     }
     pub struct Certificate {
         pub refused: String,
+        pub witnesses: crate::check::refactor_equivalence::Witnesses,
         pub facts: Vec<Fact>,
         pub parent: usize,
         pub candidate: usize,
@@ -697,8 +703,15 @@ pub(crate) mod verified {
         delta(&mut facts, "unit-interface", &old_interfaces, &new_interfaces);
         let parent = before.instances.len();
         let candidate = after.instances.len();
-        let refused = if policy { refusals(&facts, &before, &after, refactor) } else { String::new() };
-        Ok(Certificate { refused, facts, parent, candidate, identical: parent - modified - removed,
+        let mut changed = BTreeSet::new();
+        if refactor {
+            for fact in &facts {
+                if fact.kind == "instance" && fact.before != "absent" && fact.after != "absent" { changed.insert(fact.identity.clone()); }
+            }
+        }
+        let witnesses = crate::check::refactor_equivalence::prove(old, new, &old_ids, &new_ids, &changed);
+        let refused = if policy { refusals(&facts, &before, &after, refactor, &witnesses) } else { String::new() };
+        Ok(Certificate { refused, witnesses, facts, parent, candidate, identical: parent - modified - removed,
             modified, added, removed, correspondence, display })
     }
     // Unit evidence is review-only and must have been admitted/authenticated by
@@ -735,8 +748,11 @@ pub(crate) mod verified {
         delta(&mut facts, "destructor", &before.destructors, &after.destructors);
         let parent = before.instances.len();
         let candidate = after.instances.len();
-        let refused = if policy { refusals(&facts, &before, &after, refactor) } else { String::new() };
-        Ok(Certificate { refused, facts, parent, candidate, identical: parent - modified - removed,
+        // Unit-local evidence contains imported placeholders, not complete
+        // checked roots. Until a unit-specific witness exists, fail closed.
+        let witnesses = crate::check::refactor_equivalence::Witnesses { functions: BTreeMap::new(), helpers: BTreeSet::new() };
+        let refused = if policy { refusals(&facts, &before, &after, refactor, &witnesses) } else { String::new() };
+        Ok(Certificate { refused, witnesses, facts, parent, candidate, identical: parent - modified - removed,
             modified, added, removed, correspondence: "checked-unit-normalized-instance".to_string(), display })
     }
     fn unit_facts(input: Option<(&ir::Program, &[bool], &[Vec<String>])>, renamed: &[String], policy: bool,
@@ -888,7 +904,17 @@ pub fn certificate(old: &ir::CheckedProgram, new: &ir::CheckedProgram,
             }
             out.push('}');
         }
-        out.push_str("],\"all_other_instances_identical\":true}\n");
+        out.push_str("],\"all_other_instances_identical\":true");
+        if !report.witnesses.functions.is_empty() {
+            out.push_str(",\"equivalence\":[");
+            let mut first = true;
+            for (identity, shape) in &report.witnesses.functions {
+                if !first { out.push(','); } first = false;
+                out.push_str(&format!("{{\"identity\":{},\"shape\":{}}}", semantic::quote(identity), semantic::quote(shape)));
+            }
+            out.push(']');
+        }
+        out.push_str("}\n");
     } else {
         out.push_str(&review_summary(&counts, report.modified, report.added, report.removed, omitted));
         out.push('\n');
@@ -916,6 +942,9 @@ pub fn certificate(old: &ir::CheckedProgram, new: &ir::CheckedProgram,
                 }
             }
             out.push('\n');
+        }
+        for (identity, shape) in &report.witnesses.functions {
+            out.push_str(&format!("{} equivalence={shape}\n", semantic::quote(identity)));
         }
         out.push_str(&format!("certificate v1 level=checked-ir correspondence={} unit-interfaces={}\n",
             report.correspondence, units));
