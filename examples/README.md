@@ -50,6 +50,28 @@ The focused test asserts byte-for-byte native/interpreter output, independent
 cold/warm admission, component-only rechecking after a method-body edit, and
 rejection of modified authenticated imported predicate/authority graphs.
 
+## Independently checked scheduling units
+
+[`schedule_units`](schedule_units/units.lkj) parses a line-oriented work plan,
+resolves task references, detects cycles, schedules people around dependencies,
+weekends and holidays, and renders workload, deadline and timeline reports.
+It also renders parse and validation errors from two invalid inputs. The eight
+units share generic vector insertion and checked arithmetic/calendar contracts.
+Only the app owns stdout authority; the remaining units have empty ceilings.
+
+```sh
+key=$(sh tools/store-key.sh)
+target/lkjscript build-units units.lkj --source-dir examples/schedule_units \
+    --store target/store --store-key "$key" --grant output -o target/schedule-units
+target/schedule-units
+target/lkjscript run examples/schedule_units --engine interpreter
+bash tools/schedule-units-test.sh target/lkjscript
+```
+
+The test compares the linked unit executable, whole native executable and
+whole interpreter against a hand-checked expected report, then verifies an
+observable core-only edit, its certificate, and rejection of widened authority.
+
 ## HTTP documents
 
 `http.lkj` serves files below a granted `Directory`. Its entry declares the six
