@@ -1,6 +1,5 @@
 //! One-shot, bounded queries over an authenticated immutable snapshot.
 use crate::{semantic, semantic_facts, semantic_store, sha256, store};
-use std::collections::BTreeSet;
 
 #[derive(Clone)]
 pub struct Options {
@@ -53,20 +52,7 @@ fn neighborhood(state: &mut Vec<Work>, identity: &str) {
 }
 fn start(options: &Options) -> Vec<Work> {
     let mut state = Vec::new();
-    if options.kind == "change-surface" {
-        let mut targets: Vec<String> = Vec::new();
-        for target in options.identity.as_str().split('|') { targets.push(target.to_string()); }
-        while let Some(target) = targets.pop() {
-            if target.ends_with(".lkj") {
-                state.push(work("file-outline", &target, 1usize));
-                state.push(work("layer-links", &target, 1usize));
-            } else {
-                state.push(work("layer-links", &target, 1usize));
-                state.push(work("text", &target, 1usize));
-                state.push(work("meta", &target, 1usize));
-            }
-        }
-    } else if options.kind == "neighborhood" {
+    if options.kind == "neighborhood" {
         if options.identity.ends_with(".lkj") {
             state.push(work("@file-neighborhood", &options.identity, 1usize));
         } else { neighborhood(&mut state, &options.identity); }
@@ -131,10 +117,26 @@ fn unhex(text: &str) -> Option<Vec<u8>> {
     }
     Some(out)
 }
-fn select_target<Q: store::QueryAccess>(store: &mut Q, reader: &mut semantic_store::Reader, requested: &str, file_outline: bool) -> Result<String, String> {
+pub fn run<Q: store::QueryAccess>(store: &mut Q, selector: &str, options: &Options) -> Result<String, String> {
+    if !matches!(options.kind.as_str(), "outline" | "file-outline" | "neighborhood" | "item" | "text" | "slice" | "signature" | "meta" | "references" |
+        "uses" | "callers" | "callees" | "impls" | "instances" | "type" | "layout" | "authority" | "contracts" | "dependents") {
+        return Err("E_QUERY_KIND expected neighborhood|outline|file-outline|signature|meta|text|item|slice|references|uses|callers|callees|impls|instances|type|layout|authority|contracts|dependents; see lkjscript query --help".to_string());
+    }
+    if options.limit == 0usize || options.bytes == 0usize || options.depth == 0usize {
+        return Err("E_QUERY_BOUND --limit, --bytes and --depth must be positive".to_string());
+    }
+    if options.kind == "neighborhood" && options.depth != 1usize {
+        return Err("E_QUERY_BOUND neighborhood only reports direct edges; use --depth 1".to_string());
+    }
+    let snapshot = semantic_store::open(&mut *store, selector, &options.snapshot)?;
+    // Selection reads authenticated metadata, never the current source tree.
+    // Literal historical, source-namespace and structural type keys have equal precedence.
+    let mut reader = semantic_store::Reader::new(snapshot.clone());
     let mut choices: Vec<String> = Vec::new();
     let mut detail = String::new();
-    let candidates = if file_outline { Vec::new() } else { semantic::selector_candidates(requested, "QUERY")? };
+    let file_outline = options.kind == "file-outline" ||
+        (options.kind == "neighborhood" && options.identity.ends_with(".lkj"));
+    let candidates = if file_outline { Vec::new() } else { semantic::selector_candidates(&options.identity, "QUERY")? };
     for candidate in candidates {
         if let Some(page) = reader.page(&mut *store, "meta", &candidate, 0usize)? {
             let mut kind = "recorded identity".to_string();
@@ -149,56 +151,16 @@ fn select_target<Q: store::QueryAccess>(store: &mut Q, reader: &mut semantic_sto
         }
     }
     if choices.len() > 1usize {
-        return Err(format!("{} E_QUERY_AMBIGUOUS select one canonical identity: {}; inspect its definition/dependencies with --kind neighborhood --id math::increment (use the selected identity)", semantic::quote(requested), detail));
+        return Err(format!("{} E_QUERY_AMBIGUOUS select one canonical identity: {}; inspect its definition/dependencies with --kind neighborhood --id math::increment (use the selected identity)", semantic::quote(&options.identity), detail));
     }
-    if let Some(identity) = choices.pop() { return Ok(identity); }
-    else if !file_outline {
-        if let Some(page) = reader.page(&mut *store, "@namespace-slot", requested, 0usize)? {
-            let owner = page.lines.first().map_or("", |line| line.as_str());
-            return Err(format!("{} E_QUERY_ID constructor slot belongs to {}; inspect the owner with --kind neighborhood --id {}", semantic::quote(requested), semantic::quote(owner), semantic::quote(owner)));
-        }
-    }
-    Ok(requested.to_string())
-}
-pub fn run<Q: store::QueryAccess>(store: &mut Q, selector: &str, options: &Options) -> Result<String, String> {
-    if !matches!(options.kind.as_str(), "outline" | "file-outline" | "neighborhood" | "change-surface" | "item" | "text" | "slice" | "signature" | "meta" | "references" |
-        "uses" | "callers" | "callees" | "impls" | "instances" | "type" | "layout" | "authority" | "contracts" | "dependents") {
-        return Err("E_QUERY_KIND expected neighborhood|change-surface|outline|file-outline|signature|meta|text|item|slice|references|uses|callers|callees|impls|instances|type|layout|authority|contracts|dependents; see lkjscript query --help".to_string());
-    }
-    if options.limit == 0usize || options.bytes == 0usize || options.depth == 0usize {
-        return Err("E_QUERY_BOUND --limit, --bytes and --depth must be positive".to_string());
-    }
-    if matches!(options.kind.as_str(), "neighborhood" | "change-surface") && options.depth != 1usize {
-        return Err("E_QUERY_BOUND neighborhood and change-surface only report direct edges; use --depth 1".to_string());
-    }
-    let snapshot = semantic_store::open(&mut *store, selector, &options.snapshot)?;
-    // Selection reads authenticated metadata, never the current source tree.
-    // Literal historical, source-namespace and structural type keys have equal precedence.
-    let mut reader = semantic_store::Reader::new(snapshot.clone());
     let requested = options.identity.clone();
     let mut selected = options.clone();
-    if options.kind == "change-surface" {
-        let mut roots: BTreeSet<String> = BTreeSet::new();
-        let mut joined = String::new();
-        for target in requested.as_str().split('|') {
-            if target.is_empty() { return Err("E_QUERY_ID change-surface requires nonempty targets separated by |".to_string()); }
-            let file = target.ends_with(".lkj");
-            let canonical = select_target(&mut *store, &mut reader, target, file)?;
-            let fact = if file { "file-outline" } else { "meta" };
-            if reader.page(&mut *store, fact, &canonical, 0usize)?.is_none() {
-                return Err(format!("E_QUERY_ID no authenticated change-surface target {}", semantic::quote(&canonical)));
-            }
-            if canonical.contains('|') || !roots.insert(canonical.clone()) {
-                return Err("E_QUERY_ID change-surface requires distinct targets without | in their canonical identities".to_string());
-            }
-            if !joined.is_empty() { joined.push('|'); }
-            joined.push_str(&canonical);
+    if let Some(identity) = choices.pop() { selected.identity = identity; }
+    else if !file_outline {
+        if let Some(page) = reader.page(&mut *store, "@namespace-slot", &options.identity, 0usize)? {
+            let owner = page.lines.first().map_or("", |line| line.as_str());
+            return Err(format!("{} E_QUERY_ID constructor slot belongs to {}; inspect the owner with --kind neighborhood --id {}", semantic::quote(&options.identity), semantic::quote(owner), semantic::quote(owner)));
         }
-        selected.identity = joined;
-    } else {
-        let file_outline = options.kind == "file-outline" ||
-            (options.kind == "neighborhood" && options.identity.ends_with(".lkj"));
-        selected.identity = select_target(&mut *store, &mut reader, &options.identity, file_outline)?;
     }
     let options = &selected;
     let request = identity(&snapshot.identity, options);
@@ -217,9 +179,7 @@ pub fn run<Q: store::QueryAccess>(store: &mut Q, selector: &str, options: &Optio
     if requested != options.identity { output.push_str(&format!(" selected={}", semantic::quote(&options.identity))); }
     // This is reader guidance in the bounded protocol header, not a source
     // or checked fact. The authenticated traversal and cursors are unchanged.
-    if options.kind == "change-surface" {
-        output.push_str(" layer-coverage=recorded-authored-cross-file-only transitive=false completeness=not-asserted");
-    } else if matches!(options.kind.as_str(), "file-outline" | "outline") {
+    if matches!(options.kind.as_str(), "file-outline" | "outline") {
         output.push_str(" next-query=\"For a returned declaration's definition and direct dependencies/users: query --kind neighborhood --id math::increment (use its returned ID)\"");
     } else if matches!(options.kind.as_str(), "item" | "text" | "slice" | "signature" | "meta") {
         let hint = format!("Definition and direct dependencies/users: query --kind neighborhood --id {}", semantic::quote(&options.identity));
@@ -245,16 +205,14 @@ pub fn run<Q: store::QueryAccess>(store: &mut Q, selector: &str, options: &Optio
         let page = match value {
             Some(page) => page,
             None => {
-                if current.kind == "layer-links" {
-                    semantic_store::Page { lines: vec![semantic_facts::fact(&current.identity, "protocol", "unavailable", "kind=layer-links reason=no-authenticated-layer-map")], next: None }
-                } else if current.kind == "@file-neighborhood" {
+                if current.kind == "@file-neighborhood" {
                     return Err(format!("E_QUERY_ID no authenticated file neighborhood for {} in this snapshot; build with --index; see lkjscript query --help", semantic::quote(&current.identity)));
                 }
-                else if hidden { continue; }
-                else if current.kind == "file-outline" {
+                if hidden { continue; }
+                if current.kind == "file-outline" {
                     return Err(format!("E_QUERY_ID no file outline for {} in this snapshot; use an indexed source path; for definition/dependencies: --kind neighborhood --id math::increment (use a declaration ID)", semantic::quote(&current.identity)));
                 }
-                else if neighbor {
+                if neighbor {
                     semantic_store::Page { lines: vec![semantic_facts::fact(&current.identity, "protocol", "unavailable",
                         &format!("kind={} reason=missing-authenticated-{}-fact", current.kind, query_kind))], next: None }
                 } else {
