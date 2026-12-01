@@ -2654,7 +2654,7 @@ fn decode_outcomes(bytes: &[u8], count: usize) -> Option<(bool, Vec<Outcome>)> {
 }
 
 // The authored parse keys commit to exact file bytes and append bases; the
-// separate resolution projections omit only resolution-inert body text. Module
+// separate resolution projections omit only resolution-inert body fields. Module
 // discovery and include selection have already run against the current inputs.
 fn resolution_identity(loaded: &source::SourceReport, files: &[String],
     inputs: &[(String, Vec<u8>)]) -> Option<String> {
@@ -2663,7 +2663,7 @@ fn resolution_identity(loaded: &source::SourceReport, files: &[String],
         || !program.macro_providers.is_empty() || !program.macro_inputs.is_empty()
         || !program.source_includes.is_empty() || files.len() != program.files.len()
         || files.iter().any(|key| key.len() != 65usize) { return None; }
-    let mut data = b"lkjscript-pre-resolution-1"[..].to_vec();
+    let mut data = b"lkjscript-pre-resolution-2"[..].to_vec();
     let mut paths = BTreeMap::new();
     store::push_word(&mut data, files.len());
     for (id, file) in program.files.iter().enumerate() {

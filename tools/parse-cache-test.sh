@@ -138,3 +138,31 @@ export_pair resolve-include-change
 sed -i 's/pub fn value()/fn value()/' "$source/leaf.lkj"
 refused resolve-private
 printf 'ok resolution cache (include identity and exact private-interface refusal)\n'
+
+# The loop's implicit unit annotation is not authored type text. Changes to
+# arithmetic and binding names must still build the fresh body and local names.
+cat > "$source/leaf.lkj" <<'LKJ'
+pub fn value() -> i64 {
+    let mut start = 10i64;
+    for i in 0i64..2i64 { start += i + 1; }
+    start
+}
+LKJ
+export_pair resolve-loop-base
+sed -i 's/i + 1/i - 1/' "$source/leaf.lkj"
+export_pair resolve-arithmetic
+[[ $(stat_value resolve-arithmetic resolve_reused) == 1 &&
+   $(stat_value resolve-arithmetic front_definitions) == 1 ]] ||
+    fail "arithmetic edit did not re-elaborate one definition"
+sed -i 's/\<start\>/begin/g' "$source/leaf.lkj"
+export_pair resolve-rename
+[[ $(stat_value resolve-rename resolve_reused) == 1 &&
+   $(stat_value resolve-rename front_definitions) == 1 ]] ||
+    fail "rename edit did not re-elaborate one definition"
+for engine in native interpreter; do
+    "$compiler" run "$work/resolve-rename.warm.lkjir" --engine "$engine" --no-store > "$work/$engine.out" 2> "$work/$engine.err"
+    [[ $(<"$work/$engine.out") == 9 ]] || fail "arithmetic/rename value $engine"
+done
+sed -i 's/^    begin$/    bogus/' "$source/leaf.lkj"
+refused resolve-missing-local
+printf 'ok resolution cache (loop arithmetic, binding rename and exact missing-local refusal)\n'

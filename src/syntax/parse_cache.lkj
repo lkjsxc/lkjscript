@@ -129,9 +129,9 @@ pub(crate) fn encode(program: &Program, stamp: &Stamp, report: &ParseReport) -> 
     encode_projected(program, stamp, report, &[(0usize, 0usize); 0])
 }
 
-// All source headers and non-string AST fields are exact. Only string payloads
-// within disjoint authored function bodies are opaque to ordinary resolution.
-// The full parse key still binds every byte and the current parse owns literals.
+// All source headers, arena links and resolver-sensitive fields are exact.
+// Disjoint authored bodies may change fields owned exclusively by elaboration.
+// The full parse key still binds every byte; replay must retain the fresh fields.
 pub(crate) fn resolution_input(program: &Program, stamp: &Stamp, report: &ParseReport,
     text: &str, file: FileId, scope: ModuleId) -> Option<Vec<u8>> {
     // Local item headers/imports are part of declaration identity, not body text.
@@ -180,6 +180,51 @@ fn inside_body(regions: &[(usize, usize)], span: Span) -> bool {
     false
 }
 
+// Expression value paths select local values during elaboration. The only
+// ordinary resolver inspection of an expression path is the scalar-size
+// special form, which requires a qualified spelling. Keep all qualified,
+// macro-marked and generic paths exact.
+fn neutral_value_path(path: &Path) -> bool {
+    path.qualification.is_none() && path.declaration.is_none()
+        && path.args.is_empty() && path.bindings.is_empty()
+        && !path.name.is_empty() && path.name.as_bytes().iter().all(|byte|
+            byte.is_ascii_alphanumeric() || *byte == b'_')
+}
+
+fn neutral_expression(value: &Expr) -> bool {
+    match value {
+        Expr::String(_) | Expr::Int(_) | Expr::Float(_) | Expr::Bool(_)
+        | Expr::Char(_) | Expr::Bytes(_) | Expr::Binary { .. }
+        | Expr::Unary { .. } | Expr::Assign { .. } => true,
+        Expr::Path(path) => neutral_value_path(path),
+        _ => false,
+    }
+}
+
+fn put_resolution_expr(out: &mut Vec<u8>, node: &ExprNode) {
+    put_usize(out, &node.scope);
+    put_option_usize(out, &node.block);
+    let kind = match &node.kind {
+        Expr::String(_) => Expr::String(String::new()),
+        Expr::Int(_) => Expr::Int(String::new()),
+        Expr::Float(_) => Expr::Float(String::new()),
+        Expr::Bool(_) => Expr::Bool(false),
+        Expr::Char(_) => Expr::Char('a'),
+        Expr::Bytes(_) => Expr::Bytes(Vec::new()),
+        Expr::Binary { left, right, .. } => Expr::Binary { op: String::new(), left: *left, right: *right },
+        Expr::Unary { value, .. } => Expr::Unary { op: String::new(), value: *value },
+        Expr::Assign { place, value, .. } => Expr::Assign { op: String::new(), place: *place, value: *value },
+        Expr::Path(path) if neutral_value_path(path) => {
+            let mut path = path.clone();
+            path.name.clear();
+            Expr::Path(path)
+        }
+        _ => node.kind.clone(),
+    };
+    put_expr(out, &kind);
+    put_span(out, &node.span);
+}
+
 fn encode_projected(program: &Program, stamp: &Stamp, report: &ParseReport,
     regions: &[(usize, usize)]) -> Option<Vec<u8>> {
     if !report.diagnostics.is_empty() || !report.recovery.is_empty()
@@ -203,15 +248,26 @@ fn encode_projected(program: &Program, stamp: &Stamp, report: &ParseReport,
     for value in &program.types[stamp.types..] { put_type_node(&mut out, value); }
     put_usize(&mut out, &program.exprs.len().checked_sub(stamp.exprs)?);
     for value in &program.exprs[stamp.exprs..] {
-        if matches!(&value.kind, Expr::String(_)) && inside_body(regions, value.span) {
-            put_usize(&mut out, &value.scope);
-            put_option_usize(&mut out, &value.block);
-            put_expr(&mut out, &Expr::String(String::new()));
-            put_span(&mut out, &value.span);
+        if neutral_expression(&value.kind) && inside_body(regions, value.span) {
+            put_resolution_expr(&mut out, value);
         } else { put_expr_node(&mut out, value); }
     }
     put_usize(&mut out, &program.patterns.len().checked_sub(stamp.patterns)?);
-    for value in &program.patterns[stamp.patterns..] { put_pattern_node(&mut out, value); }
+    for (offset, value) in program.patterns[stamp.patterns..].iter().enumerate() {
+        if inside_body(regions, value.span) && !program.macro_pattern_bindings.contains_key(&(stamp.patterns + offset)) {
+            if let Pattern::Bind { mutable, by_ref, ref_mut, .. } = &value.kind {
+                // The file has no block items (checked by resolution_input).
+                // No resolution consumer can observe an enclosing local name.
+                put_usize(&mut out, &value.scope);
+                put_option_usize(&mut out, &value.block);
+                put_pattern(&mut out, &Pattern::Bind { name: String::new(),
+                    mutable: *mutable, by_ref: *by_ref, ref_mut: *ref_mut });
+                put_span(&mut out, &value.span);
+                continue;
+            }
+        }
+        put_pattern_node(&mut out, value);
+    }
     put_usize(&mut out, &program.blocks.len().checked_sub(stamp.blocks)?);
     for value in &program.blocks[stamp.blocks..] { put_block(&mut out, value); }
     put_usize(&mut out, &program.functions.len().checked_sub(stamp.functions)?);
@@ -461,7 +517,7 @@ pub(crate) fn encode_resolution(before: &Program, after: &Program) -> Option<Vec
     let mut changed = Vec::new();
     for (id, value) in after.exprs.iter().enumerate() {
         if before.exprs.get(id).is_none_or(|old| old != value) {
-            if before.exprs.get(id).is_some_and(|old| matches!(&old.kind, Expr::String(_))) { return None; }
+            if before.exprs.get(id).is_some_and(|old| neutral_expression(&old.kind)) { return None; }
             changed.push(id);
         }
     }
@@ -476,6 +532,8 @@ pub(crate) fn encode_resolution(before: &Program, after: &Program) -> Option<Vec
     let mut changed = Vec::new();
     for (id, value) in after.patterns.iter().enumerate() {
         if before.patterns.get(id).is_none_or(|old| old != value) {
+            if before.patterns.get(id).is_some_and(|old| matches!(&old.kind, Pattern::Bind { .. })
+                && !before.macro_pattern_bindings.contains_key(&id)) { return None; }
             changed.push(id);
         }
     }
@@ -559,7 +617,7 @@ pub(crate) fn restore_resolution(program: &mut Program, data: &[u8]) -> Option<(
         let value = take_expr_node(&mut input)?;
         if id == program.exprs.len() { program.exprs.push(value); }
         else {
-            if matches!(&program.exprs[id].kind, Expr::String(_)) { return None; }
+            if neutral_expression(&program.exprs[id].kind) { return None; }
             program.exprs[id] = value;
         }
     }
@@ -573,6 +631,8 @@ pub(crate) fn restore_resolution(program: &mut Program, data: &[u8]) -> Option<(
         let value = take_pattern_node(&mut input)?;
         if id == program.patterns.len() { program.patterns.push(value); }
         else {
+            if matches!(&program.patterns[id].kind, Pattern::Bind { .. })
+                && !program.macro_pattern_bindings.contains_key(&id) { return None; }
             program.patterns[id] = value;
         }
     }

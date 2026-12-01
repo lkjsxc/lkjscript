@@ -18,8 +18,8 @@
   Compiler method edits elaborate/check one definition/body (42.03 to 9.52 s).
   Compact topology cuts paired warm means 7.06%. Authored parse packs reuse
   312/313 files; paired parse 2.216 to 0.966 s, wall 7.828 to 6.803 s.
-  Producer-only literal-edit resolution replay cuts paired resolve 0.652 to
-  0.236 s, wall 5.840 to 5.423 s. Warm and cold IR exports agree.
+  Literal replay extends to topology-preserving arithmetic and local renames;
+  each rechecks one body. Shifted arenas still miss.
   [Unit contracts](units.md), [warm re-check](../bench/compiler-warm-check.md), [unit scale](../bench/unit-scale.md#at-fixed-checking-frontier)
 - Checked edits replace calls and insert statements. File outlines resolve to checked identities.
   Stranger baselines had 51 submissions across 49 gate inputs. Changed first

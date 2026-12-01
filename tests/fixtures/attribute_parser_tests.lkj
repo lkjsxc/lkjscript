@@ -379,10 +379,35 @@ fn file() -> &'static str { include_str!("data.txt") }
     let (_, local_key) = resolution_fixture("fn f() { use crate::f as g; let _ = \"alpha\"; }");
     assert!(local_key.is_none());
 
+    // A changed arithmetic expression and a renamed bare local preserve
+    // the same lookup frontier. Neither may replay stale operand names or ops.
+    let old = "fn main() -> i64 { let mut start = 1i64; start += 1i64; start + 2i64 }";
+    let new = "fn main() -> i64 { let mut begin = 2i64; begin -= 1i64; begin - 2i64 }";
+    let (before, before_key) = resolution_fixture(old);
+    let (after, after_key) = resolution_fixture(new);
+    assert!(before_key.is_some() && before_key == after_key);
+    let mut bound = before.clone();
+    crate::resolve::bind_lexical_scopes(&mut bound);
+    let expected = crate::resolve::resolve(&before).unwrap();
+    let body_patch = super::parse_cache::encode_resolution(&bound, &expected).unwrap();
+    let mut actual = after.clone();
+    crate::resolve::bind_lexical_scopes(&mut actual);
+    assert!(super::parse_cache::restore_resolution(&mut actual, &body_patch).is_some());
+    assert!(actual == crate::resolve::resolve(&after).unwrap());
+    assert!(actual != expected);
+    // The declaration-dependent type path must still invalidate.
+    let (_, old_type) = resolution_fixture("fn main() { let v: i64 = 1; }");
+    let (_, new_type) = resolution_fixture("fn main() { let v: u64 = 1; }");
+    assert!(old_type != new_type);
+    // The special scalar-size callee spelling must still invalidate.
+    let (_, ordinary) = resolution_fixture("fn main() { let v = std::mem::size_of::<i64>(); }");
+    let (_, changed) = resolution_fixture("fn main() { let v = std::mem::size_ox::<i64>(); }");
+    assert!(ordinary != changed);
+
     let mut damaged = new_program.clone();
     crate::resolve::bind_lexical_scopes(&mut damaged);
     assert!(super::parse_cache::restore_resolution(&mut damaged, &patch[..patch.len() - 1usize]).is_none());
-    12usize
+    15usize
 }
 
 fn resolution_fixture(text: &str) -> (Program, Option<Vec<u8>>) {

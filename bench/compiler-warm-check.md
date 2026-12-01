@@ -229,3 +229,36 @@ Other body changes, shifted topology or changed interface identity miss;
 general per-definition lookup invalidation is not implemented. The remaining
 global cloning/patch decoding and later frontend reconstruction are next
 targets, not measured speedups.
+
+## Topology-preserving arithmetic and binding edits (2026-12-01)
+
+The benchmark now includes six cumulative real one-body changes in addition
+to the literal controls. Run
+`bash bench/compiler-warm-parse.sh BASELINE CANDIDATE c494b3cc2`.
+The workload adds a local, changes a call, adds a guarded match arm and
+removes a statement without padding source spans, as well as same-width
+arithmetic and binding edits. The first four changes to the benchmark's
+topology are not artificially converted into cache hits.
+
+The producer projection retains fresh literal values, operator spellings,
+bare value names and nonmacro binding spellings in eligible authored bodies.
+Exact headers, types, qualified paths, ownership, arena links and positions
+remain bound. The frontend fingerprint distinguishes the resolver-generated
+iteration unit annotation from authored type text; the body digest still
+binds all edited bytes. Local spelling does not change the concrete body
+skeleton, but fresh IR retains the current spelling. Selected definition
+verification and concrete restore share one current compiler index, after
+resetting the transient abstract verification state. The IR checker is
+unchanged.
+
+Arithmetic and local rename now each resolve once initially and elaborate and
+check only one changed body on the warm edit (rather than 6,749 definitions).
+In independent runs on this host they took 38.22 -> 5.23 s and
+42.16 -> 5.44 s respectively. The four shifted-topology edits still take the
+full elaboration path. The six-real mean wall was 47.423 -> 40.598 s, with
+combined resolve/type 20.163 -> 16.149 s. The candidate ran under higher
+concurrent load, so these are not matched wall measurements. In particular
+the initial literal-set wall comparison is load-confounded.
+
+General source-local identity, relocatable lookup/ownership records,
+dependency invalidation and stable concrete interning are still missing.

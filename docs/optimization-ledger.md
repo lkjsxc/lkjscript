@@ -154,3 +154,5 @@ historical frozen compiler. None changes the cryptographic implementation.
 | Approach | Measured result | Verdict |
 | --- | --- | --- |
 | Authenticated resolution projection and stable arena patch for resolution-inert literal edits | Six paired edits: resolution 0.652 -> 0.236 s (-63.85%), wall 5.840 -> 5.423 s (-7.13%); cold publication adds cost | Keep conservative producer-only subset; misses 0.2 s target, does not claim arbitrary body/interface incremental resolution. [Matched benchmark](../bench/compiler-warm-check.md#producer-only-resolution-replay-2026-12-01). |
+
+| Arithmetic/binding resolution projection, synthetic iteration annotation identity, shared current frontend index | Complete six-real-edit independent run: wall 47.423 -> 40.598 s; arithmetic 38.22 -> 5.23 s, rename 42.16 -> 5.44 s, each checking one body. Four topology-changing edits still miss. Host loads differ. | Conservative partial slice; not a general source-local lookup index or half-phase reduction. [Expanded benchmark](../bench/compiler-warm-check.md#topology-preserving-arithmetic-and-binding-edits-2026-12-01). |

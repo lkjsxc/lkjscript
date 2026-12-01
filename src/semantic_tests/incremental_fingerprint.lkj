@@ -281,6 +281,7 @@ fn assert_case(case: usize) {
 fn fixed_topology_vectors() {
     lexical_topology();
     derived_topology();
+    iteration_topology();
     for case in vec![0usize, 1usize, 6usize] {
         assert_case(case);
     }
@@ -414,4 +415,24 @@ fn lexical_topology() {
     }
     changed.exprs[expression.unwrap()].block = None;
     assert_ne!(before.shape, elaborate::incremental::fingerprint(&changed, &inputs, &included).unwrap().shape);
+}
+
+fn iteration_topology() {
+    let mut shapes = Vec::new();
+    let mut body_hashes = Vec::new();
+    for text in vec![
+        "fn main() { for v in 0i64..4i64 { let x: i64 = v + 1; } }".to_string(),
+        "fn main() { for v in 0i64..4i64 { let x: i64 = v - 1; } }".to_string(),
+        "fn main() { for v in 0i64..4i64 { let x: u64 = v + 1; } }".to_string(),
+    ] {
+        let inputs = vec![("main.lkj".to_string(), text.as_bytes().to_vec())];
+        let (program, included) = resolved("main.lkj", &inputs);
+        assert!(!program.for_patterns.is_empty());
+        let fingerprint = elaborate::incremental::fingerprint(&program, &inputs, &included).unwrap();
+        shapes.push(fingerprint.shape);
+        body_hashes.push(fingerprint.bodies);
+    }
+    assert_eq!(shapes[0usize], shapes[1usize], "iteration annotation is not written source");
+    assert_ne!(body_hashes[0usize], body_hashes[1usize]);
+    assert_ne!(shapes[0usize], shapes[2usize], "written type still invalidates");
 }

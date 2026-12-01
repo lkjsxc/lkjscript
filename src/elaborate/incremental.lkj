@@ -70,6 +70,34 @@ fn take_bindings(input: &mut Reader<'_>) -> Option<Vec<(String, usize)>> {
     Some(values)
 }
 
+// Collection-for lowering introduces a unit type whose span is the entire
+// authored body of the loop, not a written type. Locate it through the
+// resolver's explicit original-body edge, the wrapper let, and the exact
+// synthesized unit structure. Hashing its source span as a written type would
+// invalidate the entire frontend on a harmless body expression edit.
+fn iteration_unit_types(source: &a::Program) -> BTreeSet<usize> {
+    let mut result = BTreeSet::new();
+    if source.for_patterns.is_empty() { return result; }
+    for block in &source.blocks {
+        if block.statements.len() != 2usize || block.tail.is_some() { continue; }
+        if !matches!(&block.statements[0usize], a::Stmt::Let { .. }) { continue; }
+        let a::Stmt::Let { pattern, ty: Some(ty), value: Some(value), span } = &block.statements[1usize] else { continue; };
+        let Some(pattern) = source.patterns.get(*pattern) else { continue; };
+        if !matches!(pattern.kind, a::Pattern::Wild) { continue; }
+        let Some(expression) = source.exprs.get(*value) else { continue; };
+        let a::Expr::Block(original) = expression.kind else { continue; };
+        if !source.for_patterns.contains_key(&original) { continue; }
+        let Some(body) = source.blocks.get(original) else { continue; };
+        let Some(unit) = source.types.get(*ty) else { continue; };
+        if unit.block.is_none() && unit.higher_ranked.is_none() && unit.trait_region.is_none()
+            && unit.span == body.span && *span == body.span
+            && matches!(&unit.kind, a::Type::Tuple(parts) if parts.is_empty()) {
+            result.insert(*ty);
+        }
+    }
+    result
+}
+
 /// Bind all declarations and external includes exactly. Authored body slots can
 /// change only while their arena/source spans remain identical; source type
 /// spellings are bound even inside those slots. Other edits compile normally.
@@ -167,13 +195,18 @@ pub fn fingerprint(source: &a::Program, inputs: &[(String, Vec<u8>)], included_l
             _ => return None,
         }
     }
+    let iteration_units = iteration_unit_types(source);
     shape_word(&mut data, source.types.len());
-    for node in &source.types {
+    for (id, node) in source.types.iter().enumerate() {
         shape_span(&mut data, node.span); shape_word(&mut data, node.scope);
         shape_word(&mut data, node.block.map_or(0, |id| id + 1));
         let raw = &inputs[file_inputs[node.span.file]?].1;
         if node.span.start > node.span.end || node.span.end > raw.len() { return None; }
-        shape_bytes(&mut data, &raw[node.span.start..node.span.end]);
+        if iteration_units.contains(&id) {
+            shape_bytes(&mut data, b"()");
+        } else {
+            shape_bytes(&mut data, &raw[node.span.start..node.span.end]);
+        }
     }
     shape_word(&mut data, source.exprs.len());
     for node in &source.exprs {
@@ -208,6 +241,13 @@ pub fn fingerprint(source: &a::Program, inputs: &[(String, Vec<u8>)], included_l
     // Local item declarations may affect peers; do not resume them.
     for block in &source.blocks {
         for statement in &block.statements { if let a::Stmt::Item(item) = statement { if !matches!(item, a::Item::Use(_)) { return None; } } }
+    }
+    // Extend the old topology domain only for roots containing generated
+    // iteration annotations; existing no-iteration golden vectors stay exact.
+    if !iteration_units.is_empty() {
+        shape_bytes(&mut data, b"lkjscript-iteration-unit-1");
+        shape_word(&mut data, iteration_units.len());
+        for id in iteration_units { shape_word(&mut data, id); }
     }
     Some(Fingerprint { shape: sha256::hex_digest(&data), bodies })
 }
@@ -335,6 +375,10 @@ pub fn encode(fingerprint: &Fingerprint, catalog: &[u8], program: &ir::Program) 
 // structure fall back; literal and arithmetic changes do not redo peer bodies.
 fn skeleton(function: &ir::Function) -> ir::Function {
     let mut function = function.clone();
+    // Names of non-parameter locals are diagnostic/source projections.
+    // Storage slots, types, mutability and every call/order constraint stay
+    // exact. The changed body is compiled with the new local names.
+    for index in function.params..function.locals.len() { function.locals[index].name.clear(); }
     for index in 0..function.body.len() {
         let instruction = &mut function.body[index];
         match &mut instruction.op {
@@ -371,7 +415,7 @@ pub fn resume<F: FnMut(&str)>(source: &a::Program, fingerprint: &Fingerprint, da
     for index in &changed {
         let function = &source.functions[*index];
         match source.function_owner(a::FunctionId { index: *index }) {
-            a::FunctionOwner::Free if function.generics.iter().all(|value| value.lifetime) => {
+            a::FunctionOwner::Free if !function.const_qualified && function.generics.iter().all(|value| value.lifetime) => {
                 let site = source.blocks[function.body?].span;
                 for expression in &source.exprs {
                     if expression.span.file == site.file && expression.span.start >= site.start && expression.span.end <= site.end
@@ -397,6 +441,21 @@ pub fn resume<F: FnMut(&str)>(source: &a::Program, fingerprint: &Fingerprint, da
     let original_destructors = original.destructors.clone();
     let original_functions = original.functions.len();
     let mut c = Compiler::new_with_capture(source, false).ok()?;
+    mark("front_restore");
+    let mut selected = Vec::new();
+    for index in &changed { selected.push(*index); }
+    let inferred = diagnostic_inference::infer_selected(source, &c.names, &c.implementations, &selected, false);
+    if !inferred.problems.is_empty() { return None; }
+    let (evidence, problems) = generic_check::validate_demand(source, &mut c, inferred.definitions).ok()?;
+    if !problems.is_empty() { return None; }
+    // Reuse the current declaration/implementation/use indexes, not the
+    // private verifier's transient abstract types or definition IR.
+    c.reset_definition_verification();
+    c.image_values.clear();
+    c.definition_types = evidence.types;
+    c.method_selections = evidence.methods;
+    c.closures.evidence = evidence.closures;
+    mark("type");
     c.types = original.types; c.functions = original.functions; c.destructors = original.destructors;
     restore(&mut c, &saved)?;
     if !changed_methods.is_empty() {
@@ -407,18 +466,8 @@ pub fn resume<F: FnMut(&str)>(source: &a::Program, fingerprint: &Fingerprint, da
         }
     }
     mark("front_restore");
-    let mut selected = Vec::new();
-    for index in &changed { selected.push(*index); }
-    let inferred = diagnostic_inference::infer_selected(source, &c.names, &c.implementations, &selected, false);
-    if !inferred.problems.is_empty() { return None; }
-    let mut verifier = Compiler::new_with_capture(source, false).ok()?;
-    let (evidence, problems) = generic_check::validate_demand(source, &mut verifier, inferred.definitions).ok()?;
-    if !problems.is_empty() { return None; }
-    c.definition_types = evidence.types;
-    c.method_selections = evidence.methods;
-    c.closures.evidence = evidence.closures;
-
-    mark("type");
+    // The authenticated concrete state and fresh definition evidence are
+    // now both available. The old interning skeleton remains required.
     let mut instances = Vec::new();
     for ((source, args), id) in &c.instance_names {
         if changed.contains(source) {

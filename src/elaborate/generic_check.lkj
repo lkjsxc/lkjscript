@@ -489,7 +489,7 @@ impl Compiler<'_> {
     // Keep immutable source indexes; only the discarded verification IR belongs
     // to a batch. Rebuilding the indexes here would scan the entire input for
     // every newly demanded library method.
-    fn reset_definition_verification(&mut self) {
+    pub(super) fn reset_definition_verification(&mut self) {
         self.anonymous_fields = BTreeMap::new();
         self.types = ir::primitives();
         self.type_names = BTreeMap::new();
