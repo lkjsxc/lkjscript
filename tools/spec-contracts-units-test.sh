@@ -190,6 +190,102 @@ compare
 grep -Fq 'verdict="checked IR differs"' "$work/compare" || fail 'predicate was erased from checked meaning'
 grep -Fq 'changed=instance' "$work/compare" || fail 'predicate was erased from instance meaning'
 
+
+# The same authenticated unit and query paths carry length observations and
+# unsigned literals; returned views exercise the separately linked fat-result ABI.
+cat > "$work/source/provider.lkj" <<'SOURCE'
+#[authority()]
+#[requires(n <= input.len())]
+#[requires(input.len() <= 4usize)]
+#[ensures(result.len() == n)]
+pub fn prefix(input: &[u8], n: usize) -> &[u8] { &input[..n] }
+
+#[authority()]
+#[requires(n <= input.len())]
+#[ensures(result <= input.len())]
+pub fn used(input: &[u8], other: &[u8], n: usize) -> usize { n + 0usize }
+SOURCE
+cat > "$work/source/app.lkj" <<'SOURCE'
+pub fn main(mut out: Stdout) {
+    let bytes = [1u8, 2u8, 3u8];
+    let count = crate::provider::used(&bytes, &bytes[..2usize], 1usize);
+    let view = crate::provider::prefix(&bytes, count);
+    let _ = out.write(format!("{}:{}\n", count, view.len()).as_bytes());
+}
+SOURCE
+length_query() {
+    "$compiler" query whole.lkj "${common[@]}" --kind contracts --id "$1" \
+        > "$work/query" 2> "$work/error" || fail 'length contract query'
+    grep -Fq 'fragment=checked enforcement=runtime truth=not-statically-proven parameters=entry' "$work/query" \
+        || fail 'length query lost enforcement labels'
+}
+for phase in length-cold length-warm; do
+    unit_build "$phase"
+    image_value "$work/$phase" '1:1'
+done
+grep -Fq 'checked=2 reused=0' "$work/length-cold.stats" || fail 'length cold admission'
+grep -Fq 'checked=0 reused=2 emitted=0' "$work/length-warm.stats" || fail 'length warm reuse'
+cmp -s "$work/length-cold" "$work/length-warm" || fail 'length warm image differs'
+source_values length-cold '1:1'
+index_source
+length_query provider::prefix
+grep -Fq '= arg0.len();' "$work/query" || fail 'query omitted input length'
+grep -Fq '= result.len();' "$work/query" || fail 'query omitted returned length'
+grep -Fq '= 4usize;' "$work/query" || fail 'query omitted typed unsigned bound'
+grep 'fact=contract' "$work/query" > "$work/length-contracts.before"
+instance=$(sed -n 's/^"\([^"]*\)"[[:space:]].*fact=contract.*/\1/p' "$work/query" | head -n 1)
+[[ -n $instance ]] || fail 'length checked-instance identity missing'
+length_query "$instance"
+grep 'fact=contract' "$work/query" > "$work/length-contracts.instance"
+cmp -s "$work/length-contracts.before" "$work/length-contracts.instance" || fail 'length source/instance facts differ'
+
+sed -i 's/n + 0usize/n + 1usize/' "$work/source/provider.lkj"
+unit_build length-body
+grep -Fq 'checked=1 reused=1 emitted=1' "$work/length-body.stats" || fail 'length body edit invalidated caller'
+image_value "$work/length-body" '2:2'
+source_values length-body '2:2'
+index_source
+length_query provider::prefix
+grep 'fact=contract' "$work/query" > "$work/length-contracts.body"
+cmp -s "$work/length-contracts.before" "$work/length-contracts.body" || fail 'length body edit changed predicates'
+
+sed -i 's/input.len() <= 4usize/input.len() <= 3usize/' "$work/source/provider.lkj"
+unit_build length-bound
+grep -Fq 'checked=2 reused=0' "$work/length-bound.stats" || fail 'length bound edit reused stale caller'
+image_value "$work/length-bound" '2:2'
+index_source
+length_query provider::prefix
+grep -Fq '= 3usize;' "$work/query" || fail 'length query reused old bound'
+grep 'fact=contract' "$work/query" > "$work/length-contracts.bound"
+! cmp -s "$work/length-contracts.before" "$work/length-contracts.bound" || fail 'length bound absent from query identity'
+
+# Change which signature input a clause observes, preserving its node kinds.
+sed -i '8s/n <= input.len()/n <= other.len()/' "$work/source/provider.lkj"
+unit_build length-observation
+grep -Fq 'checked=2 reused=0' "$work/length-observation.stats" || fail 'changed length receiver reused stale caller'
+image_value "$work/length-observation" '2:2'
+index_source
+length_query provider::used
+grep -Fq '= arg1.len();' "$work/query" || fail 'query omitted changed input observation'
+
+sed -i 's/ensures(result.len() == n)/ensures(result.len() < n)/' "$work/source/provider.lkj"
+assert_trap length-ensure R0010 4 'postcondition failed'
+sed -i 's/ensures(result.len() < n)/ensures(result.len() == n)/; s/input.len() <= 3usize/input.len() <= 2usize/' "$work/source/provider.lkj"
+assert_trap length-require R0009 3 'precondition failed'
+
+cat > "$work/old/main.lkj" <<'SOURCE'
+#[requires(input.len() <= 4usize)]
+#[ensures(result == 42usize)]
+fn capacity(input: &[u8]) -> usize { 42usize }
+pub fn main() -> i64 { 42i64 }
+SOURCE
+{ printf '\n// move length contract\n'; cat "$work/old/main.lkj"; } > "$work/new/main.lkj"
+compare
+grep -Fq 'verdict="text differs, checked IR identical"' "$work/compare" || fail 'length position changed meaning'
+sed -i 's/input.len() <= 4usize/input.len() <= 3usize/' "$work/new/main.lkj"
+compare
+grep -Fq 'verdict="checked IR differs"' "$work/compare" || fail 'unsigned bound erased from checked meaning'
+
 elapsed=$(awk -v ns="$(($(date +%s%N)-started))" 'BEGIN {printf "%.3f", ns/1000000000}')
 printf 'ok spec-contracts-units: %d values, %d located traps, cold/warm and body/contract invalidation, authenticated query facts and checked meaning (%s s)\n' \
     "$values" "$traps" "$elapsed"

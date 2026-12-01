@@ -1,53 +1,85 @@
-bare.lkj|1:1|specification contracts require a parenthesized expression
-bracket.lkj|1:1|specification contracts require a parenthesized expression
-empty.lkj|1:1|specification expression must not be empty
-comma.lkj|1:16|outside the bool/i64 specification fragment
-float.lkj|1:12|outside the bool/i64 specification fragment
-string.lkj|1:12|outside the bool/i64 specification fragment
-suffix.lkj|1:12|outside the bool/i64 specification fragment
-hexadecimal.lkj|1:12|outside the bool/i64 specification fragment
-digit_separator.lkj|1:12|outside the bool/i64 specification fragment
-positive_overflow.lkj|1:1|integer literal is outside the i64 range
-negative_overflow.lkj|1:1|minus requires a decimal literal in the i64 range
-minus_parameter.lkj|1:1|minus requires a decimal literal in the i64 range
-minus_group.lkj|1:1|minus requires a decimal literal in the i64 range
-double_minus.lkj|1:1|minus requires a decimal literal in the i64 range
-comparison_chain.lkj|1:1|comparisons cannot be chained without parentheses
-boolean_chain.lkj|1:1|comparisons cannot be chained without parentheses
-unknown_parameter.lkj|1:1|unknown specification parameter missing
-body_local.lkj|1:1|unknown specification parameter local
-result_parameter.lkj|1:1|cannot name a parameter result
-duplicate_parameter.lkj|1:1|requires unique parameter names
-wide_parameter.lkj|1:1|can read only bool or i64 parameters
-wide_result.lkj|1:1|can read only a bool or i64 result
-reference_parameter.lkj|1:1|can read only bool or i64 parameters
-integer_not.lkj|1:1|specification ! requires bool
-integer_boolean.lkj|1:1|boolean operators require bool operands
-boolean_order.lkj|1:1|ordering requires i64 operands
-mixed_equality.lkj|1:1|equality requires matching bool or i64 operands
-nonboolean_clause.lkj|1:1|clause must have type bool
-dereference.lkj|1:12|outside the bool/i64 specification fragment
-index.lkj|1:18|outside the bool/i64 specification fragment
-field.lkj|1:17|outside the bool/i64 specification fragment
-cast.lkj|1:14|outside the bool/i64 specification fragment
-mutation.lkj|1:14|outside the bool/i64 specification fragment
-loop.lkj|1:12|outside the bool/i64 specification fragment
-host_method.lkj|1:17|outside the bool/i64 specification fragment
-macro_expression.lkj|1:21|outside the bool/i64 specification fragment
-constant.lkj|1:1|specification contracts require a nongeneric free function
-trait.lkj|1:1|specification contracts require a nongeneric free function
-trait_method.lkj|2:5|specification contracts require a nongeneric free function
-inherent_method.lkj|3:5|specification contracts require a nongeneric free function
-trait_implementation.lkj|4:5|specification contracts require a nongeneric free function
-field_attribute.lkj|2:5|specification contracts require a nongeneric free function
-variant_attribute.lkj|2:5|specification contracts require a nongeneric free function
-statement_attribute.lkj|2:5|specification contracts require a nongeneric free function
-expression_attribute.lkj|2:17|specification contracts require a nongeneric free function
-match_arm.lkj|3:9|specification contracts require a nongeneric free function
-literal_field_attribute.lkj|4:9|specification contracts require a nongeneric free function
-inner.lkj|1:1|require outer function attributes
-macro_definition.lkj|1:1|specification contracts require a nongeneric free function
-generic.lkj|1:1|contracts on generic functions are not supported
-implicit_generic.lkj|1:1|contracts on generic functions are not supported
-lifetime_generic.lkj|1:1|contracts on generic functions are not supported
-generated_attribute.lkj|2:1|macro-generated specification contracts require hygienic signature binding
+bare.lkj|1:1|specification contracts require a parenthesized expression|E_CONTRACT
+bracket.lkj|1:1|specification contracts require a parenthesized expression|E_CONTRACT
+empty.lkj|1:1|specification expression must not be empty|E_CONTRACT
+comma.lkj|1:16|outside the specification fragment|E_CONTRACT
+float.lkj|1:12|outside the specification fragment|E_CONTRACT
+string.lkj|1:12|outside the specification fragment|E_CONTRACT
+suffix.lkj|1:12|outside the specification fragment|E_CONTRACT
+hexadecimal.lkj|1:12|outside the specification fragment|E_CONTRACT
+digit_separator.lkj|1:12|outside the specification fragment|E_CONTRACT
+positive_overflow.lkj|1:1|integer literal is outside the i64 range|E_CONTRACT
+negative_overflow.lkj|1:1|minus requires a decimal literal in the i64 range|E_CONTRACT
+minus_parameter.lkj|1:1|minus requires a decimal literal in the i64 range|E_CONTRACT
+minus_group.lkj|1:1|minus requires a decimal literal in the i64 range|E_CONTRACT
+double_minus.lkj|1:1|minus requires a decimal literal in the i64 range|E_CONTRACT
+comparison_chain.lkj|1:1|comparisons cannot be chained without parentheses|E_CONTRACT
+boolean_chain.lkj|1:1|comparisons cannot be chained without parentheses|E_CONTRACT
+unknown_parameter.lkj|1:1|unknown specification parameter missing|E_CONTRACT
+body_local.lkj|1:1|unknown specification parameter local|E_CONTRACT
+result_parameter.lkj|1:1|cannot name a parameter result|E_CONTRACT
+duplicate_parameter.lkj|1:1|requires unique parameter names|E_CONTRACT
+wide_parameter.lkj|1:1|can read only bool, i64 or usize parameters|E_CONTRACT
+wide_result.lkj|1:1|can read only a bool, i64 or usize result|E_CONTRACT
+reference_parameter.lkj|1:1|can read only bool, i64 or usize parameters|E_CONTRACT
+integer_not.lkj|1:1|specification ! requires bool|E_CONTRACT
+integer_boolean.lkj|1:1|boolean operators require bool operands|E_CONTRACT
+boolean_order.lkj|1:1|ordering requires matching i64 or usize operands|E_CONTRACT
+mixed_equality.lkj|1:1|equality requires matching bool, i64 or usize operands|E_CONTRACT
+nonboolean_clause.lkj|1:1|clause must have type bool|E_CONTRACT
+dereference.lkj|1:12|outside the specification fragment|E_CONTRACT
+index.lkj|1:18|outside the specification fragment|E_CONTRACT
+field.lkj|1:17|outside the specification fragment|E_CONTRACT
+cast.lkj|1:14|outside the specification fragment|E_CONTRACT
+mutation.lkj|1:14|outside the specification fragment|E_CONTRACT
+loop.lkj|1:12|outside the specification fragment|E_CONTRACT
+host_method.lkj|1:17|outside the specification fragment|E_CONTRACT
+macro_expression.lkj|1:21|outside the specification fragment|E_CONTRACT
+constant.lkj|1:1|specification contracts require a nongeneric free function|E_CONTRACT
+trait.lkj|1:1|specification contracts require a nongeneric free function|E_CONTRACT
+trait_method.lkj|2:5|specification contracts require a nongeneric free function|E_CONTRACT
+inherent_method.lkj|3:5|specification contracts require a nongeneric free function|E_CONTRACT
+trait_implementation.lkj|4:5|specification contracts require a nongeneric free function|E_CONTRACT
+field_attribute.lkj|2:5|specification contracts require a nongeneric free function|E_CONTRACT
+variant_attribute.lkj|2:5|specification contracts require a nongeneric free function|E_CONTRACT
+statement_attribute.lkj|2:5|specification contracts require a nongeneric free function|E_CONTRACT
+expression_attribute.lkj|2:17|specification contracts require a nongeneric free function|E_CONTRACT
+match_arm.lkj|3:9|specification contracts require a nongeneric free function|E_CONTRACT
+literal_field_attribute.lkj|4:9|specification contracts require a nongeneric free function|E_CONTRACT
+inner.lkj|1:1|require outer function attributes|E_CONTRACT
+macro_definition.lkj|1:1|specification contracts require a nongeneric free function|E_CONTRACT
+generic.lkj|1:1|contracts on generic functions are not supported|E_CONTRACT
+implicit_generic.lkj|1:1|contracts on generic functions are not supported|E_CONTRACT
+lifetime_generic.lkj|1:1|contracts on generic functions are not supported|E_CONTRACT
+generated_attribute.lkj|2:1|macro-generated specification contracts require hygienic signature binding|E_CONTRACT
+usize_root.lkj|1:1|clause must have type bool|E_CONTRACT
+usize_not.lkj|1:1|specification ! requires bool|E_CONTRACT
+usize_boolean.lkj|1:1|boolean operators require bool operands|E_CONTRACT
+usize_mixed.lkj|1:1|equality requires matching bool, i64 or usize operands|E_CONTRACT
+length_mixed.lkj|1:1|ordering requires matching i64 or usize operands|E_CONTRACT
+length_root.lkj|1:1|clause must have type bool|E_CONTRACT
+length_scalar.lkj|1:1|length requires an immutable slice or str reference|E_CONTRACT
+length_array.lkj|1:1|length requires an immutable slice or str reference|E_CONTRACT
+length_array_ref.lkj|1:1|length requires an immutable slice or str reference|E_CONTRACT
+length_nested.lkj|1:1|length requires an immutable slice or str reference|E_CONTRACT
+length_mutable.lkj|1:1|length requires an immutable slice or str reference|E_CONTRACT
+length_mutable_str.lkj|2:22|mutable str views are not implemented|E_UNSUPPORTED
+length_vec.lkj|1:1|length requires an immutable slice or str reference|E_CONTRACT
+length_string.lkj|1:1|length requires an immutable slice or str reference|E_CONTRACT
+length_scalar_read.lkj|1:1|can read only bool, i64 or usize parameters|E_CONTRACT
+length_pre_result.lkj|1:1|result is available only in a postcondition|E_CONTRACT
+length_bad_result.lkj|1:1|result length requires an immutable slice or str reference|E_CONTRACT
+usize_overflow.lkj|1:1|integer literal is outside the usize range|E_CONTRACT
+usize_negative_zero.lkj|1:1|minus requires a decimal literal in the i64 range|E_CONTRACT
+usize_negative_one.lkj|1:1|minus requires a decimal literal in the i64 range|E_CONTRACT
+usize_space.lkj|1:1|expected a specification comparison or boolean operator|E_CONTRACT
+length_arguments.lkj|1:17|outside the specification fragment|E_CONTRACT
+length_parenthesized.lkj|1:19|outside the specification fragment|E_CONTRACT
+length_chained.lkj|1:23|outside the specification fragment|E_CONTRACT
+length_field.lkj|1:17|outside the specification fragment|E_CONTRACT
+length_turbofish.lkj|1:17|outside the specification fragment|E_CONTRACT
+length_arithmetic.lkj|1:24|outside the specification fragment|E_CONTRACT
+usize_separator.lkj|1:17|outside the specification fragment|E_CONTRACT
+usize_radix.lkj|1:17|outside the specification fragment|E_CONTRACT
+usize_other_suffix.lkj|1:17|outside the specification fragment|E_CONTRACT
+length_call.lkj|1:1|expected a specification comparison or boolean operator|E_CONTRACT
+length_unknown.lkj|1:1|unknown specification parameter missing|E_CONTRACT

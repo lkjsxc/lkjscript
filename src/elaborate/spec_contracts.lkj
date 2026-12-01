@@ -1,16 +1,38 @@
-//! Total scalar specification expressions are separate from ordinary expressions.
+//! Total scalar and length specification expressions are separate from ordinary expressions.
 //! No lookup, call, inference or expression lowering can enter this fragment.
 use super::{a, err, ir, Result};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Scalar { Bool, I64 }
+enum Scalar { Bool, I64, Usize }
 
 fn scalar(types: &[ir::Type], ty: usize) -> Option<Scalar> {
     match types.get(ty).map(|ty: &ir::Type| &ty.kind) {
         Some(ir::TypeKind::Bool) => Some(Scalar::Bool),
         Some(ir::TypeKind::Int { signed: true, bits: 64 }) => Some(Scalar::I64),
+        Some(ir::TypeKind::Int { signed: false, bits: 64 }) => Some(Scalar::Usize),
         _ => None,
     }
+}
+
+fn length(types: &[ir::Type], ty: usize) -> bool {
+    match types.get(ty).map(|ty: &ir::Type| &ty.kind) {
+        Some(ir::TypeKind::Ref { inner, mutable: false }) => matches!(
+            types.get(*inner).map(|ty: &ir::Type| &ty.kind),
+            Some(ir::TypeKind::Slice { mutable: false, .. }) | Some(ir::TypeKind::Str)),
+        _ => false,
+    }
+}
+
+fn unsigned_decimal(text: &str) -> Option<u64> {
+    if text.is_empty() { return None; }
+    let mut value = 0u64;
+    for byte in text.as_bytes() {
+        if *byte < b'0' || *byte > b'9' { return None; }
+        let digit = (*byte - b'0') as u64;
+        if value > (18446744073709551615u64 - digit) / 10u64 { return None; }
+        value = value * 10u64 + digit;
+    }
+    Some(value)
 }
 
 fn decimal(text: &str, negative: bool) -> Option<i64> {
@@ -81,12 +103,13 @@ impl Parser<'_> {
         match op {
             ir::BinaryOp::Eq | ir::BinaryOp::Ne => {
                 if self.kinds[left] != self.kinds[right] {
-                    return Err(self.problem("specification equality requires matching bool or i64 operands"));
+                    return Err(self.problem("specification equality requires matching bool, i64 or usize operands"));
                 }
             }
             ir::BinaryOp::Lt | ir::BinaryOp::Le | ir::BinaryOp::Gt | ir::BinaryOp::Ge => {
-                if self.kinds[left] != Scalar::I64 || self.kinds[right] != Scalar::I64 {
-                    return Err(self.problem("specification ordering requires i64 operands"));
+                if (self.kinds[left] != Scalar::I64 && self.kinds[left] != Scalar::Usize)
+                    || self.kinds[left] != self.kinds[right] {
+                    return Err(self.problem("specification ordering requires matching i64 or usize operands"));
                 }
             }
             ir::BinaryOp::And | ir::BinaryOp::Or => {
@@ -99,12 +122,20 @@ impl Parser<'_> {
         self.push(ir::SpecOp::Binary { op, left, right }, Scalar::Bool);
         Ok(())
     }
-    fn atom(&mut self, token: &str) -> Result<()> {
-        if token == "true" || token == "false" {
+    fn atom(&mut self, token: &str, observe_length: bool) -> Result<()> {
+        if !observe_length && (token == "true" || token == "false") {
             self.push(ir::SpecOp::Bool(token == "true"), Scalar::Bool);
             return Ok(());
         }
-        if token.as_bytes().first().is_some_and(|byte| byte.is_ascii_digit()) {
+        if !observe_length && token.as_bytes().first().is_some_and(|byte| byte.is_ascii_digit()) {
+            if token.ends_with("usize") {
+                let literal = &token[..token.len() - 5usize];
+                let Some(value) = unsigned_decimal(literal) else {
+                    return Err(self.problem("specification integer literal is outside the usize range"));
+                };
+                self.push(ir::SpecOp::Usize(value), Scalar::Usize);
+                return Ok(());
+            }
             let Some(value) = decimal(token, false) else {
                 return Err(self.problem("specification integer literal is outside the i64 range"));
             };
@@ -116,8 +147,15 @@ impl Parser<'_> {
             if !self.post {
                 return Err(self.problem("result is available only in a postcondition"));
             }
+            if observe_length {
+                if !length(self.types, self.result) {
+                    return Err(self.problem("specification result length requires an immutable slice or str reference"));
+                }
+                self.push(ir::SpecOp::ResultLen, Scalar::Usize);
+                return Ok(());
+            }
             let Some(kind) = scalar(self.types, self.result) else {
-                return Err(self.problem("a specification can read only a bool or i64 result"));
+                return Err(self.problem("a specification can read only a bool, i64 or usize result"));
             };
             self.push(ir::SpecOp::Result, kind);
             return Ok(());
@@ -132,8 +170,15 @@ impl Parser<'_> {
         let Some(index) = parameter else {
             return Err(self.problem(&format!("unknown specification parameter {name}")));
         };
+        if observe_length {
+            if !length(self.types, self.locals[index].ty) {
+                return Err(self.problem("specification length requires an immutable slice or str reference"));
+            }
+            self.push(ir::SpecOp::ParamLen(index), Scalar::Usize);
+            return Ok(());
+        }
         let Some(kind) = scalar(self.types, self.locals[index].ty) else {
-            return Err(self.problem("a specification can read only bool or i64 parameters"));
+            return Err(self.problem("a specification can read only bool, i64 or usize parameters"));
         };
         self.push(ir::SpecOp::Param(index), kind);
         Ok(())
@@ -167,7 +212,17 @@ impl Parser<'_> {
                     if precedence(&token) != 0usize || token == ")" {
                         return Err(self.problem("expected a specification scalar or parenthesized expression"));
                     }
-                    self.atom(&token)?;
+                    let observe_length = at < self.attribute.args.len() && self.attribute.args[at] == ".";
+                    if observe_length {
+                        if at + 3usize >= self.attribute.args.len()
+                            || self.attribute.args[at + 1usize] != "len"
+                            || self.attribute.args[at + 2usize] != "("
+                            || self.attribute.args[at + 3usize] != ")" {
+                            return Err(self.problem("specification length must be a named parameter or result followed by .len()"));
+                        }
+                        at += 4usize;
+                    }
+                    self.atom(&token, observe_length)?;
                 }
                 operand = false;
                 continue;

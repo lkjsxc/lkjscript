@@ -370,10 +370,14 @@ Function pre/post clauses survive declaration projection and checked interface
 headers. Imported signatures must match their exact predicate graph and clause
 order, independently of diagnostic coordinates. Authentication is followed by
 structural fragment checking, including for headers whose bodies are absent.
-Both omitted and changed imported predicates are rejected.
+Both omitted and changed imported predicates are rejected. Unsigned literals,
+parameter-length observations and result-length observations use distinct node
+tags, including their exact values and signature positions. Header admission
+independently rejects a length node on a non-view or mutable input.
 
 A same-line body edit that retains the contracts and other exported facts can
-reuse the dependent unit. Changing a predicate invalidates that dependency.
+reuse the dependent unit. Changing a predicate, length bound or observed input
+invalidates that dependency.
 Non-host intrinsic summaries and source projection identity remain independent
 invalidation inputs; line movement may conservatively invalidate a unit too.
 Exact implementation/object keys retain current clause coordinates, and runtime

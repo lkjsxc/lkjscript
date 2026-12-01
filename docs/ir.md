@@ -157,7 +157,7 @@ or `(authenticated import; declared ceiling)` for an imported callee, without
 claiming the operation occurs in the current callee body.
 Source-less text IR locates the declaration at its actual directive; explicit
 source records preserve the supplied file/line/column. Function binary framing
-(`LKJIRF03`, full program `LKJIRB06`) includes the optional bound and position.
+(`LKJIRF04`, full program `LKJIRB07`) includes the optional bound and position.
 Decoding supplies no admission. Exported unit headers carry the same field;
 imports match bound presence and set, and independently checked local closures
 use authenticated dependency summaries. Reused body proofs do not skip this
@@ -175,14 +175,24 @@ requires @0/2:1 param:0 int:0 binary:>=:0:1
 ensures @0/3:1 result param:0 binary:>:0:1
 ```
 
-Nodes are `bool:true`, `bool:false`, `int:SIGNED_I64`, `param:INDEX`,
-`result`, `not:NODE`, or `binary:OP:LEFT:RIGHT`. Every referenced node
-strictly precedes its user. Parameter indices address the signature and denote
-entry snapshots, never body-local values. `result` is legal only in ensures.
+Nodes are `bool:true`, `bool:false`, `int:SIGNED_I64`, `usize:UNSIGNED_64`,
+`param:INDEX`, `param_len:INDEX`, `result`, `result_len`, `not:NODE`, or
+`binary:OP:LEFT:RIGHT`. Unsigned literals encode the complete fixed 64-bit range.
+Every referenced node strictly precedes its user. Parameter indices address the
+signature and denote entry snapshots, never body-local values. Both result forms
+are legal only in ensures. Scalar reads admit bool and signed/unsigned 64-bit
+integers. Length reads require `Ref { mutable: false, inner }`, where inner is
+`Slice { mutable: false, .. }` or `Str`; neither matching layout nor a type name
+proves this shape. Capture descriptor counts once, without retaining view pointers
+or reading elements. Slice counts are elements and string counts are bytes.
+Return lengths are captured before result transfer.
+
 The independent structural checker validates source coordinates, every node,
-bool/i64 input types, operator membership and a final bool, even in unused
-functions and bodyless imported headers. Only `! && || == != < <= > >=`
-are admitted; parsing another ordinary BinaryOp grants no fragment membership.
+input/result kinds, exact view shapes, operator membership and a final bool,
+even in unused functions and bodyless imported headers. Equality requires matching
+kinds; ordering requires matching signed or unsigned integer kinds and uses that
+kind's ordering. Only `! && || == != < <= > >=` are admitted; parsing another
+ordinary BinaryOp grants no fragment membership.
 
 Finite acyclic evaluation gives a predicate-local proof of termination, no host
 effects, no guest allocation and no language traps. Clause failure is a separate
@@ -191,7 +201,7 @@ R0010. No body entailment or caller discharge is claimed. Metadata cannot be
 bypassed by omitting ordinary assertion instructions. Unit signatures compare
 predicate structure, and authenticated restoration rechecks graph membership.
 
-Binary function/program formats are `LKJIRF03` / `LKJIRB06`. Predicate nodes,
+Binary function/program formats are `LKJIRF04` / `LKJIRB07`. Predicate nodes,
 clause order and coordinates are losslessly encoded. Semantic comparisons erase
 coordinates but retain graph structure; they do not prove logical equivalence
 between different graphs. Query rendering names nodes once, so shared DAGs have

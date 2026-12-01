@@ -2,7 +2,7 @@
 
 ## Compiler
 
-- Checked bool/i64 pre/postconditions reach both engines, units and queries.
+- Checked scalar and length contracts reach both engines, units and queries.
   [Function specifications](language.md#function-specifications)
 - Authority ceilings cover functions, traits, dyn/shared callables and owned-dyn
   cleanup. Unit ceilings preserve callers after in-ceiling host edits.

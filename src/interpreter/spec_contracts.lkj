@@ -1,15 +1,23 @@
-//! Independent admission and evaluation of total scalar specification clauses.
+//! Independent admission and evaluation of total scalar and length specification clauses.
 use super::*;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Kind { Bool, Int }
+enum Kind { Bool, Int, Usize }
 
 impl<H: Host> Interpreter<'_, H> {
     fn spec_kind(&self, ty: usize) -> Result<Kind, RunError> {
         match self.kind(ty)? {
             TypeKind::Bool => Ok(Kind::Bool),
             TypeKind::Int { bits: 64, signed: true } => Ok(Kind::Int),
-            _ => Err(self.invalid("specification input must be bool or i64")),
+            TypeKind::Int { bits: 64, signed: false } => Ok(Kind::Usize),
+            _ => Err(self.invalid("specification input must be bool, i64 or usize")),
+        }
+    }
+    fn spec_length_kind(&self, ty: usize) -> Result<bool, RunError> {
+        match self.kind(ty)? {
+            TypeKind::Ref { inner, mutable: false } => Ok(matches!(self.kind(*inner)?,
+                TypeKind::Slice { mutable: false, .. } | TypeKind::Str)),
+            _ => Ok(false),
         }
     }
     fn spec_clause(
@@ -25,11 +33,28 @@ impl<H: Host> Interpreter<'_, H> {
             let kind = match node {
                 ir::SpecOp::Bool(_) => Kind::Bool,
                 ir::SpecOp::Int(_) => Kind::Int,
+                ir::SpecOp::Usize(_) => Kind::Usize,
                 ir::SpecOp::Param(index) => {
                     if *index >= function.params || *index >= function.locals.len() {
                         return Err(self.invalid("specification parameter is outside the signature"));
                     }
                     self.spec_kind(function.locals[*index].ty)?
+                }
+                ir::SpecOp::ParamLen(index) => {
+                    if *index >= function.params || *index >= function.locals.len() {
+                        return Err(self.invalid("specification length parameter is outside the signature"));
+                    }
+                    if !self.spec_length_kind(function.locals[*index].ty)? {
+                        return Err(self.invalid("specification length requires an immutable slice or str reference"));
+                    }
+                    Kind::Usize
+                }
+                ir::SpecOp::ResultLen => {
+                    if !post { return Err(self.invalid("precondition cannot read the result length")); }
+                    if !self.spec_length_kind(function.result)? {
+                        return Err(self.invalid("specification result length requires an immutable slice or str reference"));
+                    }
+                    Kind::Usize
                 }
                 ir::SpecOp::Result => {
                     if !post { return Err(self.invalid("precondition cannot read the result")); }
@@ -49,7 +74,7 @@ impl<H: Host> Interpreter<'_, H> {
                     let valid = match op {
                         ir::BinaryOp::Eq | ir::BinaryOp::Ne => left == right,
                         ir::BinaryOp::Lt | ir::BinaryOp::Le | ir::BinaryOp::Gt | ir::BinaryOp::Ge =>
-                            *left == Kind::Int && *right == Kind::Int,
+                            (*left == Kind::Int || *left == Kind::Usize) && left == right,
                         ir::BinaryOp::And | ir::BinaryOp::Or =>
                             *left == Kind::Bool && *right == Kind::Bool,
                         _ => return Err(self.invalid("operation is outside the specification fragment")),
@@ -91,6 +116,28 @@ impl<H: Host> Interpreter<'_, H> {
         self.site = previous;
         Ok(())
     }
+    pub(super) fn spec_snapshot(&self, ty: usize, value: &Value) -> Result<Option<u64>, RunError> {
+        match self.kind(ty)? {
+            TypeKind::Bool | TypeKind::Int { bits: 64, .. } => {
+                let Value::Bits(word) = value else {
+                    return Err(self.invalid("specification value is not a scalar"));
+                };
+                Ok(Some(*word))
+            }
+            _ if self.spec_length_kind(ty)? => {
+                let Value::Reference(reference) = value else {
+                    return Err(self.invalid("specification length value is not a reference"));
+                };
+                // Validate the descriptor once at the boundary. Observe its count,
+                // never the backing allocation's extent or the sequence contents.
+                self.reference_access(reference)?;
+                let extent = reference.extent
+                    .ok_or_else(|| self.invalid("specification length descriptor has no extent"))?;
+                Ok(Some(extent.count as u64))
+            }
+            _ => Ok(None),
+        }
+    }
     pub(super) fn spec_arguments(
         &self, function: usize, args: &[(usize, Value)],
     ) -> Result<Vec<Option<u64>>, RunError> {
@@ -99,31 +146,30 @@ impl<H: Host> Interpreter<'_, H> {
             return Ok(Vec::new());
         }
         let mut values = Vec::new();
-        for (ty, value) in args {
-            let value = match self.kind(*ty)? {
-                TypeKind::Bool | TypeKind::Int { bits: 64, signed: true } => {
-                    let Value::Bits(word) = value else {
-                        return Err(self.invalid("specification argument is not a scalar"));
-                    };
-                    Some(*word)
-                }
-                _ => None,
-            };
-            values.push(value);
-        }
+        for (ty, value) in args { values.push(self.spec_snapshot(*ty, value)?); }
         Ok(values)
     }
     fn spec_value(
-        &self, clause: &ir::SpecClause, args: &[Option<u64>], result: Option<u64>,
+        &self, function: usize, clause: &ir::SpecClause, args: &[Option<u64>], result: Option<u64>,
     ) -> Result<bool, RunError> {
+        let declaration = &self.program.functions[function];
         let mut values: Vec<u64> = Vec::new();
+        let mut kinds: Vec<Kind> = Vec::new();
         for node in &clause.nodes {
+            let kind = match node {
+                ir::SpecOp::Usize(_) | ir::SpecOp::ParamLen(_) | ir::SpecOp::ResultLen => Kind::Usize,
+                ir::SpecOp::Int(_) => Kind::Int,
+                ir::SpecOp::Param(index) => self.spec_kind(declaration.locals[*index].ty)?,
+                ir::SpecOp::Result => self.spec_kind(declaration.result)?,
+                _ => Kind::Bool,
+            };
             let value = match node {
                 ir::SpecOp::Bool(value) => if *value { 1u64 } else { 0u64 },
                 ir::SpecOp::Int(value) => *value as u64,
-                ir::SpecOp::Param(index) => args.get(*index).copied().flatten()
+                ir::SpecOp::Usize(value) => *value,
+                ir::SpecOp::Param(index) | ir::SpecOp::ParamLen(index) => args.get(*index).copied().flatten()
                     .ok_or_else(|| self.invalid("specification parameter snapshot is missing"))?,
-                ir::SpecOp::Result => result
+                ir::SpecOp::Result | ir::SpecOp::ResultLen => result
                     .ok_or_else(|| self.invalid("specification return snapshot is missing"))?,
                 ir::SpecOp::Not(source) => {
                     let value = *values.get(*source)
@@ -131,6 +177,7 @@ impl<H: Host> Interpreter<'_, H> {
                     if value == 0 { 1u64 } else { 0u64 }
                 }
                 ir::SpecOp::Binary { op, left, right } => {
+                    let unsigned = kinds.get(*left) == Some(&Kind::Usize);
                     let left = *values.get(*left)
                         .ok_or_else(|| self.invalid("specification operand must precede its use"))?;
                     let right = *values.get(*right)
@@ -138,10 +185,10 @@ impl<H: Host> Interpreter<'_, H> {
                     let value = match op {
                         ir::BinaryOp::Eq => left == right,
                         ir::BinaryOp::Ne => left != right,
-                        ir::BinaryOp::Lt => (left as i64) < (right as i64),
-                        ir::BinaryOp::Le => (left as i64) <= (right as i64),
-                        ir::BinaryOp::Gt => (left as i64) > (right as i64),
-                        ir::BinaryOp::Ge => (left as i64) >= (right as i64),
+                        ir::BinaryOp::Lt => if unsigned { left < right } else { (left as i64) < (right as i64) },
+                        ir::BinaryOp::Le => if unsigned { left <= right } else { (left as i64) <= (right as i64) },
+                        ir::BinaryOp::Gt => if unsigned { left > right } else { (left as i64) > (right as i64) },
+                        ir::BinaryOp::Ge => if unsigned { left >= right } else { (left as i64) >= (right as i64) },
                         ir::BinaryOp::And => left != 0 && right != 0,
                         ir::BinaryOp::Or => left != 0 || right != 0,
                         _ => return Err(self.invalid("operation is outside the specification fragment")),
@@ -150,6 +197,7 @@ impl<H: Host> Interpreter<'_, H> {
                 }
             };
             values.push(value);
+            kinds.push(kind);
         }
         Ok(*values.last().ok_or_else(|| self.invalid("specification clause is empty"))? != 0)
     }
@@ -160,7 +208,7 @@ impl<H: Host> Interpreter<'_, H> {
         let previous = self.site;
         for clause in clauses {
             self.site = Site { function, file: clause.file, line: clause.line };
-            if !self.spec_value(clause, args, result)? {
+            if !self.spec_value(function, clause, args, result)? {
                 return Err(if post { self.trap(10, "postcondition failed") }
                     else { self.trap(9, "precondition failed") });
             }

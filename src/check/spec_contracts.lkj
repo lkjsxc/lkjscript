@@ -1,4 +1,4 @@
-//! Independent admission of the total, effect-free scalar specification graph.
+//! Independent admission of the total, effect-free scalar and length specification graph.
 use crate::diagnostic::{Diagnostic, Span};
 use crate::ir::{BinaryOp, Function, Program, SpecClause, SpecOp, TypeKind};
 
@@ -7,12 +7,22 @@ fn error(clause: &SpecClause, message: &str) -> Diagnostic {
         start: 0, end: 0 }, "E_CONTRACT", message)
 }
 
-// Zero denotes unsupported, one bool, two signed i64. No ordinary evaluator is used.
+// Zero denotes unsupported, one bool, two signed i64, three unsigned word.
 fn scalar(program: &Program, ty: usize) -> u8 {
     match program.types.get(ty).map(|value| &value.kind) {
         Some(TypeKind::Bool) => 1,
         Some(TypeKind::Int { bits: 64, signed: true }) => 2,
+        Some(TypeKind::Int { bits: 64, signed: false }) => 3,
         _ => 0,
+    }
+}
+
+fn length(program: &Program, ty: usize) -> bool {
+    match program.types.get(ty).map(|value| &value.kind) {
+        Some(TypeKind::Ref { inner, mutable: false }) => matches!(
+            program.types.get(*inner).map(|value| &value.kind),
+            Some(TypeKind::Slice { mutable: false, .. }) | Some(TypeKind::Str)),
+        _ => false,
     }
 }
 
@@ -28,18 +38,35 @@ fn clause(program: &Program, function: &Function, value: &SpecClause, post: bool
         let ty = match node {
             SpecOp::Bool(_) => 1,
             SpecOp::Int(_) => 2,
+            SpecOp::Usize(_) => 3,
             SpecOp::Param(index) => {
                 if *index >= function.params {
                     return Err(error(value, "specification parameter is outside the function signature"));
                 }
                 let ty = scalar(program, function.locals[*index].ty);
-                if ty == 0 { return Err(error(value, "specification parameters must be bool or i64")); }
+                if ty == 0 { return Err(error(value, "specification parameters must be bool, i64 or usize")); }
                 ty
+            }
+            SpecOp::ParamLen(index) => {
+                if *index >= function.params {
+                    return Err(error(value, "specification length parameter is outside the function signature"));
+                }
+                if !length(program, function.locals[*index].ty) {
+                    return Err(error(value, "specification length requires an immutable slice or str reference"));
+                }
+                3
+            }
+            SpecOp::ResultLen => {
+                if !post { return Err(error(value, "result length is only available in a postcondition")); }
+                if !length(program, function.result) {
+                    return Err(error(value, "specification result length requires an immutable slice or str reference"));
+                }
+                3
             }
             SpecOp::Result => {
                 if !post { return Err(error(value, "result is only available in a postcondition")); }
                 let ty = scalar(program, function.result);
-                if ty == 0 { return Err(error(value, "specification result must be bool or i64")); }
+                if ty == 0 { return Err(error(value, "specification result must be bool, i64 or usize")); }
                 ty
             }
             SpecOp::Not(input) => {
@@ -63,8 +90,8 @@ fn clause(program: &Program, function: &Function, value: &SpecClause, post: bool
                         }
                     }
                     BinaryOp::Lt | BinaryOp::Le | BinaryOp::Gt | BinaryOp::Ge => {
-                        if types[*left] != 2 || types[*right] != 2 {
-                            return Err(error(value, "specification ordering requires i64"));
+                        if (types[*left] != 2 && types[*left] != 3) || types[*left] != types[*right] {
+                            return Err(error(value, "specification ordering requires matching i64 or usize operands"));
                         }
                     }
                     _ => return Err(error(value, "operator is outside the specification fragment")),

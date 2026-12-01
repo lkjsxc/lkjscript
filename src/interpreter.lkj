@@ -1558,7 +1558,7 @@ impl<H: Host> Interpreter<'_, H> {
             return Err(self.invalid("returned type differs from the signature"));
         }
         let ensures = self.program.functions[frame.function].ensures.clone();
-        let result = match &value { Value::Bits(value) => Some(*value), _ => None };
+        let result = if ensures.is_empty() { None } else { self.spec_snapshot(ty, &value)? };
         self.specifications(frame.function, &ensures, &frame.spec_arguments, result, true)?;
         // Check escaping addresses before reporting leaked locals: this names the
         // actual dangling reference rather than trusting a static return contract.

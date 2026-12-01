@@ -60,8 +60,8 @@ fn imports(interface: &Interface) -> Import {
     Import { interface: interface.clone(), types, functions }
 }
 fn unbounded_identity() {
-    // Independently reconstructed the B05 vector before applying only the B06
-    // marker and two empty clause counts. Keep this exact B06 interface pin;
+    // Independently reconstructed B05, then its B06 clause-list transition.
+    // This B07 pin changes only that nested IR marker in the exact B06 preimage;
     // producer/input/body proof bytes remain outside semantic identity.
     let program = ir::Program { sources: Vec::new(), types: ir::primitives(),
         functions: vec![ir::Function { requires: Vec::new(), ensures: Vec::new(), authority: None, file: 0usize,
@@ -72,7 +72,7 @@ fn unbounded_identity() {
     let imports: Vec<Import> = Vec::new();
     let unit = units::check_unit("numbers", "numbers-v1", program, &imports).unwrap();
     assert_eq!(unit.interface().identity(),
-        "f3c75ca6cbeaec72212197eaac859158c4bdb1f5a782d3534577395f4d715764");
+        "cbee6ba7ee2773446729953bac5e1e86e5736be1c42a39213a6b51408c855ad1");
 }
 fn restore(interface: &Interface, payload: &[u8]) -> Option<Interface> {
     let producer = [31u8; 32]; let secret = [17u8; 32];

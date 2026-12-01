@@ -168,7 +168,7 @@ fn malformed_data_and_canonical_encoding() {
         vec![255u8, 255, 255, 255, 255, 255, 255, 255, 255, 129, 0],
         vec![255u8, 255, 255, 255, 255, 255, 255, 255, 255, 1],
     ] {
-        let mut hostile = b"LKJIRB06"[..].to_vec(); hostile.extend_from_slice(&tail);
+        let mut hostile = b"LKJIRB07"[..].to_vec(); hostile.extend_from_slice(&tail);
         assert!(ir_binary::read(&hostile).is_none());
     }
     let function = empty_function();

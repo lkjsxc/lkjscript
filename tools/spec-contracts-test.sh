@@ -27,7 +27,7 @@ trap 'exit 130' INT
 trap 'exit 143' HUP TERM
 fail() { printf 'spec-contracts: %s\n' "$*" >&2; exit 1; }
 values=0 traps=0 refusals=0
-for name in values extra owned; do
+for name in values extra owned lengths; do
     for debug in on off; do
         for inline in 0 64; do
             for engine in native interpreter; do
@@ -84,17 +84,29 @@ dead_call|R0009|1|precondition failed||
 owned_post|R0010|3|postcondition failed||
 opaque_post|R0010|5|postcondition failed||
 const_post|R0010|3|postcondition failed||
+lengths_pre|R0009|1|precondition failed||
+lengths_post|R0010|1|postcondition failed||
+lengths_unsigned|R0009|1|precondition failed||
 CASES
 
+for engine in native interpreter; do
+    status=0
+    "$compiler" run "$fixtures/spec_contracts_lengths_body_trap.lkj" --library-dir "$library" --no-store \
+        --engine "$engine" > "$work/output" 2> "$work/error" || status=$?
+    [[ $status == 1 && ! -s $work/output ]] || fail "length body trap/$engine status"
+    grep -Fq "length body trap" "$work/error" || fail "length body trap/$engine missing"
+    ! grep -Fq "R0010" "$work/error" || fail "body trap ran length postcondition"
+done
+
 # Source refusal checks bind the diagnostic code, source coordinate and reason.
-while IFS='|' read -r name location reason; do
+while IFS='|' read -r name location reason code; do
     [[ -n $name ]] || continue
     input="$fixtures/spec_contracts_refused/$name"
     status=0
     "$compiler" check "$input" --library-dir "$library" --no-store \
         > "$work/output" 2> "$work/error" || status=$?
     [[ $status == 1 && ! -s $work/output ]] || fail "$name refusal status"
-    grep -Fq "$input:$location: E_CONTRACT " "$work/error" || fail "$name refusal location/code"
+    grep -Fq "$input:$location: $code " "$work/error" || fail "$name refusal location/code"
     grep -Fq "$reason" "$work/error" || fail "$name refusal reason"
     refusals=$((refusals + 1))
 done < "$fixtures/spec_contracts_refused/expected.tsv"
@@ -124,12 +136,12 @@ cp "$fixtures/spec_contracts_core.lkj" "$work/core/main.lkj"
 "$compiler" build main.lkj --source-dir "$work/core" --library-dir "$library" --grant out --no-store \
     -o "$work/core-program" > "$work/output" 2> "$work/error" || fail 'independent core build'
 "$work/core-program" > "$work/output" 2> "$work/core.err" || fail 'independent core execution'
-grep -Fxq 'specification-core: 66 malformed routes, runtime truths/traps, encodings and authenticated units passed' \
+grep -Fxq 'specification-core: 66 scalar and 75 length malformed routes, runtime truths/traps, encodings and authenticated units passed' \
     "$work/output" || fail 'independent core result'
 cat "$work/output"
 "$compiler" run main.lkj --source-dir "$work/core" --library-dir "$library" --grant out \
     --engine interpreter --no-store > "$work/output" 2> "$work/error" || fail 'independent core interpreted execution'
-grep -Fxq 'specification-core: 66 malformed routes, runtime truths/traps, encodings and authenticated units passed' \
+grep -Fxq 'specification-core: 66 scalar and 75 length malformed routes, runtime truths/traps, encodings and authenticated units passed' \
     "$work/output" || fail 'independent core interpreted result'
 
 bash tools/spec-contracts-units-test.sh "$compiler"

@@ -1663,29 +1663,47 @@ and attempts to use the physical array representation as source authority.
 Nongeneric free functions may declare preconditions and postconditions:
 
 ```rust
-#[requires(value >= 0)]
-#[ensures(result > value)]
-fn advance(mut value: i64) -> i64 { value += 1; value }
+#[requires(count <= input.len())]
+#[requires(input.len() <= 4096usize)]
+#[ensures(result.len() == count)]
+#[ensures(result.len() <= input.len())]
+fn prefix(input: &[u8], count: usize) -> &[u8] { &input[..count] }
 ```
 
-The specification fragment contains bool literals, decimal i64 literals (including
-a directly signed minimum), bool/i64 parameter names, postcondition `result`,
-parentheses, `!`, `&&`, `||`, and scalar comparisons. Equality requires
-matching types; ordering requires i64. Comparisons cannot be chained without
-parentheses. Literals have no suffix, radix prefix or digit separator. A minus
-may precede only a decimal literal. Every clause must produce bool.
+The total fragment contains bool literals, decimal i64 literals (including a
+directly signed minimum), decimal literals with the `usize` suffix, bool/i64/usize
+parameter names, postcondition `result`, parentheses, `!`, `&&`, `||`, and
+scalar comparisons. Equality requires matching kinds; ordering requires matching
+i64 or usize kinds. Unsuffixed literals remain i64: compare a length against
+`0usize`, not `0`. Unsigned comparisons preserve the complete 0 through
+18446744073709551615 range on the current x86-64 target. The equivalent 64-bit
+`isize`/`u64` representations and type aliases retain their scalar semantics.
+Comparisons cannot be chained without parentheses. Decimal leading zeros are
+accepted; radix prefixes, digit separators and other suffixes are refused.
+A minus may precede only an unsuffixed decimal literal. Every clause produces bool.
 
-All parameter references denote **entry values**, including after a parameter is
-reassigned. `result` is available only in a postcondition and cannot also be a
-parameter name. Other parameter/result types may exist but cannot be read by a
-clause. Bindings resolve only to unique named parameters, never ordinary locals,
-constants or globals. Calls, arithmetic, indexing, casts, references, blocks and
-macros are outside the fragment. Invalid expressions and attachments produce a
-located `E_CONTRACT`. Traits, methods, generic functions and generated contracts
-are deferred; authored `cfg_attr` can select a contract.
+`input.len()` observes a named immutable slice or string parameter; `result.len()`
+observes an immutable slice or string result in a postcondition. These are
+dedicated descriptor observations, with no method lookup or ordinary function
+call. Slice lengths count elements, including zero-sized elements; string lengths
+count UTF-8 bytes, including embedded zero bytes. Subviews report their own count.
+No element contents or owned-container storage are read. Mutable views, arrays,
+Vec/String, nested references, field paths and other receiver forms remain outside
+the fragment.
 
-Each clause is a finite, well-typed graph of literals, immutable scalar reads and
-total operations. Independent checking proves that predicate evaluation
+All parameter reads and lengths denote **entry values**, including after
+reassignment. A binding such as `mut input: &[u8]` is permitted: only its entry
+length is captured. Snapshots contain scalar words, never references to later
+storage. Result observations describe the value at a normal return before its
+transfer to the caller. `result` cannot also be a parameter name.
+Bindings resolve only to unique named parameters, never ordinary locals, constants
+or globals. Calls, arithmetic, indexing, casts, dereferences, blocks and macros
+are outside the fragment. Invalid expressions and attachments produce a located
+`E_CONTRACT`. Traits, methods, generic functions and generated contracts are
+deferred; authored `cfg_attr` can select a contract.
+
+Each clause is a finite, well-typed graph of literals, captured scalar/length reads
+and total operations. Independent checking proves that predicate evaluation
 terminates and has no host operations, guest heap allocation or language traps.
 An empty authority ceiling alone does not prove those properties. Finite
 implementation storage still uses the ordinary resource checks.
@@ -1699,10 +1717,12 @@ on both engines and always enabled, including with debug assertions off.
 Contracted callees cannot yet be inlined by optimization or source refactoring.
 
 These are runtime guarantees on normal return, not static proof that a caller
-satisfies a precondition or that a function always returns. The checker admits a
-well-formed false clause; execution then traps. Checked interfaces retain the
-predicate, and `query --kind contracts` exposes its checked fragment and runtime
-enforcement status. See [unit contracts](units.md#function-specifications) and
+satisfies a precondition or that a function always returns. A buffer API can state
+that a count fits its input, compare input lengths and bound its returned view,
+without arithmetic or reading memory contents. The checker admits a well-formed
+false clause; execution then traps. Checked interfaces retain the predicate, and
+`query --kind contracts` exposes its checked fragment and runtime enforcement
+status. See [unit contracts](units.md#function-specifications) and
 the [IR representation](ir.md#function-specifications).
 
 ## Declared authority ceilings

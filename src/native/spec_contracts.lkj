@@ -12,8 +12,8 @@ fn inputs(clauses: &[ir::SpecClause], used: &mut [bool], count: &mut usize) -> b
         *count = (*count).max(clause.nodes.len());
         for node in &clause.nodes {
             match node {
-                ir::SpecOp::Param(index) => used[*index] = true,
-                ir::SpecOp::Result => result = true,
+                ir::SpecOp::Param(index) | ir::SpecOp::ParamLen(index) => used[*index] = true,
+                ir::SpecOp::Result | ir::SpecOp::ResultLen => result = true,
                 _ => {}
             }
         }
@@ -43,7 +43,11 @@ impl Body<'_> {
     pub(super) fn capture_spec_arguments(&mut self) {
         for index in 0..self.spec.parameters.len() {
             if let Some(slot) = self.spec.parameters[index] {
-                self.read(index, A);
+                if matches!(self.program.types[self.ty(index)].kind, TypeKind::Ref { .. }) {
+                    self.read_word(index, 1, A);
+                } else {
+                    self.read(index, A);
+                }
                 self.a.store(BP, slot, A);
             }
         }
@@ -57,7 +61,11 @@ impl Body<'_> {
         if post {
             if let Some(slot) = self.spec.result {
                 let local = result.ok_or_else(|| self.problem("postcondition has no return value"))?;
-                self.read(local, A);
+                if matches!(self.program.types[self.function.result].kind, TypeKind::Ref { .. }) {
+                    self.read_word(local, 1, A);
+                } else {
+                    self.read(local, A);
+                }
                 self.a.store(BP, slot, A);
             }
         }
@@ -65,16 +73,26 @@ impl Body<'_> {
             self.site = Span { file: clause.file + self.source_base, start: 0, end: 0,
                 line: clause.line, column: clause.column };
             self.a.location(self.site.file, self.site.line, self.site.column);
+            let mut unsigned: Vec<bool> = Vec::new();
             for (index, node) in clause.nodes.iter().enumerate() {
+                let is_unsigned = match node {
+                    ir::SpecOp::Usize(_) | ir::SpecOp::ParamLen(_) | ir::SpecOp::ResultLen => true,
+                    ir::SpecOp::Param(parameter) => matches!(
+                        self.program.types[self.ty(*parameter)].kind, TypeKind::Int { signed: false, bits: 64 }),
+                    ir::SpecOp::Result => matches!(
+                        self.program.types[self.function.result].kind, TypeKind::Int { signed: false, bits: 64 }),
+                    _ => false,
+                };
                 match node {
                     ir::SpecOp::Bool(value) => { self.a.immediate(A, if *value { 1 } else { 0 }); }
                     ir::SpecOp::Int(value) => { self.a.immediate(A, *value as u64); }
-                    ir::SpecOp::Param(parameter) => {
+                    ir::SpecOp::Usize(value) => { self.a.immediate(A, *value); }
+                    ir::SpecOp::Param(parameter) | ir::SpecOp::ParamLen(parameter) => {
                         let slot = self.spec.parameters[*parameter]
                             .ok_or_else(|| self.problem("contract parameter has no entry snapshot"))?;
                         self.a.load(A, BP, slot);
                     }
-                    ir::SpecOp::Result => {
+                    ir::SpecOp::Result | ir::SpecOp::ResultLen => {
                         let slot = self.spec.result
                             .ok_or_else(|| self.problem("contract result has no return snapshot"))?;
                         self.a.load(A, BP, slot);
@@ -94,8 +112,10 @@ impl Body<'_> {
                             | BinaryOp::Gt | BinaryOp::Ge => {
                                 let condition = match op {
                                     BinaryOp::Eq => 4, BinaryOp::Ne => 5,
-                                    BinaryOp::Lt => 12, BinaryOp::Le => 14,
-                                    BinaryOp::Gt => 15, _ => 13,
+                                    BinaryOp::Lt => if unsigned[*left] { 2 } else { 12 },
+                                    BinaryOp::Le => if unsigned[*left] { 6 } else { 14 },
+                                    BinaryOp::Gt => if unsigned[*left] { 7 } else { 15 },
+                                    _ => if unsigned[*left] { 3 } else { 13 },
                                 };
                                 self.a.compare(A, C);
                                 self.a.setcc(A, condition);
@@ -105,6 +125,7 @@ impl Body<'_> {
                     }
                 }
                 self.a.store(BP, self.spec.values[index], A);
+                unsigned.push(is_unsigned);
             }
             self.a.test(A, true);
             self.trap_if(4, if post { 10 } else { 9 });

@@ -177,6 +177,9 @@ fn spec_clauses(out: &mut Vec<u8>, clauses: &[ir::SpecClause]) {
         word(out, clause.nodes.len());
         for node in &clause.nodes {
             match node {
+                ir::SpecOp::Usize(value) => { out.push(6); fixed(out, *value as usize); }
+                ir::SpecOp::ParamLen(index) => { out.push(7); word(out, *index); }
+                ir::SpecOp::ResultLen => out.push(8),
                 ir::SpecOp::Bool(value) => { out.push(0); boolean(out, *value); }
                 ir::SpecOp::Int(value) => { out.push(1); fixed(out, *value as usize); }
                 ir::SpecOp::Param(index) => { out.push(2); word(out, *index); }
@@ -211,11 +214,11 @@ fn function(out: &mut Vec<u8>, value: &ir::Function) {
 }
 
 pub fn write_function(value: &ir::Function) -> Vec<u8> {
-    let mut out = b"LKJIRF03"[..].to_vec();
+    let mut out = b"LKJIRF04"[..].to_vec();
     function(&mut out, value); out
 }
 pub fn write(program: &ir::Program) -> Vec<u8> {
-    let mut out = b"LKJIRB06"[..].to_vec();
+    let mut out = b"LKJIRB07"[..].to_vec();
     word(&mut out, program.sources.len());
     for source in &program.sources { text(&mut out, source); }
     word(&mut out, program.types.len());
@@ -451,6 +454,9 @@ impl<'a> Reader<'a> {
             let count = self.count(1)?; let mut nodes = Vec::new();
             for _ in 0..count {
                 nodes.push(match self.byte()? {
+                    6 => ir::SpecOp::Usize(self.fixed()? as u64),
+                    7 => ir::SpecOp::ParamLen(self.word()?),
+                    8 => ir::SpecOp::ResultLen,
                     0 => ir::SpecOp::Bool(self.boolean()?),
                     1 => ir::SpecOp::Int(self.fixed()? as i64),
                     2 => ir::SpecOp::Param(self.word()?),
@@ -494,13 +500,13 @@ impl<'a> Reader<'a> {
 }
 
 pub fn read_function(data: &[u8]) -> Option<ir::Function> {
-    if !data.starts_with(b"LKJIRF03") { return None; }
+    if !data.starts_with(b"LKJIRF04") { return None; }
     let mut input = Reader::new(&data[8..]);
     let function = input.function()?;
     if input.done() { Some(function) } else { None }
 }
 pub fn read(data: &[u8]) -> Option<ir::Program> {
-    if !data.starts_with(b"LKJIRB06") { return None; }
+    if !data.starts_with(b"LKJIRB07") { return None; }
     let mut input = Reader::new(&data[8..]);
     let count = input.count(1)?; let mut sources = Vec::new();
     for _ in 0..count { sources.push(input.text()?); }

@@ -129,7 +129,7 @@ rule and [benchmarks](bench/README.md) for cold, warm and one-edit measurements.
 
 ## Language and authority
 
-Function preconditions and postconditions use a checked total scalar fragment,
+Function preconditions and postconditions use a checked total scalar and length fragment,
 execute on both engines, and appear in checked interfaces and `query --kind contracts`.
 See [function specifications](docs/language.md#function-specifications).
 

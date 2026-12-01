@@ -18,7 +18,7 @@ The surface has Rust shape and shared accepted programs agree. Add ordinary form
 with existing IR and library contracts, or rewrite a rare consumer whose form
 would enlarge trusted semantics. Keep the Rust witness optional.
 
-Total scalar specification predicates belong in checked function interfaces;
+Total scalar predicates and captured lengths belong in checked function interfaces;
 both engines enforce preconditions and normal-return postconditions.
 Authority is explicit. Declared promises cover function calls, trait and erased
 dispatch, and owned dynamic cleanup. Prove each promise independently and retain

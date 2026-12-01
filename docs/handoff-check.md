@@ -88,7 +88,8 @@ forms already accepted while a slice expands recovery: grouped and transparent
 self imports previously regressed outside the slice's local tests, and the
 semantic-query/refactor checks above make that failure visible before integration.
 
-The specification-contracts suite covers the total scalar fragment, boundary
-traps on both engines, raw forged IR and authenticated imports, unit reuse and
+The specification-contracts suite covers total scalar/length predicates, unsigned
+widths, view snapshots and return descriptors, boundary traps on both engines,
+raw forged IR and authenticated imports, unit reuse and
 invalidation, and contract query/meaning facts. It runs in both the handoff and
 full gate through `tools/spec-contracts-test.sh`.

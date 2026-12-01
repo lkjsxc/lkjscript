@@ -251,10 +251,18 @@ fn spec_clause(words: &[String], file: usize, line: usize) -> Result<SpecClause>
     let mut nodes = Vec::new();
     for value in &words[2usize..] {
         let node = if value == "result" { SpecOp::Result }
+        else if value == "result_len" { SpecOp::ResultLen }
         else if value == "bool:true" { SpecOp::Bool(true) }
         else if value == "bool:false" { SpecOp::Bool(false) }
         else if let Some(value) = value.as_str().strip_prefix("int:") {
             SpecOp::Int(value.parse::<i64>().map_err(|_| error(line, "invalid specification integer"))?)
+        } else if let Some(value) = value.as_str().strip_prefix("usize:") {
+            if value.is_empty() || !value.as_bytes().iter().all(|byte| byte.is_ascii_digit()) {
+                return Err(error(line, "invalid specification usize literal"));
+            }
+            SpecOp::Usize(value.parse::<u64>().map_err(|_| error(line, "invalid specification usize literal"))?)
+        } else if let Some(value) = value.as_str().strip_prefix("param_len:") {
+            SpecOp::ParamLen(value.parse::<usize>().map_err(|_| error(line, "invalid specification length parameter"))?)
         } else if let Some(value) = value.as_str().strip_prefix("param:") {
             SpecOp::Param(value.parse::<usize>().map_err(|_| error(line, "invalid specification parameter"))?)
         } else if let Some(value) = value.as_str().strip_prefix("not:") {
@@ -1397,6 +1405,9 @@ fn write_spec_clauses(text: &mut String, name: &str, clauses: &[SpecClause]) {
             match node {
                 SpecOp::Bool(value) => text.push_str(if *value { " bool:true" } else { " bool:false" }),
                 SpecOp::Int(value) => text.push_str(&format!(" int:{value}")),
+                SpecOp::Usize(value) => text.push_str(&format!(" usize:{value}")),
+                SpecOp::ParamLen(index) => text.push_str(&format!(" param_len:{index}")),
+                SpecOp::ResultLen => text.push_str(" result_len"),
                 SpecOp::Param(index) => text.push_str(&format!(" param:{index}")),
                 SpecOp::Result => text.push_str(" result"),
                 SpecOp::Not(input) => text.push_str(&format!(" not:{input}")),

@@ -1843,19 +1843,27 @@ impl Parser {
                 return Err(Diagnostic::new(input.attribute.span, "E_CONTRACT",
                     "macro-generated specification contracts require hygienic signature binding and are not supported"));
             }
-            for token in &self.tokens[start..end] {
+            for (offset, token) in self.tokens[start..end].iter().enumerate() {
                 let admitted = match token.kind {
                     TokenKind::Ident => matches!(token.text.as_str(), "true" | "false")
                         || identifier_spelling(&token.text),
-                    TokenKind::Number => !token.text.is_empty()
-                        && token.text.as_bytes().iter().all(|byte| byte.is_ascii_digit()),
+                    TokenKind::Number => {
+                        let text = token.text.as_str();
+                        let literal = if text.ends_with("usize") { &text[..text.len() - 5usize] } else { text };
+                        !literal.is_empty() && literal.as_bytes().iter().all(|byte| byte.is_ascii_digit())
+                    }
                     TokenKind::Symbol => matches!(token.text.as_str(),
-                        "(" | ")" | "!" | "-" | "&&" | "||" | "==" | "!=" | "<" | "<=" | ">" | ">="),
+                        "(" | ")" | "!" | "-" | "&&" | "||" | "==" | "!=" | "<" | "<=" | ">" | ">=")
+                        || (token.text == "." && offset > 0usize && start + offset + 3usize < end
+                            && self.tokens[start + offset - 1usize].kind == TokenKind::Ident
+                            && self.tokens[start + offset + 1usize].text == "len"
+                            && self.tokens[start + offset + 2usize].text == "("
+                            && self.tokens[start + offset + 3usize].text == ")"),
                     _ => false,
                 };
                 if !admitted {
                     return Err(Diagnostic::new(token.span, "E_CONTRACT",
-                        "expression is outside the bool/i64 specification fragment; literals use unsuffixed decimal integers"));
+                        "expression is outside the specification fragment; literals use decimal i64 or usize"));
                 }
             }
             return Ok(());

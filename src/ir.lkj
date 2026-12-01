@@ -928,8 +928,11 @@ pub fn same_authority(left: &Option<AuthorityCeiling>, right: &Option<AuthorityC
 pub enum SpecOp {
     Bool(bool),
     Int(i64),
+    Usize(u64),
     Param(usize),
+    ParamLen(usize),
     Result,
+    ResultLen,
     Not(usize),
     Binary { op: BinaryOp, left: usize, right: usize },
 }
