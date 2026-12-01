@@ -4,7 +4,7 @@ Run from the checkout with a bootstrapped native producer and GNU `time`,
 `timeout`, Bash and `jq` available:
 
 ```sh
-bash bench/compiler-warm-check.sh target/lkjscript ec87389eb
+TMPDIR=/dev/shm bash bench/compiler-warm-check.sh target/lkjscript 9c8db30f9
 ```
 
 The second argument selects the source revision and defaults to `HEAD`. The

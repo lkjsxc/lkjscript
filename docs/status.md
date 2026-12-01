@@ -15,7 +15,8 @@
   [document revision](../examples/README.md#document-revision)
 - Checking units stream authenticated schedules, bindings and diagnostic tables.
   A document method edit rechecks `revision` and reuses `app`. The compiler
-  method edit rechecks one IR body and elaborates all 6,498 definitions.
+  method edit now elaborates one definition and rechecks one IR body in 9.52 s,
+  down from 42.03 s for the matched baseline. Warm and cold IR exports agree.
   [Unit contracts](units.md), [warm re-check](../bench/compiler-warm-check.md), [unit scale](../bench/unit-scale.md#at-fixed-checking-frontier)
 - Checked edits include authored call replacement, and file outlines resolve
   directly to checked declaration identities. The twenty-case
@@ -36,8 +37,8 @@
 
 - Finish the historical stranger gates and the frozen-help repeats in separate
   four-worker windows. Prioritize completed changes through commands.
-- Trial frontend checkpoint resume for same-shape nongeneric methods. Repeat
-  fixed-frontier unit timings. Keep package principals through imported generic
+- Repeat fixed-frontier unit timings and measure warm checkpoint overhead as
+  the source root grows. Keep package principals through imported generic
   instantiation and package-wide authority as compiler handoffs.
 - At integration, remeasure the 254 prior Ref observations with borrowed dyn and
   checked cells together. Measure the opaque HTTPS capture and enum glob demand
