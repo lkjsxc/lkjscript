@@ -776,14 +776,28 @@ checks both revisions. The human output defaults to 27 change rows; a
 nonzero exit refuses the review if either input cannot be checked.
 
 The `checked-ir` rows use the existing compare body/type/layout/witness
-projection. Function labels come from admitted IR, not the source catalog;
-ambiguous duplicate function labels and canonical type labels refuse. These labels are correspondence keys, not
-proof of authored declaration identity. If labels differ but the whole checked
-meaning projection is equal, `correspondence=equal-whole-projection` pairs
-instances by their proved ordinal correspondence. Otherwise distinct labels
-are conservatively added/removed; the command does not guess rename matches.
+projection with a review-only correspondence over admitted IR. Generic
+arguments (including family-bound arguments) resolve to canonical nominal
+or structural type names; generated builtin and callable instances use
+these same keys. A closure type identifies its uniquely checked constructing
+instance and declaration-relative site, not its root-wide declaration or
+type-arena ordinal. Its wrappers retain their distinct callable roles.
+Non-free declarations use qualified names and concrete owner applications.
+If that projection is ambiguous in either input, both sides retain the
+exact source owner discriminators; unresolved canonical collisions, invalid
+type references, cyclic keys and ambiguous construction sites refuse.
+These are independently derived checked-label correspondence keys, not
+proof of authored declaration identity. Raw IR does not carry the trait
+declaration path for every implementation; colliding owner groups can
+still show conservative additions/removals when source owner ordinals move.
+If instance keys differ but the whole checked meaning projection is equal,
+`correspondence=equal-whole-projection` pairs instances by proved ordinal
+correspondence. Otherwise distinct canonical keys are added/removed.
 Diagnostic locations and local labels are excluded from instance equality.
-Source moves that change arena ordering can still produce conservative changes.
+The exact checked IR identities, checked admission, and unit reuse are
+unchanged. The human form lists nonzero change categories and source-level
+type arguments; metadata follows the rows. JSON retains all counts and
+the full canonical keys.
 
 Separate rows compare conservative host-operation sets and entry/child grant
 profiles, declared function/callable/dyn/cleanup ceilings, ordered requires and

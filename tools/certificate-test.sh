@@ -51,8 +51,9 @@ jq -e 'any(.changes[]; .kind=="requires" and (.identity|contains("Component")) a
     --against-source-dir "$work/parent" --library-dir "$library" --against-library-dir "$library" \
     --units units.lkj --against-units units.lkj --store "$work/store" --store-key "$work/key" \
     --limit 100000 >"$work/widen-human.txt"
-grep -q '^changes instance=2 authority=1 ceiling=2 ' <(head -n 1 "$work/widen-human.txt")
+grep -q '^2 changed functions; 1 authority changes; 2 authority ceiling changes; ' <(head -n 1 "$work/widen-human.txt")
 grep -q '^All other 94 checked instances are identical' <(sed -n '2p' "$work/widen-human.txt")
+grep -q "^certificate v1 level=checked-ir " <(tail -n 1 "$work/widen-human.txt")
 if grep -Eq '[0-9a-f]{64}' "$work/widen-human.txt"; then echo "human report leaked opaque digest" >&2; exit 1; fi
 cat "$work/widen-human.txt"
 "$compiler" certificate whole.lkj --against whole.lkj --source-dir "$work/public" \
@@ -213,3 +214,73 @@ policy policy-meaning --refactor --limit 0 || status=$?
 [[ $status == 1 ]]
 grep -q 'changed=instance checked meaning changed under --refactor' "$work/policy-meaning.policy.err"
 printf 'ok certificate policy: effect gains, losses, new function, guard changes/additions, rename, refactor, hidden rows\n'
+
+# Stable review correspondence is separate from exact admission identity.
+# An unrelated nominal declaration shifts concrete type IDs, and an unrelated
+# function shifts source function ordinals. Neither renames a retained generic
+# instance or the closure it constructs.
+for variant in stable-parent stable-candidate; do mkdir "$work/$variant"; done
+cat > "$work/stable-parent/main.lkj" <<'SOURCE'
+#[derive(Clone, Copy)]
+struct Payload { value: i64 }
+fn identity<T>(value: T) -> T { value }
+fn main() {
+    let value = identity(Payload { value: 1 }).value;
+    let apply = |number: i64| number + value;
+    assert_eq!(apply(2), 3);
+}
+SOURCE
+{ printf 'struct Unrelated { value: i64 }\nfn unrelated() {}\n'; cat "$work/stable-parent/main.lkj"; } > "$work/stable-candidate/main.lkj"
+for variant in stable-parent stable-candidate; do
+    "$compiler" ir main.lkj --source-dir "$work/$variant" --library-dir "$library" --no-store -o "$work/$variant.lkjir"
+done
+# Assert that this control really shifts at least one lowered generic label.
+! cmp -s <(grep '^fn "identity<' "$work/stable-parent.lkjir") <(grep '^fn "identity<' "$work/stable-candidate.lkjir")
+"$compiler" certificate "$work/stable-candidate.lkjir" --against "$work/stable-parent.lkjir" --limit 100000 --format json >"$work/stable.json"
+jq -e '.correspondence=="checked-canonical-instance" and .exact_parent!=.exact_candidate
+    and .counts.omitted==0 and .counts.modified==0 and .counts.removed==0 and .counts.added==1
+    and [.changes[]|select(.kind=="instance")|.identity]==["ir:unrelated"]' "$work/stable.json" >/dev/null
+# Exact checked inputs may contain arbitrary labels; a canonical collision
+# must be refused rather than silently overwriting a reviewed instance.
+cat > "$work/stable-collision.lkjir" <<'IR'
+lkjscript-ir 1
+type "()" unit
+type "bool" bool
+type "i32" int 32 signed
+type "i64" int 64 signed
+type "usize" int 64 unsigned
+type "u8" int 8 unsigned
+type "f64" f64
+type "u64" int 64 unsigned
+type "isize" int 64 signed
+type "u16" int 16 unsigned
+type "u32" int 32 unsigned
+type "i8" int 8 signed
+type "i16" int 16 signed
+type "char" char
+type "u128" int 128 unsigned
+type "i128" int 128 signed
+type "f32" f32
+fn "main" 0 0
+local "$" 0 let
+@1:1 unit 0
+@1:1 return 0
+endfn
+fn "g<A=t0;B=t0;>" 0 0
+local "$" 0 let
+@1:1 unit 0
+@1:1 return 0
+endfn
+fn "g<B=t0;A=t0;>" 0 0
+local "$" 0 let
+@1:1 unit 0
+@1:1 return 0
+endfn
+IR
+"$compiler" check "$work/stable-collision.lkjir" >/dev/null
+if "$compiler" certificate "$work/stable-collision.lkjir" --against "$work/stable-collision.lkjir" >"$work/stable-collision.out" 2>"$work/stable-collision.err"; then
+    echo "ambiguous canonical instance admitted by certificate" >&2; exit 1
+fi
+test ! -s "$work/stable-collision.out"
+grep -q 'E_CERTIFICATE_IDENTITY ambiguous canonical function label' "$work/stable-collision.err"
+printf 'ok certificate: stable concrete instances, exact admission identities, ambiguous correspondence refusal\n'
