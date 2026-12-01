@@ -236,13 +236,10 @@ fn require_path(path: &str, owner: &str, required: &mut BTreeSet<String>) {
     let first = trimmed.split("::").next().unwrap_or("");
     if first != owner && identifier(first) { required.insert(first.to_string()); }
 }
-pub fn project(name: &str, program: &ast::Program, inputs: &[(String, Vec<u8>)], instances: &[Vec<String>]) -> Result<Projection, String> {
+// Use the same defining-source selection for concrete lowering roots and
+// projection. Private helpers also need bodies for retained generic templates.
+fn opaque_candidates(name: &str, program: &ast::Program) -> Vec<usize> {
     let prefix = virtual_prefix(name);
-    let mut replacements: BTreeMap<String, Vec<(usize, usize, String)>> = BTreeMap::new();
-    let mut bodies: BTreeMap<String, Vec<(usize, usize, usize)>> = BTreeMap::new();
-    let mut text_by_path: BTreeMap<String, String> = BTreeMap::new();
-    let mut source_paths: BTreeSet<String> = BTreeSet::new();
-    for file in &program.files { if file.path.starts_with(&prefix) { source_paths.insert(file.path.clone()); } }
     // A block implementation is a declaration visible to consumers of the
     // unit. Preserve its whole source file's bodies so both its lexical
     // bindings and the module's declaration-owning block order survive.
@@ -252,13 +249,7 @@ pub fn project(name: &str, program: &ast::Program, inputs: &[(String, Vec<u8>)],
             implementation_files.insert(implementation.span.file);
         }
     }
-    for (path, bytes) in inputs {
-        if source_paths.contains(path) {
-            text_by_path.insert(path.clone(), String::from_utf8(bytes.clone()).map_err(|_| -> String { error("source projection is not UTF-8") })?);
-            replacements.insert(path.clone(), Vec::new());
-            bodies.insert(path.clone(), Vec::new());
-        }
-    }
+    let mut candidates = Vec::new();
     for (index, function) in program.functions.iter().enumerate() {
         if implementation_files.contains(&function.span.file) { continue; }
         let ordinary = match program.function_owner(ast::FunctionId { index }) {
@@ -267,9 +258,42 @@ pub fn project(name: &str, program: &ast::Program, inputs: &[(String, Vec<u8>)],
             _ => false,
         };
         if !ordinary || function.generics.iter().any(|parameter| !parameter.lifetime) { continue; }
-        let Some(body) = function.body else { continue; };
+        if function.body.is_none() { continue; }
         let path = &program.files[function.span.file].path;
         if !path.starts_with(&prefix) { continue; }
+        candidates.push(index);
+    }
+    candidates
+}
+
+pub(crate) fn method_roots(name: &str, program: &ast::Program) -> BTreeSet<usize> {
+    let mut roots = BTreeSet::new();
+    for index in opaque_candidates(name, program) {
+        if matches!(program.function_owner(ast::FunctionId { index }), ast::FunctionOwner::Implementation(_)) {
+            roots.insert(index);
+        }
+    }
+    roots
+}
+
+pub fn project(name: &str, program: &ast::Program, inputs: &[(String, Vec<u8>)], instances: &[Vec<String>]) -> Result<Projection, String> {
+    let prefix = virtual_prefix(name);
+    let mut replacements: BTreeMap<String, Vec<(usize, usize, String)>> = BTreeMap::new();
+    let mut bodies: BTreeMap<String, Vec<(usize, usize, usize)>> = BTreeMap::new();
+    let mut text_by_path: BTreeMap<String, String> = BTreeMap::new();
+    let mut source_paths: BTreeSet<String> = BTreeSet::new();
+    for file in &program.files { if file.path.starts_with(&prefix) { source_paths.insert(file.path.clone()); } }
+    for (path, bytes) in inputs {
+        if source_paths.contains(path) {
+            text_by_path.insert(path.clone(), String::from_utf8(bytes.clone()).map_err(|_| -> String { error("source projection is not UTF-8") })?);
+            replacements.insert(path.clone(), Vec::new());
+            bodies.insert(path.clone(), Vec::new());
+        }
+    }
+    for index in opaque_candidates(name, program) {
+        let function = &program.functions[index];
+        let body = function.body.unwrap();
+        let path = &program.files[function.span.file].path;
         let block = &program.blocks[body];
         let text = text_by_path.get(path).ok_or_else(|| error("missing defining unit source"))?;
         if block.span.end > text.len() || block.span.start >= block.span.end

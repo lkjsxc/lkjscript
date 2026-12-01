@@ -28,6 +28,7 @@ fail() { printf 'document-units: %s\n' "$*" >&2; exit 1; }
 mkdir "$work/source" "$work/store" "$work/import"
 cp examples/document_units/{app,components,whole,units}.lkj "$work/source/"
 cp examples/document_units/expected.txt "$work/expected"
+cp tests/fixtures/document_unit_graph.lkj "$work/source/graph.lkj"
 head -c 32 /dev/urandom > "$work/key"
 common=(--source-dir "$work/source" --library-dir "$library" --store "$work/store" --store-key "$work/key")
 grep -Fq 'Box<dyn Component>' "$work/source/components.lkj" || fail 'missing owned dynamic component'
@@ -72,7 +73,7 @@ check_stats warm 'checked=0 reused=2 emitted=0'
 cmp "$work/cold" "$work/warm" || fail 'warm image differs despite identical source'
 image_value warm "$work/expected"
 for engine in native interpreter; do
-    "$compiler" test "$work/source/components.lkj" --library-dir "$library" --no-store \
+    "$compiler" test "$work/source/graph.lkj" --library-dir "$library" --no-store \
         --jobs 1 --engine "$engine" > "$work/graph-$engine.out" 2> "$work/graph-$engine.err" \
         || fail "component graph API test/$engine"
     grep -Fxq "ok 1 tests" "$work/graph-$engine.out" || fail "component graph API test count/$engine"

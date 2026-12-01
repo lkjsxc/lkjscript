@@ -380,7 +380,8 @@ fn admit(
     let definitions = elaborate::infer_resolved_report_with_source_paths(&source, false, false, &selected_paths)
         .map_err(|problems: Vec<ast::Diagnostic>| -> String { ir_failure(manifest, problems) })?;
     drop(selected_paths);
-    let mut program = elaborate::lower_definitions(definitions)
+    let methods = crate::units::method_roots(&unit.name, &source);
+    let mut program = elaborate::lower_unit_definitions(definitions, &methods)
         .map_err(|problems: Vec<ast::Diagnostic>| -> String { ir_failure(manifest, problems) })?;
     let instances = crate::units::normalize(&source, &mut program)?;
     let projected = crate::units::project(&unit.name, &source, &files, &instances)?;

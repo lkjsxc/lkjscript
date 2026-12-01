@@ -283,18 +283,3 @@ impl Page {
         None
     }
 }
-
-// A checked unit retains complete local bodies for its non-generic API even
-// when the separately checked app is the only production caller.
-#[test]
-fn graph_api_contracts() {
-    let mut document = Document::new(3u64, "Root");
-    let root = document.root;
-    let child = document.append(root, heading("Child")).unwrap();
-    let sibling = document.append(root, checklist("One", "Two")).unwrap();
-    assert_eq!(document.layout(30usize).lines_for(child), Some((2usize, 3usize)));
-    assert!(document.edit(child, Edit::Rename("Renamed".to_string())));
-    assert!(document.move_to_end(child, root));
-    assert_eq!(document.remove_subtree(sibling), 1usize);
-    assert_eq!(document.layout(30usize).lines_for(child), Some((2usize, 3usize)));
-}

@@ -429,7 +429,7 @@ pub fn lower_definitions_recorded_semantic(
     definitions: TypedDefinitions<'_>, catalog: &mut Option<Vec<u8>>,
     structural: &mut Option<semantic::Evidence>,
 ) -> std::result::Result<ir::Program, Vec<a::Diagnostic>> {
-    lower_definitions_with_evidence(definitions, catalog, structural, &mut None)
+    lower_definitions_with_evidence(definitions, catalog, structural, &mut None, &BTreeSet::new())
 }
 
 /// The extra records are diagnostic metadata from ordinary lowering. The caller
@@ -440,7 +440,7 @@ pub(crate) fn lower_container_definitions(
     let mut footprint = Some(container_replay::Evidence::default());
     let mut structural = Some(semantic::Evidence::default());
     let meaning = match lower_definitions_with_evidence(
-        definitions, &mut None, &mut structural, &mut footprint,
+        definitions, &mut None, &mut structural, &mut footprint, &BTreeSet::new(),
     ) {
         std::result::Result::Ok(meaning) => meaning,
         std::result::Result::Err(problems) => return std::result::Result::Err(problems),
@@ -448,10 +448,19 @@ pub(crate) fn lower_container_definitions(
     std::result::Result::Ok((meaning, footprint.unwrap(), structural.unwrap()))
 }
 
+/// A defining unit demands its opaque concrete methods even without local
+/// callers. The returned IR still requires independent checked-unit admission.
+pub(crate) fn lower_unit_definitions(
+    definitions: TypedDefinitions<'_>, methods: &BTreeSet<usize>,
+) -> std::result::Result<ir::Program, Vec<a::Diagnostic>> {
+    lower_definitions_with_evidence(definitions, &mut None, &mut None, &mut None, methods)
+}
+
 fn lower_definitions_with_evidence(
     definitions: TypedDefinitions<'_>, catalog: &mut Option<Vec<u8>>,
     structural: &mut Option<semantic::Evidence>,
     footprint: &mut Option<container_replay::Evidence>,
+    unit_methods: &BTreeSet<usize>,
 ) -> std::result::Result<ir::Program, Vec<a::Diagnostic>> {
     let source = definitions.compiler.source;
     if definitions.compiler.capture_references != definitions.verifier.capture_references
@@ -473,7 +482,7 @@ fn lower_definitions_with_evidence(
         definitions.verifier,
         definitions.evidence,
         definitions.all_library,
-        &mut problems, catalog, structural, footprint,
+        &mut problems, catalog, structural, footprint, unit_methods,
     ) {
         std::result::Result::Ok(meaning) => meaning,
         std::result::Result::Err(error) => {
@@ -615,6 +624,7 @@ fn elaborate_definitions(
     catalog: &mut Option<Vec<u8>>,
     structural: &mut Option<semantic::Evidence>,
     footprint: &mut Option<container_replay::Evidence>,
+    unit_methods: &BTreeSet<usize>,
 ) -> Result<ir::Program> {
     c.semantic_evidence = structural.take();
     c.container_evidence = footprint.take();
@@ -622,7 +632,7 @@ fn elaborate_definitions(
     c.definition_types = evidence.types;
     c.closures.evidence = evidence.closures;
     instantiate_type_headers(source, &mut c, all_library)?;
-    c.instantiate_authority_implementations()?;
+    c.instantiate_concrete_implementations(unit_methods)?;
     let empty: BTreeMap<String, usize> = BTreeMap::new();
     for i in 0..source.functions.len() {
         let f = &source.functions[i];

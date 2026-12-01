@@ -143,7 +143,8 @@ identity oracles; the interface format and unbounded-function encoding are uncha
 
 Dependents load authenticated declaration projections, not the original
 nongeneric bodies. Free functions and methods of nongeneric implementations
-have opaque declarations and exact internal linkage bindings. Private helpers
+have opaque declarations and exact internal linkage bindings. The defining unit
+lowers retained nongeneric methods even without a local call site. Private helpers
 can therefore be called by a generic instantiation without copying their bodies.
 Internal linkage is distinct from source visibility: the resolver still rejects
 a caller's illegal access to a private item.

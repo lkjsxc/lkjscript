@@ -78,10 +78,9 @@ impl Compiler<'_> {
         self.trait_authority_adapter(source, target)
     }
 
-    /// A bounded concrete method remains an obligation even when no caller
-    /// demands code for it. Ordinary unit checking can then use authenticated
-    /// imported summaries instead of a source projection's nonexecuting body.
-    pub(super) fn instantiate_authority_implementations(&mut self) -> Result<()> {
+    /// Bounded concrete methods and defining-unit linkage roots remain
+    /// obligations even when no local caller demands code for them.
+    pub(super) fn instantiate_concrete_implementations(&mut self, unit_methods: &BTreeSet<usize>) -> Result<()> {
         for owner in 0usize..self.source.impls.len() {
             let implementation = self.source.impls[owner].clone();
             if implementation.generics.iter().any(|parameter: &a::GenericParam| -> bool { !parameter.lifetime }) { continue; }
@@ -91,7 +90,7 @@ impl Compiler<'_> {
                 if function.generics.iter().any(|parameter: &a::GenericParam| -> bool { !parameter.lifetime }) { continue; }
                 let promise = self.trait_authority_source(*method)
                     .and_then(|method: usize| -> Option<ir::AuthorityCeiling> { source_bound(&self.source.functions[method]) });
-                if source_bound(function).is_some() || promise.is_some() || super::spec_contracts::authored(function)
+                if unit_methods.contains(method) || source_bound(function).is_some() || promise.is_some() || super::spec_contracts::authored(function)
                     || self.trait_authority_source(*method).is_some_and(|method| super::spec_contracts::authored(&self.source.functions[method])) { selected.push(*method); }
             }
             let mut inherited: Vec<usize> = Vec::new();
