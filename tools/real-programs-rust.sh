@@ -30,12 +30,12 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' HUP TERM
 # These handwritten form kernels remain valid Rust and add no upstream sites.
-# The accepted macro kernel retains its original body at its promoted location.
+# The accepted macro and @-binding kernels live with passing conformance cases.
 for foreign_case in macro_rules impl_trait qualified_type qualified_call nested_type associated_binding const_generic maybe_sized unsafe_block doctest_cfg dyn_trait associated_const at_pattern async_block doc_include; do
-    foreign_source="tests/diagnostics/programs_foreign_$foreign_case.lkj"
-    if [[ $foreign_case == macro_rules ]]; then
-        foreign_source=tests/conformance/pass/programs_foreign_macro_rules.lkj
-    fi
+    case "$foreign_case" in
+        macro_rules|at_pattern) foreign_source="tests/conformance/pass/programs_foreign_$foreign_case.lkj" ;;
+        *) foreign_source="tests/diagnostics/programs_foreign_$foreign_case.lkj" ;;
+    esac
     "$rustc_bin" --edition=2021 --crate-name "foreign_$foreign_case" --crate-type lib --emit=metadata -Awarnings \
         "$foreign_source" -o "$work/foreign_$foreign_case.rmeta" \
         > "$work/foreign_$foreign_case.out" 2> "$work/foreign_$foreign_case.err"
@@ -83,4 +83,4 @@ for optimization in 0 3; do
     cmp "$work/expected.out" "$work/opt-$optimization-corpus.out"
     test ! -s "$work/opt-$optimization-corpus.err"
 done
-printf 'ok optional real-program Rust witness: exact original source/tests, 8 tests and 7,239 corpus rows at opt-level 0 and 3; 15 Rust-valid reduced forms (14 refusal kernels and the promoted macro kernel)\n'
+printf 'ok optional real-program Rust witness: exact original source/tests, 8 tests and 7,239 corpus rows at opt-level 0 and 3; 15 Rust-valid reduced forms (13 refusal kernels and two promoted kernels)\n'
