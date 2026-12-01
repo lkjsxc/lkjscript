@@ -25,8 +25,9 @@ target/lkjscript run examples/document_tree
 target/lkjscript run examples/document_tree --engine interpreter
 ```
 
-The manifest grants only `Stdout`. The revision and its component methods declare
-empty authority ceilings, and the tree is destroyed before the report is written.
+The manifest grants only `Stdout`. Both methods declare empty authority ceilings
+on the `Component` trait. The revision declares its own empty ceiling and
+destroys the tree before writing the report.
 
 ## HTTP documents
 

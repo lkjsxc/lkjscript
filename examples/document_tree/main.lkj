@@ -12,7 +12,10 @@ enum Edit {
 }
 
 trait Component {
+    #[authority()]
     fn lay_out(&self, page: &mut Page, depth: usize);
+
+    #[authority()]
     fn edit(&mut self, change: Edit) -> bool;
 }
 
@@ -21,12 +24,10 @@ struct Heading {
 }
 
 impl Component for Heading {
-    #[authority()]
     fn lay_out(&self, page: &mut Page, depth: usize) {
         page.line(depth, "# ", self.title.as_str());
     }
 
-    #[authority()]
     fn edit(&mut self, change: Edit) -> bool {
         if let Edit::Rename(title) = change {
             self.title = title;
@@ -42,7 +43,6 @@ struct Paragraph {
 }
 
 impl Component for Paragraph {
-    #[authority()]
     fn lay_out(&self, page: &mut Page, depth: usize) {
         let indent = depth * 2usize;
         let columns = if page.width > indent { page.width - indent } else { 0usize };
@@ -65,7 +65,6 @@ impl Component for Paragraph {
         page.line(depth, "", line.as_str());
     }
 
-    #[authority()]
     fn edit(&mut self, change: Edit) -> bool {
         if let Edit::ReplaceText(text) = change {
             self.text = text;
@@ -86,7 +85,6 @@ struct Checklist {
 }
 
 impl Component for Checklist {
-    #[authority()]
     fn lay_out(&self, page: &mut Page, depth: usize) {
         let mut index = 0usize;
         while index < self.tasks.len() {
@@ -97,7 +95,6 @@ impl Component for Checklist {
         }
     }
 
-    #[authority()]
     fn edit(&mut self, change: Edit) -> bool {
         if let Edit::Toggle(index) = change {
             if index < self.tasks.len() {
