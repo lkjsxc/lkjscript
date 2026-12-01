@@ -59,6 +59,47 @@ for my $i (0..2) {
     require_true($record->{adapter_sha256}=~/^[0-9a-f]{64}$/,'adapter identity missing');
 }
 
+# A hybrid trial exposes both tool sets against one source tree. The fixed
+# build-index route is the only new compiler command and has no free selectors.
+my $fake="$fixture/compiler";
+write_bytes($fake,<<'FAKE');
+#!/bin/sh
+if [ "$1" = --help ]; then printf 'fake help\n'; exit 0; fi
+if [ "$1" = build ] && [ "$2" = src/main.lkj ]; then
+    for arg do if [ "$arg" = --index ]; then printf 'LKJSCRIPT_SNAPSHOT %064d\n' 0; exit 0; fi; done
+fi
+exit 7
+FAKE
+chmod 0755,$fake;
+for my $mode ('files','commands','hybrid') {
+    my $trial="$fixture/access-$mode";
+    make_path("$trial/source/src","$trial/logs");
+    write_bytes("$trial/source/src/main.lkj","original");
+    put("$trial/state.json",{mode=>$mode,binary=>$fake,calls=>0,max_calls=>10,payload_bytes=>0,response_bytes=>0,gates=>[],baseline=>{}});
+    my @calls=(
+        ['list',{}],
+        ['replace',{path=>'src/main.lkj',old=>'original',new=>'changed'}],
+        ['read',{path=>'src/main.lkj'}],
+        ['compiler',{argv=>['--help']}],
+        ['compiler',{argv=>['build','--index']}],
+        ['compiler',{argv=>['build','--index','--source-dir','/elsewhere']}],
+        ['write',{path=>'tests/hidden.lkj',text=>'bad'}],
+    );
+    my @rpc=({jsonrpc=>'2.0',id=>0,method=>'tools/list'});
+    for my $i (0..$#calls) {
+        push @rpc,{jsonrpc=>'2.0',id=>$i+1,method=>'tools/call',params=>{name=>$calls[$i][0],arguments=>$calls[$i][1]}};
+    }
+    my @reply=map {$json->decode($_)->{result}} split /\n/,run(join('',map {$json->encode($_)."\n"} @rpc),$^X,$harness,'serve',$trial);
+    my %tools=map {$_->{name}=>1} @{$reply[0]{tools}};
+    require_true(!!$tools{read}==($mode ne 'commands') && !!$tools{compiler}==($mode ne 'files'),'arm tool definitions');
+    for my $i (1..3) {require_true(!!$reply[$i]{isError}==($mode eq 'commands'),'file access policy');}
+    require_true(!!$reply[4]{isError}==($mode eq 'files'),'compiler access policy');
+    require_true(!!$reply[5]{isError}==($mode ne 'hybrid'),'index refresh access policy');
+    require_true($reply[6]{isError} && $reply[7]{isError},'scope escaped through compiler or files');
+    require_true(bytes("$trial/source/src/main.lkj") eq ($mode eq 'commands'?'original':'changed'),'arm source mutation');
+    require_true(get("$trial/state.json")->{calls}==7,'hybrid calls share one allowance');
+}
+
 # Successful help must not become successful edit acceptance in the report.
 my $cohort="$fixture/report";my $arm="$cohort/01-commands";
 make_path("$arm/logs");

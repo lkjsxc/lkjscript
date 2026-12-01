@@ -1,16 +1,19 @@
 #!/usr/bin/env bash
 # Score frozen first submissions. The baseline archive is included automatically.
-# Other cohorts: LABEL=DIR (repeated label permits disjoint shards).
+# Other cohorts: LABEL=DIR or LABEL:MODE=DIR (repeated label permits disjoint shards).
+# --explicit-only skips the legacy baseline population, not control checks.
 # Optional pre-existing control receipts can be supplied with CONTROL_ROOTS
 # (colon-separated directories); use only receipts from this exact oracle.
 set -euo pipefail
 repo=$(cd "$(dirname "$0")/.." && pwd)
 cd "$repo"
-if [[ $# -lt 1 ]]; then echo "usage: $0 OUT [LABEL=COHORT ...]" >&2; exit 2; fi
+explicit_only=0
+if [[ ${1:-} = --explicit-only ]]; then explicit_only=1; shift; fi
+if [[ $# -lt 1 ]]; then echo "usage: $0 [--explicit-only] OUT [LABEL[:MODE]=COHORT ...]" >&2; exit 2; fi
 out=$(realpath -m "$1"); shift
 mkdir "$out"
 mkdir "$out/baseline" "$out/controls" "$out/candidates"
-tar -xzf bench/compiler-stranger-data/baseline-first-proposals.tar.gz -C "$out/baseline"
+if [[ $explicit_only = 0 ]]; then tar -xzf bench/compiler-stranger-data/baseline-first-proposals.tar.gz -C "$out/baseline"; fi
 cases=$(jq -r '.cases[].id' bench/compiler-stranger-cases.json)
 # Controls are intentionally explicit; only target-pass / parent-fail is eligible.
 for id in $cases; do
@@ -66,14 +69,17 @@ record() {
     done
 }
 {
-    record Luna-files "$out/baseline/lkjscript-stranger-luna-baseline-20261117" files
-    record Luna-commands "$out/baseline/lkjscript-stranger-luna-baseline-20261117" commands
-    record Astra-files "$out/baseline/lkjscript-stranger-astra-baseline-20261117" files
-    record Astra-commands "$out/baseline/lkjscript-stranger-astra-baseline-20261117" commands
+    if [[ $explicit_only = 0 ]]; then
+        record Luna-files "$out/baseline/lkjscript-stranger-luna-baseline-20261117" files
+        record Luna-commands "$out/baseline/lkjscript-stranger-luna-baseline-20261117" commands
+        record Astra-files "$out/baseline/lkjscript-stranger-astra-baseline-20261117" files
+        record Astra-commands "$out/baseline/lkjscript-stranger-astra-baseline-20261117" commands
+    fi
     for cohort in "$@"; do
-        label=${cohort%%=*}; dir=${cohort#*=}
-        [[ $label =~ ^[A-Za-z0-9_-]+$ && -d $dir && $cohort == *=* ]]
-        record "$label" "$dir" all
+        label=${cohort%%=*}; dir=${cohort#*=}; mode=all
+        if [[ $label = *:* ]]; then mode=${label#*:}; label=${label%%:*}; fi
+        [[ $label =~ ^[A-Za-z0-9_-]+$ && -d $dir && $cohort == *=* && $mode =~ ^(all|files|commands|hybrid)$ ]]
+        record "$label" "$dir" "$mode"
     done
 } > "$out/trials.tsv"
 # Duplicate snapshots for the same case are byte-identical JSON values.

@@ -505,3 +505,108 @@ their totals are not matched twenty-case comparisons.
 | **Passes / trials** | 2/13/0 (20) | 0/1/0 (20) | 8/17/1 (20) | 7/14/2 (20) | 0/0/0 (3) | 0/1/0 (3) | 0/2/0 (3) | 0/2/0 (3) | 0/1/0 (2) | 0/1/0 (2) | 0/2/0 (2) | 0/7/0 (20) | 1/5/1 (10) | 1/3/1 (14) |
 | Behavior scored | 10/20 | 0/20 | 12/20 | 11/20 | 0/3 | 2/3 | 1/3 | 1/3 | 1/2 | 1/2 | 2/2 | 3/20 | 4/10 | 3/14 |
 | Payload bytes / behavior pass | 3699592 / 2 | 954192 / 0 | 2834306 / 8 | 2188516 / 7 | 0 / 0 | 229904 / 0 | 223573 / 0 | 142804 / 0 | 197914 / 0 | 88962 / 0 | 149478 / 0 | 1441510 / 0 | 961838 / 1 | 1805905 / 1 |
+
+## Matched files/hybrid behavioral comparison
+
+The hybrid arm permits the ordinary source tools plus the checked compiler
+help/query/edit interface. It also permits a fixed `build --index` invocation
+(no caller-provided selectors or output path) to refresh the query index after
+direct edits. Queries retain their normal not-asserted freshness semantics.
+Both arms share the same 24-call allowance, including gate and finish, and the
+same 900-second wall allowance. For the paired experiment both begin from an
+indexed copy of the same historical parent, with a private fresh store and key.
+Neither prompt contains a snapshot ID, preloaded help, oracle, or desired
+implementation.
+
+Each matched pair uses exactly the same task text and compact instructions.
+The measured startup budget (UTF-8 user prompt plus serialized MCP tool schema)
+is at most the corresponding original files-only prompt and schema size;
+the runner refuses an excess before launching the agent. This bounds the
+experiment-controlled startup content, not hidden CLI/system token accounting.
+The hybrid tool schema is additional within that common ceiling.
+
+Use one private output directory per replicate and disjoint worker shard, a
+single immutable compiler binary, and three distinct 64-hex replicate seeds.
+The seed determines the case and arm order by a SHA-256 sort. All runs use
+fresh ephemeral Codex sessions and independently random private store keys.
+Codex CLI does not advertise a model sampling seed; the replicate seeds do not
+make the model output deterministic.
+
+For each replicate, run four workers with disjoint selections covering
+`1,2,3,5`, `7,8,9,10`, `13,14,15`, and `16,18,19`, e.g.:
+
+~~~sh
+perl bench/compiler-stranger.pl campaign REPOSITORY COMPILER OUT \
+  gpt-6-luna 1,2,3,5 files,hybrid 900 24 REPLICATE_SEED
+~~~
+
+The seeds, model, frozen binary digest, prompt bytes, tool schema bytes,
+startup budget, setup receipts and individual traces remain in each cohort.
+To stop cleanly at the next trial boundary, create `OUT/stop-after-current`;
+remove it before resuming. A completed trial is not repeated. A different
+replicate seed or incomplete existing trial refuses rather than silently
+overwriting evidence.
+
+Use the same held-out behavioral oracle and original control receipts.
+Pass each completed shard to the scorer twice with a mode filter, for example:
+
+~~~sh
+bench/compiler-stranger-score.sh --explicit-only SCORE \
+  files-1:files=REPLICATE_1_SHARD hybrid-1:hybrid=REPLICATE_1_SHARD
+bench/compiler-stranger-hybrid-table.sh SCORE
+~~~
+
+Repeat those label/mode arguments for every shard and replicate. The explicit
+mode excludes the archived baseline population, not the behavioral controls.
+The table keeps all 84 planned attempts, including unavailable and
+no-submission rows. Each cell is behavior/checker/canonical-target;
+payload bytes; agent wall seconds. Cases 08 and 09 (†) have surviving
+partial-repair controls. A dash is unrecorded, U is unavailable, N is a
+completed attempt without a first snapshot, P/F are observed pass/fail.
+The ratio uses all recorded payload bytes, even unsuccessful attempts.
+Zero passes have no finite bytes per pass (treated as unbounded for the
+replicate comparison). No full-population verdict is available until all
+three matched replicates have completed.
+
+### Partial first replicate, 2026-12-02
+
+Frozen compiler source `edbb86788`, binary SHA-256
+`a23c832287abedb3c2a7758328f78a833925e53e4668219a11ead7e3debd7cf1`;
+Codex CLI 0.172.0, Luna medium. Four seeded pairs (cases 03, 07, 13, 18)
+completed before the campaign was stopped at trial boundaries. The remaining
+76 planned trials were not launched. Both arms recorded zero behavioral
+passes. Case 13 candidates could not build on either arm; case 07 files
+passed the checker but failed the behavioral fixture. All eight agents
+encountered the 24-call allowance. All eight report no outside tool calls.
+The completed files trials returned 613,785 payload bytes; hybrid returned
+451,154. With zero verified successes in either arm, these amounts are not
+a cost-per-success improvement. Hybrid agents used only compiler help (seven
+successful help calls, one refused compare-help call); no substantive
+query/edit was attempted in this partial sample.
+
+| Case | files-1 | hybrid-1 | files-2 | hybrid-2 | files-3 | hybrid-3 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 01 | U/-/-; —; — | U/-/-; —; — | U/-/-; —; — | U/-/-; —; — | U/-/-; —; — | U/-/-; —; — |
+| 02 | U/-/-; —; — | U/-/-; —; — | U/-/-; —; — | U/-/-; —; — | U/-/-; —; — | U/-/-; —; — |
+| 03 | N/-/-; 188675; 79.666 | F/-/-; 178421; 83.919 | U/-/-; —; — | U/-/-; —; — | U/-/-; —; — | U/-/-; —; — |
+| 05 | U/-/-; —; — | U/-/-; —; — | U/-/-; —; — | U/-/-; —; — | U/-/-; —; — | U/-/-; —; — |
+| 07 | F/P/F; 77908; 180.447 | N/-/-; 89476; 95.167 | U/-/-; —; — | U/-/-; —; — | U/-/-; —; — | U/-/-; —; — |
+| 08 † | U/-/-; —; — | U/-/-; —; — | U/-/-; —; — | U/-/-; —; — | U/-/-; —; — | U/-/-; —; — |
+| 09 † | U/-/-; —; — | U/-/-; —; — | U/-/-; —; — | U/-/-; —; — | U/-/-; —; — | U/-/-; —; — |
+| 10 | U/-/-; —; — | U/-/-; —; — | U/-/-; —; — | U/-/-; —; — | U/-/-; —; — | U/-/-; —; — |
+| 13 | U/-/-; 65672; 156.195 | U/-/-; 59579; 94.689 | U/-/-; —; — | U/-/-; —; — | U/-/-; —; — | U/-/-; —; — |
+| 14 | U/-/-; —; — | U/-/-; —; — | U/-/-; —; — | U/-/-; —; — | U/-/-; —; — | U/-/-; —; — |
+| 15 | U/-/-; —; — | U/-/-; —; — | U/-/-; —; — | U/-/-; —; — | U/-/-; —; — | U/-/-; —; — |
+| 16 | U/-/-; —; — | U/-/-; —; — | U/-/-; —; — | U/-/-; —; — | U/-/-; —; — | U/-/-; —; — |
+| 18 | F/-/-; 281530; 101.166 | F/-/-; 123678; 107.668 | U/-/-; —; — | U/-/-; —; — | U/-/-; —; — | U/-/-; —; — |
+| 19 | U/-/-; —; — | U/-/-; —; — | U/-/-; —; — | U/-/-; —; — | U/-/-; —; — | U/-/-; —; — |
+| **Behavior P/F/U/N** | 0/2/11/1 | 0/2/11/1 | 0/0/14/0 | 0/0/14/0 | 0/0/14/0 | 0/0/14/0 |
+| **Completed / planned** | 4/14 | 4/14 | 0/14 | 0/14 | 0/14 | 0/14 |
+| **Recorded bytes / pass** | undefined (0 passes) | undefined (0 passes) | undefined (0 passes) | undefined (0 passes) | undefined (0 passes) | undefined (0 passes) |
+
+| Arm | Behavioral passes / planned | Behavioral failures | Unavailable | No first submission | Completed | Recorded bytes / behavioral pass |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Files | 0/42 | 2 | 39 | 1 | 4/42 | undefined |
+| Hybrid | 0/42 | 2 | 39 | 1 | 4/42 | undefined |
+
+hybrid beats files on behavioral passes at lower bytes per pass in at least 2 of 3 replicates: unavailable (0/3 complete replicates, 0 observed wins).

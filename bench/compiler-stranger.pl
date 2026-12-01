@@ -89,7 +89,7 @@ sub compiler_run {
     return $r;
 }
 sub prepare {
-    my ($repository,$binary,$run,$case,$mode,$model,$max_calls)=@_;
+    my ($repository,$binary,$run,$case,$mode,$model,$max_calls,$replicate_seed)=@_;
     my $preparation_started=time;
     die "existing run $run" if -e $run;
     make_path("$run/agent","$run/store","$run/logs");
@@ -104,8 +104,9 @@ sub prepare {
         binary=>$binary,binary_sha256=>sha256_hex(read_bytes($binary)),harness_sha256=>sha256_hex(read_bytes($script)),
         calls=>0,payload_bytes=>0,response_bytes=>0,gates=>[],max_calls=>$max_calls,
         setup_started=>time,baseline=>\%baseline,full_repository_gate=>"not-run"};
+    $state->{replicate_seed}=$replicate_seed if defined $replicate_seed;
     save_json("$run/state.json",$state);
-    if ($mode eq 'commands') {
+    if ($mode eq 'commands' || $mode eq 'hybrid' || defined $replicate_seed) {
         my $r=compiler_run($run,$state,'build','--index','-o',"$run/index-image",'--stats');
         save_json("$run/logs/setup-index.json",$r);
         if (!$r->{exit} && $r->{stdout}=~/LKJSCRIPT_SNAPSHOT ([0-9a-f]{64})/) {$state->{initial_snapshot}=$1;}
@@ -151,9 +152,13 @@ sub perform {
     if ($tool eq 'gate') {return gate($run,$state);}
     if ($tool eq 'finish') {$state->{finished}=time;$state->{reason}=$a->{reason}//'';return {finished=>JSON::PP::true};}
     if ($tool eq 'compiler') {
-        die "compiler commands unavailable in files arm" unless $state->{mode} eq 'commands';
+        die "compiler commands unavailable in files arm" unless $state->{mode} eq 'commands' || $state->{mode} eq 'hybrid';
         my @args=@{$a->{argv}//[]};
         my $command=shift(@args)//'--help';
+        if ($state->{mode} eq 'hybrid' && $command eq 'build') {
+            die "only build --index is available" unless @args==1 && $args[0] eq '--index' && !exists $a->{request};
+            return compiler_run($run,$state,'build','--index','-o',"$run/index-image",'--stats');
+        }
         die "only --help, query and edit are available" unless $command=~/^(--help|query|edit)$/;
         if ($command eq '--help') {die "help takes no arguments" if @args; return compiler_run($run,$state,'--help');}
         my %values=map {$_=>1} qw(--kind --id --snapshot --cursor --depth --limit --bytes);
@@ -172,7 +177,7 @@ sub perform {
         if ($command eq 'edit') {push @{$state->{edit_exits}},$r->{exit};}
         return $r;
     }
-    die "file tools unavailable in commands arm" unless $state->{mode} eq 'files';
+    die "file tools unavailable in commands arm" unless $state->{mode} eq 'files' || $state->{mode} eq 'hybrid';
     if ($tool eq 'list') {
         my $prefix=$a->{prefix}//'';
         return {paths=>[grep {index($_,$prefix)==0} @{source_files("$run/source")}]};
@@ -229,10 +234,14 @@ sub tool_definitions {
     my @tools=(
         {name=>'gate',description=>'Check the current candidate and compare its canonical checked meaning to the hidden historical target. This is a historical case check, not the full repository gate.',inputSchema=>schema({})},
         {name=>'finish',description=>'Finish this attempt, explaining what succeeded or blocked you.',inputSchema=>schema({reason=>$s},'reason')});
-    if ($state->{mode} eq 'commands') {
+    if ($state->{mode} eq 'commands' || $state->{mode} eq 'hybrid') {
         unshift @tools,{name=>'compiler',description=>'Run the supplied binary with raw --help, query, or edit arguments. The source selector, library, store and private key are injected. request, if supplied, is the complete raw request file content passed to --request; its schema is determined only by the binary. No source files are accessible by other means.',
             inputSchema=>schema({argv=>{type=>'array',items=>$s},request=>$s},'argv')};
-    } else {
+        if ($state->{mode} eq 'hybrid') {
+            $tools[0]{description}='Run the supplied compiler with --help, query or edit; the source/library/store selectors are injected. The request field is raw JSON for edit. Use build --index to refresh the query index after file edits. Queries do not assert source freshness.';
+        }
+    }
+    if ($state->{mode} eq 'files' || $state->{mode} eq 'hybrid') {
         unshift @tools,
             {name=>'list',description=>'List source file paths with an optional prefix.',inputSchema=>schema({prefix=>$s})},
             {name=>'read',description=>'Read exact file text, optionally selecting a byte range.',inputSchema=>schema({path=>$s,offset=>$n,length=>$n},'path')},
@@ -323,6 +332,9 @@ sub finish_run {
 sub prompt {
     my ($state)=@_;
     my $c=$state->{case};my $paths=join(', ',@{$c->{paths}});
+    if (defined $state->{replicate_seed} || $state->{mode} eq 'hybrid') {
+        return "You are an independent programmer seeing this program and language for the first time. Complete this real historical change.\n\nTASK: $c->{task}\nLikely affected files: $paths\n\nUse only the listed stranger MCP tools; source/library selectors are already set and no desired implementation is visible. Submit your first complete candidate using gate; checker and exact historical equality are distinct, and exact equality is stricter than behavior. Corrections after a failed gate are recorded separately. The full repository gate is not run. Finish with a concise reason. Limit: $state->{max_calls} calls and an external wall allowance. No shell, filesystem, web, external documentation, prior project context or other agents. Do not ask for hints or invent success.\n";
+    }
     my $access=$state->{mode} eq 'commands'
         ? "Only the compiler MCP tool is available for reading/changing the program. Learn from what the binary itself prints; no documentation or source filesystem tools are available. Initial indexed snapshot: ".($state->{initial_snapshot}//'unavailable')."."
         : "Only ordinary file listing, reading, searching and text editing MCP tools are available for the program. Do not use structural query/edit commands.";
@@ -332,7 +344,14 @@ sub run_agent {
     my ($run,$state,$seconds)=@_;
     my $text=prompt($state);write_text("$run/prompt.txt",$text);
     $state->{agent_allowance_seconds}=$seconds;
-    $state->{task_bytes}=length(encode('UTF-8',$text));save_json("$run/state.json",$state);
+    $state->{task_bytes}=length(encode('UTF-8',$text));
+    $state->{tool_schema_bytes}=length($json->encode(tool_definitions($state)));
+    if (defined $state->{replicate_seed} || $state->{mode} eq 'hybrid') {
+        my %files=(%$state,mode=>'files'); delete $files{replicate_seed};
+        $state->{startup_budget_bytes}=length(encode('UTF-8',prompt(\%files)))+length($json->encode(tool_definitions(\%files)));
+        die "startup prompt and schemas exceed files-only budget" if $state->{task_bytes}+$state->{tool_schema_bytes}>$state->{startup_budget_bytes};
+    }
+    save_json("$run/state.json",$state);
     my $pid=fork();die "fork: $!" unless defined $pid;
     if (!$pid) {
         setsid()>=0 or die "setsid: $!";
@@ -415,7 +434,7 @@ sub report {
         my $setup_pause=0;for my $pause (@$pauses) {$setup_pause+=$pause->{seconds} if $pause->{stage} eq 'setup';}
         my $target=$g->{comparison} && $g->{comparison}{exit} ? undef : $g->{canonical_target_pass};
         push @rows,{case=>$s->{case}{id},mode=>$s->{mode},model=>$s->{model},reasoning_effort=>'medium',calls=>$s->{calls},agent_exit=>$s->{agent_exit},
-            task_bytes=>$s->{task_bytes}//0,payload_bytes=>$s->{payload_bytes},response_bytes=>$s->{response_bytes},
+            task_bytes=>$s->{task_bytes}//0,tool_schema_bytes=>$s->{tool_schema_bytes},startup_budget_bytes=>$s->{startup_budget_bytes},replicate_seed=>$s->{replicate_seed},payload_bytes=>$s->{payload_bytes},response_bytes=>$s->{response_bytes},
             wall_seconds=>$s->{wall_seconds}//0,setup_seconds=>$s->{setup_seconds},preparation_seconds=>$s->{preparation_seconds},
             setup_pause_seconds=>$setup_pause,setup_active_seconds=>defined($s->{setup_seconds})?$s->{setup_seconds}-$setup_pause:undef,
             preparation_active_seconds=>defined($s->{preparation_seconds})?$s->{preparation_seconds}-$setup_pause:undef,
@@ -799,8 +818,10 @@ if ($action eq 'probe') {
 }
 if ($action eq 'report') {report(abs_path($ARGV[0]));exit;}
 if ($action eq 'campaign') {
-    my ($repository,$binary,$out,$model,$selection,$modes,$seconds,$calls)=@ARGV;
-    die "usage: $0 campaign REPOSITORY BINARY OUTPUT MODEL CASES|all files,commands SECONDS CALLS\n" unless defined $calls;
+    my ($repository,$binary,$out,$model,$selection,$modes,$seconds,$calls,$replicate_seed)=@ARGV;
+    die "usage: $0 campaign REPOSITORY BINARY OUTPUT MODEL CASES|all files,commands,hybrid SECONDS CALLS [REPLICATE_SEED]\n" unless defined $calls;
+    die "replicate seed must be 64 lowercase hex digits" if defined($replicate_seed) && $replicate_seed!~/^[0-9a-f]{64}$/;
+    die "hybrid requires a replicate seed" if grep {$_ eq 'hybrid'} split(/,/, $modes) and !defined $replicate_seed;
     $repository=abs_path($repository);$binary=abs_path($binary);
     die "missing binary" unless -x $binary;
     make_path($out);$out=abs_path($out);
@@ -810,18 +831,28 @@ if ($action eq 'campaign') {
     die "compiler differs from frozen campaign" unless sha256_hex(read_bytes($binary)) eq sha256_hex(read_bytes($frozen));
     my %selected=map {$_=>1} split /,/,$selection;
     my $manifest=load_json("$root/bench/compiler-stranger-cases.json");
-    for my $case (@{$manifest->{cases}}) {
+    my @cases=@{$manifest->{cases}};
+    if (defined $replicate_seed) {
+        @cases=sort {sha256_hex("$replicate_seed:$a->{id}") cmp sha256_hex("$replicate_seed:$b->{id}")} @cases;
+    }
+    CASE: for my $case (@cases) {
         next if $selection ne 'all' && !$selected{$case->{id}};
-        for my $mode (split /,/,$modes) {
-            while (-e "$out/pause") {sleep 0.25;}
-            die "unknown arm" unless $mode eq 'files' || $mode eq 'commands';
+        my @modes=split /,/,$modes;
+        if (defined $replicate_seed) {
+            @modes=sort {sha256_hex("$replicate_seed:$case->{id}:$a") cmp sha256_hex("$replicate_seed:$case->{id}:$b")} @modes;
+        }
+        for my $mode (@modes) {
+            last CASE if -e "$out/stop-after-current";
+            while (-e "$out/pause") {last CASE if -e "$out/stop-after-current";sleep 0.25;}
+            die "unknown arm" unless $mode eq 'files' || $mode eq 'commands' || $mode eq 'hybrid';
             my $run=sprintf("%s/%02d-%s",$out,$case->{id},$mode);
             if (-e "$run/state.json") {
                 my $old=load_json("$run/state.json");
+                die "replicate seed differs from prior run: $run" unless ($old->{replicate_seed}//'') eq ($replicate_seed//'');
                 die "unfinished prior run requires inspection: $run" unless exists $old->{wall_seconds};
                 next;
             }
-            my $s=prepare($repository,$frozen,$run,$case,$mode,$model,$calls);
+            my $s=prepare($repository,$frozen,$run,$case,$mode,$model,$calls,$replicate_seed);
             if (!$s->{setup_error}) {$s=run_agent($run,$s,$seconds);}
             else {$s->{reason}=$s->{setup_error};save_json("$run/state.json",$s);$s=finish_run($run);}
             print $json->encode({case=>$case->{id},mode=>$mode,calls=>$s->{calls},reason=>$s->{reason}//'',wall_seconds=>$s->{wall_seconds}}),"\n";
@@ -831,4 +862,4 @@ if ($action eq 'campaign') {
     }
     report($out);exit;
 }
-die "usage: $0 campaign REPOSITORY BINARY OUTPUT MODEL CASES|all files,commands SECONDS CALLS\n       $0 report OUTPUT\n       $0 pause|resume OUTPUT\n       $0 gate-inputs REPOSITORY OUTPUT COHORT...\n       $0 full-gate REPOSITORY RUN OUTPUT [STORE [KEY]]\n       $0 full-gates REPOSITORY PLAN OUTPUT [STORE [KEY]]\n       $0 recover-candidate REPOSITORY RUN\n";
+die "usage: $0 campaign REPOSITORY BINARY OUTPUT MODEL CASES|all files,commands,hybrid SECONDS CALLS [REPLICATE_SEED]\n       $0 report OUTPUT\n       $0 pause|resume OUTPUT\n       $0 gate-inputs REPOSITORY OUTPUT COHORT...\n       $0 full-gate REPOSITORY RUN OUTPUT [STORE [KEY]]\n       $0 full-gates REPOSITORY PLAN OUTPUT [STORE [KEY]]\n       $0 recover-candidate REPOSITORY RUN\n";
