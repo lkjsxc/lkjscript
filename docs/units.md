@@ -172,6 +172,21 @@ Projection source positions remain exact for retained templates; changes that
 move those positions may invalidate those consumers. This is not a claim that
 every textual edit is constant time.
 
+## Executable document across checked units
+
+[`examples/document_units/units.lkj`](../examples/document_units/units.lkj)
+checks `components` and `app` independently. The former owns the arena and
+`Box<dyn Component>` nodes, exports dynamically dispatched inherited
+`requires`/`ensures` guards and has no host capability; the latter owns
+`Stdout`, mutates/layouts the graph and prints. The complete report matches
+whole-program interpreter output byte-for-byte. Replacing the same-line
+heading method body rechecks only `components`, reuses `app` and relinks
+its new object. Editing the inherited predicate rechecks both units. An
+out-of-ceiling authority change and an explicit mismatched implementation
+predicate refuse publication. Re-signing modified imported function/dynamic
+slot predicate and authority graphs under a valid key does not admit stale
+consumer declarations. [Focused test](../tools/document-units-test.sh).
+
 ## Measuring a warm implementation edit
 
 The warm re-check benchmark edits a single nongeneric implementation in the

@@ -1,4 +1,4 @@
-# Status — 2026-12-01
+# Status — 2026-12-02
 
 ## Compiler
 
@@ -10,9 +10,9 @@
 - Authority ceilings cover functions, traits, dyn/shared callables and owned-dyn
   cleanup. Unit ceilings preserve callers after in-ceiling host edits.
   [Authority ceilings](language.md#declared-authority-ceilings)
-- Both engines support borrowed/owned dyn; 5 IR refusals, 24 Rust drop-order
-  comparisons and byte-identical seed fixed point passed. Document revision
-  exercises arena edits, owned dyn and an output ceiling.
+- Borrowed/owned dyn: 5 IR refusals, 24 Rust drop-order comparisons
+  and seed fixed point pass. Document revision exercises arena edits, owned dyn
+  and an output ceiling.
   [Borrowed objects](language.md#borrowed-trait-objects),
   [owned objects](language.md#owned-trait-objects),
   [document revision](../examples/README.md#document-revision)
@@ -39,8 +39,8 @@
 
 ## Next
 
-- Finish the historical stranger gates and the frozen-help repeats in separate
-  four-worker windows. Prioritize completed changes through commands.
+- Finish historical stranger gates and frozen-help repeats in separate
+  four-worker windows; prioritize completed changes through commands.
 - Repeat fixed-frontier unit timings and measure warm checkpoint overhead as
   the source root grows. Keep package principals through imported generic
   instantiation and package-wide authority as compiler handoffs.
@@ -54,9 +54,13 @@
 
 ## Programs
 
+Authenticated `components`/`app` document: native/whole-interpreter output
+parity, in-ceiling method edit rechecks only components, predicate/authority
+changes reject stale authenticated imports.
+
 <!-- numeric-evidence-v1 sha256:53c52136581be3be25a96ff0bfa4e7077207da1e8f75548cc3aaa456e746a484 -->
 
-The actual source checkpoint, independent source review, completed unchanged-source census and review, and current full gate are bound by the canonical evidence digest above. Bootstrap starts from published core128 native fd83ea00de8b306e44534b50bdee0da47464e2c096a36c2567e2699a2cb1ec86 and seed 4bbd931edf8422044cb61acfc6c3c4fba580a0d61e7283474ba624b9696f90a3. The initial and refreshed logs record no automatic seed bridge. First and reproduced numeric generations are byte-identical; final acceptance accounting is bits: reused exact first-producer evidence, rhs: reused exact first-producer evidence, range: reused exact first-producer evidence. Core34/strict76 and parent CI are retained history, not fresh numeric proof.
+The numeric evidence is bound by the canonical digest. Bootstrap starts from published core128 native fd83ea00de8b306e44534b50bdee0da47464e2c096a36c2567e2699a2cb1ec86 and seed 4bbd931edf8422044cb61acfc6c3c4fba580a0d61e7283474ba624b9696f90a3. First and reproduced numeric generations are byte-identical; final acceptance accounting is bits: reused exact first-producer evidence, rhs: reused exact first-producer evidence, range: reused exact first-producer evidence. Core34/strict76 and parent CI are retained history, not fresh numeric proof.
 
 The published [core source facade](../bench/core-facade.md) and its earlier runtime/source slices remain the parent proof at core128, with independently verified completed gate and witness CI.
 The current [ordinary numeric source traits](../bench/numeric-traits.md) proof has 37/74 focused routes, 13 Rust values and 24 verdicts (20 matching refusals plus four conservative boundaries), and 200/400 prior routes. First bits/RHS/range evidence and final exact-producer reuse are counted separately.

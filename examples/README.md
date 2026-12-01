@@ -29,6 +29,27 @@ The manifest grants only `Stdout`. Both methods declare empty authority ceilings
 on the `Component` trait. The revision declares its own empty ceiling and
 destroys the tree before writing the report.
 
+## Independently checked document units
+
+[`document_units`](document_units/units.lkj) retains the document revision
+behavior while separating `components` (owned `Box<dyn Component>` nodes in an
+arena) from `app` (the only `Stdout` owner). Both trait methods inherit
+`requires`/`ensures` predicates from their declarations and carry empty host
+authority ceilings. The app mutates the graph, renders the layout and prints.
+
+```sh
+key=$(sh tools/store-key.sh)
+target/lkjscript build-units units.lkj --source-dir examples/document_units \
+    --store target/store --store-key "$key" --grant output -o target/document-units
+target/document-units
+target/lkjscript run examples/document_units --engine interpreter
+bash tools/document-units-test.sh target/lkjscript
+```
+
+The focused test asserts byte-for-byte native/interpreter output, independent
+cold/warm admission, component-only rechecking after a method-body edit, and
+rejection of modified authenticated imported predicate/authority graphs.
+
 ## HTTP documents
 
 `http.lkj` serves files below a granted `Directory`. Its entry declares the six
