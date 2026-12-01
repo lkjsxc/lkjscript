@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# RCT-1 E1(a): twelve frozen checked-contract requirement cases on ordinary edit.
+# RCT-1 E1(a): frozen checked-contract requirement cases on ordinary edit.
 # Every expected verdict below is authored by hand, not produced by the fact
 # emitter. Two compilers built with one omitted fact each must fail this oracle.
 set -euo pipefail
@@ -11,6 +11,7 @@ trap 'rm -rf "$fixture"' EXIT HUP INT TERM
 umask 077
 head -c 32 /dev/urandom > "$fixture/key"
 reuse=()
+edit_store=(--no-store)
 if [[ -n "${LKJSCRIPT_STORE_KEY:-}" && -n "${LKJSCRIPT_STORE:-}" ]]; then
     store=$LKJSCRIPT_STORE
     case "$store" in /*) ;; *) store="$PWD/$store";; esac
@@ -37,7 +38,7 @@ request() { cat > "$fixture/$name.json"; }
 edit() {
     local binary=$1
     shift
-    "$binary" edit main.lkj --source-dir "$directory" "${libraries[@]}" --no-store \
+    "$binary" edit main.lkj --source-dir "$directory" "${libraries[@]}" "${edit_store[@]}" \
         --request "$fixture/$name.json" "$@" > "$fixture/out" 2> "$fixture/error"
 }
 # Source files and writer metadata: names, kinds, sizes, modes and bytes.
@@ -257,6 +258,124 @@ request <<'JSON'
 JSON
 refuse E_EDIT_CHECK 'main.lkj:3:91: E_BORROW document.*.style conflicts with exclusive borrow held by first'
 
+# Move both guard locations while deliberately changing the method's result.
+project specifications plain <<'SOURCE'
+struct Counter {}
+impl Counter {
+    #[requires(value > 0)]
+    #[ensures(result > value)]
+    pub fn adjust(&self, value: i64) -> i64 { value + 1i64 }
+}
+pub fn main() -> i64 { Counter {}.adjust(40i64) }
+SOURCE
+specs_request() {
+    printf '{"version":1,"operations":[{"op":"replace-item","id":"Counter::adjust","source":"%s"}],"require":[' "$1"
+    printf '{"id":"Counter::adjust","predicate":"same-signature"},'
+    printf '{"id":"Counter::adjust","predicate":"contracts-unchanged"}]}\n'
+}
+specs_request '\n\n    #[requires(value > 0)]\n    #[ensures(result > value)]\n    pub fn adjust(&self, value: i64) -> i64 { value + 2i64 }' | request
+guard_locations() {
+    "$compiler" ir main.lkj --source-dir "$directory" --no-library --no-store -o "$fixture/guards.lkjir"
+    grep -E '^(requires|ensures) ' "$fixture/guards.lkjir" | cut -d ' ' -f 1,2
+}
+guard_locations > "$fixture/locations-before"
+edit "$compiler" --store-key "$fixture/key" || fail 'relocated guards were refused'
+verdicts "$fixture/out" \
+    'require "Counter::adjust" predicate=same-signature verdict=PROVEN level=checked-ir instances=1' \
+    'require "Counter::adjust" predicate=contracts-unchanged verdict=PROVEN level=checked-ir instances=1' \
+    || fail 'relocated guards did not prove preservation'
+guard_locations > "$fixture/locations-after"
+[[ $(wc -l < "$fixture/locations-before") == 2 && $(wc -l < "$fixture/locations-after") == 2 ]] \
+    || fail 'expected two checked guard locations'
+cmp -s "$fixture/locations-before" "$fixture/locations-after" && fail 'guards did not move'
+for engine in native interpreter; do
+    [[ $("$compiler" run main.lkj --source-dir "$directory" --no-library --no-store --engine "$engine") == 42 ]] \
+        || fail "wrong relocated-guard $engine result"
+done
+spec_change() {
+    specs_request "$1" | request
+    refuse E_EDIT_REQUIRE 'no source was published' \
+        'require "Counter::adjust" predicate=same-signature verdict=PROVEN level=checked-ir instances=1' \
+        'require "Counter::adjust" predicate=contracts-unchanged verdict=VIOLATED level=checked-ir instance="ir:Counter::adjust<$family::implementation:0=Counter,Self=Counter>"'
+}
+spec_change '#[ensures(result > value)]\n    pub fn adjust(&self, value: i64) -> i64 { value + 2i64 }'
+spec_change '#[requires(value > 0)]\n    #[ensures(result >= value)]\n    pub fn adjust(&self, value: i64) -> i64 { value + 2i64 }'
+
+# The positional graph stays the same when a scalar changes from bool to i64.
+# Its observed input type changes, so preservation is unproved.
+project specification-type plain <<'SOURCE'
+#[requires(value == value)]
+fn guarded(value: bool) -> i64 { 42i64 }
+pub fn main() -> i64 { guarded(true) }
+SOURCE
+request <<'JSON'
+{"version":1,"operations":[
+  {"op":"replace-item","id":"guarded","source":"#[requires(value == value)] fn guarded(value: i64) -> i64 { 42i64 }"},
+  {"op":"replace-body","id":"main","source":"{ guarded(42i64) }"}],
+ "require":[{"id":"guarded","predicate":"contracts-unchanged"}]}
+JSON
+refuse E_EDIT_REQUIRE 'no source was published' \
+    'require "value@guarded" predicate=contracts-unchanged verdict=UNKNOWN level=checked-ir reason=observed-type-changed'
+
+# Every demanded generic instance contributes its own admitted graph.
+project specification-generic plain <<'SOURCE'
+#[ensures(result == value)]
+fn identity<T>(value: T) -> T { value }
+pub fn main() -> i64 { if identity(true) { identity(42i64) } else { 0i64 } }
+SOURCE
+request <<'JSON'
+{"version":1,"operations":[{"op":"replace-body","id":"identity","source":"{ let saved = value; saved }"}],
+ "require":[{"id":"identity","predicate":"contracts-unchanged"}]}
+JSON
+edit "$compiler" --store-key "$fixture/key" || fail 'generic guard edit was refused'
+verdicts "$fixture/out" 'require "value@identity" predicate=contracts-unchanged verdict=PROVEN level=checked-ir instances=2' \
+    || fail 'generic instance coverage'
+printf 'ok require %s\n' "$name"
+
+# A second source module supplies the dyn declaration and its inherited guards.
+# Use the normal authenticated store on this multi-file edit.
+project specification-dyn plain <<'SOURCE'
+mod provider;
+struct Pinned {}
+impl provider::Bound for Pinned {
+    fn adjust(&self, value: i64) -> i64 { value + 1i64 }
+}
+pub fn main() -> i64 {
+    let value = Pinned {};
+    let bound: &dyn provider::Bound = &value;
+    bound.adjust(40i64)
+}
+SOURCE
+cat > "$directory/provider.lkj" <<'SOURCE'
+pub trait Bound {
+    #[requires(value > 0)]
+    #[ensures(result > value)]
+    fn adjust(&self, value: i64) -> i64;
+}
+SOURCE
+mkdir "$fixture/dyn-store"
+edit_store=(--store "$fixture/dyn-store")
+request <<'JSON'
+{"version":1,"operations":[{"op":"replace-body","id":"<Pinned as provider::Bound>::adjust","source":"{ value + 2i64 }"}],
+ "require":[{"id":"<Pinned as provider::Bound>::adjust","predicate":"contracts-unchanged"}]}
+JSON
+edit "$compiler" --store-key "$fixture/key" || fail 'inherited dyn guard edit was refused'
+verdicts "$fixture/out" 'require "<Pinned as provider::Bound>::adjust" predicate=contracts-unchanged verdict=PROVEN level=checked-ir instances=1' \
+    || fail 'inherited dyn graph coverage'
+for engine in native interpreter; do
+    [[ $("$compiler" run main.lkj --source-dir "$directory" --no-library --no-store --engine "$engine") == 42 ]] \
+        || fail "wrong inherited dyn $engine result"
+done
+request <<'JSON'
+{"version":1,"operations":[
+  {"op":"replace-body","id":"<Pinned as provider::Bound>::adjust","source":"{ value + 3i64 }"},
+  {"op":"replace-item","id":"provider::Bound","source":"pub trait Bound { #[requires(value > 1)] #[ensures(result > value)] fn adjust(&self, value: i64) -> i64; }"}],
+ "require":[{"id":"<Pinned as provider::Bound>::adjust","predicate":"contracts-unchanged"}]}
+JSON
+refuse E_EDIT_REQUIRE 'no source was published' \
+    'require "<Pinned as provider::Bound>::adjust" predicate=contracts-unchanged verdict=VIOLATED level=checked-ir instance="ir:<Pinned as provider::Bound>::adjust<$family::implementation:0=Pinned,Self=Pinned>"'
+edit_store=(--no-store)
+
 # 11-12. Two compilers each omit one fact: one reverse-call edge, one cleanup
 # effect. Each turns a VIOLATED case into a false PROVEN, so this oracle fails.
 mkdir "$fixture/mutant"
@@ -317,4 +436,4 @@ false_proof "$fixture/cleanup-mutant" \
     'require "value@release" predicate=same-effect-summary verdict=PROVEN level=checked-ir instances=1'
 verdicts "$fixture/out" "$release_row" && fail 'cleanup mutant passed the oracle'
 refuse E_EDIT_REQUIRE 'no source was published' "$release_row"
-printf 'ok require qualification cases=12 mutants-refused=2\n'
+printf 'ok require qualification cases=12 mutants-refused=2; predicate graphs cover relocation, changes, types, generics and imported dyn methods\n'

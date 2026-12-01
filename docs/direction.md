@@ -44,6 +44,8 @@ changes through checked operations where they fit. An authenticated historical
 snapshot supports inspection, and current admission requires current proof.
 Statement insertion binds a unique complete authored statement to its function
 and checks the full candidate in the ordinary transaction.
+An edit can require exact identity of checked predicate graphs across its
+selected instances. Source coordinates can move without changing that identity.
 
 ## Evidence that advances the language
 

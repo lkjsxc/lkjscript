@@ -398,17 +398,20 @@ identity-addressed `E_EDIT_*` refusals.
 
 The optional `require` field states contracts the edit must keep, for example
 `"require": [{"predicate": "same-effect-summary", "id": "math::increment"}]`.
-`same-signature` compares parameter and result type representation IDs,
-`same-return-origins` the checked returned-view contract and `same-effect-summary`
-the reachable effects including ownership cleanup. Each predicate compares every
-checked instance mapped to the selected declaration in the original and the freshly
-checked candidate, by exact equality, never source text or request claims.
+`same-signature` compares parameter and result type representation IDs.
+`same-return-origins` compares the checked returned-view contract and
+`same-effect-summary` compares reachable effects including ownership cleanup.
+`contracts-unchanged` compares the ordered checked `requires` and `ensures`
+graphs and ignores their diagnostic locations. Pair it with `same-signature`
+to protect the full signature as well. Each predicate compares every checked
+instance mapped to the selected declaration in the original and checked candidate.
 Each prints one `require` row. `PROVEN` needs equal contracts for an identical,
 nonempty instance set. `VIOLATED` names the first unequal instance. `UNKNOWN`
-covers no checked instance, a changed instance set and origins across a changed
-signature. Anything but `PROVEN` refuses with `E_EDIT_REQUIRE` before
-publication; source and writer state are unchanged. The twelve frozen cases and
-two omitted-fact mutants are in [the require test](../tools/structure-require-test.sh).
+covers no checked instance, a changed instance set, origins across a changed
+signature, and otherwise identical predicate graphs whose observed parameter or
+result types changed. `VIOLATED` and `UNKNOWN` refuse with `E_EDIT_REQUIRE`
+before publication and preserve source and writer state.
+See [the require test](../tools/structure-require-test.sh).
 
 The basic operations are `replace-body`, `replace-item`, `replace-call`,
 `insert-statements`, `add-item`, `remove-item`, `rename` and `move`. Replacement source must parse as exactly
@@ -754,5 +757,5 @@ query chunks and authenticated snapshots apply.
 
 Source `inline-function` refuses a function with specification clauses because
 that refactor does not yet preserve entry snapshots and implicit boundary guards.
-The existing `same-signature` edit predicate retains its documented type-only
-scope; it is not a promise that specifications are unchanged.
+Use `{"predicate":"contracts-unchanged","id":"FUNCTION"}` in an edit request's
+`require` array to preserve the checked graphs of a selected declaration.

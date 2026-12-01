@@ -269,8 +269,10 @@ Authenticated type interfaces and checked graph identity include slot predicates
 Binary function/program formats are `LKJIRF04` / `LKJIRB10`. Predicate nodes,
 clause order and coordinates are losslessly encoded. Semantic comparisons erase
 coordinates but retain graph structure; they do not prove logical equivalence
-between different graphs. Query rendering names nodes once, so shared DAGs have
-linear output rather than recursively expanded expressions.
+between different graphs. Checked source edits can require identical ordered
+graphs over matching function instances. Graph reads retain their positional
+parameter and result types when proving equality. Query rendering names nodes
+once, so shared DAGs have linear output rather than recursively expanded expressions.
 
 A `test` function takes no parameters and returns unit. Control cannot fall
 through endfn. Slice, str, function and dyn cannot be direct local/result types.

@@ -1767,7 +1767,11 @@ that a count fits its input, compare input lengths and bound its returned view,
 without arithmetic or reading memory contents. The checker admits a well-formed
 false clause; execution then traps. Checked interfaces retain the predicate, and
 `query --kind contracts` exposes its checked fragment and runtime enforcement
-status. See [unit contracts](units.md#function-specifications) and
+status. A checked edit can require `contracts-unchanged` to preserve the ordered
+precondition and postcondition graphs on every checked instance it selects,
+including a method's inherited predicates. Moved guard locations are allowed.
+See [checked edits](structure.md#inspecting-function-specifications),
+[unit contracts](units.md#function-specifications) and
 the [IR representation](ir.md#function-specifications).
 
 ## Declared authority ceilings

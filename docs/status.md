@@ -2,37 +2,27 @@
 
 ## Compiler
 
-- Specifications: scalar/view/owned Vec/String lengths, `old(v.len())`
-  snapshots and exact widened `usize` +/- deltas (no wrapping/traps).
-  Generic functions and inherent/trait (static/dyn) methods preserve checked
-  boundary guards in both engines and authenticated units.
-  [Function specifications](language.md#function-specifications)
+- Scalar, view and owned Vec/String guards support entry snapshots and exact widened `usize` deltas.
+  Generic, inherent and trait guards run on both engines and survive authenticated units.
+  [Specifications](language.md#function-specifications)
 - Authority ceilings cover functions, traits, dyn/shared callables and owned-dyn
   cleanup. Unit ceilings preserve callers after in-ceiling host edits.
   [Authority ceilings](language.md#declared-authority-ceilings)
-- Borrowed/owned dyn: 5 IR refusals, 24 Rust drop-order comparisons
-  and seed fixed point pass. Document revision exercises arena edits, owned dyn
-  and an output ceiling.
-  [Borrowed objects](language.md#borrowed-trait-objects),
-  [owned objects](language.md#owned-trait-objects),
-  [document revision](../examples/README.md#document-revision)
+- Borrowed/owned dyn passes 5 IR refusals, 24 Rust drop-order comparisons and seed fixed point.
+  [Borrowed objects](language.md#borrowed-trait-objects), [owned objects](language.md#owned-trait-objects), [document revision](../examples/README.md#document-revision)
 - Units recheck `revision`, reuse `app`. Method edits: one definition/body,
   42.03 to 9.52 s. Compact topology: -7.06% warm wall. Parse packs: 312/313
   reused, parse 2.216 to 0.966 s, wall 7.828 to 6.803 s. Arithmetic and
   renames replay one body. Shifted expression/pattern/block parse suffixes
   relocate; other bases stay exact. Shifted frontend topology still misses.
   [Unit contracts](units.md), [warm re-check](../bench/compiler-warm-check.md), [unit scale](../bench/unit-scale.md#at-fixed-checking-frontier)
-- Checked call replacements, statement insertions and outline identities.
-  Stranger: 51 submissions/49 inputs; changed first files/commands Luna 15/0,
-  Astra 20/13. Luna commands repeat: 5/20 changed, all passed. Case 06
-  replay 7,526 to 998 bytes. Insertion repeats 2/3, 1/3 (baseline 1/3).
-  Guidance: changed passing first submissions 07/19, 0/2 to 3/4.
-  [Checked editing](structure.md), [Stranger benchmark](../bench/compiler-stranger.md#full-luna-commands-repeat)
-- The unchanged-source census is an integration measurement. Checked cells
-  preserve 112 checked objects and 7,352 item identities. Recovery inside
-  refused roots is frozen at its existing guarantees.
-  [Census](real-programs.md#checked-cells-in-the-pinned-census),
-  [Compiler rules](compiler-rules.md#recovery-in-refused-roots-frozen)
+- `contracts-unchanged` guards checked edits. Moved guards pass and changed or deleted graphs refuse atomically.
+  [Checked editing](structure.md#inspecting-function-specifications)
+- Stranger: 51 submissions/49 inputs. Changed first files/commands Luna 15/0, Astra 20/13. Luna commands repeat 5/20, all passed.
+  Case 06 replay 7,526 to 998 bytes. Insertion repeats 2/3, 1/3 (baseline 1/3). Guidance 07/19, 0/2 to 3/4.
+  [Stranger benchmark](../bench/compiler-stranger.md#full-luna-commands-repeat)
+- Checked cells preserve 112 checked objects and 7,352 item identities in the unchanged-source census. Refused-root recovery stays frozen.
+  [Census](real-programs.md#checked-cells-in-the-pinned-census), [Compiler rules](compiler-rules.md#recovery-in-refused-roots-frozen)
 - Native gate, real-program host tools and advisory Rust witness all passed on
   main at `6de4aa35c`. Releases require the gate and host tools in one attempt.
   [Hosted check](https://github.com/lkjsxc/lkjscript/actions/runs/46648382058/attempts/1)

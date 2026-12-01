@@ -14,6 +14,7 @@ for topic in query edit compare; do
     grep -q "^lkjscript $topic SOURCE" "$fixture/$topic-help"
 done
 grep -Fxq 'put the complete JSON in request and omit --request from argv.' "$fixture/edit-help"
+grep -Fq 'contracts-unchanged preserves the checked requires and ensures graphs' "$fixture/edit-help"
 "$compiler" --help > "$fixture/global-help"
 grep -q 'query --help' "$fixture/global-help"
 grep -q 'edit --help' "$fixture/global-help"
