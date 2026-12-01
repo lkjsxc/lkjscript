@@ -200,6 +200,7 @@ parallel_step 1 outlives-where timeout --kill-after=10s 600s bash tools/outlives
 parallel_step 1 debug-format timeout --kill-after=10s 600s bash tools/debug-format-test.sh "$check_binary"
 parallel_step 1 format-args timeout --kill-after=10s 600s bash tools/format-args-test.sh "$check_binary"
 parallel_step 1 borrowed-callable timeout --kill-after=10s 600s bash tools/borrowed-callable-test.sh "$check_binary"
+parallel_step 1 authority-ceiling timeout --kill-after=10s 600s bash tools/authority-ceiling-test.sh "$check_binary"
 parallel_step 1 trait-authority timeout --kill-after=10s 600s bash tools/trait-authority-test.sh "$check_binary"
 parallel_step 1 declarative-macros timeout --kill-after=10s 600s bash tools/declarative-macro-test.sh "$check_binary"
 # Retain every native route; the optional witness runs the interpreter and Rust

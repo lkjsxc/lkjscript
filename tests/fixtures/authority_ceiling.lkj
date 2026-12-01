@@ -1,5 +1,6 @@
 //! Direct untrusted text/binary IR and authenticated independent-unit controls.
 mod diagnostic; mod facts; mod ir; mod ir_text; mod ir_binary; mod reuse; mod check;
+mod unit_authority_contracts;
 pub use std::sha256;
 use check::units::{self, Import, Interface};
 
@@ -245,7 +246,7 @@ fn contract_envelopes() {
     let producer = [3u8; 32]; let secret = [4u8; 32];
     let interface = Interface::authenticate(&producer, &secret, "contracts", "contracts-v1",
         produced.dependencies(), &produced.seal(&producer, &secret)).unwrap();
-    assert!(interface.effects(0usize).is_empty());
+    assert_eq!(interface.effects(0usize), &["stdout_write".to_string()]);
     let candidate = consumer(&interface, &program.functions[1]);
     let unit = units::check_unit("user_contracts", "user-contracts-v1",
         candidate.clone(), &[imports(&interface)]).unwrap();
@@ -253,8 +254,11 @@ fn contract_envelopes() {
         let mut found = false;
         for (export, function) in unit.interface().program().functions.iter().enumerate() {
             if function.name == program.functions[index].name {
+                // A bodyless unit export advertises the declared contract.
+                // Whole-program facts above still distinguish actual reachability.
                 assert_eq!(check::authority_fact(function, unit.interface().effects(export)),
-                    check::authority_fact(&program.functions[index], &summaries[index]));
+                    check::authority_fact(&program.functions[index],
+                        &program.functions[index].authority.as_ref().unwrap().operations));
                 found = true;
             }
         }
@@ -324,5 +328,8 @@ pub fn main(mut out: Stdout) {
     contract_envelopes();
     erasure_contracts();
     cleanup_contracts();
+    unit_authority_contracts::run(&mut out);
     out.write(b"ok authority ceiling IR and units: text/binary refusals, honest twins, authenticated imports and exact fact/verdict parity\n");
 }
+
+pub fn unit_contracts(mut out: Stdout) -> i64 { unit_authority_contracts::run(&mut out); 42i64 }

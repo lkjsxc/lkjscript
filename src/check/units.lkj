@@ -50,8 +50,9 @@ impl Interface {
     pub fn defined(&self, function: usize) -> bool { self.defined[function] }
     pub fn dependencies(&self) -> &[Dependency] { &self.dependencies }
     pub fn layouts(&self) -> &[Layout] { &self.layouts }
-    /// Conservative transitive operations, including owning cleanup. The
-    /// function's explicit capability parameter types remain in its signature.
+    /// Exported operation contract, including owning cleanup. Bounded functions
+    /// advertise their declared host ceiling plus derived non-host intrinsics;
+    /// unbounded functions retain their complete conservative reachable row.
     pub fn effects(&self, function: usize) -> &[String] { &self.effects[function] }
     pub fn binding(&self, function: usize) -> Binding {
         if self.defined[function] {
@@ -337,7 +338,7 @@ fn check_unit_inner(
         name: name.to_string(), input: input.to_string(),
         body: sha256::hex_digest(&ir_binary::write(&program)), identity: String::new(),
         program: header(&program), defined, origins: origins.clone(), dependencies: dependency_list, layouts,
-        effects: operations,
+        effects: effects::contracts(&program, operations),
     };
     let (projected, exported, layouts) = projection::project(interface, function_exports, type_exports)?;
     interface = projected;

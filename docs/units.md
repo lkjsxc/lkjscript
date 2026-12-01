@@ -90,7 +90,7 @@ can construct `CheckedUnit`.
 
 The stored interface contains exact normalized types, native layouts, Copy
 and ownership structure, destructor bindings, function parameter/result
-types, mutability, returned-view origin contracts and reachable authority.
+types, mutability, returned-view origin contracts and exported authority.
 Callable types carry canonical host-operation sets; dyn types carry each method
 slot promise and a separate owning-cleanup promise. These sets participate in
 exact imported-type comparison and authenticated body identity. A consumer
@@ -99,6 +99,17 @@ no concrete witness is visible in that unit. Every owned witness in its defining
 unit must independently prove custom and structural cleanup containment.
 Static trait promise adapters retain separate identities from the narrower
 implementation; imported calls preserve the selected trait promise.
+
+For a function with a declared ceiling, the exported host-operation set is that
+ceiling. The defining unit first proves that the body's conservative reachable
+host operations fit the ceiling, including owned cleanup. Consumers charge the
+declared set even when the current implementation uses less. Functions without a
+ceiling retain their complete reachable operation rows and existing identity.
+Non-host intrinsic facts remain in the interface because the concrete computation
+policy can independently restrict them. A body edit within a ceiling therefore
+preserves identity when those non-host facts and the other exported contracts
+are unchanged. Both a static trait adapter and its separately exported concrete
+method follow their own declarations.
 It also binds the target ABI, defining-unit linkage identities and the
 dependency-interface closure. Type and function indices are remapped and
 compared structurally; equal names alone are insufficient.
@@ -122,10 +133,11 @@ only when their defining binding, exact signature and effects agree.
 
 Interface restoration reads the framed IR directly from its bounded payload
 span. It still verifies structure, origins, layouts, effects, exact EOF and the
-complete canonical encoding. Only then does it hash canonical spans with the
+complete canonical encoding. Each bounded row must advertise exactly its declared
+host ceiling. Only then does it hash canonical spans with the
 provenance texts and dependency vector replaced by their encoded empty values.
 The original semantic encoder and checked-interface constructor remain separate
-identity oracles; the interface format and semantic identity are unchanged.
+identity oracles; the interface format and unbounded-function encoding are unchanged.
 
 ## Source declarations and generic templates
 
@@ -165,6 +177,12 @@ every textual edit is constant time.
 The warm re-check benchmark edits a single nongeneric implementation in the
 native document and in the compiler. For the document it also declares
 `revision` and `app` as explicit units.
+A separate document specimen declares `revise` with `stdout_write` authority and
+an output parameter. Adding an empty write inside that ceiling rechecks
+`revision` and reuses `app`; both engines and the linked unit image preserve the
+expected document output. Non-host operation summaries remain unchanged in this
+edit. [Authority-edit reproduction](../bench/compiler-unit-ceilings.sh)
+
 Changing a heading prefix preserves the revision interface. `check-units`
 checks `revision` again and reuses `app`. Widening the `Component::lay_out`
 ceiling instead is refused in `revision` before `app` is visited, because

@@ -31,7 +31,8 @@ processes.
 Use the edited body and its dependencies' checked interfaces for checking and
 invalidation. Interfaces bind type, ownership, returned views, destruction,
 authority, target, producer and linkage. Check authenticated units independently
-and keep the active frontier in memory. Keep exact whole-program checking and
+and keep the active frontier in memory. A declared authority ceiling is the stable
+unit contract after independently proving its body fits. Keep exact whole-program checking and
 graph packs available. Decide on checking-unit sizing and additional range facts
 from measurements. A checked-IR seed and a second target follow demonstrated need.
 

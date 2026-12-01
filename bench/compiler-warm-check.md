@@ -52,6 +52,36 @@ phases went from 38.777 s to 4.315 s, and the independent checker spent
 0.242 s in its body phase. In the historical run under higher shared load,
 the same warm edit took 50.21 s and the cold edit took 62.70 s.
 
+## Declared authority as a unit contract
+
+The authority-edit specimen adds `output.write(b"")` to `revise` under an unchanged
+`stdout_write` ceiling. Its source document is from
+`cf02bbe582012d736c6a783c26855c9cb8634aab`; the producer SHA-256 is
+`065f65cdabc3e3537f40a0e58b2e01963eded85c310d6cf071012994dcc4ce25`.
+This is a separate sample on the shared Linux x86-64 host with source and store
+on tmpfs, taken on 2026-12-01. The cold setup checked both units; the unchanged
+warm setup reused both.
+
+| Route | Edit | Wall (s) | Peak RSS (KiB) | Units checked / reused | Load 1/5/15 min before → after |
+| --- | --- | ---: | ---: | ---: | --- |
+| document-units | Host operation added inside the declared ceiling | 1.24 | 75088 | 1 / 1 | 4.85 4.85 6.33 → 4.85 4.85 6.33 |
+
+The changed `revision` body is checked and its new object is linked; `app` reuses
+its checked interface and object. Both source engines and both linked unit
+variants match the committed document output. The focused suite separately
+pins byte-identical semantic interface identity, refusals for exceeded and
+widened ceilings, and the unchanged unbounded identity.
+
+Reproduce only this authority-edit measurement with:
+
+```sh
+TMPDIR=/dev/shm bash bench/compiler-unit-ceilings.sh target/lkjscript cf02bbe58
+```
+
+The change stabilizes the declared host-operation contract. Different non-host
+intrinsic facts, generic template bodies or source-projection positions retain
+their existing invalidation behavior.
+
 ## Replay and admission
 
 The candidate binds the implementation owner and its declaration bytes in the

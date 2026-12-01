@@ -230,7 +230,9 @@ Preserve this behavior at its present scope.
 ## Interface authority
 
 - Check conservative host-operation closure containment independently, including complete
- custom and structural owned cleanup.
+ custom and structural owned cleanup. Export a declared unit ceiling only after that proof;
+ retain non-host computation facts in interface identity so dependent policy proofs cannot
+ become stale (unit checker owner; measured in the authority-ceiling suite).
 - Charge selected interface promises for static trait, dyn and shared callable dispatch.
  Preserve abstract trait obligations, authenticated type/witness identities and stable checked
  meaning.

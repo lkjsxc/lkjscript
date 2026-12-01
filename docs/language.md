@@ -1687,7 +1687,10 @@ required/default methods accept the attribute. Other items, fields, inner
 attributes and repeated authority attributes refuse. Selected `cfg_attr` payloads use the same
 rule. `E_AUTHORITY` locates an unknown name at its token, or an exceeded bound at its
 attribute, with the first forbidden operation and one finite call path. Independent
-units carry the bound in authenticated exported signatures and apply the same rule.
+units export the declared host set after proving body containment, so an in-ceiling
+host edit can preserve their interface identity and caller reuse. Unbounded
+functions retain derived summaries; non-host computation facts still affect unit
+identity. [Unit contracts](units.md#what-an-interface-proves)
 A path may end at a callee's declared ceiling even when its body uses no host
 operation. Trait-selected direct and generic calls consume the trait's declared
 promise, even if the concrete implementation declares a narrower one. Ordinary

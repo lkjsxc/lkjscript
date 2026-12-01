@@ -137,6 +137,25 @@ pub(crate) fn derive(
     }
     result
 }
+/// Export host promises only after the actual rows pass containment checking.
+/// Non-host intrinsics remain exact conservative facts for computation policy;
+/// hiding them from interface identity would allow stale dependent policy proofs.
+pub(super) fn contracts(program: &Program, operations: Vec<Vec<String>>) -> Vec<Vec<String>> {
+    let mut result = Vec::new();
+    for (index, row) in operations.into_iter().enumerate() {
+        if let Some(bound) = &program.functions[index].authority {
+            let mut contract = BTreeSet::new();
+            for operation in row {
+                if !crate::ir::authority_operation(&operation) { contract.insert(operation); }
+            }
+            for operation in &bound.operations { contract.insert(operation.clone()); }
+            let mut row = Vec::new();
+            for operation in contract { row.push(operation); }
+            result.push(row);
+        } else { result.push(row); }
+    }
+    result
+}
 /// A construction proves the same effective contract that a direct call uses.
 pub(crate) fn call_exceeds(
     function: &crate::ir::Function, operations: &[String], allowed: &[String],

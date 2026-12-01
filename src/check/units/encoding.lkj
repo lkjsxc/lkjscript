@@ -174,7 +174,7 @@ pub(super) fn decode(
     if super::layout::derive(&program).ok()? != layouts { return None; }
     if reader.word()? != program.functions.len() { return None; }
     let mut effects = Vec::new();
-    for _ in &program.functions {
+    for function in &program.functions {
         let count = reader.count(8usize)?;
         let mut row: Vec<String> = Vec::new();
         for _ in 0usize..count {
@@ -182,6 +182,13 @@ pub(super) fn decode(
             if value.is_empty() { return None; }
             if let Some(previous) = row.last() { if previous >= &value { return None; } }
             row.push(value);
+        }
+        if let Some(bound) = &function.authority {
+            let mut host = Vec::new();
+            for operation in &row {
+                if crate::ir::authority_operation(operation) { host.push(operation.clone()); }
+            }
+            if host != bound.operations { return None; }
         }
         effects.push(row);
     }

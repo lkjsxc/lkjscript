@@ -5,7 +5,8 @@
 - Declared authority ceilings cover functions, static trait and dyn dispatch,
   shared erased callables and separate owned-dyn cleanup. The focused suite
   passed 127 source/IR values, 26 refusals, forged IR and unit controls, and
-  transactional edits. [Authority ceilings](language.md#declared-authority-ceilings)
+  transactional edits. Unit ceilings preserve caller reuse after in-ceiling host
+  edits. [Authority ceilings](language.md#declared-authority-ceilings)
 - Borrowed and owned trait objects run on both engines. The owned suite passed
   five IR refusals and 24 drop-order observations against Rust, with a byte-identical
   stored-seed fixed point. The document revision exercises arena edits, owned

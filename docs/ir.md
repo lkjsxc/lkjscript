@@ -133,6 +133,9 @@ Each call edge consumes the callee's declared host set when present, otherwise i
 derived set; this also applies to recursive and custom-destructor edges. The
 function's own derived host set must be a subset of its declaration. A callee body
 change within its declared ceiling leaves callers' host summaries unchanged.
+Checking-unit interfaces export that declared host set after containment succeeds;
+unbounded functions retain their derived rows. Non-host intrinsic facts remain
+part of unit identity for independent computation-policy checks.
 Borrowed-callable and dyn-witness coercions likewise use the target's declared set
 when present, otherwise its derived set, and independently prove containment
 in the selected interface contract. Erased contracts default to the empty set.

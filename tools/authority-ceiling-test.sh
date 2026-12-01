@@ -121,6 +121,7 @@ for module in diagnostic facts ir ir_text ir_binary reuse check; do
 done
 cp -R src/check "$work/contracts/"
 cp tests/fixtures/authority_ceiling.lkj "$work/contracts/main.lkj"
+cp tests/fixtures/unit_authority_contracts.lkj "$work/contracts/unit_authority_contracts.lkj"
 cp "$fixtures/direct.lkjir" "$work/contracts/direct.lkjir"
 cp "$fixtures/contracts.lkjir" "$work/contracts/contracts.lkjir"
 cp "$fixtures/drop_contract.lkjir" "$work/contracts/drop_contract.lkjir"
@@ -132,6 +133,11 @@ cp tests/fixtures/dyn_trait/ir/dispatch.lkjir "$work/contracts/dyn.lkjir"
 grep -Fxq 'ok authority ceiling IR and units: text/binary refusals, honest twins, authenticated imports and exact fact/verdict parity' \
     "$work/output" || fail 'core contract result'
 cat "$work/output"
+"$compiler" run main.lkj --source-dir "$work/contracts" --library-dir "$library" \
+    --grant out --entry unit_contracts --engine interpreter --no-store \
+    > "$work/output" 2> "$work/error" || fail 'unit contract identities in interpreter'
+[[ $(< "$work/output") == 42 && ! -s $work/error ]] || fail 'interpreter unit contract result'
+values=$((values + 1))
 
 # A declared ceiling is the contract charged at every call edge. Changing a
 # provider body within that contract preserves the checked caller's authority.
@@ -192,8 +198,12 @@ done
 # advertises. Both whole and independent-unit callers remain admitted.
 cp "$work/source/provider.lkj" "$work/provider.before"
 sed -i 's/let _ = out;/let _ = out.write(b"");/' "$work/source/provider.lkj"
+"$compiler" check-units units.lkj "${common[@]}" --stats \
+    > "$work/changed-check.stats" 2> "$work/error" || fail 'bounded body check-units'
+grep -Fq 'checked=1 reused=1' "$work/changed-check.stats" || fail 'bounded host edit invalidated its caller'
 "$compiler" build-units units.lkj "${common[@]}" --grant out -o "$work/changed" \
     > "$work/changed.stats" 2> "$work/error" || fail 'callee body change within declared ceiling'
+grep -Fq 'checked=1 reused=1 emitted=1' "$work/changed.stats" || fail 'bounded edit did not link the fresh provider'
 "$work/changed" > "$work/output" 2> "$work/error" || fail 'changed unit image'
 [[ $(< "$work/output") == 42 && ! -s $work/error ]] || fail 'changed unit value'
 "$compiler" build whole.lkj "${common[@]}" --grant out --index -o "$work/changed-whole" \
@@ -208,6 +218,48 @@ cmp -s "$work/caller.before" "$work/caller.after" || fail 'declared callee body 
     > "$work/query" 2> "$work/error" || fail 'changed provider authority query'
 grep -Fq 'reachable-effects="stdout_write" declared-bound="stdout_write" ownership-cleanup=included' "$work/query" \
     || fail 'provider body summary did not reflect its new actual operation'
+
+# Independent unit acceptance: reject an out-of-ceiling body before even opening
+# a missing app source. Establish the empty-ceiling baseline before the body edit.
+cp "$work/source/app.lkj" "$work/app.valid"
+cp "$work/source/provider.lkj" "$work/provider.changed"
+cp "$work/provider.before" "$work/source/provider.lkj"
+sed -i '1s/authority(stdout_write)/authority()/' "$work/source/provider.lkj"
+"$compiler" check-units units.lkj "${common[@]}" > "$work/output" 2> "$work/error" \
+    || fail 'empty-ceiling unit baseline'
+sed -i 's/let _ = out;/let _ = out.write(b"");/' "$work/source/provider.lkj"
+mv "$work/source/app.lkj" "$work/app.not-visited"
+status=0
+"$compiler" check-units units.lkj "${common[@]}" > "$work/output" 2> "$work/error" || status=$?
+[[ $status == 1 && ! -s $work/output ]] || fail 'excess provider body was admitted'
+grep -Fq 'provider.lkj:1:1: E_AUTHORITY function provider::emit exceeds declared authority: stdout_write' \
+    "$work/error" || fail 'provider refusal did not precede the absent caller'
+mv "$work/app.not-visited" "$work/source/app.lkj"
+refusals=$((refusals + 1))
+
+# Widen only the declared provider ceiling: the effect-free body still forces
+# its previously admitted narrower caller to be checked and refused.
+cp "$work/provider.before" "$work/source/provider.lkj"
+sed -i '1s/authority(stdout_write)/authority(stderr_write, stdout_write)/' "$work/source/provider.lkj"
+status=0
+"$compiler" check-units units.lkj "${common[@]}" > "$work/output" 2> "$work/error" || status=$?
+[[ $status == 1 && ! -s $work/output ]] || fail 'widened provider reused a narrower caller'
+grep -Fq 'app.lkj:1:1: E_AUTHORITY function app::bounded exceeds declared authority: stderr_write' \
+    "$work/error" || fail 'widened contract did not reach the caller'
+refusals=$((refusals + 1))
+cp "$work/provider.changed" "$work/source/provider.lkj"
+
+# Both source engines observe the baseline and edited bodies; the native unit
+# image above separately proves that a reused caller links the new implementation.
+for phase in before changed; do
+    cp "$work/provider.$phase" "$work/source/provider.lkj"
+    for engine in native interpreter; do
+        "$compiler" run whole.lkj "${common[@]}" --grant out --engine "$engine" \
+            > "$work/output" 2> "$work/error" || fail "$phase/$engine bounded unit source"
+        [[ $(< "$work/output") == 42 && ! -s $work/error ]] || fail "$phase/$engine bounded unit value"
+        values=$((values + 1))
+    done
+done
 
 # Even an effect-free provider charges its declared envelope. A caller with an
 # empty ceiling must refuse in both routes; the prior published image stays intact.
@@ -245,6 +297,53 @@ for route in whole units; do
     grep -Fq 'provider.lkj:3:1: E_AUTHORITY ' "$work/error" || fail "$route imported generic attribute location"
     grep -Eq 'function .*release<.*> exceeds declared authority: file_close' "$work/error" || fail "$route imported generic instance"
     refusals=$((refusals + 1))
+done
+
+# Nongeneric trait declarations and raw implementation linkage both carry
+# explicit bounds; changing the method body preserves both exported contracts.
+mkdir "$work/methods" "$work/method-store"
+cp "$work/source/units.lkj" "$work/methods/units.lkj"
+cat > "$work/methods/provider.lkj" <<'SOURCE'
+pub trait Action {
+    #[authority(stdout_write)]
+    fn emit(&self, out: &mut Stdout) -> i64;
+}
+pub struct Handler {}
+impl Action for Handler {
+    #[authority(stdout_write)]
+    fn emit(&self, out: &mut Stdout) -> i64 { let _ = out; 42i64 }
+}
+SOURCE
+cat > "$work/methods/app.lkj" <<'SOURCE'
+use crate::provider::Action;
+#[authority(stdout_write)]
+pub fn main(mut out: Stdout) { let value = crate::provider::Handler {}.emit(&mut out); out.write(format!("{value}\n").as_bytes()); }
+SOURCE
+cat > "$work/methods/whole.lkj" <<'SOURCE'
+mod provider;
+mod app;
+pub fn main(out: Stdout) { app::main(out); }
+SOURCE
+method_common=(--source-dir "$work/methods" --library-dir "$library" --store "$work/method-store" --store-key "$work/key")
+for phase in before changed; do
+    if [[ $phase == changed ]]; then
+        sed -i 's/let _ = out;/let _ = out.write(b"");/' "$work/methods/provider.lkj"
+    fi
+    "$compiler" check-units units.lkj "${method_common[@]}" --stats \
+        > "$work/method-$phase.stats" 2> "$work/error" || fail "$phase trait-unit check"
+    if [[ $phase == before ]]; then expected='checked=2 reused=0'; else expected='checked=1 reused=1'; fi
+    grep -Fq "$expected" "$work/method-$phase.stats" || fail "$phase trait-unit reuse"
+    "$compiler" build-units units.lkj "${method_common[@]}" --grant out -o "$work/method-$phase" \
+        > "$work/output" 2> "$work/error" || fail "$phase trait-unit link"
+    "$work/method-$phase" > "$work/output" 2> "$work/error" || fail "$phase trait-unit execution"
+    [[ $(< "$work/output") == 42 && ! -s $work/error ]] || fail "$phase trait-unit value"
+    values=$((values + 1))
+    for engine in native interpreter; do
+        "$compiler" run whole.lkj "${method_common[@]}" --grant out --engine "$engine" \
+            > "$work/output" 2> "$work/error" || fail "$phase/$engine trait-unit source"
+        [[ $(< "$work/output") == 42 && ! -s $work/error ]] || fail "$phase/$engine trait-unit value"
+        values=$((values + 1))
+    done
 done
 
 # Applying an ordinary body edit to an unbounded callee cannot publish a source
