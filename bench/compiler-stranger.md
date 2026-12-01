@@ -437,3 +437,71 @@ recorded first edit invocation in the initial evidence is help or usage discover
 not candidate acceptance. The drained seventh files arm had a successful finish
 timestamp, so its measurement did not acquire idle pause time. Later adapters
 record their loaded script hash on every tool result.
+
+## Behavioral scoring of first submissions (partial)
+
+The archived first submissions can be evaluated against the observed behavior
+requested by each frozen case, independently of both the archived checker
+result and canonical-target comparison. The scoring command is:
+
+~~~sh
+bench/compiler-stranger-score.sh /path/to/new/output \
+    Discovery=/path/to/discovery-shard Cross-layer=/path/to/cross-layer-shard
+~~~
+
+It automatically reads the tracked baseline archive. Additional archived
+cohorts are supplied as LABEL=DIRECTORY arguments; repeat a label for disjoint
+shards. Each input must contain the original trial directories, state.json
+and, when available, gate-01-files.json. The runner reconstructs the historical
+parent src/library tree, overlays the first submitted file map and builds
+with the historical stored seed. Fixtures execute the resulting compiler or
+test its source API in an isolated test root. The historical target and parent
+are separate controls. Only a target pass and parent failure qualify a case
+for behavioral scoring. Neither a failed build nor a missing submission
+counts as an executed behavioral failure. Equal candidate maps are deduplicated
+within the same case, and an empty map reuses the observed parent result.
+
+This partial run qualifies cases 1, 2, 3, 5, 7, 8, 9, 10, 13, 14, 15, 16, 18 and
+19. It has not qualified cases 4 (decoded work), 6 (ready I/O deadlines),
+11 (intrinsic inventory API), 12 (annotation renderer), 17 (native rotate
+selection) or 20 (declaration-only catalog API). Cases 8 and 9 also have
+surviving partial-repair mutants; the other fixtures establish only the
+particular obligations exercised. Case 18's partial repair did not terminate,
+and case 19's partial-revert candidate failed to build. Case 2 has no
+separate partial-repair mutant. Do not interpret this partial suite as
+proof of complete implementations or as a replacement for repository gates.
+
+In the table, each cell is **behavior / checker / canonical target**.
+P = pass, F = observed fail, U = behavior unavailable (including unqualified
+cases or failed build), N = no archived first submission, - = original gate
+did not record that outcome, and — = case outside the recorded arm. Totals
+are counts of passes in each column, with the number of recorded trials in
+parentheses. Payload bytes include the entire recorded trial, including
+unsuccessful attempts. The archived rerun shards are different populations;
+their totals are not matched twenty-case comparisons.
+
+| Case | Luna-files | Luna-commands | Astra-files | Astra-commands | Outline-original | Outline | Insertion-1 | Insertion-2 | Transport-before | Transport-after-1 | Transport-after-2 | Luna-9d896b | Discovery | Cross-layer |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 01 | P/P/F | N/-/- | P/P/F | P/P/P | — | — | — | — | — | — | — | N/-/- | P/P/P | P/P/P |
+| 02 | P/P/F | N/-/- | P/P/F | P/P/F | — | — | — | — | — | — | — | N/-/- | — | — |
+| 03 | N/-/- | N/-/- | P/P/F | P/P/F | — | — | — | — | — | — | — | N/-/- | — | N/-/- |
+| 04 | U/F/- | N/-/- | U/P/F | U/P/F | — | — | — | — | — | — | — | U/P/F | — | — |
+| 05 | F/P/F | N/-/- | P/P/F | P/P/F | — | — | — | — | — | — | — | N/-/- | F/P/F | F/P/F |
+| 06 | U/P/F | N/-/- | U/P/F | U/P/F | N/-/- | N/-/- | U/P/F | U/P/F | — | — | — | U/P/F | — | — |
+| 07 | F/P/F | N/-/- | P/P/F | F/P/F | N/-/- | F/P/F | N/-/- | F/P/F | F/P/F | F/P/F | F/P/F | F/P/F | — | — |
+| 08 | U/-/- | N/-/- | F/P/F | F/P/F | — | — | — | — | — | — | — | N/-/- | N/-/- | N/-/- |
+| 09 | F/P/F | N/-/- | F/P/F | F/P/F | — | — | — | — | — | — | — | N/-/- | F/P/F | N/-/- |
+| 10 | F/P/F | N/-/- | P/P/F | P/P/F | — | — | — | — | — | — | — | N/-/- | N/-/- | N/-/- |
+| 11 | U/P/F | N/-/- | U/P/F | N/-/- | — | — | — | — | — | — | — | N/-/- | U/P/F | N/-/- |
+| 12 | U/P/F | N/-/- | U/P/P | U/P/P | — | — | — | — | — | — | — | U/P/F | — | — |
+| 13 | N/-/- | N/-/- | U/F/- | N/-/- | — | — | — | — | — | — | — | N/-/- | — | N/-/- |
+| 14 | F/P/F | N/-/- | P/P/F | P/P/F | — | — | — | — | — | — | — | N/-/- | N/-/- | N/-/- |
+| 15 | F/-/- | N/-/- | F/P/F | P/P/F | — | — | — | — | — | — | — | N/-/- | — | N/-/- |
+| 16 | F/P/F | N/-/- | F/P/F | N/-/- | — | — | — | — | — | — | — | F/P/F | F/P/F | F/P/F |
+| 17 | U/P/F | U/P/F | U/P/F | N/-/- | — | — | — | — | — | — | — | N/-/- | N/-/- | N/-/- |
+| 18 | N/-/- | N/-/- | P/P/F | F/P/F | — | — | — | — | — | — | — | N/-/- | N/-/- | N/-/- |
+| 19 | F/P/F | N/-/- | U/F/- | N/-/- | N/-/- | F/-/- | F/P/F | N/-/- | N/-/- | N/-/- | F/P/F | F/P/F | — | N/-/- |
+| 20 | N/-/- | N/-/- | U/F/- | N/-/- | — | — | — | — | — | — | — | U/P/F | — | — |
+| **Passes / trials** | 2/13/0 (20) | 0/1/0 (20) | 8/17/1 (20) | 7/14/2 (20) | 0/0/0 (3) | 0/1/0 (3) | 0/2/0 (3) | 0/2/0 (3) | 0/1/0 (2) | 0/1/0 (2) | 0/2/0 (2) | 0/7/0 (20) | 1/5/1 (10) | 1/3/1 (14) |
+| Behavior scored | 10/20 | 0/20 | 12/20 | 11/20 | 0/3 | 2/3 | 1/3 | 1/3 | 1/2 | 1/2 | 2/2 | 3/20 | 4/10 | 3/14 |
+| Payload bytes / behavior pass | 3699592 / 2 | 954192 / 0 | 2834306 / 8 | 2188516 / 7 | 0 / 0 | 229904 / 0 | 223573 / 0 | 142804 / 0 | 197914 / 0 | 88962 / 0 | 149478 / 0 | 1441510 / 0 | 961838 / 1 | 1805905 / 1 |
