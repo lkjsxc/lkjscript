@@ -317,7 +317,7 @@ fn display_path(
 fn admit(
     world: &mut World, unit: &Definition, plan: &mut crate::units::plan_disk::Plan, root: &str, manifest: &str,
     expected: &[Dependency], source_names: &[String], source_identity: &str, records: &mut Records,
-    options: &Options, stats: &mut Stats, memo: &mut Memo, review_selected: bool,
+    options: &Options, stats: &mut Stats, memo: &mut Memo, review_selected: bool, body_selected: bool,
 ) -> Result<(CheckedUnit, Record, Option<review::Evidence>, review::Claim), String> {
     let mut interfaces = Vec::new();
     let mut projections = Vec::new();
@@ -385,6 +385,10 @@ fn admit(
     let methods = crate::units::method_roots(&unit.name, &source);
     let mut program = elaborate::lower_unit_definitions(definitions, &methods)
         .map_err(|problems: Vec<ast::Diagnostic>| -> String { ir_failure(manifest, problems) })?;
+    // The same origin projection is used by whole-program review. Keep it
+    // separate from manifest-specific linker names, and authenticate it
+    // only after the unit's ordinary independent checker admits its IR.
+    let labels = crate::meaning::certificate_names::OriginLabels::capture(&program);
     let instances = crate::units::normalize(&source, &mut program)?;
     let projected = crate::units::project(&unit.name, &source, &files, &instances)?;
     // Ordinary unit builds prepare disposable review evidence as well. A
@@ -438,6 +442,11 @@ fn admit(
         }
     };
     stats.mark("unit_check")?;
+    let origins = match crate::meaning::certificate_names::origin_names(unit.program(), labels) {
+        Ok(names) => Some(names),
+        Err(error) if body_selected => return Err(error),
+        Err(_) => None,
+    };
     let review_evidence = match review_source {
         Some(source) => match review::Evidence::derive(&unit, source) {
             Ok(value) => Some(value), Err(error) if review_selected => return Err(error), Err(_) => None,
@@ -457,7 +466,7 @@ fn admit(
     let body_claim = {
         let store = memo.store.as_mut().unwrap();
         let key = Interface::store_key(&record.name, &record.input, &record.dependencies);
-        let body_claim = review::publish_body(store, &record, &unit);
+        let body_claim = review::publish_body(store, &record, &unit, origins);
         store.put(PROJECTIONS, &record.projection, &projection_bytes);
         store.put(crate::check::units::STORE_NAMESPACE, &key, &unit.interface().encode());
         if let Some(evidence) = &review_evidence { store.put(review::NAMESPACE, &key, &evidence.encode(unit.interface())); }
@@ -617,7 +626,7 @@ fn run_selected(world: &mut World, options: &Options, stats: &mut Stats, memo: &
                 reused += 1usize; record
             }
             None => {
-                let (unit, record, evidence, body) = admit(world, &definition, &mut plan, &root, &manifest_path, &expected, &source_names, &source_identity, &mut records, options, stats, memo, review.is_some())?;
+                let (unit, record, evidence, body) = admit(world, &definition, &mut plan, &root, &manifest_path, &expected, &source_names, &source_identity, &mut records, options, stats, memo, review.is_some(), bodies.is_some())?;
                 checked += 1usize;
                 record_review(review, unit.interface(), evidence)?;
                 if let Some(rows) = bodies { rows.insert(record.name.clone(), body); }

@@ -782,20 +782,20 @@ or structural type names; generated builtin and callable instances use
 these same keys. A closure type identifies its uniquely checked constructing
 instance and declaration-relative site, not its root-wide declaration or
 type-arena ordinal. Its wrappers retain their distinct callable roles.
-Non-free declarations use qualified names and concrete owner applications.
-If that projection is ambiguous in either input, both sides retain the
-exact source owner discriminators; unresolved canonical collisions, invalid
-type references, cyclic keys and ambiguous construction sites refuse.
-These are independently derived checked-label correspondence keys, not
-proof of authored declaration identity. Raw IR does not carry the trait
-declaration path for every implementation; colliding owner groups can
-still show conservative additions/removals when source owner ordinals move.
+Non-free declarations carry the resolved definition path, including trait
+or implementation owner, at the common instance origin boundary. Family
+substitution keys carry the resolved owner as well. The review projection
+resolves concrete type arguments and ignores exact source owner ordinals.
+For admitted raw labels without that evidence, ambiguous groups retain
+exact owner discriminators on both sides. Unresolved canonical collisions,
+invalid type references, cyclic keys and ambiguous construction sites refuse.
+These are checked-label correspondence keys, not proof of authored visibility.
 If instance keys differ but the whole checked meaning projection is equal,
 `correspondence=equal-whole-projection` pairs instances by proved ordinal
 correspondence. Otherwise distinct canonical keys are added/removed.
 Diagnostic locations and local labels are excluded from instance equality.
-The exact checked IR identities, checked admission, and unit reuse are
-unchanged. The human form lists nonzero change categories and source-level
+Exact checked IR identities still bind exact input bytes; review names do not
+grant admission or change the unit linker binding grammar. The human form lists nonzero change categories and source-level
 type arguments; metadata follows the rows. JSON retains all counts and
 the full canonical keys.
 
@@ -848,8 +848,8 @@ source/library selectors as needed. This selects only the two manifests;
 it cannot be combined with the whole-program optional manifest selectors.
 Counts and change identities cover unit-local instance occurrences, including
 separate instantiations in consuming units; imported signature-only instances
-are compared in their defining units. Unit labels retain resolved declaration
-owners and may differ from whole-program canonical labels. JSON digests identify
+are compared in their defining units. Both routes use the same canonical instance identity; the authenticated
+unit body receipt retains it separately from exact linkage names. JSON digests identify
 the admitted unit receipt set, not a whole-program IR.
 
 Unit admission seals disposable review-only body receipts under the current

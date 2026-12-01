@@ -1329,12 +1329,13 @@ impl Compiler<'_> {
         let mut name = qualified(&source.module, &source.name);
         let owner = self.source.function_owner(a::FunctionId { index });
         if owner != a::FunctionOwner::Free {
+            name = crate::names::with_origin(&name, &semantic::function_origin(self.source, index));
             name.push_str(&format!("$f{index}"));
         }
         if !sub.is_empty() {
             name.push('<');
             for (key, value) in &sub {
-                name.push_str(key);
+                name.push_str(&semantic::family_origin(self.source, key));
                 name.push('=');
                 name.push_str(&format!("t{value}"));
                 name.push(';');

@@ -3,7 +3,7 @@
 //! trap text, authority kinds, ownership contracts, type graphs or call edges.
 use crate::{ir, ir_binary, semantic, sha256};
 use std::collections::BTreeSet;
-mod certificate_names;
+pub(crate) mod certificate_names;
 
 fn erase_spec_locations(function: &mut ir::Function) {
     for index in 0usize..function.requires.len() { function.requires[index].erase_location(); }
@@ -718,13 +718,13 @@ pub(crate) mod verified {
     // the unit driver. Imported placeholder bodies are never compared as local
     // instances. Their authenticated signatures and effects still enter the
     // local type, call and authority facts.
-    pub(crate) fn unit_certificate(old: Option<(&ir::Program, &[bool], &[Vec<String>])>,
-        new: Option<(&ir::Program, &[bool], &[Vec<String>])>, policy: bool, refactor: bool) -> Result<Certificate, String> {
+    pub(crate) fn unit_certificate(old: Option<(&ir::Program, &[bool], &[Vec<String>], &super::certificate_names::Names)>,
+        new: Option<(&ir::Program, &[bool], &[Vec<String>], &super::certificate_names::Names)>, policy: bool, refactor: bool) -> Result<Certificate, String> {
         let mut display = BTreeMap::new();
         let mut renamed = Vec::new();
-        if let (Some((a, a_local, _)), Some((b, b_local, _))) = (old, new) {
+        if let (Some((a, a_local, _, a_names)), Some((b, b_local, _, _))) = (old, new) {
             if a_local == b_local && ir_binary::write(&super::projection(a)) == ir_binary::write(&super::projection(b)) {
-                for function in &a.functions { renamed.push(format!("ir:{}", function.name)); }
+                renamed = a_names.functions.clone();
             }
         }
         let empty: Vec<String> = Vec::new();
@@ -753,11 +753,11 @@ pub(crate) mod verified {
         let witnesses = crate::check::refactor_equivalence::Witnesses { functions: BTreeMap::new(), helpers: BTreeSet::new() };
         let refused = if policy { refusals(&facts, &before, &after, refactor, &witnesses) } else { String::new() };
         Ok(Certificate { refused, witnesses, facts, parent, candidate, identical: parent - modified - removed,
-            modified, added, removed, correspondence: "checked-unit-normalized-instance".to_string(), display })
+            modified, added, removed, correspondence: "checked-canonical-instance".to_string(), display })
     }
-    fn unit_facts(input: Option<(&ir::Program, &[bool], &[Vec<String>])>, renamed: &[String], policy: bool,
+    fn unit_facts(input: Option<(&ir::Program, &[bool], &[Vec<String>], &super::certificate_names::Names)>, renamed: &[String], policy: bool,
         display: &mut BTreeMap<String, String>) -> Result<CertificateFacts, String> {
-        let Some((program, local, operations)) = input else {
+        let Some((program, local, operations, origins)) = input else {
             return Ok(CertificateFacts { instances: BTreeMap::new(), authority: BTreeMap::new(),
                 ceilings: BTreeMap::new(), requires: BTreeMap::new(), ensures: BTreeMap::new(),
                 guard_clauses: BTreeMap::new(), signatures: BTreeMap::new(), layouts: BTreeMap::new(),
@@ -766,16 +766,16 @@ pub(crate) mod verified {
         let mut ids = Vec::new();
         let mut names = Vec::new();
         let mut unique: BTreeSet<String> = BTreeSet::new();
-        for (index, function) in program.functions.iter().enumerate() {
-            let id = if renamed.is_empty() { format!("ir:{}", function.name) } else { renamed[index].clone() };
+        for index in 0usize..program.functions.len() {
+            let id = if renamed.is_empty() { origins.functions[index].clone() } else { renamed[index].clone() };
             if !unique.insert(id.clone()) { return Err("E_CERTIFICATE_IDENTITY duplicate normalized unit instance".to_string()); }
-            display.insert(id.clone(), function.name.clone());
+            display.insert(id.clone(), origins.display[index].clone());
             ids.push(id);
         }
         unique.clear();
-        for ty in &program.types {
-            if !unique.insert(ty.name.clone()) { return Err("E_CERTIFICATE_IDENTITY duplicate normalized unit type".to_string()); }
-            names.push(ty.name.clone());
+        for name in &origins.types {
+            if !unique.insert(name.clone()) { return Err("E_CERTIFICATE_IDENTITY duplicate canonical unit type".to_string()); }
+            names.push(name.clone());
         }
         let mut layouts = Vec::new();
         for layout in crate::check::units::review_layouts(program).map_err(|problem| -> String { problem.message })? {

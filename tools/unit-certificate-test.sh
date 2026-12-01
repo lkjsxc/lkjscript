@@ -52,26 +52,6 @@ whole() {
         --against-source-dir "$work/$parent" --library-dir "$library" --against-library-dir "$library" \
         --no-store "$@"
 }
-# Unit labels preserve source-resolved impl/trait owners. The whole-program
-# label projection does not yet carry them. This fixture-only bijection uses
-# explicit declaration families, not name-suffix or cardinality matching.
-map_document_guard() {
-    awk '
-    {
-        sub(/^ir:\$trait-authority:components::Component::lay_out:<components::(Checklist|Heading|Paragraph) as components::Component>::lay_out</,"ir:$trait-authority:components::lay_out<")
-        sub(/^ir:<components::(Checklist|Heading|Paragraph) as components::Component>::lay_out</,"ir:components::lay_out<")
-        sub(/^ir:components::Document::/,"ir:components::")
-        sub(/^ir:std::arena::Arena<T, Kind>::/,"ir:std::arena::")
-        sub(/^ir:std::prelude::Option<T>::/,"ir:std::prelude::")
-        gsub(/\$family::implementation:[0-9]+=/,"$family::implementation=")
-        depth=0; out=""
-        for(i=1;i<=length($0);i++){
-            c=substr($0,i,1); if(c=="<")depth++; if(c==">")depth--
-            if(c==","&&depth==1)c=";"; out=out c
-        }
-        print out
-    }'
-}
 for variant in s-body s-interface s-generic s-guard d-widen d-guard; do
     parent=${variant:0:1}-parent
     start=$(date +%s%N)
@@ -88,13 +68,7 @@ for variant in s-body s-interface s-generic s-guard d-widen d-guard; do
             and .counts.candidate_instances == (.counts.identical + .counts.modified + .counts.added)' "$work/$variant.$mode.json" >/dev/null
         jq -r '.changes[]|select(.kind=="instance")|.identity' "$work/$variant.$mode.json" | sort -u >"$work/$variant.$mode.ids"
     done
-    if [[ $variant == d-guard ]]; then
-        map_document_guard <"$work/$variant.unit.ids" | sort >"$work/$variant.mapped.ids"
-        test "$(wc -l <"$work/$variant.mapped.ids")" -eq "$(sort -u "$work/$variant.mapped.ids" | wc -l)"
-        diff -u "$work/$variant.whole.ids" "$work/$variant.mapped.ids"
-    else
-        diff -u "$work/$variant.whole.ids" "$work/$variant.unit.ids"
-    fi
+    diff -u "$work/$variant.whole.ids" "$work/$variant.unit.ids"
     test -s "$work/$variant.whole.ids"
     printf '%s changed=%s unit_seconds=%s whole_seconds=%s\n' "$variant" "$(wc -l <"$work/$variant.whole.ids")" "$(cat "$work/$variant.unit.time")" "$(cat "$work/$variant.whole.time")"
 done

@@ -49,6 +49,7 @@ impl Compiler<'_> {
         // Raw source instances retain their original IDs for checkpoint replay.
         // This name is deterministic in that same source/type instance namespace;
         // no second mutable cache can survive a refused edit transaction.
+        let method = crate::names::with_origin(&format!("{method}"), &super::semantic::function_origin(self.source, method));
         let name = format!("$trait-authority:{method}:{}", self.functions[target].name);
         for (index, function) in self.functions.iter().enumerate() {
             if function.name == name { return Ok(index); }

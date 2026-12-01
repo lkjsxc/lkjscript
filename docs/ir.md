@@ -54,6 +54,11 @@ Types and functions are indexed from zero in declaration order. A function's
 locals are indexed from zero; its first `params` locals are parameters.
 Names identify diagnostics and selection of entry functions and grant parameters.
 Type names do not grant authority or change a type's shape. Function names must be unique.
+Source-produced member labels retain an encoded resolved owner path alongside
+the exact source ordinal; family substitution labels retain the resolved family
+owner. The checked certificate projects these labels and checked type arguments
+to review identity. Neither the label nor its origin metadata grants admission,
+visibility, or authority; unit linkage keeps its separate exact binding grammar.
 
 Outside quoted words, whitespace separates tokens and `#` starts a comment.
 Quoted words use JSON-style string escapes. Instructions begin with

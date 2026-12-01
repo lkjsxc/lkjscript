@@ -240,6 +240,33 @@ done
 jq -e '.correspondence=="checked-canonical-instance" and .exact_parent!=.exact_candidate
     and .counts.omitted==0 and .counts.modified==0 and .counts.removed==0 and .counts.added==1
     and [.changes[]|select(.kind=="instance")|.identity]==["ir:unrelated"]' "$work/stable.json" >/dev/null
+# Two distinct resolved trait owners with the same receiver and member
+# spelling must never be disambiguated by source arena order.
+for variant in owner-parent owner-candidate; do mkdir "$work/$variant"; done
+cat > "$work/owner-parent/main.lkj" <<'SOURCE'
+struct Payload { value: i64 }
+trait First { fn read(&self) -> i64; }
+trait Second { fn read(&self) -> i64; }
+impl First for Payload { fn read(&self) -> i64 { self.value } }
+impl Second for Payload { fn read(&self) -> i64 { self.value + 1 } }
+fn main() {
+    let value = Payload { value: 4 };
+    assert_eq!(<Payload as First>::read(&value), 4);
+    assert_eq!(<Payload as Second>::read(&value), 5);
+}
+SOURCE
+{ printf 'struct Unrelated {}\nfn unrelated() {}\n'; cat "$work/owner-parent/main.lkj"; } > "$work/owner-candidate/main.lkj"
+"$compiler" certificate main.lkj --against main.lkj --source-dir "$work/owner-candidate" \
+    --against-source-dir "$work/owner-parent" --library-dir "$library" --against-library-dir "$library" \
+    --no-store --limit 100000 --format json >"$work/owner-stable.json"
+jq -e '.counts.modified==0 and .counts.removed==0 and .counts.added==1
+    and [.changes[]|select(.kind=="instance")|.identity]==["ir:unrelated"]' "$work/owner-stable.json" >/dev/null
+sed -i 's/self.value + 1/self.value + 2/; s/), 5/), 6/' "$work/owner-candidate/main.lkj"
+"$compiler" certificate main.lkj --against main.lkj --source-dir "$work/owner-candidate" \
+    --against-source-dir "$work/owner-parent" --library-dir "$library" --against-library-dir "$library" \
+    --no-store --limit 100000 --format json >"$work/owner-changed.json"
+jq -e '[.changes[]|select(.kind=="instance")|.identity] as $ids
+    | ($ids|any(startswith("ir:<Payload as Second>::read"))) and ($ids|all(startswith("ir:<Payload as First>::read")|not))' "$work/owner-changed.json" >/dev/null
 # Exact checked inputs may contain arbitrary labels; a canonical collision
 # must be refused rather than silently overwriting a reviewed instance.
 cat > "$work/stable-collision.lkjir" <<'IR'

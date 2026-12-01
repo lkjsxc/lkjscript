@@ -595,7 +595,7 @@ fn ir_source(program: &a::Program, catalog: &Catalog, free: &BTreeMap<String, St
         Some(at) => {
             let index = numeric(&base[at + 2usize..])?;
             let function = program.functions.get(index)?;
-            if names::qualified(&function.module, &function.name).as_str() != &base[..at] { return None; }
+            if names::qualified(&function.module, &function.name).as_str() != names::without_origin(&base[..at]) { return None; }
             catalog.function_ids[index].clone()
         }
         None => free.get(&base.to_string())?.clone(),
@@ -607,7 +607,7 @@ fn ir_trait_adapter(program: &a::Program, catalog: &Catalog, free: &BTreeMap<Str
     if !name.starts_with("$trait-authority:") { return None; }
     let adapter = &name[17usize..];
     let at = adapter.find(':')?;
-    let method = numeric(&adapter[..at])?;
+    let method = numeric(names::without_origin(&adapter[..at]))?;
     if method >= program.functions.len()
         || !matches!(program.function_owner(a::FunctionId { index: method }), a::FunctionOwner::Trait(_)) { return None; }
     let (target, arguments) = ir_source(program, catalog, free, &adapter[at + 1usize..])?;
@@ -729,7 +729,7 @@ fn instance_arguments(program: &ir::Program, raw: &str) -> String {
         let Some(ty) = numeric(&pair[at + 2usize..]) else { return raw.to_string(); };
         if ty >= program.types.len() { return raw.to_string(); }
         if !first { result.push_str(","); } first = false;
-        result.push_str(&pair[..at]); result.push('=');
+        result.push_str(&names::binding_family(&pair[..at])); result.push('=');
         result.push_str(&ir_identity_type_name(program, ty));
     }
     result.push('>'); result

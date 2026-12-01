@@ -80,6 +80,58 @@ pub fn declaration_path(value: &str) -> String {
     else if value == "std" || value.starts_with("std::") { format!("crate::{value}") }
     else { value.to_string() }
 }
+// The resolved declaration owner is independent of source/function arena
+// positions. Both lowering routes use this definition at instantiation.
+pub(crate) fn implementation_origin(program: &a::Program, index: usize) -> String {
+    let value = &program.impls[index];
+    let target = identity_type_name(program, value.target);
+    match value.trait_ty {
+        Some(ty) => format!("<{target} as {}>", identity_type_name(program, ty)),
+        None => target,
+    }
+}
+pub(crate) fn trait_origin(program: &a::Program, index: usize) -> String {
+    let value = &program.traits[index];
+    declaration_path(&crate::names::qualified(&value.module, &value.name))
+}
+pub(crate) fn function_origin(program: &a::Program, index: usize) -> String {
+    let function = &program.functions[index];
+    match program.function_owner(a::FunctionId { index }) {
+        a::FunctionOwner::Free => declaration_path(&crate::names::qualified(&function.module, &function.name)),
+        a::FunctionOwner::Trait(owner) => format!("{}::{}", trait_origin(program, owner.index), function.name),
+        a::FunctionOwner::Implementation(owner) => format!("{}::{}", implementation_origin(program, owner.index), function.name),
+    }
+}
+pub(crate) fn family_origin(program: &a::Program, key: &str) -> String {
+    for which in 0usize..4usize {
+        let prefix = match which {
+            0usize => "$family::implementation:",
+            1usize => "$family::trait:",
+            2usize => "$family::self-lookup:",
+            _ => "$family::bound:",
+        };
+        if !key.starts_with(prefix) { continue; }
+        let rest = &key[prefix.len()..];
+        let (before, number, after) = if prefix == "$family::bound:" {
+            let Some(last) = rest.rfind(':') else { return key.to_string(); };
+            let Some(owner) = rest[..last].rfind(':') else { return key.to_string(); };
+            (&rest[..owner + 1usize], &rest[owner + 1usize..last], &rest[last..])
+        } else if prefix == "$family::self-lookup:" {
+            let Some(at) = rest.find(':') else { return key.to_string(); };
+            ("", &rest[..at], &rest[at..])
+        } else { ("", rest, "") };
+        let Ok(index) = number.parse::<usize>() else { return key.to_string(); };
+        let origin = if prefix == "$family::implementation:" {
+            if index >= program.impls.len() { return key.to_string(); }
+            implementation_origin(program, index)
+        } else {
+            if index >= program.traits.len() { return key.to_string(); }
+            trait_origin(program, index)
+        };
+        return format!("{prefix}{before}{}{after}", crate::names::with_origin(number, &origin));
+    }
+    key.to_string()
+}
 pub fn source_type_name(program: &a::Program, ty: usize) -> String {
     type_name_form(program, ty, false)
 }
