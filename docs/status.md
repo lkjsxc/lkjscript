@@ -13,11 +13,10 @@
   [Borrowed objects](language.md#borrowed-trait-objects),
   [owned objects](language.md#owned-trait-objects),
   [document revision](../examples/README.md#document-revision)
-- Checking units stream schedules, selected inputs, bindings and diagnostic
-  tables through authenticated scratch. The fixed-frontier
-  comparison bounds most resident metadata and leaves a cold wall-time tradeoff.
-  [Unit contracts](units.md),
-  [Unit-scale measurements](../bench/unit-scale.md#at-fixed-checking-frontier)
+- Checking units stream authenticated schedules, bindings and diagnostic tables.
+  A document method edit rechecks `revision` and reuses `app`. The compiler
+  method edit rechecks one IR body and elaborates all 6,498 definitions.
+  [Unit contracts](units.md), [warm re-check](../bench/compiler-warm-check.md), [unit scale](../bench/unit-scale.md#at-fixed-checking-frontier)
 - Checked edits include authored call replacement, and file outlines resolve
   directly to checked declaration identities. The twenty-case
   stranger baselines produced 51 submissions across 49 distinct gate inputs.
@@ -37,8 +36,8 @@
 
 - Finish the historical stranger gates and the frozen-help repeats in separate
   four-worker windows. Prioritize completed changes through commands.
-- Repeat fixed-frontier unit timings, including cold/warm latency, memory and
-  invalidated units. Keep package principals through imported generic
+- Trial frontend checkpoint resume for same-shape nongeneric methods. Repeat
+  fixed-frontier unit timings. Keep package principals through imported generic
   instantiation and package-wide authority as compiler handoffs.
 - At integration, remeasure the 254 prior Ref observations with borrowed dyn and
   checked cells together. Measure the opaque HTTPS capture and enum glob demand

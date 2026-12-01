@@ -160,6 +160,23 @@ Projection source positions remain exact for retained templates; changes that
 move those positions may invalidate those consumers. This is not a claim that
 every textual edit is constant time.
 
+## Measuring a warm implementation edit
+
+The warm re-check benchmark edits a single nongeneric implementation in the
+native document and in the compiler. For the document it also declares
+`revision` and `app` as explicit units.
+Changing a heading prefix preserves the revision interface. `check-units`
+checks `revision` again and reuses `app`. Widening the `Component::lay_out`
+ceiling instead is refused in `revision` before `app` is visited, because
+`revise` allows no host operations. [Reproduction protocol](../bench/compiler-warm-check.protocol.md)
+
+On ordinary `check`, the body edits preserve the queried caller authority facts
+and each edit requires one fresh independent IR body
+check. Both edits still elaborate every frontend definition. The unchanged
+compiler does resume from its existing frontend checkpoint. This supports
+testing checkpoint reuse for a changed nongeneric method with the same
+receiver and checked call contracts. [Measurements](../bench/compiler-warm-check.md)
+
 ## Native admission and memory
 
 A native object is accepted only under its authenticated checked-body,
