@@ -346,6 +346,9 @@ atomic refusal.
 
 ## One checked request
 
+After a successful dry run, repeat the same edit without `--dry-run` to check
+and publish it. Run the next check on the published source.
+
 ```sh
 lkjscript edit src/main.lkj --source-dir . --library-dir library \
   --request changes.json --store-key /private/compiler.key --dry-run

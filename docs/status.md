@@ -21,7 +21,7 @@
 - Checked edits include authored call replacement and statement insertion. File outlines resolve to checked identities.
   The twenty-case stranger baselines had 51 submissions across 49 gate inputs. Changed files/commands proposals were
   15/0 for Luna and 20/13 for Astra. Case 06's replay request shrank from 7,526 to 998 bytes. Both fresh 06 first proposals passed checking.
-  Cohort scores were 2/3 and 1/3 against 1/3 before. Fresh 07 submitted no changed proposal. The retained 07 edit still checks.
+  Insertion repeats scored 2/3 and 1/3 against 1/3 before. With request/apply guidance, cases 07/19 had 3/4 changed checker-passing first submissions against 0/2 before.
   [Checked editing](structure.md), [Stranger benchmark](../bench/compiler-stranger.md#statement-insertion-in-case-06)
 - The unchanged-source census is an integration measurement. Checked cells
   preserve 112 checked objects and 7,352 item identities. Recovery inside

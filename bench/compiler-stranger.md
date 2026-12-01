@@ -167,6 +167,38 @@ proposal passed checking and missed exact historical equality. The replication
 stopped before an edit. Both fresh cohorts fell short of the case 07
 non-regression criterion for submitted proposals.
 
+## Request and apply in cases 07 and 19
+
+In the insertion replication, case 07 used the tool's `request` field to check
+a dry run, then gated the unchanged source. In the file-outline repeat, case
+19 included both the `request` field and a literal `--request candidate.json`
+in `argv`. The adapter refused that option on the last allowed call before it
+could forward the request.
+
+The binary now explains how to pass JSON through a tool's `request` field and
+names the apply step at the start of a successful dry-run report. Replaying
+the archived case 07 draft produced the hint while preserving the original
+bytes. Repeating that edit in apply mode changed the references file, and a
+separate check of the complete root passed.
+
+One fresh baseline and two fresh repeats per case used Luna on the commands
+arm with the same adapter, case tasks, 24-call allowance and 900-second
+allowance. The baseline compiler bytes reproduced at `4902114f5`. Each count
+requires a changed snapshot and a passing complete-root checker.
+
+| Case | Before, first gate | Before, any gate | After, first gate | After, any gate |
+| --- | ---: | ---: | ---: | ---: |
+| 07 | 0/1 | 1/1 | 2/2 | 2/2 |
+| 19 | 0/1 | 0/1 | 1/2 | 1/2 |
+
+Baseline 07 submitted an unchanged first snapshot after a dry run and later
+applied and checked one changed file. Both follow-up 07 trials applied before
+their first gate. Baseline 19 exhausted its calls during discovery. One follow-up
+also stopped in discovery, and the other applied through the `request` field
+and submitted a changed first snapshot. All three changed first proposals
+differed from the exact historical target. The archived replay demonstrates
+the dry-run handoff directly. The fresh trials measure the end-to-end workflow.
+
 ## Run the fixed population
 
 Use an already built compiler. The runner freezes its exact bytes once per output

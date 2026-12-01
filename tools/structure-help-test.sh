@@ -13,6 +13,7 @@ for topic in query edit compare; do
     cmp "$fixture/$topic-help" "$fixture/late-help"
     grep -q "^lkjscript $topic SOURCE" "$fixture/$topic-help"
 done
+grep -Fxq 'put the complete JSON in request and omit --request from argv.' "$fixture/edit-help"
 "$compiler" --help > "$fixture/global-help"
 grep -q 'query --help' "$fixture/global-help"
 grep -q 'edit --help' "$fixture/global-help"
@@ -31,7 +32,17 @@ common=(main.lkj --source-dir "$fixture/source" --no-library --store "$fixture/s
 "$compiler" build "${common[@]}" --index -o "$fixture/image" > "$fixture/build"
 "$compiler" query "${common[@]}" --kind outline --id math --depth 2 > "$fixture/outline"
 grep -q '"value@math::increment"' "$fixture/outline"
+cp "$fixture/source/main.lkj" "$fixture/before"
+"$compiler" edit "${common[@]}" --request "$fixture/request" --dry-run > "$fixture/preview"
+cmp "$fixture/before" "$fixture/source/main.lkj"
+grep -Fxq 'Dry run checked the candidate. Source is unchanged.' "$fixture/preview"
+grep -Fxq 'To apply the edit, repeat the same command with the same inputs and omit --dry-run.' "$fixture/preview"
 "$compiler" edit "${common[@]}" --request "$fixture/request" > "$fixture/edit"
+grep -q 'mode=apply$' "$fixture/edit"
+if grep -Fq 'Dry run checked' "$fixture/edit"; then
+    printf '%s\n' 'apply printed dry-run guidance' >&2
+    exit 1
+fi
 for engine in native interpreter; do
     test "$("$compiler" run main.lkj --source-dir "$fixture/source" --no-library --no-store --engine "$engine")" = 6
 done
