@@ -34,7 +34,7 @@ LKJ
 printf '\001' > "$source/data.bin"
 cp "$source/leaf.lkj" "$work/leaf.base"
 stat_value() {
-    sed -n 's/^LKJSCRIPT_STATS //p' "$work/$1.err" | jq -er ".$2"
+    sed -n "s/^LKJSCRIPT_STATS .*\"$2\":\([0-9][0-9]*\)[,}].*/\1/p" "$work/$1.err"
 }
 export_pair() {
     local label=$1
