@@ -2,7 +2,7 @@
 
 ## Compiler
 
-- Scalar/length contracts: type-generic free functions, engines, units, queries.
+- Scalar/length contracts: generic functions/inherent methods, engines, units, queries.
   [Function specifications](language.md#function-specifications)
 - Authority ceilings cover functions, traits, dyn/shared callables and owned-dyn
   cleanup. Unit ceilings preserve callers after in-ceiling host edits.

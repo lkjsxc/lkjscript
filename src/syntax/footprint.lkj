@@ -218,7 +218,8 @@ impl Parser {
                 let implementation = &self.program.impls[*index];
                 let target = implementation.target;
                 let trait_impl = implementation.trait_ty.is_some();
-                match self.implementation_member(Some(target), trait_impl) {
+                let owner_specification_generics = specification_generics(&implementation.generics);
+                match self.implementation_member(Some(target), trait_impl, owner_specification_generics) {
                     Ok(Some(ImplementationMember::Method(id))) => { methods.push(id); true }
                     Ok(Some(ImplementationMember::Associated(value))) => { associated.push(value); true }
                     Ok(Some(ImplementationMember::Constant(id))) => { constants.push(id); true }

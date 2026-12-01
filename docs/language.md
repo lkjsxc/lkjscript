@@ -1660,8 +1660,8 @@ and attempts to use the physical array representation as source authority.
 
 ## Function specifications
 
-Free functions without generics or with explicit type parameters may declare
-preconditions and postconditions:
+Free functions and inherent methods without generics or with explicit type
+parameters may declare preconditions and postconditions:
 
 ```rust
 #[requires(count <= input.len())]
@@ -1700,10 +1700,15 @@ transfer to the caller. `result` cannot also be a parameter name.
 Bindings resolve only to unique named parameters, never ordinary locals, constants
 or globals. Calls, arithmetic, indexing, casts, dereferences, blocks and macros
 are outside the fragment. Invalid expressions and attachments produce a located
-`E_CONTRACT`. Traits, methods, explicit lifetime or const parameters,
-argument-position impl Trait and generated contracts are
-deferred; authored `cfg_attr` can select a contract.
-A type-generic template retains its authored clauses. Each demanded instance is
+`E_CONTRACT`. Inherent methods use the same signature slots, including `self`
+only when its resolved type has an admitted scalar or immutable-view shape.
+Neither field access nor ordinary method calls are predicate observations.
+Trait members, associated constants, explicit lifetime or const parameters
+(on the function or its impl), argument-position impl Trait and generated
+contracts are deferred; authored `cfg_attr` can select a contract.
+A type-generic template retains its authored clauses. Both impl-level and
+method-level type arguments are substituted before predicate admission. Abstract
+definition verification does not assume contract truth. Each demanded instance is
 checked against its resolved signature: for example, a scalar observation of
 `T` may admit bool, i64 or usize instances and refuse a u8 instance. Undemanded
 templates have no checked predicate graph; predicate admission waits for a use.

@@ -384,7 +384,7 @@ impl Parser {
         -> Result<ImplementationMembers, Diagnostic> {
         let mut members = ImplementationMembers::default();
         while self.token().kind != TokenKind::End {
-            if let Some(member) = self.implementation_member(constant_owner, trait_impl)? { members.push(member); }
+            if let Some(member) = self.implementation_member(constant_owner, trait_impl, true)? { members.push(member); }
         }
         Ok(members)
     }

@@ -1317,7 +1317,8 @@ impl Compiler<'_> {
             return Ok(*id);
         }
         let mut name = qualified(&source.module, &source.name);
-        if self.source.function_owner(a::FunctionId { index }) != a::FunctionOwner::Free {
+        let owner = self.source.function_owner(a::FunctionId { index });
+        if owner != a::FunctionOwner::Free {
             name.push_str(&format!("$f{index}"));
         }
         if !sub.is_empty() {
@@ -1346,7 +1347,11 @@ impl Compiler<'_> {
         // Definition verification uses rigid placeholder types and discards its IR.
         // Specification guards are not premises of that proof; admit them only
         // against the concrete signature of a demanded generic instance.
-        let (requires, ensures) = if self.contracts.is_some() && !source.generics.is_empty() {
+        let generic_owner = match owner {
+            a::FunctionOwner::Implementation(owner) => !self.source.impls[owner.index].generics.is_empty(),
+            _ => false,
+        };
+        let (requires, ensures) = if self.contracts.is_some() && (generic_owner || !source.generics.is_empty()) {
             (Vec::new(), Vec::new())
         } else { spec_contracts::lower(&source, &self.types, &locals, result)? };
         let id = self.functions.len();

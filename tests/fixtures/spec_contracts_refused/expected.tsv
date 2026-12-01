@@ -34,21 +34,20 @@ mutation.lkj|1:14|outside the specification fragment|E_CONTRACT
 loop.lkj|1:12|outside the specification fragment|E_CONTRACT
 host_method.lkj|1:17|outside the specification fragment|E_CONTRACT
 macro_expression.lkj|1:21|outside the specification fragment|E_CONTRACT
-constant.lkj|1:1|specification contracts require a free function|E_CONTRACT
-trait.lkj|1:1|specification contracts require a free function|E_CONTRACT
-trait_method.lkj|2:5|specification contracts require a free function|E_CONTRACT
-inherent_method.lkj|3:5|specification contracts require a free function|E_CONTRACT
-trait_implementation.lkj|4:5|specification contracts require a free function|E_CONTRACT
-field_attribute.lkj|2:5|specification contracts require a free function|E_CONTRACT
-variant_attribute.lkj|2:5|specification contracts require a free function|E_CONTRACT
-statement_attribute.lkj|2:5|specification contracts require a free function|E_CONTRACT
-expression_attribute.lkj|2:17|specification contracts require a free function|E_CONTRACT
-match_arm.lkj|3:9|specification contracts require a free function|E_CONTRACT
-literal_field_attribute.lkj|4:9|specification contracts require a free function|E_CONTRACT
+constant.lkj|1:1|specification contracts require a free function or inherent method|E_CONTRACT
+trait.lkj|1:1|specification contracts require a free function or inherent method|E_CONTRACT
+trait_method.lkj|2:5|specification contracts require a free function or inherent method|E_CONTRACT
+trait_implementation.lkj|4:5|specification contracts require a free function or inherent method|E_CONTRACT
+field_attribute.lkj|2:5|specification contracts require a free function or inherent method|E_CONTRACT
+variant_attribute.lkj|2:5|specification contracts require a free function or inherent method|E_CONTRACT
+statement_attribute.lkj|2:5|specification contracts require a free function or inherent method|E_CONTRACT
+expression_attribute.lkj|2:17|specification contracts require a free function or inherent method|E_CONTRACT
+match_arm.lkj|3:9|specification contracts require a free function or inherent method|E_CONTRACT
+literal_field_attribute.lkj|4:9|specification contracts require a free function or inherent method|E_CONTRACT
 inner.lkj|1:1|require outer function attributes|E_CONTRACT
-macro_definition.lkj|1:1|specification contracts require a free function|E_CONTRACT
-implicit_generic.lkj|1:1|specification contracts require nongeneric or explicitly type-generic free functions|E_CONTRACT
-lifetime_generic.lkj|1:1|specification contracts require nongeneric or explicitly type-generic free functions|E_CONTRACT
+macro_definition.lkj|1:1|specification contracts require a free function or inherent method|E_CONTRACT
+implicit_generic.lkj|1:1|specification contracts require nongeneric or explicitly type-generic functions|E_CONTRACT
+lifetime_generic.lkj|1:1|specification contracts require nongeneric or explicitly type-generic functions|E_CONTRACT
 generated_attribute.lkj|2:1|macro-generated specification contracts require hygienic signature binding|E_CONTRACT
 usize_root.lkj|1:1|clause must have type bool|E_CONTRACT
 usize_not.lkj|1:1|specification ! requires bool|E_CONTRACT
@@ -83,5 +82,15 @@ usize_other_suffix.lkj|1:17|outside the specification fragment|E_CONTRACT
 length_call.lkj|1:1|expected a specification comparison or boolean operator|E_CONTRACT
 length_unknown.lkj|1:1|unknown specification parameter missing|E_CONTRACT
 generic_instance.lkj|6:5|a specification can read only bool, i64 or usize parameters|E_CONTRACT
-generic_const.lkj|1:1|specification contracts require nongeneric or explicitly type-generic free functions|E_CONTRACT
+generic_const.lkj|1:1|specification contracts require nongeneric or explicitly type-generic functions|E_CONTRACT
 generic_result.lkj|5:5|a specification can read only a bool, i64 or usize result|E_CONTRACT
+method_abstract_body.lkj|4:5|function result type differs|E_TYPE
+method_call.lkj|3:20|outside the specification fragment|E_CONTRACT
+method_constant.lkj|3:5|specification contracts require a free function or inherent method|E_CONTRACT
+method_field.lkj|3:20|outside the specification fragment|E_CONTRACT
+method_generic_instance.lkj|8:5|a specification can read only a bool, i64 or usize result|E_CONTRACT
+method_impl_const.lkj|3:5|specification contracts require nongeneric or explicitly type-generic functions|E_CONTRACT
+method_impl_instance.lkj|8:5|a specification can read only bool, i64 or usize parameters|E_CONTRACT
+method_impl_lifetime.lkj|3:5|specification contracts require nongeneric or explicitly type-generic functions|E_CONTRACT
+method_receiver_length.lkj|3:5|specification length requires an immutable slice or str reference|E_CONTRACT
+method_receiver.lkj|3:5|a specification can read only bool, i64 or usize parameters|E_CONTRACT

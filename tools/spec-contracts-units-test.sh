@@ -376,6 +376,69 @@ assert_trap generic-require R0009 3 'precondition failed'
 sed -i 's/input.len() <= 2usize/input.len() <= 3usize/; s/result.len() == n/result.len() < n/' "$work/source/provider.lkj"
 assert_trap generic-ensure R0010 4 'postcondition failed'
 
+# Authenticated method templates retain both impl-level and method-level
+# substitutions. A guard reads the signature slot following the receiver.
+cat > "$work/source/provider.lkj" <<'SOURCE'
+pub struct Gate<T>(pub T);
+impl<T> Gate<T> {
+    #[requires(n <= input.len())]
+    #[ensures(result == n)]
+    pub fn count(&self, input: &[T], n: usize) -> usize { input[..n].len() }
+
+    #[requires(value == value)]
+    #[ensures(result == value)]
+    pub fn identity<U>(&self, value: U) -> U { value }
+}
+SOURCE
+cat > "$work/source/app.lkj" <<'SOURCE'
+use crate::provider::Gate;
+pub fn main(mut out: Stdout) {
+    let bytes = [1u8, 2u8, 3u8];
+    let units = [(), (), ()];
+    let a = Gate(0u8).count(&bytes, 2usize);
+    let b = Gate(()).count(&units, 3usize);
+    let c = Gate(()).identity::<i64>(42i64);
+    let _ = out.write(format!("{}:{}:{}\n", a, b, c).as_bytes());
+}
+SOURCE
+for phase in method-cold method-warm; do
+    unit_build "$phase"
+    image_value "$work/$phase" '2:3:42'
+done
+grep -Fq 'checked=2 reused=0' "$work/method-cold.stats" || fail 'method cold admission'
+grep -Fq 'checked=0 reused=2 emitted=0' "$work/method-warm.stats" || fail 'method warm reuse'
+cmp -s "$work/method-cold" "$work/method-warm" || fail 'method warm image differs'
+source_values method-cold '2:3:42'
+index_source
+length_query 'provider::Gate<T>::count'
+grep -E 'fact=contract[[:space:]]' "$work/query" > "$work/method-contracts"
+[[ $(grep -c '= arg1.len();' "$work/method-contracts") == 2 ]] || fail 'method length did not skip receiver slot'
+[[ $(grep -c '= arg2;' "$work/method-contracts") == 4 ]] || fail 'method scalar slot changed'
+sed -n 's/^"\([^"]*\)"[[:space:]].*fact=contract[[:space:]].*/\1/p' "$work/method-contracts" | sort -u > "$work/method-instances"
+[[ $(wc -l < "$work/method-instances") == 2 ]] || fail 'method impl instances lost identity'
+while IFS= read -r instance; do
+    length_query "$instance"
+    grep -E 'fact=contract[[:space:]]' "$work/query" > "$work/method-instance"
+    grep -F "\"$instance\"" "$work/method-contracts" > "$work/method-source-instance"
+    cmp -s "$work/method-instance" "$work/method-source-instance" || fail 'method instance facts differ'
+done < "$work/method-instances"
+length_query 'provider::Gate<T>::identity'
+grep -Fq 'T=(),U=i64>' "$work/query" || fail 'combined impl and method substitutions missing'
+grep -Fq '= arg1;' "$work/query" || fail 'method scalar observation missing'
+cp "$work/source/app.lkj" "$work/method-app.saved"
+sed -i 's/identity::<i64>(42i64)/identity::<u8>(42u8)/' "$work/source/app.lkj"
+if "$compiler" build-units units.lkj "${common[@]}" --grant out -o "$work/method-warm" \
+        > "$work/refused.stats" 2> "$work/error"; then
+    fail 'incompatible imported method instance admitted'
+fi
+grep -Fq 'E_CONTRACT' "$work/error" || fail 'method instance refusal code'
+grep -Fq 'a specification can read only bool, i64 or usize parameters' "$work/error" || fail 'method instance refusal reason'
+image_value "$work/method-warm" '2:3:42'
+mv "$work/method-app.saved" "$work/source/app.lkj"
+sed -i 's/ensures(result == n)/ensures(result < n)/' "$work/source/provider.lkj"
+assert_trap method-ensure R0010 4 'postcondition failed'
+grep -Fq 'checked=2 reused=0' "$work/method-ensure.stats" || fail 'method predicate reused stale consumer'
+
 elapsed=$(awk -v ns="$(($(date +%s%N)-started))" 'BEGIN {printf "%.3f", ns/1000000000}')
 printf 'ok spec-contracts-units: %d values, %d located traps, cold/warm and body/contract invalidation, authenticated query facts and checked meaning (%s s)\n' \
     "$values" "$traps" "$elapsed"

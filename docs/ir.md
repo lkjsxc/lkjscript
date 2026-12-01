@@ -167,7 +167,9 @@ erasing its diagnostic location.
 ### Function specifications
 
 Generic templates lower these same clauses independently for each demanded
-concrete function; no template-level or new predicate IR node is admitted.
+concrete function, including inherent methods after impl and method substitution.
+The receiver is an ordinary signature slot; it grants no additional observation.
+No template-level or new predicate IR node is admitted.
 
 A function carries ordered `requires` and `ensures` lists. Each clause has its
 own source file/line/column and a finite scalar node vector. Text IR records one

@@ -79,6 +79,9 @@ pub(crate) fn identifier_name(spelling: &str) -> &str {
 fn specification_attribute(name: &str) -> bool {
     name == "requires" || name == "ensures"
 }
+fn specification_generics(generics: &[GenericParam]) -> bool {
+    !generics.iter().any(|parameter| parameter.lifetime || parameter.constant || parameter.implicit)
+}
 fn forbidden_raw_identifier(name: &str) -> bool {
     matches!(name, "crate" | "self" | "Self" | "super" | "_")
 }
@@ -1807,7 +1810,7 @@ impl Parser {
         for attribute in attrs {
             if specification_attribute(&attribute.name) {
                 return Err(Diagnostic::new(attribute.span, "E_CONTRACT",
-                    "specification contracts require a free function"));
+                    "specification contracts require a free function or inherent method"));
             }
         }
         Ok(())
@@ -1846,7 +1849,7 @@ impl Parser {
             }
             for (offset, token) in self.tokens[start..end].iter().enumerate() {
                 let admitted = match token.kind {
-                    TokenKind::Ident => matches!(token.text.as_str(), "true" | "false")
+                    TokenKind::Ident => matches!(token.text.as_str(), "true" | "false" | "self")
                         || identifier_spelling(&token.text),
                     TokenKind::Number => {
                         let text = token.text.as_str();
@@ -3402,9 +3405,9 @@ impl Parser {
         }
         self.argument_impl_traits(&params, &mut generics);
         if let Some(attribute) = attrs.iter().find(|attribute| specification_attribute(&attribute.name)) {
-            if generics.iter().any(|parameter| parameter.lifetime || parameter.constant || parameter.implicit) {
+            if !specification_generics(&generics) {
                 return Err(Diagnostic::new(attribute.span, "E_CONTRACT",
-                    "specification contracts require nongeneric or explicitly type-generic free functions"));
+                    "specification contracts require nongeneric or explicitly type-generic functions"));
             }
             let mut names = BTreeSet::<String>::new();
             for parameter in &params {
@@ -3446,7 +3449,7 @@ impl Parser {
             for attr in self.attrs(false)? {
                 if specification_attribute(&attr.name) {
                     return Err(Diagnostic::new(attr.span, "E_CONTRACT",
-                        "specification contracts require a free function"));
+                        "specification contracts require a free function or inherent method"));
                 }
                 if attr.name == "authority" || attr.name == "drop_authority" {
                     return Err(Diagnostic::new(attr.span, "E_AUTHORITY", "authority requires a function or implementation method"));
@@ -3540,7 +3543,7 @@ impl Parser {
             for attr in self.attrs(false)? {
                 if specification_attribute(&attr.name) {
                     return Err(Diagnostic::new(attr.span, "E_CONTRACT",
-                        "specification contracts require a free function"));
+                        "specification contracts require a free function or inherent method"));
                 }
                 if attr.name == "authority" || attr.name == "drop_authority" {
                     return Err(Diagnostic::new(attr.span, "E_AUTHORITY", "authority requires a function or implementation method"));
@@ -3729,6 +3732,7 @@ impl Parser {
         &mut self,
         constant_owner: Option<TypeId>,
         trait_impl: bool,
+        owner_specification_generics: bool,
     ) -> Result<Option<ImplementationMember>, Diagnostic> {
         let attrs = self.attrs(true)?;
         if !self.enabled(&attrs)? {
@@ -3736,12 +3740,16 @@ impl Parser {
             return Ok(None);
         }
         let public = self.visibility()?;
-        self.no_specification(&attrs)?;
-        if !self.is("fn") && !(self.is("const") && self.tokens[self.at + 1usize].text == "fn") {
-            self.no_authority(&attrs)?;
-        }
-        if self.is("fn") || (self.is("const") && self.tokens[self.at + 1].text == "fn")
-            || self.declaration_probe && self.declaration_probe_function() {
+        let method = self.is("fn") || (self.is("const") && self.tokens[self.at + 1usize].text == "fn");
+        if trait_impl { self.no_specification(&attrs)?; }
+        if !method { self.no_authority(&attrs)?; }
+        if method || self.declaration_probe && self.declaration_probe_function() {
+            if let Some(attribute) = attrs.iter().find(|attribute| specification_attribute(&attribute.name)) {
+                if !owner_specification_generics {
+                    return Err(Diagnostic::new(attribute.span, "E_CONTRACT",
+                        "specification contracts require nongeneric or explicitly type-generic functions"));
+                }
+            }
             Ok(Some(ImplementationMember::Method(self.function(attrs, public, false)?)))
         } else if self.is("type") {
             Ok(Some(ImplementationMember::Associated(self.associated_type()?)))
@@ -3825,7 +3833,7 @@ impl Parser {
                 return Err(self.err("unterminated impl"));
             }
             let start = self.at;
-            let result = self.implementation_member(constant_owner, trait_ty.is_some());
+            let result = self.implementation_member(constant_owner, trait_ty.is_some(), specification_generics(&generics));
             match result {
                 Ok(Some(member)) => {
                     if matches!(member, ImplementationMember::Method(_)) {
