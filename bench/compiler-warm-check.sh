@@ -93,6 +93,14 @@ unit_args=(units.lkj --source-dir split "${library[@]}")
 cp src/driver.lkj "$work/driver.base"
 replace_once '\"route\":\"compiler\"' '\"route\":\"frontend\"' \
     src/driver.lkj "$work/driver.body"
+cat > "$work/generic.base" <<'SOURCE'
+struct Counter { value: i64 }
+impl Counter {
+    fn count<T>(&self, _marker: T) -> i64 { self.value + 1 }
+}
+pub fn probe() -> i64 { Counter { value: 40 }.count(()) }
+SOURCE
+replace_once 'self.value + 1' 'self.value + 2' "$work/generic.base" "$work/generic.body"
 
 measure() {
     local route=$1 phase=$2 store=$3 expected=$4 command=$5
@@ -149,6 +157,7 @@ printf '%s\n' $'route\tphase\texit\twall_s\tpeak_rss_KiB\tload_before_1_5_15\tlo
 measure_edits document "$document" "$work/document" check "$document"
 measure_edits document-units split/revision.lkj "$work/revision" check-units units.lkj --source-dir split
 measure_edits compiler src/driver.lkj "$work/driver" check src/main.lkj
+measure_edits generic generic.lkj "$work/generic" check generic.lkj
 
 for row in 'base-cold 2 0' 'base-warm 0 2' 'body-warm 1 1' 'body-cold 2 0'; do
     read -r phase checked reused <<< "$row"
@@ -158,8 +167,28 @@ done
 printf '# units body-warm checked=revision reused=app; contract refused in revision before app\n'
 
 export_ir() {
-    status_is "$1-ir" 0 timeout --kill-after=10s 900s "$compiler" ir "$2" \
-        "${library[@]}" --no-store -o "$work/$1.lkjir"
+    local label=$1 input=$2
+    shift 2
+    status_is "$label-ir" 0 timeout --kill-after=10s 900s "$compiler" ir "$input" \
+        "${library[@]}" --stats -o "$work/$label.lkjir" "$@"
+}
+
+fresh_definitions() {
+    sed -n 's/^LKJSCRIPT_STATS //p' "$work/$1.err" | jq -er '.front_definitions'
+}
+
+export_variant() {
+    local route=$1 variant=$2 input=$3 label=$1-$2 store=$work/$1-ir-store
+    if [[ $variant == base ]]; then mkdir "$store"; fi
+    export_ir "$label" "$input" --store "$store" "${store_options[@]}"
+    if [[ $variant == body ]]; then
+        export_ir "$label-cold" "$input" --no-store
+        cmp "$work/$label.lkjir" "$work/$label-cold.lkjir" || fail "$route warm and cold IR differ"
+        [[ $(fresh_definitions "$label-ir") == "$(fresh_definitions "$label-warm")" ]] ||
+            fail "$route warm IR export and check took different frontend routes"
+        printf '# %s warm and cold body IR are byte-identical (%s fresh definitions)\n' \
+            "$route" "$(fresh_definitions "$label-ir")"
+    fi
 }
 
 one_changed_body() {
@@ -229,7 +258,7 @@ sed 's/^\( *\)# /\1> /' examples/document_tree/expected.txt > "$work/document-bo
 for variant in base body; do
     cp "$work/document.$variant" "$document"
     cp "$work/revision.$variant" split/revision.lkj
-    export_ir "document-$variant" "$document"
+    export_variant document "$variant" "$document"
     index "document-$variant" "$document" --grant output
     fact "document-$variant" "$document" revise
     fact "document-$variant" "$document" main
@@ -274,7 +303,7 @@ printf '# document exact output on both engines and linked units; widened ceilin
 for variant in base body; do
     label=compiler-$variant
     cp "$work/driver.$variant" src/driver.lkj
-    export_ir "$label" src/main.lkj
+    export_variant compiler "$variant" src/main.lkj
     index "$label" src/main.lkj
     fact "$label" src/main.lkj driver::main
     fact "$label" src/main.lkj main
@@ -295,3 +324,15 @@ cmp "$work/compiler-base-native.out" "$work/compiler-body-native.out"
 one_changed_body compiler '^fn "driver::finish[$]f[0-9]+<'
 compare_facts compiler driver::main main
 printf '# compiler help bytes and edited stats route verified on both engines\n'
+
+for variant in base body; do
+    cp "$work/generic.$variant" generic.lkj
+    export_variant generic "$variant" generic.lkj
+done
+one_changed_body generic '^fn "count[$]f[0-9]+<'
+for label in generic-body-warm generic-body-ir; do
+    sed -n 's/^LKJSCRIPT_STATS //p' "$work/$label.err" |
+        jq -e '.front_reused == 0 and .front_definitions > 1 and has("front_miss_ms")' > /dev/null ||
+        fail "$label did not fall back to full elaboration"
+done
+printf '# generic method edit fell back to full elaboration\n'

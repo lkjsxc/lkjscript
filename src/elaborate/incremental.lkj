@@ -48,11 +48,20 @@ fn take_words(input: &mut Reader<'_>) -> Option<Vec<usize>> {
     let count = input.count()?; let mut values = Vec::new();
     for _ in 0..count { values.push(input.word()?); } Some(values)
 }
+fn bindings(out: &mut Vec<u8>, values: &[(String, usize)]) {
+    word(out, values.len());
+    for (name, value) in values { bytes(out, name.as_bytes()); word(out, *value); }
+}
+fn take_bindings(input: &mut Reader<'_>) -> Option<Vec<(String, usize)>> {
+    let mut values = Vec::new();
+    for _ in 0..input.count()? { values.push((input.text()?, input.word()?)); }
+    Some(values)
+}
 
 /// Bind all declarations and external includes exactly. Authored body slots can
 /// change only while their arena/source spans remain identical; source type
 /// spellings are bound even inside those slots. Other edits compile normally.
-pub fn fingerprint(source: &a::Program, inputs: &[(String, Vec<u8>)]) -> Option<Fingerprint> {
+pub fn fingerprint(source: &a::Program, inputs: &[(String, Vec<u8>)], included_literals: &[a::ExprId]) -> Option<Fingerprint> {
     // A hidden result's body determines its ABI and every caller layout. The
     // current delta catalog saves fixed signatures, so these inputs take the
     // normal source-bound path until opaque dependencies have their own format.
@@ -65,7 +74,7 @@ pub fn fingerprint(source: &a::Program, inputs: &[(String, Vec<u8>)]) -> Option<
     if !source.macro_expansions.is_empty() { return None; }
     // Deferred formatting helpers are body-dependent and absent from this catalog.
     if source.exprs.iter().any(|expr| matches!(&expr.kind, a::Expr::Macro { name, .. } if name == "format_args")) { return None; }
-    let mut data = b"lkjscript-front-topology-8"[..].to_vec();
+    let mut data = b"lkjscript-front-topology-9"[..].to_vec();
     word(&mut data, source.configuration.debug_assertions as usize);
     word(&mut data, source.configuration.doctest as usize);
     word(&mut data, source.configuration.doc as usize);
@@ -127,6 +136,18 @@ pub fn fingerprint(source: &a::Program, inputs: &[(String, Vec<u8>)]) -> Option<
     for (path, raw) in inputs {
         if !source_paths.contains(path) { bytes(&mut data, path.as_bytes()); bytes(&mut data, raw); }
     }
+    // A parsed source file can also be included as data by an unchanged peer.
+    // Bind actual include results here. Authored literals and deterministic
+    // built-in expansions are already covered by their containing source bytes.
+    word(&mut data, included_literals.len());
+    for id in included_literals {
+        word(&mut data, *id);
+        match &source.exprs.get(*id)?.kind {
+            a::Expr::String(value) => { word(&mut data, 1); bytes(&mut data, value.as_bytes()); }
+            a::Expr::Bytes(value) => { word(&mut data, 2); bytes(&mut data, value); }
+            _ => return None,
+        }
+    }
     word(&mut data, source.types.len());
     for node in &source.types {
         span(&mut data, node.span); word(&mut data, node.scope);
@@ -139,14 +160,6 @@ pub fn fingerprint(source: &a::Program, inputs: &[(String, Vec<u8>)]) -> Option<
     for node in &source.exprs {
         span(&mut data, node.span); word(&mut data, node.scope);
         word(&mut data, node.block.map_or(0, |id| id + 1));
-        // Includes expand to literals before this fingerprint. Their payload is
-        // a peer dependency even when the included path is also parsed source.
-        match &node.kind {
-            a::Expr::String(value) => { word(&mut data, 1); bytes(&mut data, value.as_bytes()); }
-            a::Expr::FilePath => { word(&mut data, 3); bytes(&mut data, source.files.get(node.span.file)?.path.as_bytes()); }
-            a::Expr::Bytes(value) => { word(&mut data, 2); bytes(&mut data, value); }
-            _ => word(&mut data, 0),
-        }
     }
     word(&mut data, source.patterns.len());
     for node in &source.patterns {
@@ -164,7 +177,15 @@ pub fn fingerprint(source: &a::Program, inputs: &[(String, Vec<u8>)]) -> Option<
         word(&mut data, scope.crate_root);
     }
     word(&mut data, source.functions.len());
-    for function in &source.functions { span(&mut data, function.span); word(&mut data, function.body.map_or(0, |v| v + 1)); }
+    for (index, function) in source.functions.iter().enumerate() {
+        span(&mut data, function.span);
+        word(&mut data, function.body.map_or(0, |v| v + 1));
+        match source.function_owner(a::FunctionId { index }) {
+            a::FunctionOwner::Free => word(&mut data, 0),
+            a::FunctionOwner::Implementation(owner) => { word(&mut data, 1); word(&mut data, owner.index); }
+            a::FunctionOwner::Trait(owner) => { word(&mut data, 2); word(&mut data, owner.index); }
+        }
+    }
     // Local item declarations may affect peers; do not resume them.
     for block in &source.blocks {
         for statement in &block.statements { if let a::Stmt::Item(item) = statement { if !matches!(item, a::Item::Use(_)) { return None; } } }
@@ -242,8 +263,7 @@ pub(super) fn catalog(c: &Compiler<'_>) -> Vec<u8> {
     for (id, (name, args)) in &c.applications { word(&mut out, *id); bytes(&mut out, name.as_bytes()); words(&mut out, args); }
     word(&mut out, c.instance_names.len());
     for ((source, args), id) in &c.instance_names {
-        word(&mut out, *source); word(&mut out, args.len());
-        for (name, value) in args { bytes(&mut out, name.as_bytes()); word(&mut out, *value); }
+        word(&mut out, *source); bindings(&mut out, args);
         word(&mut out, *id);
     }
     word(&mut out, c.derived_functions.len());
@@ -252,6 +272,11 @@ pub(super) fn catalog(c: &Compiler<'_>) -> Vec<u8> {
     }
     word(&mut out, c.return_inference.len());
     for id in &c.return_inference { word(&mut out, *id); }
+    word(&mut out, c.closures.keys.len());
+    for ((expression, types, args), ty) in &c.closures.keys {
+        word(&mut out, *expression); words(&mut out, types);
+        bindings(&mut out, args); word(&mut out, *ty);
+    }
     out
 }
 fn restore(c: &mut Compiler<'_>, data: &[u8]) -> Option<()> {
@@ -261,8 +286,7 @@ fn restore(c: &mut Compiler<'_>, data: &[u8]) -> Option<()> {
     for _ in 0..input.count()? { let value = take_key(&mut input)?; let id = input.word()?; c.type_keys.insert(value, id); }
     for _ in 0..input.count()? { let id = input.word()?; let name = input.text()?; let args = take_words(&mut input)?; c.applications.insert(id, (name, args)); }
     for _ in 0..input.count()? {
-        let source = input.word()?; let mut args = Vec::new();
-        for _ in 0..input.count()? { args.push((input.text()?, input.word()?)); }
+        let source = input.word()?; let args = take_bindings(&mut input)?;
         let id = input.word()?; c.instance_names.insert((source, args), id);
     }
     for _ in 0..input.count()? {
@@ -271,11 +295,17 @@ fn restore(c: &mut Compiler<'_>, data: &[u8]) -> Option<()> {
         let id = input.word()?; c.derived_functions.insert((receiver, method), id);
     }
     for _ in 0..input.count()? { c.return_inference.insert(input.word()?); }
+    for _ in 0..input.count()? {
+        let expression = input.word()?; let types = take_words(&mut input)?; let args = take_bindings(&mut input)?;
+        let ty = input.word()?;
+        if ty >= c.types.len() { return None; }
+        c.closures.keys.insert((expression, types, args), ty);
+    }
     if input.done() { Some(()) } else { None }
 }
 
 pub fn encode(fingerprint: &Fingerprint, catalog: &[u8], program: &ir::Program) -> Vec<u8> {
-    let mut out = b"LKJFRONT3"[..].to_vec();
+    let mut out = b"LKJFRONT4"[..].to_vec();
     bytes(&mut out, fingerprint.shape.as_bytes()); word(&mut out, fingerprint.bodies.len());
     for body in &fingerprint.bodies { bytes(&mut out, body.as_bytes()); }
     bytes(&mut out, catalog); bytes(&mut out, &ir_binary::write(program)); out
@@ -311,21 +341,33 @@ pub struct Resumed {
     pub functions: usize,
 }
 pub fn resume<F: FnMut(&str)>(source: &a::Program, fingerprint: &Fingerprint, data: &[u8], mark: &mut F) -> Option<Resumed> {
-    if !data.starts_with(b"LKJFRONT3") { return None; }
+    if !data.starts_with(b"LKJFRONT4") { return None; }
     let mut input = Reader::new(&data[9..]);
     if input.text()? != fingerprint.shape || input.count()? != fingerprint.bodies.len() { return None; }
     let mut changed = BTreeSet::new();
     for (index, body) in fingerprint.bodies.iter().enumerate() {
         if input.text()? != *body { changed.insert(index); }
     }
+    let mut changed_methods = BTreeSet::new();
     for index in &changed {
         let function = &source.functions[*index];
-        if source.function_owner(a::FunctionId { index: *index }) != a::FunctionOwner::Free
-            || function.generics.iter().any(|value| !value.lifetime) { return None; }
-        let site = source.blocks[function.body?].span;
-        for expression in &source.exprs {
-            if expression.span.file == site.file && expression.span.start >= site.start && expression.span.end <= site.end
-                && matches!(expression.kind, a::Expr::Closure { .. }) { return None; }
+        match source.function_owner(a::FunctionId { index: *index }) {
+            a::FunctionOwner::Free if function.generics.iter().all(|value| value.lifetime) => {
+                let site = source.blocks[function.body?].span;
+                for expression in &source.exprs {
+                    if expression.span.file == site.file && expression.span.start >= site.start && expression.span.end <= site.end
+                        && matches!(expression.kind, a::Expr::Closure { .. }) { return None; }
+                }
+            }
+            a::FunctionOwner::Implementation(owner) => {
+                let implementation = &source.impls[owner.index];
+                // Const checking needs the pending-source catalog, which is not restored.
+                if function.const_qualified || !function.generics.is_empty() || !implementation.generics.is_empty() {
+                    return None;
+                }
+                changed_methods.insert(*index);
+            }
+            _ => return None,
         }
     }
     let saved = input.bytes()?;
@@ -334,9 +376,17 @@ pub fn resume<F: FnMut(&str)>(source: &a::Program, fingerprint: &Fingerprint, da
     if !input.done() { return None; }
     let original_types = original.types.clone();
     let original_destructors = original.destructors.clone();
+    let original_functions = original.functions.len();
     let mut c = Compiler::new_with_capture(source, false).ok()?;
     c.types = original.types; c.functions = original.functions; c.destructors = original.destructors;
     restore(&mut c, &saved)?;
+    if !changed_methods.is_empty() {
+        for (index, function) in c.functions.iter().enumerate() {
+            if function.name.starts_with("$closure:") || function.name.starts_with("$reference-call:") {
+                c.closures.replay_functions.insert(function.name.clone(), index);
+            }
+        }
+    }
     mark("front_restore");
     let mut selected = Vec::new();
     for index in &changed { selected.push(*index); }
@@ -354,11 +404,14 @@ pub fn resume<F: FnMut(&str)>(source: &a::Program, fingerprint: &Fingerprint, da
     for ((source, args), id) in &c.instance_names {
         if changed.contains(source) {
             if c.return_inference.contains(id) { return None; }
+            changed_methods.remove(source);
             let mut substitutions = BTreeMap::new();
             for (name, value) in args { substitutions.insert(name.clone(), *value); }
             instances.push((*id, super::Instance { source: *source, substitutions }));
         }
     }
+    // A dormant method has no saved concrete call skeleton to compare.
+    if !changed_methods.is_empty() { return None; }
     let count = instances.len();
     for (id, instance) in instances {
         let before = c.functions[id].clone();
@@ -369,7 +422,8 @@ pub fn resume<F: FnMut(&str)>(source: &a::Program, fingerprint: &Fingerprint, da
         if !same_skeleton(&before, &after) { return None; }
         c.functions[id] = after;
     }
-    if catalog(&c) != saved || c.types != original_types || c.destructors != original_destructors { return None; }
+    if c.functions.len() != original_functions || c.types != original_types
+        || c.destructors != original_destructors || catalog(&c) != saved { return None; }
     let mut roots = BTreeSet::new();
     for id in c.scoped_bodies.keys() { roots.insert(*id); }
     let (scopes, problems) = c.scoped_definitions(&roots);

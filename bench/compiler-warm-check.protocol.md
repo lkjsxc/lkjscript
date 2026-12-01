@@ -29,6 +29,8 @@ semantic snapshots for both compiler variants. It sets no process memory cap.
    change the emitted JSON route label from `compiler` to `frontend`. The
    edit preserves the literal length, the method contract and the caller.
    The compiler is checked as its authored root, with all its source modules.
+4. Change the integer literal in a generic method in a small standalone root.
+   Check that the warmed store still takes the full elaboration path.
 
 Each route checks the baseline into an empty store, checks the unchanged
 baseline again, overwrites the same source path with the body edit and checks
@@ -44,6 +46,10 @@ load-average windows immediately before and after each sample.
 The ordinary checker reports fresh frontend definition count and reused
 independent IR body proofs. The script subtracts proof hits from the final
 IR function count and checks that count against separate checked IR exports.
+For each ordinary root, it warms a separate store with an `ir` export of the
+baseline, then exports the edited bytes against that store and with `--no-store`.
+It requires byte-identical IR and confirms that the warmed export elaborates as
+many fresh definitions as the warmed check.
 It compares all exported bytes outside the edited implementation's
 instructions and requires exactly one changed implementation. For the ordinary
 authority refusal, the lowered body count stands in for the admitted IR count
@@ -76,6 +82,6 @@ probe runs the indexed native artifact and the independently exported IR
 through the interpreter. It checks identical help text on both engines and
 looks for the variant's route label in the emitted JSON.
 
-The check timings exclude index construction and execution controls. The
-protocol observes the work the current frontend and checker perform for
-these edits. It makes no speedup claim for a proposed implementation.
+The check timings exclude IR exports, index construction and execution controls.
+Compare producer binaries on the same host with the same source revision and
+scratch filesystem. The load windows show contention during each sample.

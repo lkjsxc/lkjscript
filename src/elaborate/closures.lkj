@@ -127,7 +127,7 @@ pub(super) struct RegionBound {
     pub(super) scope: usize,
     pub(super) arguments: Vec<a::TypeId>,
 }
-type ClosureKey = (a::ExprId, Vec<usize>, Vec<(String, usize)>);
+pub(super) type ClosureKey = (a::ExprId, Vec<usize>, Vec<(String, usize)>);
 struct OpaqueReturn {
     function: usize,
     span: a::Span,
@@ -136,7 +136,8 @@ struct OpaqueReturn {
 
 #[derive(Default)]
 pub(super) struct Catalog {
-    keys: BTreeMap<ClosureKey, usize>,
+    pub(super) keys: BTreeMap<ClosureKey, usize>,
+    pub(super) replay_functions: BTreeMap<String, usize>,
     entries: BTreeMap<usize, Closure>,
     pub(super) assumptions: BTreeMap<usize, Signature>,
     pub(super) assumed_functions: BTreeMap<usize, usize>,
@@ -217,8 +218,9 @@ impl Compiler<'_> {
             environment.push((name.clone(), *ty));
         }
         let key: ClosureKey = (expression, types, environment);
-        if let Some(ty) = self.closures.keys.get(&key) {
-            return *ty;
+        let previous = self.closures.keys.get(&key).copied();
+        if let Some(ty) = previous {
+            if self.closures.entries.contains_key(&ty) { return ty; }
         }
         // The nominal ID exists during inference. Its fields are finalized from
         // the body before a value or callable contract using it is emitted.
@@ -257,15 +259,18 @@ impl Compiler<'_> {
             copy = fields.iter().all(|field| is_copy(&self.types, field.ty));
             kind = proved_kind;
         }
-        let ty = self.types.len();
-        self.types.push(ir::Type {
-            name: format!("$closure:{expression}:{ty}"),
-            kind: ir::TypeKind::Struct {
-                fields,
-                copy,
-            },
-        });
-        self.closures.keys.insert(key, ty);
+        let layout = ir::TypeKind::Struct { fields, copy };
+        let ty = match previous {
+            // A restored key binds the exact source site and concrete inputs.
+            // Reconstruct the capture entry from fresh inference and evidence.
+            Some(ty) if self.types[ty].kind == layout => ty,
+            _ => {
+                let ty = self.types.len();
+                self.types.push(ir::Type { name: format!("$closure:{expression}:{ty}"), kind: layout });
+                self.closures.keys.insert(key, ty);
+                ty
+            }
+        };
         self.closures.entries.insert(
             ty,
             Closure {
@@ -283,6 +288,18 @@ impl Compiler<'_> {
             },
         );
         ty
+    }
+
+    fn register_closure_function(&mut self, function: ir::Function, span: a::Span) -> Result<usize> {
+        if let Some(index) = self.closures.replay_functions.get(&function.name).copied() {
+            if self.functions[index] != function {
+                return Err(err(span, "E_TYPE", "closure helper differs from the frontend checkpoint"));
+            }
+            return Ok(index);
+        }
+        let index = self.functions.len();
+        self.functions.push(function);
+        Ok(index)
     }
 
     pub(super) fn closure_reference_fields(&self, ty: usize) -> Vec<usize> {
@@ -897,8 +914,7 @@ impl Compiler<'_> {
             ir::Op::Return { src: output },
         ];
         let return_source = self.forwarded_callable_result(function, &place)?;
-        let index = self.functions.len();
-        self.functions.push(ir::Function { authority: None,
+        let index = self.register_closure_function(ir::Function { authority: None,
             file: span.file,
             name: format!("$closure:{}:{ty}:{}", entry.expression, requested.name()),
             params,
@@ -907,7 +923,7 @@ impl Compiler<'_> {
             return_source,
             body: instructions(operations, span),
             test: false,
-        });
+        }, span)?;
         self.closures.wrappers.insert((ty, requested), index);
         self.closures.checked_functions.insert(index);
         Ok(index)
@@ -992,8 +1008,7 @@ impl Compiler<'_> {
             },
             ir::Op::Return { src: output },
         ];
-        let index = self.functions.len();
-        self.functions.push(ir::Function { authority: None,
+        let index = self.register_closure_function(ir::Function { authority: None,
             file: span.file,
             name: format!("$reference-call:{ty}:{}", requested.name()),
             params,
@@ -1002,7 +1017,7 @@ impl Compiler<'_> {
             return_source,
             body: instructions(operations, span),
             test: false,
-        });
+        }, span)?;
         self.closures.checked_functions.insert(index);
         self.closures.wrappers.insert((ty, requested), index);
         Ok(index)
@@ -1389,8 +1404,7 @@ impl Builder<'_, '_> {
         });
         scoped_body.source_scope = Some(entry.source_function);
         function.return_source = self.compiler.callable_return_source(&function, span)?;
-        let index = self.compiler.functions.len();
-        self.compiler.functions.push(function);
+        let index = self.compiler.register_closure_function(function, span)?;
         self.compiler.scoped_bodies.insert(index, scoped_body);
         self.compiler.closures.checked_functions.insert(index);
         let prepared = self.compiler.closures.entries.get_mut(&ty).unwrap();

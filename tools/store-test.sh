@@ -214,6 +214,43 @@ SOURCE
     fi
 done
 
+# An unchanged closure can keep its helper identity when a method body is
+# replayed. A changed call target or helper requires full elaboration.
+method_source="$source_directory/method"
+method_store="$test_directory/method-store"
+mkdir "$method_source" "$method_store"
+for variant in base literal helper callee; do
+    number=1
+    helper_literal=1
+    callee=first
+    case "$variant" in
+        literal) number=2 ;;
+        helper) number=2; helper_literal=2 ;;
+        callee) number=2; helper_literal=2; callee=other ;;
+    esac
+    cat > "$method_source/main.lkj" <<SOURCE
+struct Counter { value: i64 }
+trait Count { fn count(&self) -> i64; }
+impl Count for Counter {
+    fn count(&self) -> i64 {
+        let offset = 1;
+        let add = |value: i64| value + offset + $helper_literal;
+        $callee(add(self.value)) + $number
+    }
+}
+fn first(value: i64) -> i64 { value + 1 }
+fn other(value: i64) -> i64 { value + 2 }
+pub fn probe() -> i64 { Counter { value: 40 }.count() }
+SOURCE
+    "$compiler" ir main.lkj --source-dir "$method_source" --no-library --no-store -o "$test_directory/method-cold.lkjir"
+    "$compiler" ir main.lkj --source-dir "$method_source" --no-library --store "$method_store" --store-key "$key" \
+        --stats -o "$test_directory/method-warm.lkjir" > "$test_directory/method-$variant.out" 2> "$test_directory/method-$variant.log"
+    cmp "$test_directory/method-cold.lkjir" "$test_directory/method-warm.lkjir"
+done
+(( $(field "$test_directory/method-literal.log" front_definitions) == 1 )) || fail 'method literal edit did not isolate its body'
+(( $(field "$test_directory/method-helper.log" front_reused) == 0 )) || fail 'changed closure helper reused an inapplicable front end'
+(( $(field "$test_directory/method-callee.log" front_reused) == 0 )) || fail 'changed method call reused an inapplicable front end'
+
 # Includes can read a file which is also parsed as a module. The included
 # literal is a peer dependency, including equal-span and successive body edits.
 include_source="$source_directory/parsed-includes"

@@ -2782,7 +2782,7 @@ fn compile_snapshot(
     // Declaration-only catalogs need no recorded body inference and may resume.
     let capture_references = memo.capture_catalog && !memo.catalog_items_only;
     let front = if memo.store.is_some() && !capture_references && options.command != "check-library" {
-        elaborate::incremental::fingerprint(&resolved, &memo.source_inputs)
+        elaborate::incremental::fingerprint(&resolved, &memo.source_inputs, &loaded.included_literals)
     } else { None };
     stats.mark("key_hash")?;
     if let Some(fingerprint) = &front {

@@ -359,11 +359,12 @@ Preserve this behavior at its present scope.
  in the unit ladder.
 - Keep whole-program and graph-pack paths with exact types, destructors, signatures, ownership
  and bodies. Share exact-namespace fragment snapshots across entries.
-- Reuse only stable source/arena spans, lexical block owners, declarations, expanded
- string/byte literals, type spellings, catalogs and IR storage/call skeletons in frontend
- checkpoints.
-- Re-infer and construct changed free nongeneric bodies. Other edits miss. Advance successful
- checkpoints and independently check all resulting IR.
+- Reuse only stable source/arena spans, lexical block owners, declarations, included
+ data, type spellings, catalogs and IR storage/call skeletons in frontend checkpoints.
+- Re-infer and construct changed nongeneric free bodies and instantiated implementation
+ bodies with the same owner, receiver, signature and selected calls. Replay a method's
+ unchanged closure helpers only when fresh layouts and helper IR match exactly. Fall back
+ for dyn sources, generic bodies and changed contracts. Independently check all resulting IR.
 - Choose reference recording before inference. Ordinary/declaration-only work omits export
  vectors. Full capture requires fresh inference or an authenticated full snapshot.
 - Share actual source reads, including absent candidates, within an invocation. Bind runtime

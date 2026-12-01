@@ -24,6 +24,8 @@ pub struct SourceReport {
     pub blocked: Vec<BlockedRegion>,
     pub recovery: Vec<Recovery>,
     pub macro_expansion_attempts: usize,
+    /// Expanded include expressions whose contents came from a source read.
+    pub(crate) included_literals: Vec<ExprId>,
     /// Original loaded UTF-8 source bytes, indexed by program.files. Recovered
     /// syntax and these texts support diagnostics only, never source admission.
     pub texts: Vec<String>,
@@ -206,7 +208,8 @@ fn expand_includes<F: FnMut(&str) -> Result<Option<Vec<u8>>, String>>(
     first: usize,
     read: &mut F,
     diagnostics: &mut Vec<Diagnostic>,
-) {
+) -> Vec<ExprId> {
+    let mut included = Vec::new();
     let mut index = first;
     while index < program.exprs.len() {
         let expression = program.exprs[index].clone();
@@ -242,9 +245,13 @@ fn expand_includes<F: FnMut(&str) -> Result<Option<Vec<u8>>, String>>(
                     Ok(Some(bytes)) => {
                         if name == "include_bytes" {
                             program.exprs[index].kind = Expr::Bytes(bytes);
+                            included.push(index);
                         } else {
                             match String::from_utf8(bytes) {
-                                Ok(text) => program.exprs[index].kind = Expr::String(text),
+                                Ok(text) => {
+                                    program.exprs[index].kind = Expr::String(text);
+                                    included.push(index);
+                                }
                                 Err(_) => diagnostics.push(load_error(
                                     program,
                                     span,
@@ -271,6 +278,7 @@ fn expand_includes<F: FnMut(&str) -> Result<Option<Vec<u8>>, String>>(
         }
         index += 1;
     }
+    included
 }
 
 fn capture_macro_includes<F: FnMut(&str) -> Result<Option<Vec<u8>>, String>>(
@@ -528,13 +536,14 @@ pub(crate) fn load_report_with_providers<F: FnMut(&str) -> std::result::Result<O
     let mut blocked = Vec::new();
     let mut recovery = Vec::new();
     let mut texts = Vec::new();
+    let mut included_literals = Vec::new();
     let mut program = Program::default();
     program.configuration = configuration;
     if let Err(message) = validate_macro_provider_inputs(providers) {
         let mut diagnostic = Diagnostic::new(Span::default(), "E_MACRO_PROVIDER", &message);
         diagnostic.path = root.to_string();
         return SourceReport { program, diagnostics: vec![diagnostic], blocked, recovery,
-            macro_expansion_attempts: 0usize, texts };
+            macro_expansion_attempts: 0usize, included_literals, texts };
     }
     for input in providers {
         let mut dependency_declarations = Vec::new();
@@ -632,7 +641,9 @@ pub(crate) fn load_report_with_providers<F: FnMut(&str) -> std::result::Result<O
         let parsed = syntax::parse_file_report(&mut program, &text, file, scope);
         texts.push(text);
         for failure in parsed.recovery { recovery.push(failure); }
-        expand_includes(&mut program, first_expression, read, &mut diagnostics);
+        for literal in expand_includes(&mut program, first_expression, read, &mut diagnostics) {
+            included_literals.push(literal);
+        }
         for diagnostic in parsed.diagnostics {
             diagnostics.push(diagnostic);
         }
@@ -868,6 +879,7 @@ pub(crate) fn load_report_with_providers<F: FnMut(&str) -> std::result::Result<O
         blocked,
         recovery,
         macro_expansion_attempts: expansion.attempts,
+        included_literals,
         texts,
     }
 }
