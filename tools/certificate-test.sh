@@ -204,7 +204,7 @@ for variant in policy-widen policy-guard policy-ensures policy-stronger policy-n
     jq -e '.counts.omitted > 0 and (.changes|length)==0' "$work/$variant.policy.out" >/dev/null
     grep -q '^E_CERTIFICATE_POLICY ' "$work/$variant.policy.err"
 done
-grep -q 'changed=authority new reachable host effects="stderr_write"' "$work/policy-widen.policy.err"
+grep -q 'changed=authority new reachable host effects="stderr_write,world_stderr"' "$work/policy-widen.policy.err"
 grep -q 'changed=requires baseline clause removed or changed' "$work/policy-guard.policy.err"
 grep -q 'changed=ensures baseline clause removed or changed' "$work/policy-ensures.policy.err"
 grep -q '"ir:newly_effectful" changed=authority' "$work/policy-new.policy.err"
