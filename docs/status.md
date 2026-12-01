@@ -19,11 +19,14 @@
   method edit now elaborates one definition and rechecks one IR body in 9.52 s,
   down from 42.03 s for the matched baseline. Warm and cold IR exports agree.
   [Unit contracts](units.md), [warm re-check](../bench/compiler-warm-check.md), [unit scale](../bench/unit-scale.md#at-fixed-checking-frontier)
-- Checked edits include authored call replacement and statement insertion. File outlines resolve to checked identities.
-  The twenty-case stranger baselines had 51 submissions across 49 gate inputs. Changed files/commands proposals were
-  15/0 for Luna and 20/13 for Astra. Case 06's replay request shrank from 7,526 to 998 bytes. Both fresh 06 first proposals passed checking.
-  Insertion repeats scored 2/3 and 1/3 against 1/3 before. With request/apply guidance, cases 07/19 had 3/4 changed checker-passing first submissions against 0/2 before.
-  [Checked editing](structure.md), [Stranger benchmark](../bench/compiler-stranger.md#statement-insertion-in-case-06)
+- Checked edits replace calls and insert statements. File outlines resolve to checked identities.
+  Stranger baselines had 51 submissions across 49 gate inputs. Changed first
+  proposals in files/commands were 15/0 for Luna and 20/13 for Astra. The full
+  Luna commands repeat had 5/20 changed first proposals, all checker-passing.
+  The case 06 replay request shrank from 7,526 to 998 bytes. Insertion repeats
+  scored 2/3 and 1/3 from a baseline of 1/3. Request/apply guidance moved changed
+  checker-passing first submissions for 07/19 from 0/2 to 3/4.
+  [Checked editing](structure.md), [Stranger benchmark](../bench/compiler-stranger.md#full-luna-commands-repeat)
 - The unchanged-source census is an integration measurement. Checked cells
   preserve 112 checked objects and 7,352 item identities. Recovery inside
   refused roots is frozen at its existing guarantees.

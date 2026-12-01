@@ -21,16 +21,17 @@ The complete gpt-6-luna baseline in [compiler-stranger-initial.json](https://git
 fresh attempts per arm with the frozen b4594275-era producer. Every row keeps its
 actual calls, bytes, time, submitted source, checker and target comparison results.
 
-| Measurement | Files arm | Commands arm |
-| --- | ---: | ---: |
-| Tool calls | 410 | 304 |
-| UTF-8 payload bytes returned | 3,699,592 | 954,192 |
-| Agent wall seconds | 3,306.150 | 1,824.132 |
-| Active setup-tail seconds | 0.076 | 2,079.338 |
-| Changed first proposals | 15 | 0 |
-| Unchanged first submissions | 1 | 1 |
-| First checker pass / fail / not-run | 13 / 1 / 6 | 1 / 0 / 19 |
-| First canonical target equality | 0 | 0 |
+| Measurement | Baseline files | Baseline commands | Commands at `9d896b473` |
+| --- | ---: | ---: | ---: |
+| Tool calls | 410 | 304 | 299 |
+| UTF-8 payload bytes returned | 3,699,592 | 954,192 | 1,441,510 |
+| Agent wall seconds | 3,306.150 | 1,824.132 | 2,832.590 |
+| Active setup-tail seconds | 0.076 | 2,079.338 | 3,861.604 |
+| Changed first proposals | 15 | 0 | 5 |
+| Changed first proposals that passed checking | 12 | 0 | 5 |
+| Unchanged first submissions | 1 | 1 | 2 |
+| First checker pass / fail / not-run | 13 / 1 / 6 | 1 / 0 / 19 | 7 / 0 / 13 |
+| First canonical target equality | 0 | 0 | 0 |
 
 Both case 17 arms first submitted the unchanged parent. The files arm edited
 afterward. Twelve changed first proposals passed the checker, one failed, and two
@@ -198,6 +199,28 @@ also stopped in discovery, and the other applied through the `request` field
 and submitted a changed first snapshot. All three changed first proposals
 differed from the exact historical target. The archived replay demonstrates
 the dry-run handoff directly. The fresh trials measure the end-to-end workflow.
+
+## Full Luna commands repeat
+
+The repeat ran one fresh commands trial on each of the twenty frozen cases with
+the main compiler at `9d896b473`, Luna medium, the same adapter rules, 24 calls
+and 900 seconds per agent. Four workers ran disjoint case groups. The baseline
+recorded Codex CLI 0.169.0 and the repeat used 0.171.0. The comparison covers the
+commands workflow as a whole. The timing totals reflect different schedules.
+
+Cases 04, 06, 07, 12 and 16 submitted changed first proposals and passed the
+checker. Cases 19 and 20 checked unchanged parents. All seven checked proposals
+differed from the historical target in canonical checked meaning.
+[Per-case measurements](compiler-stranger-commands-9d896b47.json)
+
+The ranking uses one terminal blocker per case from the finish explanation and
+corresponding tool replies. Case 20 left its blocker unspecified.
+
+| Terminal blocker | Cases | Count |
+| --- | --- | ---: |
+| Source and dependency discovery | 01, 05, 08, 09, 10, 11, 14, 16, 17, 18 | 10 |
+| Cross-layer changes | 03, 13, 15, 19 | 4 |
+| Checked edit construction | 02 | 1 |
 
 ## Run the fixed population
 
