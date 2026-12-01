@@ -334,6 +334,35 @@ pub(crate) mod verified {
         bytes.extend_from_slice(&ir_binary::write_function(&value));
         sha256::hex_digest(&bytes)
     }
+    pub(crate) fn unit_review_bodies(unit: &crate::check::units::CheckedUnit, roles: &[String],
+        order: &[usize]) -> Vec<String> {
+        let mut program = unit.program().clone();
+        for index in 0usize..program.types.len() {
+            if let ir::TypeKind::Dyn { slots, .. } = &mut program.types[index].kind {
+                for at in 0usize..slots.len() {
+                    let slot = &mut slots[at];
+                    for clause in 0usize..slot.requires.len() { slot.requires[clause].erase_location(); }
+                    for clause in 0usize..slot.ensures.len() { slot.ensures[clause].erase_location(); }
+                }
+            }
+        }
+        let mut names = Vec::new();
+        let mut layouts = Vec::new();
+        for (index, ty) in program.types.iter().enumerate() {
+            names.push(ty.name.clone());
+            let layout = &unit.layouts()[index];
+            layouts.push(native::semantic::Layout { bytes: layout.bytes, alignment: layout.alignment,
+                fields: layout.fields.clone(), variants: layout.variants.clone(), cleanup: layout.cleanup });
+        }
+        let shapes = fingerprints(&program, &names, &layouts, true);
+        let mut ids = Vec::new();
+        for (index, function) in program.functions.iter().enumerate() {
+            ids.push(if roles[index].is_empty() { function.name.clone() } else { roles[index].clone() });
+        }
+        let mut result = Vec::new();
+        for index in order { result.push(instance(&program, &ids, &shapes, *index)); }
+        result
+    }
     fn join(values: &BTreeSet<String>) -> String {
         let mut out = String::new();
         for value in values { if !out.is_empty() { out.push(','); } out.push_str(value); }
@@ -548,7 +577,7 @@ pub(crate) mod verified {
         pub correspondence: String,
     }
     pub fn certificate(old: &ir::CheckedProgram, new: &ir::CheckedProgram,
-        old_units: &BTreeMap<String, String>, new_units: &BTreeMap<String, String>) -> Result<Certificate, String> {
+        old_units: &BTreeMap<String, crate::check::units::ReviewIdentity>, new_units: &BTreeMap<String, crate::check::units::ReviewIdentity>) -> Result<Certificate, String> {
         let old_ids = checked_ids(old.program())?;
         let mut new_ids = checked_ids(new.program())?;
         let mut correspondence = "checked-ir-label".to_string();
@@ -578,7 +607,11 @@ pub(crate) mod verified {
         delta(&mut facts, "layout", &before.layouts, &after.layouts);
         delta(&mut facts, "type-identity", &before.types, &after.types);
         delta(&mut facts, "destructor", &before.destructors, &after.destructors);
-        delta(&mut facts, "unit-interface", old_units, new_units);
+        let mut old_interfaces = BTreeMap::new();
+        let mut new_interfaces = BTreeMap::new();
+        for (name, review) in old_units { old_interfaces.insert(name.clone(), review.digest.clone()); }
+        for (name, review) in new_units { new_interfaces.insert(name.clone(), review.digest.clone()); }
+        delta(&mut facts, "unit-interface", &old_interfaces, &new_interfaces);
         let parent = before.instances.len();
         let candidate = after.instances.len();
         Ok(Certificate { facts, parent, candidate, identical: parent - modified - removed,
@@ -607,8 +640,35 @@ pub(crate) mod verified {
 }
 
 
+fn binding_changes(name: &str, old: &std::collections::BTreeMap<String, crate::check::units::ReviewIdentity>,
+    new: &std::collections::BTreeMap<String, crate::check::units::ReviewIdentity>) -> (Vec<String>, Vec<String>) {
+    let before = old.get(&name.to_string());
+    let after = new.get(&name.to_string());
+    let mut removed = Vec::new();
+    let mut added = Vec::new();
+    if let Some(value) = before {
+        for binding in &value.bindings {
+            if after.is_none_or(|other| !other.bindings.contains(binding)) { removed.push(binding.clone()); }
+        }
+    }
+    if let Some(value) = after {
+        for binding in &value.bindings {
+            if before.is_none_or(|other| !other.bindings.contains(binding)) { added.push(binding.clone()); }
+        }
+    }
+    (removed, added)
+}
+fn binding_list(values: &[String]) -> String {
+    let mut out = String::from("[");
+    for (index, value) in values.iter().enumerate() {
+        if index != 0usize { out.push(','); }
+        out.push_str(&semantic::quote(value));
+    }
+    out.push(']');
+    out
+}
 pub fn certificate(old: &ir::CheckedProgram, new: &ir::CheckedProgram,
-    old_units: &std::collections::BTreeMap<String, String>, new_units: &std::collections::BTreeMap<String, String>,
+    old_units: &std::collections::BTreeMap<String, crate::check::units::ReviewIdentity>, new_units: &std::collections::BTreeMap<String, crate::check::units::ReviewIdentity>,
     units_selected: bool, limit: usize, format: &str) -> Result<String, String> {
     let report = verified::certificate(old, new, old_units, new_units)?;
     let kinds: Vec<String> = vec!["instance".to_string(), "authority".to_string(), "ceiling".to_string(),
@@ -653,9 +713,16 @@ pub fn certificate(old: &ir::CheckedProgram, new: &ir::CheckedProgram,
             if at != 0usize { out.push(','); }
             let fact = &report.facts[*index];
             let level = if fact.kind == "unit-interface" { "checked-unit-interface" } else { "checked-ir" };
-            out.push_str(&format!("{{\"identity\":{},\"kind\":{},\"level\":{},\"before\":{},\"after\":{}}}",
+            out.push_str(&format!("{{\"identity\":{},\"kind\":{},\"level\":{},\"before\":{},\"after\":{}",
                 semantic::quote(&fact.identity), semantic::quote(&fact.kind), semantic::quote(level),
                 semantic::quote(&fact.before), semantic::quote(&fact.after)));
+            if fact.kind == "unit-interface" {
+                let (removed, added) = binding_changes(&fact.identity, old_units, new_units);
+                if !removed.is_empty() || !added.is_empty() {
+                    out.push_str(&format!(",\"bindings_removed\":{},\"bindings_added\":{}", binding_list(&removed), binding_list(&added)));
+                }
+            }
+            out.push('}');
         }
         out.push_str("],\"all_other_instances_identical\":true}\n");
     } else {
@@ -671,8 +738,17 @@ pub fn certificate(old: &ir::CheckedProgram, new: &ir::CheckedProgram,
             let level = if fact.kind == "unit-interface" { "checked-unit-interface" } else { "checked-ir" };
             let before = review_display(&fact.kind, &fact.before);
             let after = review_display(&fact.kind, &fact.after);
-            out.push_str(&format!("{} level={level} changed={} before={} after={}\n",
-                semantic::quote(&fact.identity), fact.kind, semantic::quote(before), semantic::quote(after)));
+            out.push_str(&format!("{} level={level} changed={}", semantic::quote(&fact.identity), fact.kind));
+            if before != "present" || after != "present" {
+                out.push_str(&format!(" before={} after={}", semantic::quote(before), semantic::quote(after)));
+            }
+            if fact.kind == "unit-interface" {
+                let (removed, added) = binding_changes(&fact.identity, old_units, new_units);
+                if !removed.is_empty() || !added.is_empty() {
+                    out.push_str(&format!(" bindings-removed={} bindings-added={}", binding_list(&removed), binding_list(&added)));
+                }
+            }
+            out.push('\n');
         }
     }
     Ok(out)
@@ -831,7 +907,7 @@ pub fn compare(before: &semantic::Catalog, old: &ir::CheckedProgram,
 
 // A dynamic call may receive any checked implementation of its exact interface.
 // Binding order is local to the body; unrelated witness arena entries are skipped.
-fn dynamic_witnesses(program: &ir::Program, function: &ir::Function) -> Vec<usize> {
+pub(crate) fn dynamic_witnesses(program: &ir::Program, function: &ir::Function) -> Vec<usize> {
     let mut selected = Vec::new();
     for instruction in &function.body {
         match instruction.op {

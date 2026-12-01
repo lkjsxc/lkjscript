@@ -1,0 +1,109 @@
+//! Review-only evidence. The producer authenticates this separate payload after
+//! unit admission; exact interface encoding, store keys and linker stay intact.
+use super::*;
+use crate::check::units::ReviewIdentity;
+
+pub(super) const NAMESPACE: &str = "unit-review-roles-1";
+
+pub(super) struct Evidence {
+    // Empty role means an opaque implementation-only binding, not retained
+    // through a template. Such a binding does not belong to the review header.
+    pub roles: BTreeMap<String, String>,
+    pub graph: String,
+}
+fn assign(index: usize, private: &[bool], roles: &mut [String], order: &mut Vec<usize>) {
+    if private[index] && roles[index].is_empty() {
+        roles[index] = format!("$review-private:{}", order.len());
+        order.push(index);
+    }
+}
+impl Evidence {
+    pub fn derive(unit: &CheckedUnit, source: crate::units::ReviewSource) -> Result<Self, String> {
+        let program = unit.program();
+        let mut by_name: BTreeMap<String, usize> = BTreeMap::new();
+        let mut private: Vec<bool> = Vec::new();
+        for (index, function) in program.functions.iter().enumerate() {
+            by_name.insert(function.name.clone(), index);
+            private.push(source.private.contains(&function.name) && !unit.imported(index));
+        }
+        let mut roles = vec![String::new(); program.functions.len()];
+        let mut order: Vec<usize> = Vec::new();
+        let mut graph = b"lkjscript-unit-private-role-1\0"[..].to_vec();
+        store::push_word(&mut graph, source.references.len());
+        for (owner, name) in &source.references {
+            let index = *by_name.get(name).ok_or_else(|| problem("retained template helper is absent from admitted unit"))?;
+            if !private[index] || !unit.exported(index) {
+                return Err(problem("retained template helper has no defining checked binding"));
+            }
+            assign(index, &private, &mut roles, &mut order);
+            store::push_bytes(&mut graph, owner.as_bytes());
+            store::push_bytes(&mut graph, roles[index].as_bytes());
+        }
+        // A root's body references checked IDs, not source spelling. Preserve
+        // aliasing, order and cycles of private Call/Bind edges by first visit.
+        let mut at = 0usize;
+        while at < order.len() {
+            let function = &program.functions[order[at]];
+            for instruction in &function.body {
+                if let ir::Op::Call { function, .. } | ir::Op::Bind { function, .. } = instruction.op {
+                    assign(function, &private, &mut roles, &mut order);
+                }
+            }
+            for witness in crate::meaning::dynamic_witnesses(program, function) {
+                let witness = &program.dyn_witnesses[witness];
+                for method in &witness.methods { assign(*method, &private, &mut roles, &mut order); }
+                if let Some(drop) = witness.drop { assign(drop, &private, &mut roles, &mut order); }
+            }
+            at += 1usize;
+        }
+        if !order.is_empty() {
+            let bodies = crate::meaning::verified::unit_review_bodies(unit, &roles, &order);
+            for body in bodies { store::push_bytes(&mut graph, body.as_bytes()); }
+        }
+        let mut names: BTreeMap<String, String> = BTreeMap::new();
+        for (index, function) in program.functions.iter().enumerate() {
+            if private[index] && unit.exported(index) {
+                names.insert(function.name.clone(), roles[index].clone());
+            }
+        }
+        Ok(Self { roles: names, graph: sha256::hex_digest(&graph) })
+    }
+    pub fn encode(&self, interface: &Interface) -> Vec<u8> {
+        let mut out = Vec::new();
+        store::push_bytes(&mut out, interface.identity().as_bytes());
+        store::push_bytes(&mut out, self.graph.as_bytes());
+        store::push_word(&mut out, self.roles.len());
+        for (name, role) in &self.roles {
+            store::push_bytes(&mut out, name.as_bytes());
+            store::push_bytes(&mut out, role.as_bytes());
+        }
+        out
+    }
+    pub fn decode(interface: &Interface, bytes: &[u8]) -> Option<Self> {
+        let mut reader = store::Reader::new(bytes);
+        if reader.text()?.as_str() != interface.identity() { return None; }
+        let graph = reader.text()?;
+        if graph.len() != 64usize { return None; }
+        let count = reader.word()?;
+        if count > interface.program().functions.len() { return None; }
+        let mut roles: BTreeMap<String, String> = BTreeMap::new();
+        let mut unique: BTreeSet<String> = BTreeSet::new();
+        for _ in 0usize..count {
+            let name = reader.text()?;
+            let role = reader.text()?;
+            let mut selected = None;
+            for (index, function) in interface.program().functions.iter().enumerate() {
+                if function.name.as_str() == name.as_str() { selected = Some(index); break; }
+            }
+            let index = selected?;
+            if !interface.defined(index) || (!role.is_empty() && !unique.insert(role.clone()))
+                || roles.insert(name, role).is_some() { return None; }
+        }
+        if !reader.done() { return None; }
+        Some(Self { roles, graph })
+    }
+    pub fn identity(&self, interface: &Interface, dependencies: &BTreeMap<String, (String, ReviewIdentity)>)
+        -> Result<ReviewIdentity, String> {
+        interface.review_identity(dependencies, &self.roles, &self.graph).map_err(|error| problem(&error.message))
+    }
+}

@@ -797,9 +797,27 @@ interfaces, not inferred public signatures from the whole-program input. It
 erases diagnostic paths and coordinates and normalizes imported bindings using
 the previously admitted dependencies' review identities. Exact interface
 identities, store authentication and linker admission remain unchanged.
-Names of concrete linkage declarations are retained, including private helpers
-exported into the declaration projection for generic templates; their renames
-can still change the interface review identity. The two selected
+The public review surface includes the checked shape of private concrete
+linkage needed by retained generic templates, not its source spelling.
+Review-only producer evidence classifies private nongeneric free declarations
+using resolved visibility and their exact lowered bindings. The selected entry
+and nonprivate names retain their spelling. Private opaque bindings that are
+only implementation details of concrete bodies are omitted from the review
+header; those checked bodies are compared separately. Retained template
+references use resolved declaration identities (templates are checked at
+instantiation), in stable owner and reference order. Roles are assigned to
+the corresponding checked functions and their checked private call/bind
+edges; the local checked body fingerprints retain the selected binding
+references and type shapes. A change to which helper supplies a retained
+role or to its checked body can therefore change the unit review even if no
+template is instantiated in the separately selected whole program. The role
+evidence is sealed separately with the current producer and exact unit
+input/dependency key; a missing or unauthenticated review record requires
+fresh admission. Neither role evidence nor its digest is used to admit or link
+a unit. Binding additions/removals are named in the changed unit row. This
+does not claim general source-template equivalence or arbitrary graph
+isomorphism; other declarations and source templates retain conservative
+correspondence. The two selected
 whole programs and two optional manifests are separate checked inputs; no
 claim is made about an arbitrary concurrent filesystem writer or equivalence
 between their selection closures. Without the manifest selectors the report

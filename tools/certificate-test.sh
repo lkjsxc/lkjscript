@@ -8,18 +8,21 @@ mkdir -p target
 umask 077
 work=$(mktemp -d "$PWD/target/certificate-test.XXXXXX")
 trap 'status=$?; if ((status)); then echo "certificate fixture: $work" >&2; else rm -rf "$work"; fi' EXIT
-for variant in parent identical rename widen guard; do
+for variant in parent identical rename public widen guard; do
     mkdir "$work/$variant"
     cp examples/document_units/{app,components,whole,units}.lkj "$work/$variant/"
 done
 # Rename a private function and its uses; no change in public unit interfaces.
 sed -i 's/\brevise\b/revise_document/g' "$work/rename/app.lkj"
 sed -i '1i // Location-only movement.' "$work/rename/components.lkj"
+# Preserve the selected entry while changing its public concrete linkage.
+sed -i 's/pub fn main(/pub fn renamed_main(/' "$work/public/app.lkj"
+sed -i 's/app::main/app::renamed_main/g' "$work/public/whole.lkj" "$work/public/units.lkj"
 sed -i 's/authority(stdout_write)/authority(stderr_write, stdout_write)/' "$work/widen/app.lkj" "$work/widen/whole.lkj"
 sed -i '/#\[requires(depth <= 8usize)\]/d' "$work/guard/components.lkj"
 mkdir "$work/store"
 head -c 32 /dev/urandom > "$work/key"
-for variant in identical rename widen guard; do
+for variant in identical rename public widen guard; do
     "$compiler" certificate whole.lkj --against whole.lkj --source-dir "$work/$variant" \
         --against-source-dir "$work/parent" --library-dir "$library" --against-library-dir "$library" \
         --units units.lkj --against-units units.lkj --store "$work/store" --store-key "$work/key" \
@@ -31,6 +34,9 @@ done
 for variant in identical rename; do
     jq -e '.counts.identical == 96 and (.counts.by_kind | all(.[]; . == 0))' "$work/$variant.json" >/dev/null
 done
+jq -e '.counts.identical == 96 and (.changes|length)==1 and .changes[0].kind=="unit-interface"
+    and .changes[0].identity=="app" and .changes[0].bindings_removed==["app::main"]
+    and .changes[0].bindings_added==["app::renamed_main"]' "$work/public.json" >/dev/null
 jq -e 'any(.changes[]; .kind=="ceiling" and .identity=="ir:app::main" and .before=="declared:stdout_write" and .after=="declared:stderr_write,stdout_write")
     and ([.changes[] | select(.kind=="unit-interface") | .identity] == ["app"])
     and .counts.identical == 94 and .counts.by_kind == {"instance":2,"authority":1,"ceiling":2,"requires":0,"ensures":0,"signature":0,"unit-interface":1,"layout":0,"type-identity":0,"destructor":0}' "$work/widen.json" >/dev/null
@@ -49,6 +55,82 @@ grep -q '^changes instance=2 authority=1 ceiling=2 ' <(head -n 1 "$work/widen-hu
 grep -q '^All other 94 checked instances are identical' <(sed -n '2p' "$work/widen-human.txt")
 if grep -Eq '[0-9a-f]{64}' "$work/widen-human.txt"; then echo "human report leaked opaque digest" >&2; exit 1; fi
 cat "$work/widen-human.txt"
+"$compiler" certificate whole.lkj --against whole.lkj --source-dir "$work/public" \
+    --against-source-dir "$work/parent" --library-dir "$library" --against-library-dir "$library" \
+    --units units.lkj --against-units units.lkj --store "$work/store" --store-key "$work/key" \
+    --limit 100000 >"$work/public-human.txt"
+cat "$work/public-human.txt"
+grep -F 'bindings-removed=["app::main"] bindings-added=["app::renamed_main"]' "$work/public-human.txt"
+
+if grep -q 'before="present" after="present"' "$work/widen-human.txt"; then
+    echo "human report retained redundant presence" >&2; exit 1
+fi
+# Retained but uninstantiated templates: these independently admitted units
+# are deliberately paired with an unchanged whole-program input. A whole IR
+# comparison cannot mask a missing unit review role.
+for variant in role-parent role-identical role-rename role-public role-swap role-body; do
+    mkdir "$work/$variant"
+    cat > "$work/$variant/units.lkj" <<'MANIFEST'
+const UNITS: &[&str] = &["app=app.lkj"];
+const DEPENDS: &[&str] = &[];
+const ENTRY: &str = "app::entry";
+MANIFEST
+    cat > "$work/$variant/whole.lkj" <<'WHOLE'
+pub fn main() {}
+WHOLE
+    cat > "$work/$variant/app.lkj" <<'APP'
+fn first() -> i64 { 11i64 }
+fn second() -> i64 { 22i64 }
+pub fn retained<T>(value: T) -> i64 {
+    drop(value);
+    first() * 100i64 + second()
+}
+pub fn named() -> i64 { 3i64 }
+pub fn entry() {}
+APP
+done
+# Rename and physically move a retained private helper before the other.
+sed -i 's/\bsecond\b/helper_renamed/g' "$work/role-rename/app.lkj"
+sed -i '1{h;d};2{p;g;}' "$work/role-rename/app.lkj"
+sed -i 's/\bnamed\b/named_new/g' "$work/role-public/app.lkj"
+sed -i 's/first() [*] 100i64 + second()/second() * 100i64 + first()/' "$work/role-swap/app.lkj"
+sed -i 's/11i64/13i64/' "$work/role-body/app.lkj"
+for variant in role-identical role-rename role-public role-swap role-body; do
+    "$compiler" certificate whole.lkj --against whole.lkj --source-dir "$work/$variant" \
+        --against-source-dir "$work/role-parent" --library-dir "$library" --against-library-dir "$library" \
+        --units units.lkj --against-units units.lkj --store "$work/store" --store-key "$work/key" \
+        --limit 100000 --format json >"$work/$variant.json"
+done
+for variant in role-identical role-rename; do
+    jq -e '(.counts.by_kind | all(.[]; . == 0)) and (.changes|length)==0' "$work/$variant.json" >/dev/null
+done
+jq -e '(.changes|length)==1 and .changes[0].kind=="unit-interface" and .changes[0].identity=="app"
+    and .changes[0].bindings_removed==["app::named"] and .changes[0].bindings_added==["app::named_new"]' "$work/role-public.json" >/dev/null
+for variant in role-swap role-body; do
+    jq -e '(.changes|length)==1 and .changes[0].kind=="unit-interface" and .changes[0].identity=="app"' "$work/$variant.json" >/dev/null
+done
+"$compiler" certificate whole.lkj --against whole.lkj --source-dir "$work/role-public" \
+    --against-source-dir "$work/role-parent" --library-dir "$library" --against-library-dir "$library" \
+    --units units.lkj --against-units units.lkj --store "$work/store" --store-key "$work/key" \
+    --limit 100000 >"$work/role-public-human.txt"
+grep -F 'bindings-removed=["app::named"] bindings-added=["app::named_new"]' "$work/role-public-human.txt"
+
+# Corrupt only review evidence, never the interface or input records. Ordinary
+# unit admission must still reuse its exact proof; review must re-admit and
+# recover exactly the same role-sensitive result.
+shopt -s nullglob
+proofs=("$work/store"/unit-review-roles-1-*)
+test "${#proofs[@]}" -gt 0
+for proof in "${proofs[@]}"; do printf 'invalid review proof' >"$proof"; done
+"$compiler" check-units units.lkj --source-dir "$work/role-parent" --library-dir "$library" \
+    --store "$work/store" --store-key "$work/key" >"$work/exact-reuse.txt"
+grep -F 'LKJSCRIPT_UNITS checked=0 reused=1 emitted=0 total=1' "$work/exact-reuse.txt"
+"$compiler" certificate whole.lkj --against whole.lkj --source-dir "$work/role-swap" \
+    --against-source-dir "$work/role-parent" --library-dir "$library" --against-library-dir "$library" \
+    --units units.lkj --against-units units.lkj --store "$work/store" --store-key "$work/key" \
+    --limit 100000 --format json >"$work/role-recovered.json"
+cmp "$work/role-swap.json" "$work/role-recovered.json"
+
 # Raw IR inputs are rechecked, not trusted just because a dump exists.
 for variant in parent widen; do
     "$compiler" ir whole.lkj --source-dir "$work/$variant" --library-dir "$library" --no-store -o "$work/$variant.lkjir"

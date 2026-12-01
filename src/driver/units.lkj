@@ -1,12 +1,13 @@
 //! Sequential source-unit admission and streamed linking. Only one source/IR
 //! unit is retained; completed units retain authenticated interface locators.
 use super::*;
-use crate::check::units::{CheckedUnit, Dependency, Import, Interface};
+use crate::check::units::{CheckedUnit, Dependency, Import, Interface, ReviewIdentity};
 use crate::units::{Definition, Plan, Projection};
 use std::collections::{BTreeMap, BTreeSet};
 
 
 mod inputs;
+mod review;
 const RECORDS: &str = "unit-inputs";
 const PROJECTIONS: &str = "unit-source";
 
@@ -315,8 +316,8 @@ fn display_path(
 fn admit(
     world: &mut World, unit: &Definition, plan: &mut crate::units::plan_disk::Plan, root: &str, manifest: &str,
     expected: &[Dependency], source_names: &[String], source_identity: &str, records: &mut Records,
-    options: &Options, stats: &mut Stats, memo: &mut Memo,
-) -> Result<(CheckedUnit, Record), String> {
+    options: &Options, stats: &mut Stats, memo: &mut Memo, review_selected: bool,
+) -> Result<(CheckedUnit, Record, Option<review::Evidence>), String> {
     let mut interfaces = Vec::new();
     let mut projections = Vec::new();
     {
@@ -385,6 +386,7 @@ fn admit(
         .map_err(|problems: Vec<ast::Diagnostic>| -> String { ir_failure(manifest, problems) })?;
     let instances = crate::units::normalize(&source, &mut program)?;
     let projected = crate::units::project(&unit.name, &source, &files, &instances)?;
+    let review_source = if review_selected { Some(crate::units::review_source(&unit.name, plan.entry(), &source, &instances, &projected)?) } else { None };
     drop(files);
     drop(instances);
     let projection_bytes = projected.encode();
@@ -431,6 +433,7 @@ fn admit(
         }
     };
     stats.mark("unit_check")?;
+    let review_evidence = match review_source { Some(source) => Some(review::Evidence::derive(&unit, source)?), None => None };
     if unit.interface().dependencies() != expected { return Err(problem("checked import closure differs from the manifest")); }
     let sources = if unit.program().sources.is_empty() { vec!["<ir>".to_string()] } else { unit.program().sources.clone() };
     let record = Record {
@@ -446,8 +449,9 @@ fn admit(
         let key = Interface::store_key(&record.name, &record.input, &record.dependencies);
         store.put(PROJECTIONS, &record.projection, &projection_bytes);
         store.put(crate::check::units::STORE_NAMESPACE, &key, &unit.interface().encode());
+        if let Some(evidence) = &review_evidence { store.put(review::NAMESPACE, &key, &evidence.encode(unit.interface())); }
     }
-    Ok((unit, record))
+    Ok((unit, record, review_evidence))
 }
 
 struct Publication {
@@ -485,22 +489,23 @@ impl Drop for Publication {
 pub(super) fn run(world: &mut World, options: &Options, stats: &mut Stats, memo: &mut Memo) -> Result<u8, String> {
     run_selected(world, options, stats, memo, &mut None)
 }
-pub(super) fn review_interfaces(world: &mut World, options: &Options, stats: &mut Stats, memo: &mut Memo) -> Result<BTreeMap<String, String>, String> {
+pub(super) fn review_interfaces(world: &mut World, options: &Options, stats: &mut Stats, memo: &mut Memo) -> Result<BTreeMap<String, ReviewIdentity>, String> {
     let mut review = Some(BTreeMap::new());
     run_selected(world, options, stats, memo, &mut review)?;
     let mut rows = BTreeMap::new();
     for (name, (_, identity)) in review.unwrap() { rows.insert(name, identity); }
     Ok(rows)
 }
-fn record_review(review: &mut Option<BTreeMap<String, (String, String)>>, interface: &Interface) -> Result<(), String> {
+fn record_review(review: &mut Option<BTreeMap<String, (String, ReviewIdentity)>>, interface: &Interface, evidence: Option<review::Evidence>) -> Result<(), String> {
     if let Some(rows) = review {
-        let identity = interface.review_identity(rows).map_err(|error| problem(&error.message))?;
+        let evidence = evidence.ok_or_else(|| problem("missing authenticated review role evidence"))?;
+        let identity = evidence.identity(interface, rows)?;
         rows.insert(interface.name().to_string(), (interface.identity().to_string(), identity));
     }
     Ok(())
 }
 fn run_selected(world: &mut World, options: &Options, stats: &mut Stats, memo: &mut Memo,
-    review: &mut Option<BTreeMap<String, (String, String)>>) -> Result<u8, String> {
+    review: &mut Option<BTreeMap<String, (String, ReviewIdentity)>>) -> Result<u8, String> {
     if memo.store.is_none() { return Err(problem("unit commands require an available --store DIRECTORY and --store-key PRIVATE_KEY")); }
     let key = options.store_key.as_ref().ok_or_else(|| problem("missing private store key"))?;
     memo.private_source_digest = Some(sha256::digest(&read_path(world, key)?));
@@ -553,7 +558,7 @@ fn run_selected(world: &mut World, options: &Options, stats: &mut Stats, memo: &
         let request = request_key(&definition, &root, options);
         let cached = memo.store.as_mut().unwrap().get(RECORDS, &request)
             .and_then(|bytes: Vec<u8>| Record::decode(&bytes, &definition.name));
-        let mut ready: Option<(Interface, Record)> = None;
+        let mut ready: Option<(Interface, Record, Option<review::Evidence>)> = None;
         if let Some(record) = cached {
             let mut record = record;
             if record.dependencies == expected && record.dependency_sources == source_identity {
@@ -562,7 +567,12 @@ fn run_selected(world: &mut World, options: &Options, stats: &mut Stats, memo: &
                     if let Some(interface) = interface(memo.store.as_mut().unwrap(), &record) {
                         if let Some(projected) = projection(memo.store.as_mut().unwrap(), &record) {
                             record.requires = Some(projected.requires);
-                            ready = Some((interface, record));
+                            let evidence = if review.is_some() {
+                                let key = Interface::store_key(&record.name, &record.input, &record.dependencies);
+                                memo.store.as_mut().unwrap().get(review::NAMESPACE, &key)
+                                    .and_then(|bytes: Vec<u8>| review::Evidence::decode(&interface, &bytes))
+                            } else { None };
+                            if review.is_none() || evidence.is_some() { ready = Some((interface, record, evidence)); }
                         }
                     }
                 }
@@ -570,7 +580,7 @@ fn run_selected(world: &mut World, options: &Options, stats: &mut Stats, memo: &
         }
         let source_base = match tables.as_ref() { Some(value) => value.source_count(), None => 0usize };
         let mut object: Option<crate::native::units::Object> = None;
-        if let Some((interface, record)) = &ready {
+        if let Some((interface, record, _)) = &ready {
             if build {
                 let context = context.as_ref().unwrap();
                 let key = crate::native::units::object_key(interface, context, source_base, &record.sources);
@@ -583,11 +593,11 @@ fn run_selected(world: &mut World, options: &Options, stats: &mut Stats, memo: &
         }
         if build && object.is_none() { ready = None; }
         let record = match ready {
-            Some((interface, record)) => { record_review(review, &interface)?; reused += 1usize; record }
+            Some((interface, record, evidence)) => { record_review(review, &interface, evidence)?; reused += 1usize; record }
             None => {
-                let (unit, record) = admit(world, &definition, &mut plan, &root, &manifest_path, &expected, &source_names, &source_identity, &mut records, options, stats, memo)?;
+                let (unit, record, evidence) = admit(world, &definition, &mut plan, &root, &manifest_path, &expected, &source_names, &source_identity, &mut records, options, stats, memo, review.is_some())?;
                 checked += 1usize;
-                record_review(review, unit.interface())?;
+                record_review(review, unit.interface(), evidence)?;
                 if build {
                     let context = context.as_ref().unwrap();
                     let generated = match crate::native::units::emit(&unit, context, source_base) {

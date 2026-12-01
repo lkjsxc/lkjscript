@@ -24,6 +24,14 @@ pub struct Binding {
     pub name: String,
 }
 
+/// Review-only facts. Private spelling never participates in the digest,
+/// and the exact linker identity remains a separate authenticated fact.
+pub struct ReviewIdentity {
+    pub digest: String,
+    pub bindings: Vec<String>,
+    roles: BTreeMap<String, String>,
+}
+
 /// A claim is constructed only after local checking or exact authenticated
 /// restoration. Header IR and byte encoding alone cannot construct this type.
 #[derive(Clone)]
@@ -64,8 +72,43 @@ impl Interface {
     /// Review only: never used for imports, stored proofs or linking.
     /// The previously admitted dependency pairs bind the exact link identity
     /// to its separately derived review identity, in manifest order.
-    pub fn review_identity(&self, reviewed: &BTreeMap<String, (String, String)>) -> Result<String, Diagnostic> {
+    pub fn review_identity(&self, reviewed: &BTreeMap<String, (String, ReviewIdentity)>,
+        roles: &BTreeMap<String, String>, graph: &str) -> Result<ReviewIdentity, Diagnostic> {
         let mut value = self.clone();
+        let mut bindings = Vec::new();
+        let mut functions = Vec::new();
+        let mut types = Vec::new();
+        for index in 0usize..value.program.types.len() { types.push(index); }
+        for index in 0usize..value.program.functions.len() {
+            let name = value.program.functions[index].name.clone();
+            if value.defined[index] {
+                if let Some(role) = roles.get(&name) {
+                    if role.is_empty() { continue; }
+                    value.program.functions[index].name = role.clone();
+                    value.origins[index].name = role.clone();
+                } else { bindings.push(name); }
+            } else {
+                let origin = &mut value.origins[index];
+                let dependency = reviewed.get(&origin.unit)
+                    .ok_or_else(|| problem("missing admitted dependency review identity"))?;
+                if origin.interface_identity != dependency.0 {
+                    return Err(problem("dependency review does not match the admitted binding"));
+                }
+                if let Some(role) = dependency.1.roles.get(&origin.name) {
+                    if !role.is_empty() {
+                        let qualified = format!("{}::{}", origin.unit, role);
+                        value.program.functions[index].name = qualified.clone();
+                        origin.name = qualified;
+                    }
+                }
+                origin.interface_identity = dependency.1.digest.clone();
+            }
+            functions.push(index);
+        }
+        // Re-sort the review clone by role, remapping checked destructor IDs.
+        // Exact store headers retain their original order and names.
+        let (mut value, _, _) = projection::project(value, &functions, &types)?;
+        bindings.sort();
         value.program.sources.clear();
         for index in 0usize..value.program.functions.len() {
             let function = &mut value.program.functions[index];
@@ -83,20 +126,10 @@ impl Interface {
                 }
             }
         }
-        for index in 0usize..value.origins.len() {
-            if !value.defined[index] {
-                let origin = &mut value.origins[index];
-                let dependency = reviewed.get(&origin.unit)
-                    .ok_or_else(|| problem("missing admitted dependency review identity"))?;
-                if origin.interface_identity != dependency.0 {
-                    return Err(problem("dependency review does not match the admitted binding"));
-                }
-                origin.interface_identity = dependency.1.clone();
-            }
-        }
-        let mut bytes = b"lkjscript-unit-review-1\0"[..].to_vec();
+        let mut bytes = b"lkjscript-unit-review-2\0"[..].to_vec();
+        bytes.extend_from_slice(graph.as_bytes());
         bytes.extend_from_slice(&encoding::encode(&value, true));
-        Ok(sha256::hex_digest(&bytes))
+        Ok(ReviewIdentity { digest: sha256::hex_digest(&bytes), bindings, roles: roles.clone() })
     }
     pub fn store_key(name: &str, input: &str, dependencies: &[Dependency]) -> String {
         encoding::store_key(name, input, dependencies)

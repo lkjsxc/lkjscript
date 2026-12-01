@@ -210,7 +210,7 @@ fn compare(world: &mut World, request: &Request, stats: &mut Stats) -> Result<u8
     Ok(0u8)
 }
 
-fn unit_identities(world: &mut World, options: &Options, manifest: &str, stats: &mut Stats) -> Result<BTreeMap<String, String>, String> {
+fn unit_identities(world: &mut World, options: &Options, manifest: &str, stats: &mut Stats) -> Result<BTreeMap<String, crate::check::units::ReviewIdentity>, String> {
     if manifest.is_empty() { return Ok(BTreeMap::new()); }
     let mut selected = options.clone();
     selected.command = "check-units".to_string();
