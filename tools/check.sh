@@ -290,6 +290,7 @@ parallel_step 1 diagnostic-cases diagnostic_cases
 parallel_step 1 cache-io timeout --kill-after=10s "${check_timeout[600]}" bash tools/cache-io-test.sh "$check_binary"
 parallel_step 1 cache-read timeout --kill-after=10s "${check_timeout[600]}" bash tools/cache-read-test.sh "$check_binary"
 parallel_step 2 store timeout --kill-after=10s "${check_timeout[600]}" bash tools/store-test.sh "$check_binary"
+parallel_step 2 warm-identity timeout --kill-after=10s "${check_timeout[600]}" bash tools/warm-identity-test.sh "$check_binary"
 parallel_step 2 program-directory timeout --kill-after=10s "${check_timeout[600]}" bash tools/program-directory-test.sh "$check_binary"
 parallel_step 2 http timeout --kill-after=10s "${check_timeout[600]}" sh tools/http-test.sh --compiler "$check_binary" --seconds 0 --out target/gate/http-profiles
 parallel_step 2 journal timeout --kill-after=10s "${check_timeout[600]}" sh tools/http-journal-cases.sh --compiler "$check_binary"

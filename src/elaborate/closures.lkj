@@ -138,6 +138,10 @@ struct OpaqueReturn {
 pub(super) struct Catalog {
     pub(super) keys: BTreeMap<ClosureKey, usize>,
     pub(super) replay_functions: BTreeMap<String, usize>,
+    // Exact source declaration IDs stay bound by the producer checkpoint.
+    // Within each declaration, closure ordinals follow structural edges,
+    // not the root-wide expression arena or diagnostic byte coordinates.
+    site_ordinals: BTreeMap<usize, BTreeMap<a::ExprId, usize>>,
     entries: BTreeMap<usize, Closure>,
     pub(super) assumptions: BTreeMap<usize, Signature>,
     pub(super) assumed_functions: BTreeMap<usize, usize>,
@@ -196,6 +200,27 @@ fn operation_place_mut(operation: &mut ir::Op) -> Option<&mut ir::Place> {
 }
 
 impl Compiler<'_> {
+    fn closure_site_name(&mut self, source_function: usize, expression: a::ExprId, ty: usize) -> String {
+        if !self.closures.site_ordinals.contains_key(&source_function) {
+            let mut sites = BTreeMap::new();
+            if let Some(body) = self.source.functions.get(source_function).and_then(|function| function.body) {
+                for id in crate::ast::walk::block_expressions(self.source, body) {
+                    if matches!(self.source.exprs[id].kind, a::Expr::Closure { .. }) {
+                        let ordinal = sites.len();
+                        sites.insert(id, ordinal);
+                    }
+                }
+            }
+            self.closures.site_ordinals.insert(source_function, sites);
+        }
+        match self.closures.site_ordinals.get(&source_function).unwrap().get(&expression) {
+            Some(site) => format!("$closure:d{source_function}:c{site}:t{ty}"),
+            // A non-body expression has no authored declaration-relative
+            // identity in this inventory. Keep its exact arena identity.
+            None => format!("$closure:e{expression}:t{ty}"),
+        }
+    }
+
     pub(super) fn closure_type(
         &mut self,
         expression: a::ExprId,
@@ -266,7 +291,8 @@ impl Compiler<'_> {
             Some(ty) if self.types[ty].kind == layout => ty,
             _ => {
                 let ty = self.types.len();
-                self.types.push(ir::Type { name: format!("$closure:{expression}:{ty}"), kind: layout });
+                let name = self.closure_site_name(source_function, expression, ty);
+                self.types.push(ir::Type { name, kind: layout });
                 self.closures.keys.insert(key, ty);
                 ty
             }
@@ -914,9 +940,10 @@ impl Compiler<'_> {
             ir::Op::Return { src: output },
         ];
         let return_source = self.forwarded_callable_result(function, &place)?;
+        let name = format!("{}:{}", self.types[ty].name, requested.name());
         let index = self.register_closure_function(ir::Function { requires: Vec::new(), ensures: Vec::new(), authority: None,
             file: span.file,
-            name: format!("$closure:{}:{ty}:{}", entry.expression, requested.name()),
+            name,
             params,
             locals,
             result: entry.signature.result,
@@ -1197,7 +1224,7 @@ impl Builder<'_, '_> {
         }
         let mut function = ir::Function { requires: Vec::new(), ensures: Vec::new(), authority: None,
             file: span.file,
-            name: format!("$closure:{}:{ty}", entry.expression),
+            name: self.compiler.types[ty].name.clone(),
             params: param_count,
             locals,
             result: entry.signature.result,

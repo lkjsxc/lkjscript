@@ -27,9 +27,27 @@ fn shape_word(out: &mut Vec<u8>, mut value: usize) {
 fn shape_bytes(out: &mut Vec<u8>, value: &[u8]) {
     shape_word(out, value.len()); out.extend_from_slice(value);
 }
-fn shape_span(out: &mut Vec<u8>, value: a::Span) {
-    shape_word(out, value.file); shape_word(out, value.start); shape_word(out, value.end);
+fn shape_span(out: &mut Vec<u8>, value: a::Span, relative: bool) {
+    shape_word(out, value.file);
+    if !relative { shape_word(out, value.start); shape_word(out, value.end); }
     shape_word(out, value.line); shape_word(out, value.column);
+}
+
+// Exact gap bytes and these boundary coordinates prove that later authored
+// headers and bodies retain their line and column after a width-only edit.
+fn body_layout(out: &mut Vec<u8>, raw: &[u8]) {
+    let mut lines = 0usize;
+    let mut tail = 0usize;
+    let mut scalars = 0usize;
+    for byte in raw {
+        if *byte == b'\n' {
+            lines += 1usize; tail = 0usize; scalars = 0usize;
+        } else {
+            tail += 1usize;
+            if *byte & 192u8 != 128u8 { scalars += 1usize; }
+        }
+    }
+    shape_word(out, lines); shape_word(out, tail); shape_word(out, scalars);
 }
 struct Reader<'a> { data: &'a [u8], at: usize }
 impl<'a> Reader<'a> {
@@ -102,6 +120,17 @@ fn iteration_unit_types(source: &a::Program) -> BTreeSet<usize> {
 /// change only while their arena/source spans remain identical; source type
 /// spellings are bound even inside those slots. Other edits compile normally.
 pub fn fingerprint(source: &a::Program, inputs: &[(String, Vec<u8>)], included_literals: &[a::ExprId]) -> Option<Fingerprint> {
+    fingerprint_impl(source, inputs, included_literals, false)
+}
+
+/// Width-only relocation: exact declaration/type/body arena ordinals and
+/// line/column coordinates, with file/header partitions in place of absolute
+/// byte offsets. Inserted lines and shifted arena identities still miss.
+pub fn checkpoint_fingerprint(source: &a::Program, inputs: &[(String, Vec<u8>)], included_literals: &[a::ExprId]) -> Option<Fingerprint> {
+    fingerprint_impl(source, inputs, included_literals, true)
+}
+
+fn fingerprint_impl(source: &a::Program, inputs: &[(String, Vec<u8>)], included_literals: &[a::ExprId], relative: bool) -> Option<Fingerprint> {
     // A hidden result's body determines its ABI and every caller layout. The
     // current delta catalog saves fixed signatures, so these inputs take the
     // normal source-bound path until opaque dependencies have their own format.
@@ -114,7 +143,7 @@ pub fn fingerprint(source: &a::Program, inputs: &[(String, Vec<u8>)], included_l
     if !source.macro_expansions.is_empty() { return None; }
     // Deferred formatting helpers are body-dependent and absent from this catalog.
     if source.exprs.iter().any(|expr| matches!(&expr.kind, a::Expr::Macro { name, .. } if name == "format_args")) { return None; }
-    let mut data = b"lkjscript-front-topology-10"[..].to_vec();
+    let mut data = if relative { b"lkjscript-front-relative-width-1"[..].to_vec() } else { b"lkjscript-front-topology-10"[..].to_vec() };
     shape_word(&mut data, source.configuration.debug_assertions as usize);
     shape_word(&mut data, source.configuration.doctest as usize);
     shape_word(&mut data, source.configuration.doc as usize);
@@ -168,7 +197,13 @@ pub fn fingerprint(source: &a::Program, inputs: &[(String, Vec<u8>)], included_l
         let mut at = 0usize;
         for (start, end, index) in regions {
             if start < at { return None; }
-            shape_bytes(&mut data, &raw[at..start]); shape_word(&mut data, start); shape_word(&mut data, end);
+            shape_bytes(&mut data, &raw[at..start]);
+            if relative {
+                shape_word(&mut data, index);
+                body_layout(&mut data, &raw[start..end]);
+            } else {
+                shape_word(&mut data, start); shape_word(&mut data, end);
+            }
             bodies[index] = sha256::hex_digest(&raw[start..end]);
             at = end;
         }
@@ -198,10 +233,11 @@ pub fn fingerprint(source: &a::Program, inputs: &[(String, Vec<u8>)], included_l
     let iteration_units = iteration_unit_types(source);
     shape_word(&mut data, source.types.len());
     for (id, node) in source.types.iter().enumerate() {
-        shape_span(&mut data, node.span); shape_word(&mut data, node.scope);
+        shape_span(&mut data, node.span, relative); shape_word(&mut data, node.scope);
         shape_word(&mut data, node.block.map_or(0, |id| id + 1));
         let raw = &inputs[file_inputs[node.span.file]?].1;
         if node.span.start > node.span.end || node.span.end > raw.len() { return None; }
+        if relative { shape_word(&mut data, node.span.end - node.span.start); }
         if iteration_units.contains(&id) {
             shape_bytes(&mut data, b"()");
         } else {
@@ -210,17 +246,17 @@ pub fn fingerprint(source: &a::Program, inputs: &[(String, Vec<u8>)], included_l
     }
     shape_word(&mut data, source.exprs.len());
     for node in &source.exprs {
-        shape_span(&mut data, node.span); shape_word(&mut data, node.scope);
+        shape_span(&mut data, node.span, relative); shape_word(&mut data, node.scope);
         shape_word(&mut data, node.block.map_or(0, |id| id + 1));
     }
     shape_word(&mut data, source.patterns.len());
     for node in &source.patterns {
-        shape_span(&mut data, node.span); shape_word(&mut data, node.scope);
+        shape_span(&mut data, node.span, relative); shape_word(&mut data, node.scope);
         shape_word(&mut data, node.block.map_or(0, |id| id + 1));
     }
     shape_word(&mut data, source.blocks.len());
     for node in &source.blocks {
-        shape_span(&mut data, node.span); shape_word(&mut data, node.scope);
+        shape_span(&mut data, node.span, relative); shape_word(&mut data, node.scope);
         shape_word(&mut data, node.parent.map_or(0, |id| id + 1));
     }
     shape_word(&mut data, source.scopes.len());
@@ -230,7 +266,11 @@ pub fn fingerprint(source: &a::Program, inputs: &[(String, Vec<u8>)], included_l
     }
     shape_word(&mut data, source.functions.len());
     for (index, function) in source.functions.iter().enumerate() {
-        shape_span(&mut data, function.span);
+        shape_span(&mut data, function.span, relative);
+        if relative {
+            shape_bytes(&mut data, function.module.as_bytes());
+            shape_bytes(&mut data, function.name.as_bytes());
+        }
         shape_word(&mut data, function.body.map_or(0, |v| v + 1));
         match source.function_owner(a::FunctionId { index }) {
             a::FunctionOwner::Free => shape_word(&mut data, 0),

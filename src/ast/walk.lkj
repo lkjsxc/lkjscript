@@ -3,10 +3,16 @@ use super::{BlockId, Expr, ExprId, Program, Stmt, Type, TypeId};
 use std::collections::BTreeSet;
 
 pub(crate) fn expressions(program: &Program, root: ExprId) -> Vec<ExprId> {
+    expression_edges(program, vec![root], Vec::new())
+}
+
+pub(crate) fn block_expressions(program: &Program, root: BlockId) -> Vec<ExprId> {
+    expression_edges(program, Vec::new(), vec![root])
+}
+
+fn expression_edges(program: &Program, mut pending: Vec<ExprId>, mut blocks: Vec<BlockId>) -> Vec<ExprId> {
     let mut result = Vec::new();
     let mut seen = BTreeSet::new();
-    let mut pending = vec![root];
-    let mut blocks: Vec<BlockId> = Vec::new();
     loop {
         if let Some(id) = pending.pop() {
             if !seen.insert(id) { continue; }

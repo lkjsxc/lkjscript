@@ -158,3 +158,16 @@ historical frozen compiler. None changes the cryptographic implementation.
 | Arithmetic/binding resolution projection, synthetic iteration annotation identity, shared current frontend index | Complete six-real-edit independent run: wall 47.423 -> 40.598 s; arithmetic 38.22 -> 5.23 s, rename 42.16 -> 5.44 s, each checking one body. Four topology-changing edits still miss. Host loads differ. | Conservative partial slice; not a general source-local lookup index or half-phase reduction. [Expanded benchmark](../bench/compiler-warm-check.md#topology-preserving-arithmetic-and-binding-edits-2026-12-01). |
 
 | Relocate authored expression, pattern and block suffixes | Pinned 315-file compiler, four structural edits: parsed files 87 to 1 per edit, load/parse mean 1.578 to 1.301 s (-17.6%); wall 62.087 to 65.662 s under changing shared load. Exact full-Program differential control passes. | Keep bounded parse reuse only; no end-to-end speedup or shifted frontend replay claimed. Other arena bases remain exact. |
+
+## Declaration-relative width replay (2026-12-01)
+
+Keep the raw nonbody partition, file/module/function owner identity, exact
+arena ordinals, written type spellings and all located IR coordinates.
+An interior multiline literal can change its byte width without changing
+these coordinates; the producer can re-infer the changed definition and
+reuse independently checked peers. Focused width, header and line controls
+match cold IR and diagnostics. Closure labels use their owning declaration
+ordinal and structural site ordinal instead of global expression indices.
+This is not arbitrary arena relocation: inserted statements and line shifts
+still miss, and checker keys remain location-sensitive. Keep this bounded
+slice; do not generalize it by dropping location or arena checks.
