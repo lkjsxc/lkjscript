@@ -66,7 +66,7 @@ impl Compiler<'_> {
                 op: ir::Op::Return { src: result } },
         ];
         let index = self.functions.len();
-        self.functions.push(ir::Function { requires: Vec::new(), ensures: Vec::new(), authority: Some(bound.clone()), file: bound.file,
+        self.functions.push(ir::Function { requires: signature.requires.clone(), ensures: signature.ensures.clone(), authority: Some(bound.clone()), file: bound.file,
             name, params: signature.params, result: signature.result,
             return_source: signature.return_source, test: false, locals, body });
         if self.return_inference.contains(&target) { self.return_inference.insert(index); }
@@ -91,7 +91,8 @@ impl Compiler<'_> {
                 if function.generics.iter().any(|parameter: &a::GenericParam| -> bool { !parameter.lifetime }) { continue; }
                 let promise = self.trait_authority_source(*method)
                     .and_then(|method: usize| -> Option<ir::AuthorityCeiling> { source_bound(&self.source.functions[method]) });
-                if source_bound(function).is_some() || promise.is_some() { selected.push(*method); }
+                if source_bound(function).is_some() || promise.is_some() || super::spec_contracts::authored(function)
+                    || self.trait_authority_source(*method).is_some_and(|method| super::spec_contracts::authored(&self.source.functions[method])) { selected.push(*method); }
             }
             let mut inherited: Vec<usize> = Vec::new();
             if let Some(ty) = implementation.trait_ty {
@@ -99,7 +100,7 @@ impl Compiler<'_> {
                     if let Some(declaration) = crate::generics::bound_identity(self.source, path).declaration() {
                         for method in &self.source.traits[declaration].methods {
                             let function = &self.source.functions[*method];
-                            if function.body.is_none() || source_bound(function).is_none()
+                            if function.body.is_none() || (source_bound(function).is_none() && !super::spec_contracts::authored(function))
                                 || function.generics.iter().any(|parameter: &a::GenericParam| -> bool { !parameter.lifetime }) { continue; }
                             let overridden = implementation.methods.iter()
                                 .any(|index: &usize| -> bool { self.source.functions[*index].name == function.name });

@@ -1351,9 +1351,9 @@ impl Compiler<'_> {
             a::FunctionOwner::Implementation(owner) => !self.source.impls[owner.index].generics.is_empty(),
             _ => false,
         };
-        let (requires, ensures) = if self.contracts.is_some() && (generic_owner || !source.generics.is_empty()) {
+        let (requires, ensures) = if self.contracts.is_some() && (generic_owner || !source.generics.is_empty() || self.trait_authority_source(index).is_some()) {
             (Vec::new(), Vec::new())
-        } else { spec_contracts::lower(&source, &self.types, &locals, result)? };
+        } else { self.instance_specification(index, &source, &locals, result)? };
         let id = self.functions.len();
         if infer_return {
             self.return_inference.insert(id);

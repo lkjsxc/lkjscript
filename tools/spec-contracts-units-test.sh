@@ -439,6 +439,75 @@ sed -i 's/ensures(result == n)/ensures(result < n)/' "$work/source/provider.lkj"
 assert_trap method-ensure R0010 4 'postcondition failed'
 grep -Fq 'checked=2 reused=0' "$work/method-ensure.stats" || fail 'method predicate reused stale consumer'
 
+# An imported trait and generic implementation preserve declaration
+# predicates and source sites independently of implementation bindings.
+cat > "$work/source/provider.lkj" <<'SOURCE'
+pub trait Count<T> {
+    #[requires(n <= input.len())]
+    #[requires(input.len() <= 4usize)]
+    #[ensures(result == n)]
+    fn count_typed(&self, input: &[T], n: usize) -> usize;
+}
+pub struct Gate<T>(pub T);
+impl<T> Count<T> for Gate<T> {
+    fn count_typed(&self, values: &[T], count: usize) -> usize { values[..count].len() }
+}
+SOURCE
+cat > "$work/source/app.lkj" <<'SOURCE'
+use crate::provider::{Count, Gate};
+pub fn main(mut out: Stdout) {
+    let bytes = [1u8, 2u8, 3u8];
+    let units = [(), (), ()];
+    let words = [1i64, 2i64, 3i64];
+    let a = Gate(0u8).count_typed(&bytes, 2usize);
+    let b = Gate(()).count_typed(&units, 3usize);
+    let c = Gate(0i64).count_typed(&words, 1usize);
+    let _ = out.write(format!("{}:{}:{}\n", a, b, c).as_bytes());
+}
+SOURCE
+for phase in trait-cold trait-warm; do
+    unit_build "$phase"
+    image_value "$work/$phase" '2:3:1'
+done
+grep -Fq 'checked=2 reused=0' "$work/trait-cold.stats" || fail 'trait cold admission'
+grep -Fq 'checked=0 reused=2 emitted=0' "$work/trait-warm.stats" || fail 'trait warm reuse'
+cmp -s "$work/trait-cold" "$work/trait-warm" || fail 'trait warm image differs'
+source_values trait-cold '2:3:1'
+index_source
+trait_id='<provider::Gate<T> as provider::Count<T>>::count_typed'
+length_query "$trait_id"
+grep -E 'fact=contract[[:space:]]' "$work/query" > "$work/trait-contracts"
+[[ $(grep -c 'kind=requires' "$work/trait-contracts") == 6 ]] || fail 'trait instances lost inherited preconditions'
+[[ $(grep -c 'kind=ensures' "$work/trait-contracts") == 3 ]] || fail 'trait instances lost inherited postconditions'
+[[ $(grep -c '= arg1.len();' "$work/trait-contracts") == 6 ]] || fail 'trait signature positions changed'
+sed -n 's/^"\([^"]*\)"[[:space:]].*fact=contract[[:space:]].*/\1/p' "$work/trait-contracts" | sort -u > "$work/trait-instances"
+[[ $(wc -l < "$work/trait-instances") == 3 ]] || fail 'trait instances lost identity'
+while IFS= read -r instance; do
+    length_query "$instance"
+    grep -E 'fact=contract[[:space:]]' "$work/query" > "$work/trait-instance"
+    grep -F "\"$instance\"" "$work/trait-contracts" > "$work/trait-source-instance"
+    cmp -s "$work/trait-instance" "$work/trait-source-instance" || fail 'trait source and instance facts differ'
+done < "$work/trait-instances"
+sed -i 's/input.len() <= 4usize/input.len() <= 3usize/' "$work/source/provider.lkj"
+unit_build trait-bound
+grep -Fq 'checked=2 reused=0' "$work/trait-bound.stats" || fail 'trait contract edit reused stale consumer'
+image_value "$work/trait-bound" '2:3:1'
+index_source
+length_query "$trait_id"
+[[ $(grep -c '= 3usize;' "$work/query") == 3 ]] || fail 'trait query reused stale predicate'
+cp "$work/source/provider.lkj" "$work/trait-provider.saved"
+sed -i '/^    fn count_typed(\&self, values/i\    #[requires(count < values.len())]' "$work/source/provider.lkj"
+if "$compiler" build-units units.lkj "${common[@]}" --grant out -o "$work/trait-warm" \
+        > "$work/refused.stats" 2> "$work/error"; then
+    fail 'stronger imported generic trait precondition admitted'
+fi
+grep -Fq 'implementation preconditions must exactly match the trait declaration' "$work/error" || fail 'trait instance refusal reason'
+image_value "$work/trait-warm" '2:3:1'
+mv "$work/trait-provider.saved" "$work/source/provider.lkj"
+sed -i 's/ensures(result == n)/ensures(result < n)/' "$work/source/provider.lkj"
+assert_trap trait-ensure R0010 4 'postcondition failed'
+grep -Fq 'checked=2 reused=0' "$work/trait-ensure.stats" || fail 'trait predicate reused stale consumer'
+
 elapsed=$(awk -v ns="$(($(date +%s%N)-started))" 'BEGIN {printf "%.3f", ns/1000000000}')
 printf 'ok spec-contracts-units: %d values, %d located traps, cold/warm and body/contract invalidation, authenticated query facts and checked meaning (%s s)\n' \
     "$values" "$traps" "$elapsed"

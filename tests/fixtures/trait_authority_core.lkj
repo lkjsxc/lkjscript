@@ -85,7 +85,7 @@ fn encoded(program: &ir::Program, out: &mut Stdout) {
     assert!(text == *program);
     accepted(&text, out);
     let bytes = ir_binary::write(program);
-    assert!(bytes.starts_with(b"LKJIRB07"));
+    assert!(bytes.starts_with(b"LKJIRB08"));
     let binary = ir_binary::read(&bytes).unwrap();
     assert!(binary == *program);
     accepted(&binary, out);
@@ -125,7 +125,7 @@ fn callable(invoke: bool, authority: Vec<String>, declared: Option<Vec<String>>)
 fn dynamic(invoke: bool, authority: Vec<String>, declared: Option<Vec<String>>) -> ir::Program {
     let mut program = callable(invoke, authority.clone(), declared);
     program.types[9] = ir::Type { name: "Value".to_string(), kind: TypeKind::Dyn {
-        slots: vec![ir::DynSlot { name: "value".to_string(), mutable: false, params: Vec::new(),
+        slots: vec![ir::DynSlot { requires: Vec::new(), ensures: Vec::new(), name: "value".to_string(), mutable: false, params: Vec::new(),
             result: ir::I64, return_source: None, authority }], drop_authority: Vec::new(),
     } };
     program.types[10].name = "ValueRef".to_string();
@@ -249,7 +249,7 @@ fn payload_program(nested: bool, owned: bool, allowed: Vec<String>, custom: Vec<
     let shared = add_type(&mut program, "PayloadRef", TypeKind::Ref { inner: payload, mutable: false });
     let exclusive = add_type(&mut program, "PayloadMut", TypeKind::Ref { inner: payload, mutable: true });
     let interface = add_type(&mut program, "Outer", TypeKind::Dyn {
-        slots: vec![ir::DynSlot { name: "value".to_string(), mutable: false, params: Vec::new(),
+        slots: vec![ir::DynSlot { requires: Vec::new(), ensures: Vec::new(), name: "value".to_string(), mutable: false, params: Vec::new(),
             result: ir::I64, return_source: None, authority: Vec::new() }], drop_authority: allowed,
     });
     program.functions.push(function("read", 1, ir::I64, vec![local("self", shared), local("answer", ir::I64)],
@@ -320,7 +320,7 @@ fn imports(interface: &Interface) -> Import {
 fn provider() -> ir::Program {
     let mut program = base();
     let interface = add_type(&mut program, "Value", TypeKind::Dyn {
-        slots: vec![ir::DynSlot { name: "value".to_string(), mutable: false, params: Vec::new(),
+        slots: vec![ir::DynSlot { requires: Vec::new(), ensures: Vec::new(), name: "value".to_string(), mutable: false, params: Vec::new(),
             result: ir::I64, return_source: None, authority: names("stdout_write") }],
         drop_authority: names("file_close"),
     });

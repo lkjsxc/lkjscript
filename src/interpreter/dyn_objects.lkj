@@ -221,6 +221,25 @@ impl<H: Host> Interpreter<'_, H> {
                     }
                     self.dyn_payload(slot.result)?;
                     for parameter in &slot.params { self.dyn_payload(*parameter)?; }
+                    let mut locals = vec![ir::Local { name: String::new(), ty: interface, mutable: false }];
+                    for parameter in &slot.params {
+                        locals.push(ir::Local { name: String::new(), ty: *parameter, mutable: false });
+                    }
+                    let formal = ir::Function { requires: Vec::new(), ensures: Vec::new(), authority: None,
+                        file: 0, name: slot.name.clone(), params: locals.len(), result: slot.result,
+                        return_source: None, locals, body: Vec::new(), test: false };
+                    for clause in &slot.requires {
+                        if clause.file != 0 || clause.line != 1 || clause.column != 1 {
+                            return Err(self.invalid("dynamic slot specification coordinates must be canonical"));
+                        }
+                    }
+                    for clause in &slot.ensures {
+                        if clause.file != 0 || clause.line != 1 || clause.column != 1 {
+                            return Err(self.invalid("dynamic slot specification coordinates must be canonical"));
+                        }
+                    }
+                    for clause in &slot.requires { self.spec_clause(&formal, clause, false)?; }
+                    for clause in &slot.ensures { self.spec_clause(&formal, clause, true)?; }
                     self.dyn_contract(interface, slot.mutable, &slot.params, slot.result, &slot.return_source, true)?;
                 }
             }
@@ -260,6 +279,10 @@ impl<H: Host> Interpreter<'_, H> {
                     if function.locals[argument + 1usize].ty != *parameter {
                         return Err(self.invalid("dynamic witness method parameter differs"));
                     }
+                }
+                if !ir::same_spec_clauses(&slot.requires, &function.requires)
+                    || !ir::same_spec_clauses(&slot.ensures, &function.ensures) {
+                    return Err(self.invalid("dynamic witness specifications differ from the declared slot"));
                 }
                 let expected = self.dyn_contract(witness.interface, slot.mutable, &slot.params, slot.result, &slot.return_source, true)?;
                 let actual = self.dyn_contract(witness.payload, slot.mutable, &slot.params, function.result, &function.return_source, false)?;

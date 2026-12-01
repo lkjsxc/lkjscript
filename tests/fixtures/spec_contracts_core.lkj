@@ -381,7 +381,7 @@ fn length_truthful_controls() {
         assert!(ir_text::read(&text.replace("usize:3", &format!("usize:{literal}"))).is_err());
     }
     let mut binary = ir_binary::write(&base);
-    assert!(binary.starts_with(b"LKJIRB07"));
+    assert!(binary.starts_with(b"LKJIRB08"));
     binary[7] = b'6'; assert!(ir_binary::read(&binary).is_none());
     let mut binary = ir_binary::write_function(&base.functions[0]);
     assert!(binary.starts_with(b"LKJIRF04"));
@@ -446,6 +446,100 @@ fn length_unit_controls() {
     assert!(exported.identity() != changed.interface().identity());
 }
 
+fn dyn_control() -> ir::Program {
+    let mut program = original();
+    let payload = program.types.len();
+    program.types.push(ir::Type { name: "Payload".to_string(),
+        kind: ir::TypeKind::Struct { fields: Vec::new(), copy: true } });
+    let receiver = program.types.len();
+    program.types.push(ir::Type { name: "PayloadRef".to_string(),
+        kind: ir::TypeKind::Ref { inner: payload, mutable: false } });
+    let pre = vec![SpecOp::Param(1), SpecOp::Int(0),
+        SpecOp::Binary { op: BinaryOp::Ge, left: 0, right: 1 }];
+    let post = vec![SpecOp::Result, SpecOp::Param(1),
+        SpecOp::Binary { op: BinaryOp::Eq, left: 0, right: 1 }];
+    let interface = program.types.len();
+    program.types.push(ir::Type { name: "Gate".to_string(), kind: ir::TypeKind::Dyn {
+        slots: vec![ir::DynSlot { name: "advance".to_string(), mutable: false,
+            params: vec![ir::I64], result: ir::I64, authority: Vec::new(), return_source: None,
+            requires: vec![SpecClause { nodes: pre.clone(), file: 0, line: 1, column: 1 }],
+            ensures: vec![SpecClause { nodes: post.clone(), file: 0, line: 1, column: 1 }] }],
+        drop_authority: Vec::new(),
+    } });
+    let mut target = function("advance", 2, vec![local("self", receiver), local("renamed", ir::I64), local("answer", ir::I64)],
+        vec![Op::Read { dst: 2, place: Place::local(1), moving: false },
+            Op::Drop { place: Place::local(1) }, Op::Drop { place: Place::local(0) }, Op::Return { src: 2 }]);
+    target.requires.push(clause(pre, 17));
+    target.ensures.push(clause(post, 19));
+    program.functions.push(target);
+    for owned in vec![false, true] {
+        program.dyn_witnesses.push(ir::DynWitness { owned, interface, payload, methods: vec![2usize], drop: None });
+    }
+    program
+}
+fn dyn_specification_controls() {
+    let original = dyn_control();
+    let interface = original.types.len() - 1usize;
+    for route in 0usize..3usize {
+        let program = decoded(&original, route);
+        accepted(&program);
+        for mode in 0usize..8usize {
+            let mut bad = original.clone();
+            match mode {
+                0 => { bad.functions[2].requires.clear(); }
+                1 => { bad.functions[2].ensures.clear(); }
+                2 => { bad.functions[2].requires.push(clause(vec![SpecOp::Bool(true)], 17)); }
+                3 => { bad.functions[2].ensures[0].nodes = vec![SpecOp::Bool(true)]; }
+                _ => {
+                    let ir::TypeKind::Dyn { slots, .. } = &mut bad.types[interface].kind else { unreachable!(); };
+                    if mode == 4 { slots[0].requires[0].nodes[0] = SpecOp::Param(0); }
+                    else if mode == 5 { slots[0].requires[0].nodes[0] = SpecOp::Result; }
+                    else if mode == 6 { slots[0].ensures[0].line = 2usize; }
+                    else {
+                        // No witness is required to validate a descriptor.
+                        slots[0].ensures[0].nodes = vec![SpecOp::Param(99usize)];
+                        bad.dyn_witnesses.clear();
+                    }
+                }
+            }
+            refused(&decoded(&bad, route));
+        }
+    }
+}
+
+fn dyn_interface_identity() {
+    let mut provider = dyn_control();
+    provider.dyn_witnesses.clear();
+    let no_imports: Vec<Import> = Vec::new();
+    let checked = units::check_unit("dyn-provider", "input", provider.clone(), &no_imports).unwrap();
+    let exported = checked.interface();
+    let producer = [7u8; 32]; let secret = [9u8; 32];
+    let envelope = exported.seal(&producer, &secret);
+    let restored = Interface::authenticate(&producer, &secret, "dyn-provider", "input",
+        exported.dependencies(), &envelope).unwrap();
+    let candidate = restored.program().clone();
+    assert!(units::check_unit("dyn-app", "input", candidate.clone(), &[imports(&restored)]).is_ok());
+    let mut forged = candidate.clone();
+    for at in 0usize..forged.types.len() {
+        if let ir::TypeKind::Dyn { slots, .. } = &mut forged.types[at].kind {
+            slots[0].requires[0].nodes[1] = SpecOp::Int(1);
+        }
+    }
+    match units::check_unit("dyn-app", "forged", forged, &[imports(&restored)]) {
+        Err(problems) => assert_eq!(problems[0].code, "E_UNIT"),
+        Ok(_) => panic!("imported dynamic slot changed its specification"),
+    }
+    let mut edited = provider.clone();
+    let at = edited.types.len() - 1usize;
+    {
+        let ir::TypeKind::Dyn { slots, .. } = &mut edited.types[at].kind else { unreachable!(); };
+        slots[0].requires[0].nodes[1] = SpecOp::Int(1);
+    }
+    assert!(!reuse::same_check_graph(&provider, &edited));
+    let changed = units::check_unit("dyn-provider", "contract-edit", edited, &no_imports).unwrap();
+    assert!(exported.identity() != changed.interface().identity());
+}
+
 pub fn main(mut out: Stdout) {
     truthful_controls();
     malformed_controls();
@@ -453,5 +547,7 @@ pub fn main(mut out: Stdout) {
     length_truthful_controls();
     length_malformed_controls();
     length_unit_controls();
-    out.write(b"specification-core: 66 scalar and 75 length malformed routes, runtime truths/traps, encodings and authenticated units passed\n");
+    dyn_specification_controls();
+    dyn_interface_identity();
+    out.write(b"specification-core: 66 scalar, 75 length and 24 dyn malformed routes, runtime truths/traps, encodings and authenticated units passed\n");
 }

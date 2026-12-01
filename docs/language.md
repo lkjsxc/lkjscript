@@ -1660,8 +1660,8 @@ and attempts to use the physical array representation as source authority.
 
 ## Function specifications
 
-Free functions and inherent methods without generics or with explicit type
-parameters may declare preconditions and postconditions:
+Free functions, inherent methods and trait methods without generics or with
+explicit type parameters may declare preconditions and postconditions:
 
 ```rust
 #[requires(count <= input.len())]
@@ -1703,9 +1703,16 @@ are outside the fragment. Invalid expressions and attachments produce a located
 `E_CONTRACT`. Inherent methods use the same signature slots, including `self`
 only when its resolved type has an admitted scalar or immutable-view shape.
 Neither field access nor ordinary method calls are predicate observations.
-Trait members, associated constants, explicit lifetime or const parameters
-(on the function or its impl), argument-position impl Trait and generated
-contracts are deferred; authored `cfg_attr` can select a contract.
+A selected trait implementation inherits its declaring method's ordered
+predicates by signature position, not by parameter spelling. An implementation
+may omit either kind or repeat its entire graph exactly; any different explicit
+precondition or postcondition is refused, including stronger preconditions and
+weaker ensures. No implication is inferred. Static dispatch, borrowed dyn and
+owned dyn enforce the declaration's guards at its authored attribute sites.
+A dyn descriptor independently commits to the exact graphs at its slots.
+Associated constants, explicit lifetime or const parameters on authored
+contract attachments, argument-position impl Trait and generated contracts
+remain deferred; authored `cfg_attr` can select a contract.
 A type-generic template retains its authored clauses. Both impl-level and
 method-level type arguments are substituted before predicate admission. Abstract
 definition verification does not assume contract truth. Each demanded instance is

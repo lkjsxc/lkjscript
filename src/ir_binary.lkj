@@ -71,6 +71,7 @@ fn ty(out: &mut Vec<u8>, value: &ir::Type) {
             for slot in slots {
                 text(out, &slot.name); boolean(out, slot.mutable); indices(out, &slot.params);
                 word(out, slot.result); returns(out, &slot.return_source); strings(out, &slot.authority);
+                spec_clauses(out, &slot.requires); spec_clauses(out, &slot.ensures);
             }
         }
         ir::TypeKind::Str => out.push(12),
@@ -218,7 +219,7 @@ pub fn write_function(value: &ir::Function) -> Vec<u8> {
     function(&mut out, value); out
 }
 pub fn write(program: &ir::Program) -> Vec<u8> {
-    let mut out = b"LKJIRB07"[..].to_vec();
+    let mut out = b"LKJIRB08"[..].to_vec();
     word(&mut out, program.sources.len());
     for source in &program.sources { text(&mut out, source); }
     word(&mut out, program.types.len());
@@ -338,7 +339,8 @@ impl<'a> Reader<'a> {
                 let count = self.count(6)?; let mut slots = Vec::new();
                 for _ in 0..count {
                     slots.push(ir::DynSlot { name: self.text()?, mutable: self.boolean()?,
-                        params: self.indices()?, result: self.word()?, return_source: self.returns()?, authority: self.strings()? });
+                        params: self.indices()?, result: self.word()?, return_source: self.returns()?, authority: self.strings()?,
+                        requires: self.spec_clauses()?, ensures: self.spec_clauses()? });
                 }
                 ir::TypeKind::Dyn { slots, drop_authority }
             }
@@ -506,7 +508,7 @@ pub fn read_function(data: &[u8]) -> Option<ir::Function> {
     if input.done() { Some(function) } else { None }
 }
 pub fn read(data: &[u8]) -> Option<ir::Program> {
-    if !data.starts_with(b"LKJIRB07") { return None; }
+    if !data.starts_with(b"LKJIRB08") { return None; }
     let mut input = Reader::new(&data[8..]);
     let count = input.count(1)?; let mut sources = Vec::new();
     for _ in 0..count { sources.push(input.text()?); }

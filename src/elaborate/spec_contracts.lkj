@@ -1,6 +1,6 @@
 //! Total scalar and length specification expressions are separate from ordinary expressions.
 //! No lookup, call, inference or expression lowering can enter this fragment.
-use super::{a, err, ir, Result};
+use super::{a, err, ir, Result, Compiler};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Scalar { Bool, I64, Usize }
@@ -295,4 +295,40 @@ pub(super) fn lower(declaration: &a::Function, types: &[ir::Type], locals: &[ir:
         if post { ensures.push(clause); } else { requires.push(clause); }
     }
     Ok((requires, ensures))
+}
+
+
+pub(super) fn authored(function: &a::Function) -> bool {
+    function.attrs.iter().any(|attr| attr.name == "requires" || attr.name == "ensures")
+}
+
+impl Compiler<'_> {
+    pub(super) fn instance_specification(&self, index: usize, source: &a::Function,
+        locals: &[ir::Local], result: usize) -> Result<(Vec<ir::SpecClause>, Vec<ir::SpecClause>)> {
+        if let Some(method) = self.trait_authority_source(index) {
+            if method != index {
+                let declaration = &self.source.functions[method];
+                if !authored(declaration) && !authored(source) { return Ok((Vec::new(), Vec::new())); }
+                if declaration.params.len() != locals.len() {
+                    return Err(err(source.span, "E_CONTRACT", "implementation specification signature differs from its trait"));
+                }
+                let (requires, ensures) = lower(declaration, &self.types, locals, result)?;
+                if authored(source) {
+                    let (actual_pre, actual_post) = lower(source, &self.types, locals, result)?;
+                    // Omitted kinds inherit. Explicit restatements must preserve
+                    // the entire ordered graph; do not attempt implication.
+                    if !actual_pre.is_empty() && !ir::same_spec_clauses(&requires, &actual_pre) {
+                        return Err(err(source.attrs.iter().find(|attr| attr.name == "requires").unwrap().span,
+                            "E_CONTRACT", "implementation preconditions must exactly match the trait declaration"));
+                    }
+                    if !actual_post.is_empty() && !ir::same_spec_clauses(&ensures, &actual_post) {
+                        return Err(err(source.attrs.iter().find(|attr| attr.name == "ensures").unwrap().span,
+                            "E_CONTRACT", "implementation postconditions must exactly match the trait declaration"));
+                    }
+                }
+                return Ok((requires, ensures));
+            }
+        }
+        lower(source, &self.types, locals, result)
+    }
 }

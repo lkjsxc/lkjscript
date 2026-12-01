@@ -27,7 +27,7 @@ trap 'exit 130' INT
 trap 'exit 143' HUP TERM
 fail() { printf 'spec-contracts: %s\n' "$*" >&2; exit 1; }
 values=0 traps=0 refusals=0
-for name in values extra owned lengths generic methods methods_views; do
+for name in values extra owned lengths generic methods methods_views traits; do
     for debug in on off; do
         for inline in 0 64; do
             for engine in native interpreter; do
@@ -43,6 +43,10 @@ for name in values extra owned lengths generic methods methods_views; do
         -o "$work/$name.lkjir" > "$work/output" 2> "$work/error" || fail "$name IR export"
     grep -q '^requires ' "$work/$name.lkjir" || fail 'text IR lost preconditions'
     grep -q '^ensures ' "$work/$name.lkjir" || fail 'text IR lost postconditions'
+    if [[ $name == traits ]]; then
+        grep -q '^slot-requires @0/1:1 ' "$work/$name.lkjir" || fail "trait slot lost precondition graph"
+        grep -q '^slot-ensures @0/1:1 ' "$work/$name.lkjir" || fail "trait slot lost postcondition graph"
+    fi
     for engine in native interpreter; do
         "$compiler" run "$work/$name.lkjir" --no-store --engine "$engine" \
             > "$work/output" 2> "$work/error" || fail "$name/$engine text IR"
@@ -94,6 +98,13 @@ methods_post|R0010|3|postcondition failed||
 methods_impl_pre|R0009|3|precondition failed||
 methods_generic_post|R0010|3|postcondition failed||
 methods_combined_post|R0010|3|postcondition failed||
+traits_static_pre|R0009|2|precondition failed||
+traits_static_post|R0010|2|postcondition failed||
+traits_borrowed_pre|R0009|2|precondition failed||
+traits_borrowed_post|R0010|2|postcondition failed||
+traits_owned_pre|R0009|2|precondition failed||
+traits_owned_post|R0010|2|postcondition failed||
+traits_generic_post|R0010|2|postcondition failed||
 CASES
 
 for engine in native interpreter; do
@@ -103,6 +114,15 @@ for engine in native interpreter; do
     [[ $status == 1 && ! -s $work/output ]] || fail "length body trap/$engine status"
     grep -Fq "length body trap" "$work/error" || fail "length body trap/$engine missing"
     ! grep -Fq "R0010" "$work/error" || fail "body trap ran length postcondition"
+done
+
+for engine in native interpreter; do
+    status=0
+    "$compiler" run "$fixtures/spec_contracts_traits_body_trap.lkj" --library-dir "$library" --no-store \
+        --engine "$engine" > "$work/output" 2> "$work/error" || status=$?
+    [[ $status == 1 && ! -s $work/output ]] || fail "trait body trap/$engine status"
+    grep -Fq "trait body trap" "$work/error" || fail "trait body trap/$engine missing"
+    ! grep -Fq "R0010" "$work/error" || fail "body trap ran trait postcondition"
 done
 
 # Source refusal checks bind the diagnostic code, source coordinate and reason.
@@ -143,12 +163,12 @@ cp "$fixtures/spec_contracts_core.lkj" "$work/core/main.lkj"
 "$compiler" build main.lkj --source-dir "$work/core" --library-dir "$library" --grant out --no-store \
     -o "$work/core-program" > "$work/output" 2> "$work/error" || fail 'independent core build'
 "$work/core-program" > "$work/output" 2> "$work/core.err" || fail 'independent core execution'
-grep -Fxq 'specification-core: 66 scalar and 75 length malformed routes, runtime truths/traps, encodings and authenticated units passed' \
+grep -Fxq 'specification-core: 66 scalar, 75 length and 24 dyn malformed routes, runtime truths/traps, encodings and authenticated units passed' \
     "$work/output" || fail 'independent core result'
 cat "$work/output"
 "$compiler" run main.lkj --source-dir "$work/core" --library-dir "$library" --grant out \
     --engine interpreter --no-store > "$work/output" 2> "$work/error" || fail 'independent core interpreted execution'
-grep -Fxq 'specification-core: 66 scalar and 75 length malformed routes, runtime truths/traps, encodings and authenticated units passed' \
+grep -Fxq 'specification-core: 66 scalar, 75 length and 24 dyn malformed routes, runtime truths/traps, encodings and authenticated units passed' \
     "$work/output" || fail 'independent core interpreted result'
 
 bash tools/spec-contracts-units-test.sh "$compiler"

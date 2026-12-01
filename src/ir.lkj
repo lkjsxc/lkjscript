@@ -877,6 +877,10 @@ pub enum ReturnSource {
 /// Monomorphic method contract. Input zero is the implicit borrowed receiver.
 #[derive(Clone, PartialEq)]
 pub struct DynSlot {
+    /// Positional predicate identities, with canonical coordinates (0, 1, 1).
+    /// The concrete body owns the actual authored trap sites.
+    pub requires: Vec<SpecClause>,
+    pub ensures: Vec<SpecClause>,
     /// Advertised host-operation ceiling; absent source syntax means empty.
     pub authority: Vec<String>,
     pub name: String,

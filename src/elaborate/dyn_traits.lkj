@@ -61,7 +61,10 @@ impl Compiler<'_> {
             let authority = match super::authority_contracts::source_bound(&function) {
                 Some(bound) => bound.operations, None => Vec::new(),
             };
-            slots.push(ir::DynSlot { authority, name: function.name, mutable, params, result, return_source });
+            let (mut requires, mut ensures) = super::spec_contracts::lower(&function, &self.types, &locals, result)?;
+            for at in 0usize..requires.len() { requires[at].file = 0; requires[at].line = 1; requires[at].column = 1; }
+            for at in 0usize..ensures.len() { ensures[at].file = 0; ensures[at].line = 1; ensures[at].column = 1; }
+            slots.push(ir::DynSlot { requires, ensures, authority, name: function.name, mutable, params, result, return_source });
         }
         self.types[interface].kind = ir::TypeKind::Dyn { slots, drop_authority: declaration.drop_authority };
         Ok(interface)
@@ -101,6 +104,15 @@ impl Compiler<'_> {
                 else { implementation.as_ref().unwrap().substitutions.clone() };
             substitutions.insert("Self".to_string(), payload);
             let called = self.instantiate(source, substitutions.clone())?;
+            // The discarded generic verifier omits rigid predicate lowering.
+            // An erased slot has a concrete observable signature even when its
+            // receiver is abstract. Give that witness exactly the inherited
+            // graph as well; verification never assumes the guards are true.
+            let signature = self.functions[called].clone();
+            let (requires, ensures) = self.instance_specification(source, &self.source.functions[source],
+                &signature.locals[..signature.params], signature.result)?;
+            self.functions[called].requires = requires;
+            self.functions[called].ensures = ensures;
             if abstract_receiver {
                 self.dyn_method_contract(called, owner, *method, identity.clone(), substitutions);
             }

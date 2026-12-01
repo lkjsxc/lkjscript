@@ -3639,15 +3639,22 @@ impl Parser {
         methods: &mut Vec<usize>,
         associated: &mut Vec<AssociatedType>,
         constants: &mut Vec<AssociatedConstant>,
+        owner_specification_generics: bool,
     ) -> Result<(), Diagnostic> {
         let attrs = self.attrs(true)?;
         if !self.enabled(&attrs)? {
             self.skip_disabled()?;
             return Ok(());
         }
-        self.no_specification(&attrs)?;
         if !self.is("fn") && !(self.is("const") && self.tokens[self.at + 1].text == "fn") {
+            self.no_specification(&attrs)?;
             self.no_authority(&attrs)?;
+        }
+        if let Some(attribute) = attrs.iter().find(|attribute| specification_attribute(&attribute.name)) {
+            if !owner_specification_generics {
+                return Err(Diagnostic::new(attribute.span, "E_CONTRACT",
+                    "specification contracts require nongeneric or explicitly type-generic traits"));
+            }
         }
         if self.is("fn") || (self.is("const") && self.tokens[self.at + 1].text == "fn")
             || self.declaration_probe && self.declaration_probe_function() {
@@ -3703,7 +3710,7 @@ impl Parser {
                 return Err(self.err("unterminated trait"));
             }
             let start = self.at;
-            let result = self.trait_member(&mut methods, &mut associated, &mut constants);
+            let result = self.trait_member(&mut methods, &mut associated, &mut constants, specification_generics(&generics));
             if let Err(error) = result {
                 self.recover_region_context(start, "item", error, true);
             }
@@ -3741,7 +3748,7 @@ impl Parser {
         }
         let public = self.visibility()?;
         let method = self.is("fn") || (self.is("const") && self.tokens[self.at + 1usize].text == "fn");
-        if trait_impl { self.no_specification(&attrs)?; }
+        if !method { self.no_specification(&attrs)?; }
         if !method { self.no_authority(&attrs)?; }
         if method || self.declaration_probe && self.declaration_probe_function() {
             if let Some(attribute) = attrs.iter().find(|attribute| specification_attribute(&attribute.name)) {

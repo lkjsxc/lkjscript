@@ -20,7 +20,7 @@ impl<H: Host> Interpreter<'_, H> {
             _ => Ok(false),
         }
     }
-    fn spec_clause(
+    pub(super) fn spec_clause(
         &self, function: &ir::Function, clause: &ir::SpecClause, post: bool,
     ) -> Result<(), RunError> {
         if clause.file >= self.program.sources.len().max(1usize)

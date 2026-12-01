@@ -228,7 +228,7 @@ impl Parser {
                 }
             }
             Some(RefusedMemberOwner::Trait(_)) =>
-                self.trait_member(&mut methods, &mut associated, &mut required_constants).is_ok(),
+                self.trait_member(&mut methods, &mut associated, &mut required_constants, true).is_ok(),
             None if refusal.kind == "statement" => match self.block_part() {
                 Ok(BlockPart::Tail(_)) => followed_by_close,
                 Ok(BlockPart::Statement(_)) => true,

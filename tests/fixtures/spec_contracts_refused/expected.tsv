@@ -36,8 +36,7 @@ host_method.lkj|1:17|outside the specification fragment|E_CONTRACT
 macro_expression.lkj|1:21|outside the specification fragment|E_CONTRACT
 constant.lkj|1:1|specification contracts require a free function or inherent method|E_CONTRACT
 trait.lkj|1:1|specification contracts require a free function or inherent method|E_CONTRACT
-trait_method.lkj|2:5|specification contracts require a free function or inherent method|E_CONTRACT
-trait_implementation.lkj|4:5|specification contracts require a free function or inherent method|E_CONTRACT
+trait_implementation.lkj|4:5|implementation preconditions must exactly match the trait declaration|E_CONTRACT
 field_attribute.lkj|2:5|specification contracts require a free function or inherent method|E_CONTRACT
 variant_attribute.lkj|2:5|specification contracts require a free function or inherent method|E_CONTRACT
 statement_attribute.lkj|2:5|specification contracts require a free function or inherent method|E_CONTRACT
@@ -94,3 +93,5 @@ method_impl_instance.lkj|8:5|a specification can read only bool, i64 or usize pa
 method_impl_lifetime.lkj|3:5|specification contracts require nongeneric or explicitly type-generic functions|E_CONTRACT
 method_receiver_length.lkj|3:5|specification length requires an immutable slice or str reference|E_CONTRACT
 method_receiver.lkj|3:5|a specification can read only bool, i64 or usize parameters|E_CONTRACT
+trait_stronger_pre.lkj|7:5|implementation preconditions must exactly match the trait declaration|E_CONTRACT
+trait_weaker_post.lkj|7:5|implementation postconditions must exactly match the trait declaration|E_CONTRACT

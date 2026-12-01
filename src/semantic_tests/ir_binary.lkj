@@ -30,7 +30,7 @@ fn rich() -> ir::Program {
         ir::TypeKind::Cell { inner: 3 }, ir::TypeKind::RefCell { inner: 4 },
         ir::TypeKind::Guard { reference: 8, mutable: false }, ir::TypeKind::Guard { reference: 8, mutable: true },
         ir::TypeKind::Function { params: vec![4], result: 4, authority: vec!["stdout_write".to_string()] },
-        ir::TypeKind::Dyn { drop_authority: vec!["file_close".to_string()], slots: vec![ir::DynSlot {
+        ir::TypeKind::Dyn { drop_authority: vec!["file_close".to_string()], slots: vec![ir::DynSlot { requires: Vec::new(), ensures: Vec::new(),
             authority: vec!["file_read".to_string()],
             name: "read".to_string(), mutable: false, params: vec![4], result: 4, return_source: None,
         }] },
@@ -168,7 +168,7 @@ fn malformed_data_and_canonical_encoding() {
         vec![255u8, 255, 255, 255, 255, 255, 255, 255, 255, 129, 0],
         vec![255u8, 255, 255, 255, 255, 255, 255, 255, 255, 1],
     ] {
-        let mut hostile = b"LKJIRB07"[..].to_vec(); hostile.extend_from_slice(&tail);
+        let mut hostile = b"LKJIRB08"[..].to_vec(); hostile.extend_from_slice(&tail);
         assert!(ir_binary::read(&hostile).is_none());
     }
     let function = empty_function();

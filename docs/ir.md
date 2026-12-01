@@ -157,7 +157,7 @@ or `(authenticated import; declared ceiling)` for an imported callee, without
 claiming the operation occurs in the current callee body.
 Source-less text IR locates the declaration at its actual directive; explicit
 source records preserve the supplied file/line/column. Function binary framing
-(`LKJIRF04`, full program `LKJIRB07`) includes the optional bound and position.
+(`LKJIRF04`, full program `LKJIRB08`) includes the optional bound and position.
 Decoding supplies no admission. Exported unit headers carry the same field;
 imports match bound presence and set, and independently checked local closures
 use authenticated dependency summaries. Reused body proofs do not skip this
@@ -167,9 +167,12 @@ erasing its diagnostic location.
 ### Function specifications
 
 Generic templates lower these same clauses independently for each demanded
-concrete function, including inherent methods after impl and method substitution.
+concrete function, including methods after impl, trait and method substitution.
 The receiver is an ordinary signature slot; it grants no additional observation.
-No template-level or new predicate IR node is admitted.
+No template-level or new predicate IR node is admitted. Trait declarations
+select inherited graphs by resolved declaration and parameter position. An
+explicit implementation restatement must exactly match its declared graph;
+concrete bodies preserve the declaration coordinates.
 
 A function carries ordered `requires` and `ensures` lists. Each clause has its
 own source file/line/column and a finite scalar node vector. Text IR records one
@@ -206,7 +209,14 @@ R0010. No body entailment or caller discharge is claimed. Metadata cannot be
 bypassed by omitting ordinary assertion instructions. Unit signatures compare
 predicate structure, and authenticated restoration rechecks graph membership.
 
-Binary function/program formats are `LKJIRF04` / `LKJIRB07`. Predicate nodes,
+Each dyn slot carries ordered `slot-requires` and `slot-ensures` directives
+with canonical identity coordinates `@0/1:1`. These are not runtime trap sites.
+The independently checked descriptor graph cannot observe the erased receiver.
+Every witness, even unused and owning, must have exactly those predicate graphs
+on its selected concrete function. The body retains its authored trap sites.
+Authenticated type interfaces and checked graph identity include slot predicates.
+
+Binary function/program formats are `LKJIRF04` / `LKJIRB08`. Predicate nodes,
 clause order and coordinates are losslessly encoded. Semantic comparisons erase
 coordinates but retain graph structure; they do not prove logical equivalence
 between different graphs. Query rendering names nodes once, so shared DAGs have

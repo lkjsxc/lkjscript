@@ -640,11 +640,17 @@ pub fn read(text: &str) -> Result<Program> {
                         "slot" => {
                             let result = number(&words, 3, line)?;
                             let (params, authority) = parameters_and_authority(&words, 4, line)?;
-                            slots.push(DynSlot { authority,
+                            slots.push(DynSlot { requires: Vec::new(), ensures: Vec::new(), authority,
                                 name: word(&words, 1, line)?.to_string(),
                                 mutable: flag(&words, 2, "mut", "shared", line)?,
                                 result, params, return_source: None,
                             });
+                        }
+                        "slot-requires" | "slot-ensures" => {
+                            let slot = slots.last_mut().ok_or_else(|| error(line, "specification needs a slot"))?;
+                            let clause = spec_clause(&words, 0, line)?;
+                            if words[0] == "slot-requires" { slot.requires.push(clause); }
+                            else { slot.ensures.push(clause); }
                         }
                         "slot-from" => {
                             let slot = slots.last_mut().ok_or_else(|| error(line, "slot origin needs a slot"))?;
@@ -1230,6 +1236,8 @@ pub fn write(program: &Program) -> String {
                         for operation in &slot.authority { text.push(' '); text.push_str(&quoted(operation)); }
                     }
                     text.push('\n');
+                    write_spec_clauses(&mut text, "slot-requires", &slot.requires);
+                    write_spec_clauses(&mut text, "slot-ensures", &slot.ensures);
                     match &slot.return_source {
                         Some(ReturnSource::Static) => text.push_str("slot-from static\n"),
                         Some(ReturnSource::Parameter { index, projections }) => {

@@ -28,7 +28,7 @@ pub(super) fn signature(slot: &DynSlot, receiver: usize) -> Function {
     for parameter in &slot.params {
         locals.push(Local { name: String::new(), ty: *parameter, mutable: false });
     }
-    Function { requires: Vec::new(), ensures: Vec::new(), authority: None, file: 0, name: slot.name.clone(), params: locals.len(), result: slot.result,
+    Function { requires: slot.requires.clone(), ensures: slot.ensures.clone(), authority: None, file: 0, name: slot.name.clone(), params: locals.len(), result: slot.result,
         return_source: slot.return_source.clone(), locals, body: Vec::new(), test: false }
 }
 
@@ -114,6 +114,19 @@ pub(super) fn check_structure(program: &Program) -> Result<(), Diagnostic> {
             if slot.return_source.is_some() != is_view(types, slot.result) {
                 return Err(error(1, "E_DYN", "dynamic slot returned-loan contract presence differs from result"));
             }
+            // The erased receiver cannot be read by the scalar/length fragment.
+            // Use the interface itself as a nonobservable input-zero sentinel.
+            for clause in &slot.requires {
+                if clause.file != 0 || clause.line != 1 || clause.column != 1 {
+                    return Err(error(1, "E_CONTRACT", "dynamic slot specification coordinates must be canonical"));
+                }
+            }
+            for clause in &slot.ensures {
+                if clause.file != 0 || clause.line != 1 || clause.column != 1 {
+                    return Err(error(1, "E_CONTRACT", "dynamic slot specification coordinates must be canonical"));
+                }
+            }
+            super::spec_contracts::check(program, &signature(slot, interface))?;
             // A descriptor may exist before either reference type is used.
             // The temporary formal type is private validation data, not a new
             // admitted type or a fabricated function body.
@@ -161,6 +174,10 @@ pub(super) fn check_structure(program: &Program) -> Result<(), Diagnostic> {
             // Receiver substitution is already checked. Contracts select only
             // input leaves; the formal may use the same concrete receiver here.
             let formal = signature(slot, target.locals[0].ty);
+            if !crate::ir::same_spec_clauses(&slot.requires, &target.requires)
+                || !crate::ir::same_spec_clauses(&slot.ensures, &target.ensures) {
+                return Err(error(1, "E_CONTRACT", "dynamic witness specifications differ from the declared slot"));
+            }
             if !compatible(types, &formal, target) { return Err(error(1, "E_DYN", "dynamic witness returned-loan contract differs")); }
         }
     }
