@@ -105,7 +105,8 @@ jobs:
         run: sh tools/bootstrap.sh
       - name: Report bootstrap failure
         if: failure() && steps.inputs.outputs.review == 'true'
-        run: echo "Certificate unavailable: compiler bootstrap failed. See job logs." | tee -a "$GITHUB_STEP_SUMMARY"
+        run: |
+          echo "Certificate unavailable: compiler bootstrap failed. See job logs." | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Review checked compiler change
         if: steps.inputs.outputs.review == 'true'
         shell: bash
