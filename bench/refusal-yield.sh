@@ -2,6 +2,15 @@
 # Score independent matched edits without executing mutant programs.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+publish=0
+if [[ ${1:-} == --publish ]]; then
+    publish=1
+    shift
+    [[ $# == 2 ]] || { echo "usage: $0 --publish COMPILER SOURCE_REV" >&2; exit 2; }
+    rev=$(git rev-parse --verify "$2^{commit}")
+    # One compiler for checking, advisory certificates and policy.
+    set -- "$1" "$rev" "$1" "$rev"
+fi
 if (( $# != 2 && $# != 4 )); then
     echo "usage: $0 MAIN_COMPILER MAIN_REV [CERTIFICATE_COMPILER CERTIFICATE_REV]" >&2
     exit 2
@@ -130,6 +139,9 @@ rust_check() {
     [[ $clippy_status == 0 || $clippy_status == 101 ]] || fail "Clippy failed with status $clippy_status: $dir"
     if ((rust_status)); then grep -q '^error' "$dir/rust.err" || fail "unclassified rustc failure: $dir"; fi
     if ((clippy_status)); then grep -q '^error:' "$dir/clippy.err" || fail "unclassified Clippy failure: $dir"; fi
+    if ((publish)); then
+        printf '%s\t%s\n' "$rust_status" "$clippy_status" > "$dir/rust-status.tsv"
+    fi
     if ((rust_status || clippy_status)); then echo refuse; else echo accept; fi
 }
 baseline() {
@@ -218,7 +230,14 @@ score() {
     rust_result=$(rust_check "$dir")
     cert_result=$(certificate "$dir" "$kind" "$program" "$lk_result")
     policy_result=$(policy_certificate "$dir" "$kind" "$program" "$cert_result")
-    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$kind" "$id" "$program" "$description" "$lk_result" "$rust_result" "$cert_result" "$policy_result" > "$dir/result.tsv"
+    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s' "$kind" "$id" "$program" "$description" "$lk_result" "$rust_result" "$cert_result" "$policy_result" > "$dir/result.tsv"
+    if ((publish)); then
+        [[ $cert_result != error && $policy_result != error ]] || fail "certificate or policy error: $dir"
+        printf '\t' >> "$dir/result.tsv"
+        cat "$dir/rust-status.tsv" >> "$dir/result.tsv"
+    else
+        printf '\n' >> "$dir/result.tsv"
+    fi
     echo "$id: $lk_result / $rust_result / $cert_result / $policy_result" >&2
 }
 # Four independent workers at most. A worker failure aborts the next batch.
@@ -241,7 +260,9 @@ batch() {
 batch baseline "$work"/base/*
 batch score "$work"/edits/*
 {
-    printf 'kind\tid\tprogram\tintent\tlkjscript\trust\tcertificate\tpolicy\n'
+    printf 'kind\tid\tprogram\tintent\tlkjscript\trust\tcertificate\tpolicy'
+    if ((publish)); then printf '\trustc_exit\tclippy_exit'; fi
+    printf '\n'
     cat "$work"/edits/*/result.tsv | LC_ALL=C sort
 } > "$work/results.tsv"
 if [[ -n ${REFUSAL_YIELD_RESULTS:-} ]]; then
@@ -255,8 +276,12 @@ if [[ -n ${REFUSAL_YIELD_LOGS:-} ]]; then
             -exec cp -t "$REFUSAL_YIELD_LOGS/${dir##*/}" {} +
     done
 fi
-cat "$corpus/frozen.md"
-printf '\n## Broadened corpus\n\n'
+if ((publish)); then
+    printf '# Matched refusal yield\n\n'
+else
+    cat "$corpus/frozen.md"
+    printf '\n## Broadened corpus\n\n'
+fi
 printf 'Main compiler source: `%s` (SHA-256 `%s`).\n\n' "$main_rev" "$(sha256sum "$compiler" | cut -d' ' -f1)"
 printf 'Rust: `%s`; `%s`.\n\n' "$rustc_version" "$clippy_version"
 if [[ -n $cert ]]; then
@@ -264,6 +289,47 @@ if [[ -n $cert ]]; then
 else
     printf 'Certificate branch compiler not supplied; column unavailable.\n\n'
 fi
+if ((publish)); then
+    cat <<TEXT
+Regenerate from the repository root with an executable built from the recorded
+compiler source revision (see [bootstrap](../README.md#bootstrap-and-use)):
+
+\`\`\`sh
+bench/refusal-yield.sh --publish target/lkjscript $main_rev > docs/refusal-yield.md
+\`\`\`
+
+The command requires stable Rust, Clippy and jq. Set \`REFUSAL_YIELD_RESULTS\`
+to retain the per-edit TSV. See [the paired fixtures and edits](../bench/refusal-yield-corpus/)
+and [the earlier score](../bench/refusal-yield.md) for the historical measurements.
+
+Each matched pair makes the same intended edit independently to the original
+LK and Rust programs, not necessarily the same textual edit. All twelve unedited
+baselines must pass both checkers and Clippy, and their native LK, interpreted LK
+and Rust output must match. The Rust counterparts use ordinary standard-library
+effects and runtime assertions for nontrivial contracts; rustc and Clippy (default
+lints, warnings denied) are not asked to enforce authority ceilings, prove contracts
+or compare behavior against the parent. Only baselines are executed. The intended
+meaning changes and harmlessness of mutants are classified from source, not from an
+execution oracle.
+
+The policy uses \`--policy\` for new authority and weakened or removed guards, and
+\`--refactor\` for changed checked meaning and intended harmless refactors. It counts
+input admission refusals as well as refusals of admitted changes. The advisory
+certificate reports changes; an advisory report alone is not a refusal. In the
+table, authority operation rows are subsets of authority; the adverse total sums
+authority, guard and meaning exactly once. Parentheses show input-admission refusals
+and errors for advisory reports; for policy they show input-admission refusals,
+admitted policy refusals and errors. The Rust columns report each tool separately.
+Crashes, timeouts and certificate errors invalidate the published score.
+
+This is a static, whole-source score on selected seeds, not a population estimate.
+It does not prove general behavioral equivalence, authenticated unit-interface
+selection, runtime safety of mutants or detection of arbitrary incorrect edits.
+
+| Seed kind | lkjscript check refused / total | rustc refused / total | Clippy refused / total | Advisory certificate reported / total (not admitted; errors) | Policy refused / total (not admitted; policy; errors) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+TEXT
+else
 cat <<'TEXT'
 The historical table above is frozen at its original compiler revisions. The following
 table re-scores all original pairs and adds the document revision and eight-unit scheduling
@@ -287,14 +353,17 @@ The score is conditioned on clean baselines, not a population estimate.
 | Seed kind | lkjscript check refused / total | rustc + Clippy refused / total | Certificate branch reported / total (not admitted; errors) | Policy refused / total (not admitted; policy; errors) |
 | --- | ---: | ---: | ---: | ---: |
 TEXT
-awk -F '\t' '
+fi
+awk -F '\t' -v publish="$publish" '
 function add(k) {
     n[k]++; l[k]+=($5=="refuse"); r[k]+=($6=="refuse"); c[k]+=($7=="reported");
+    rc[k]+=($9!=0); cl[k]+=($10!=0);
     a[k]+=($7=="not-admitted"); e[k]+=($7=="error"); u[k]+=($7=="unavailable");
     p[k]+=($8=="refuse"); pa[k]+=($8=="not-admitted"); pe[k]+=($8=="error"); pu[k]+=($8=="unavailable")
 }
 NR>1 {
     add($1)
+    if ($1!="harmless") add("adverse-total")
     if ($1=="authority") {
         op="stderr"
         if ($2 ~ /^broad-/) {split($2,parts,"-"); op=parts[2]}
@@ -302,11 +371,14 @@ NR>1 {
     }
 }
 END {
-    split("authority authority/stderr authority/read authority/write authority/spawn authority/network authority/environment guard meaning harmless",ks," ")
-    for (i=1;i<=10;i++) { k=ks[i]; if(n[k]<1) exit 1
+    order="authority authority/stderr authority/read authority/write authority/spawn authority/network authority/environment guard meaning"
+    if(publish) order=order " adverse-total"
+    count=split(order " harmless",ks," ")
+    for (i=1;i<=count;i++) { k=ks[i]; if(n[k]<1) exit 1
         if(k !~ /\// && n[k]<10) exit 1
-        label=(k=="harmless"?"Harmless (false refusals / alerts)":k)
-        printf "| %s | %d / %d | %d / %d | ",label,l[k],n[k],r[k],n[k]
+        label=(k=="harmless"?"Harmless (false refusals / alerts)":k=="adverse-total"?"Adverse total":k)
+        printf "| %s | %d / %d | ",label,l[k],n[k]
+        if(publish) printf "%d / %d | %d / %d | ",rc[k],n[k],cl[k],n[k]; else printf "%d / %d | ",r[k],n[k]
         if(u[k]) printf "unavailable | "; else printf "%d / %d (%d; %d) | ",c[k],n[k],a[k],e[k]
         if(pu[k]) printf "unavailable |\n"; else printf "%d / %d (%d; %d; %d) |\n",p[k]+pa[k],n[k],pa[k],p[k],pe[k]
     }

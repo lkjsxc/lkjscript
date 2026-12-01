@@ -2,6 +2,8 @@
 
 ## Compiler
 
+[Refusal yield](refusal-yield.md)
+
 - Scalar, view and owned Vec/String guards support entry snapshots and exact widened `usize` deltas.
   Generic, inherent and trait guards run on both engines and survive authenticated units.
   [Specifications](language.md#function-specifications)

@@ -164,6 +164,7 @@ includes a generated-traffic harness with memory measurement and CPU profiling.
 
 - [IR reference](docs/ir.md): text form, operations, ownership and backend contract.
 - [Language reference](docs/language.md): source forms, command behavior and capabilities.
+- [Matched refusal yield](docs/refusal-yield.md): seeded edits compared with Rust and certificate policy.
 - [Status](docs/status.md): current milestone, measurements and known gaps.
 - [Direction](docs/direction.md): the ordered development course.
 
