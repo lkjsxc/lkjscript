@@ -613,11 +613,11 @@ pub(crate) mod verified {
             } else if fact.kind == "requires" || fact.kind == "ensures" {
                 let key = (fact.identity.clone(), fact.kind.clone());
                 if let Some(old) = before.guard_clauses.get(&key) {
-                    let new: &[ir::SpecClause] = match after.guard_clauses.get(&key) {
-                        Some(clauses) => &clauses[..],
-                        None => &[],
+                    let preserved = match after.guard_clauses.get(&key) {
+                        Some(clauses) => preserved_clauses(old, clauses),
+                        None => old.is_empty(),
                     };
-                    if !preserved_clauses(old, new) { reason = "baseline clause removed or changed".to_string(); }
+                    if !preserved { reason = "baseline clause removed or changed".to_string(); }
                 }
             }
             if reason.is_empty() && refactor { reason = "checked meaning changed under --refactor".to_string(); }
