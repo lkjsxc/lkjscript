@@ -148,8 +148,14 @@ fn rust_bindings(input: &Path, text: String) -> String {
                 &format!("\n#[path = \"driver/{module}.rs\"]\nmod {module};\n"));
         }
     }
+    if input.ends_with("src/meaning.lkj") {
+        out = out.replace("\npub(crate) mod certificate_names;\n",
+            "\n#[path = \"meaning/certificate_names.rs\"]\npub(crate) mod certificate_names;\n");
+    }
     if input.ends_with("src/driver/units.lkj") {
-        for module in ["inputs", "inputs_disk", "retained"] {
+        out = out.replace("\npub(super) mod certificate;\n",
+            "\n#[path = \"units/certificate.rs\"]\npub(super) mod certificate;\n");
+        for module in ["inputs", "inputs_disk", "retained", "review"] {
             out = out.replace(&format!("\nmod {module};\n"),
                 &format!("\n#[path = \"units/{module}.rs\"]\nmod {module};\n"));
         }
@@ -161,6 +167,28 @@ fn rust_bindings(input: &Path, text: String) -> String {
     }
     if structural || input.ends_with("src/semantic_facts.lkj") {
         out = out.replace("std::str::trim_ascii(", "crate::trim_source_ascii(");
+    }
+    // The witness splits one source crate into a Rust library and binary.
+    // Expose only the crate-local declarations used across that artificial boundary.
+    for (file, item) in [
+        ("src/elaborate.lkj", "fn lower_unit_definitions("),
+        ("src/elaborate/semantic.lkj", "fn function_origin("),
+        ("src/authority.lkj", "fn manifest_program("),
+        ("src/child_image.lkj", "fn manifest_program("),
+        ("src/check.lkj", "mod refactor_equivalence;"),
+        ("src/check/units.lkj", "fn review_layouts("),
+        ("src/names.lkj", "fn split_origin("),
+        ("src/names.lkj", "fn without_origin("),
+        ("src/names.lkj", "fn binding_family("),
+        ("src/generics.lkj", "mod const_arguments;"),
+        ("src/generics/const_arguments.lkj", "fn declared("),
+    ] {
+        if input.ends_with(file) {
+            out = out.replace(&format!("\npub(crate) {item}"), &format!("\npub {item}"));
+        }
+    }
+    if input.ends_with("src/check/units.lkj") {
+        out = out.replace("\n    pub(crate) fn operations(", "\n    pub fn operations(");
     }
     bind_directory_identity(&out)
 }
