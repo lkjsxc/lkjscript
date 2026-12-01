@@ -22,6 +22,8 @@ jobs:
       - name: Native gate
         env:
           LKJSCRIPT_GATE_JOBS: '4'
+          # Hosted runners exhausted the shorter suite watchdogs during passing work.
+          LKJSCRIPT_GATE_WATCHDOG_SCALE: '4'
         run: |
           for tool in cargo rustc curl node nodejs; do
             if command -v "$tool" >/dev/null 2>&1; then
