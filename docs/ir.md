@@ -236,8 +236,8 @@ widened value or a plain `usize` using exact signed-128 ordering/equality; it
 cannot be used in another arithmetic operation or coerced into a source
 `usize` or `i64`. Each arithmetic input must be a plain `usize`, so the
 fixed-width widened representation is sufficient for every admitted graph.
-A nonnegative unsuffixed decimal literal is contextually treated as `usize`
-only when it directly participates in `+` or `-` with a `usize` operand.
+A nonnegative unsuffixed decimal literal representable as `i64` is
+contextually treated as `usize` only when it directly participates in `+` or `-` with a `usize` operand.
 Signed arithmetic, multiplication, division, nested arithmetic, casts and
 other source operators remain outside this fragment. Regular source and
 checked-IR integer operations retain their existing overflow policy.

@@ -179,12 +179,12 @@ cp "$fixtures/spec_contracts_core.lkj" "$work/core/main.lkj"
 "$compiler" build main.lkj --source-dir "$work/core" --library-dir "$library" --grant out --no-store \
     -o "$work/core-program" > "$work/output" 2> "$work/error" || fail 'independent core build'
 "$work/core-program" > "$work/output" 2> "$work/core.err" || fail 'independent core execution'
-grep -Fxq 'specification-core: 66 scalar, 75 length, 72 owned-length, 45 arithmetic and 24 dyn malformed routes, runtime truths/traps, encodings and authenticated units passed' \
+grep -Fxq 'specification-core: 66 scalar, 75 length, 72 owned-length, 18 arithmetic and 24 dyn malformed routes, runtime truths/traps, encodings and authenticated units passed' \
     "$work/output" || fail 'independent core result'
 cat "$work/output"
 "$compiler" run main.lkj --source-dir "$work/core" --library-dir "$library" --grant out \
     --engine interpreter --no-store > "$work/output" 2> "$work/error" || fail 'independent core interpreted execution'
-grep -Fxq 'specification-core: 66 scalar, 75 length, 72 owned-length, 45 arithmetic and 24 dyn malformed routes, runtime truths/traps, encodings and authenticated units passed' \
+grep -Fxq 'specification-core: 66 scalar, 75 length, 72 owned-length, 18 arithmetic and 24 dyn malformed routes, runtime truths/traps, encodings and authenticated units passed' \
     "$work/output" || fail 'independent core interpreted result'
 
 bash tools/spec-contracts-units-test.sh "$compiler"

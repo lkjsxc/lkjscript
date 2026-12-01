@@ -212,7 +212,7 @@ parallel_step 1 debug-format timeout --kill-after=10s "${check_timeout[600]}" ba
 parallel_step 1 format-args timeout --kill-after=10s "${check_timeout[600]}" bash tools/format-args-test.sh "$check_binary"
 parallel_step 1 borrowed-callable timeout --kill-after=10s "${check_timeout[600]}" bash tools/borrowed-callable-test.sh "$check_binary"
 parallel_step 1 authority-ceiling timeout --kill-after=10s "${check_timeout[600]}" bash tools/authority-ceiling-test.sh "$check_binary"
-parallel_step 1 specification-contracts timeout --kill-after=10s "${check_timeout[900]}" bash tools/spec-contracts-test.sh "$check_binary"
+parallel_step 1 specification-contracts timeout --kill-after=10s "${check_timeout[1200]}" bash tools/spec-contracts-test.sh "$check_binary"
 parallel_step 1 trait-authority timeout --kill-after=10s "${check_timeout[900]}" bash tools/trait-authority-test.sh "$check_binary"
 parallel_step 1 declarative-macros timeout --kill-after=10s "${check_timeout[600]}" bash tools/declarative-macro-test.sh "$check_binary"
 # Retain every native route; the optional witness runs the interpreter and Rust

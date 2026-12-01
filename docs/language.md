@@ -1715,7 +1715,7 @@ including length observations. The result is an exact widened signed count
 (two 64-bit limbs): even `18446744073709551615usize + 1usize` is greater
 than every `usize`, never wrapped to zero or trapped. The result can be compared
 with another widened count or an ordinary `usize`, but cannot enter another
-arithmetic operation. A nonnegative unsuffixed decimal literal next to a
+arithmetic operation. A nonnegative unsuffixed decimal literal in the `i64` range next to a
 `usize` operand in `+` / binary `-` becomes `usize` (so `old(v.len()) + 1`
 works). A bare length comparison still requires a suffixed `usize` literal.
 Signed `i64` arithmetic, chained arithmetic, multiplication, division, and
