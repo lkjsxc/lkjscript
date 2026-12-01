@@ -355,5 +355,42 @@ fn file() -> &'static str { include_str!("data.txt") }
     let refused_report = super::parse_file_report(&mut refused, refused_text, 0usize, 0usize);
     assert!(!refused_report.diagnostics.is_empty());
     assert!(encode(&refused, &refused_stamp, &refused_report).is_none());
-    8usize
+    // Resolution replay must retain the current literal while preserving every
+    // resolved arena, declaration slot and function ownership relation.
+    let old_text = "pub fn label() -> &'static str { \"alpha\" }";
+    let new_text = "pub fn label() -> &'static str { \"bravo\" }";
+    let (old_program, old_key) = resolution_fixture(old_text);
+    let (new_program, new_key) = resolution_fixture(new_text);
+    assert!(old_key.is_some() && old_key == new_key);
+    let mut old_bound = old_program.clone();
+    crate::resolve::bind_lexical_scopes(&mut old_bound);
+    let resolved = crate::resolve::resolve(&old_program).unwrap();
+    let patch = super::parse_cache::encode_resolution(&old_bound, &resolved).unwrap();
+    let mut replay = new_program.clone();
+    crate::resolve::bind_lexical_scopes(&mut replay);
+    assert!(super::parse_cache::restore_resolution(&mut replay, &patch).is_some());
+    assert!(replay == crate::resolve::resolve(&new_program).unwrap());
+    assert!(replay != resolved);
+
+    let (_, header_key) = resolution_fixture("pub fn other() -> &'static str { \"alpha\" }");
+    assert!(old_key != header_key);
+    let (_, size_key) = resolution_fixture("pub fn label() -> &'static str { \"longer\" }");
+    assert!(old_key != size_key);
+    let (_, local_key) = resolution_fixture("fn f() { use crate::f as g; let _ = \"alpha\"; }");
+    assert!(local_key.is_none());
+
+    let mut damaged = new_program.clone();
+    crate::resolve::bind_lexical_scopes(&mut damaged);
+    assert!(super::parse_cache::restore_resolution(&mut damaged, &patch[..patch.len() - 1usize]).is_none());
+    12usize
+}
+
+fn resolution_fixture(text: &str) -> (Program, Option<Vec<u8>>) {
+    let mut program = loaded_root(text);
+    let stamp = super::parse_cache::Stamp::new(&program);
+    let report = super::parse_file_report(&mut program, text, 0usize, 0usize);
+    successful(&report);
+    program.items = report.items.clone();
+    let key = super::parse_cache::resolution_input(&program, &stamp, &report, text, 0usize, 0usize);
+    (program, key)
 }

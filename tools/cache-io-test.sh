@@ -141,9 +141,10 @@ sub read_rows {
     }
     die "phase accounting mismatch $phase\n" unless $sum == $summary->{accounted_ns};
     # Driver publication is nested inside semantic_index; authored parse-cache
-    # reads and publication are nested inside load_parse. Store counters
+    # reads and publication are nested inside load_parse. Resolution replay
+    # and publication use the existing other category inside resolve. Store counters
     # remain mutually exclusive.
-    my $driver_store_phases = $stats->{store_io_ms} + ($stats->{semantic_index_ms} // 0) + (exists $rows{parse} ? ($stats->{load_parse_ms} // 0) : 0);
+    my $driver_store_phases = $stats->{store_io_ms} + ($stats->{semantic_index_ms} // 0) + (exists $rows{parse} ? ($stats->{load_parse_ms} // 0) : 0) + (exists $rows{other} ? ($stats->{resolve_ms} // 0) : 0);
     die "overlapping stage totals $phase\n" if $sum > $driver_store_phases * 1_000_000;
     return (\%rows, $stats);
 }
@@ -151,6 +152,7 @@ sub category {
     my ($name) = @_;
     return 'metadata' if $name eq '.budget-index';
     return 'native' if $name =~ /^native-/;
+    return 'other' if $name =~ /^resolve-/;
     return $1 if $name =~ /^(inputs-image|front|check|image|parse)-/;
     die "unexpected owned envelope $name\n";
 }

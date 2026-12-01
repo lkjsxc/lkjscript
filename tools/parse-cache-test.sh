@@ -101,3 +101,40 @@ export_pair corrupt
 expect_parse corrupt 3 0
 [[ $(stat_value corrupt store_rejected) -gt 0 ]] || fail "corruption was not rejected"
 printf 'ok authored parse cache (file reuse, include/macro/config changes, topology, exact refusal, corruption)\n'
+
+# The producer-only resolution checkpoint must preserve current literal bytes
+# and refuse to cross declaration/header changes and authenticated corruption.
+cat > "$source/main.lkj" <<'LKJ'
+mod leaf;
+fn main() -> i64 { leaf::value() }
+LKJ
+cat > "$source/leaf.lkj" <<'LKJ'
+pub fn value() -> i64 { let _label = "alpha"; 42 }
+LKJ
+export_pair resolve-base
+sed -i 's/alpha/bravo/' "$source/leaf.lkj"
+export_pair resolve-edit
+[[ $(stat_value resolve-edit resolve_reused) == 1 ]] || fail "neutral edit did not reuse resolution"
+expect_parse resolve-edit 1 1
+sed -i 's/pub fn value()/pub(crate) fn value()/' "$source/leaf.lkj"
+export_pair resolve-header
+[[ $(stat_value resolve-header resolve_reused) == 0 ]] || fail "header edit reused resolution"
+# A fresh, valid entry must exist for the changed header; corrupt all entries.
+find "$work/store" -maxdepth 1 -name 'resolve-*' -type f -exec sh -c 'printf corrupt > "$1"' -- {} \;
+export_pair resolve-corrupt
+[[ $(stat_value resolve-corrupt resolve_reused) == 0 ]] || fail "corrupt resolution replayed"
+[[ $(stat_value resolve-corrupt store_rejected) -gt 0 ]] || fail "resolution corruption was not rejected"
+printf 'ok resolution cache (neutral edit, header miss, authenticated corruption)\n'
+
+# Unlike an ordinary string literal, selected include data must be exact.
+cat > "$source/leaf.lkj" <<'LKJ'
+pub fn value() -> i64 { include_bytes!("data.bin")[0] as i64 }
+LKJ
+export_pair resolve-include-base
+printf '\003' > "$source/data.bin"
+export_pair resolve-include-change
+[[ $(stat_value resolve-include-change resolve_reused) == 0 ]] || fail "changed include reused resolution"
+! cmp -s "$work/resolve-include-base.warm.lkjir" "$work/resolve-include-change.warm.lkjir" || fail "include did not change checked IR"
+sed -i 's/pub fn value()/fn value()/' "$source/leaf.lkj"
+refused resolve-private
+printf 'ok resolution cache (include identity and exact private-interface refusal)\n'

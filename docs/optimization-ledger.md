@@ -148,3 +148,9 @@ historical frozen compiler. None changes the cryptographic implementation.
 | Authenticated per-file arena suffixes, temporary decoded arenas | First novel edit load/parse 3.327 -> 2.349 s, wall 11.50 -> 11.71 s | Rejected: not half the phase and wall did not improve. |
 | Direct transactional suffix append, fast canonical varint decoding, individual envelopes | Six novel paired edits: load/parse 2.405 -> 1.407 s, wall 8.412 -> 7.560 s | Insufficient: 41.5% parse reduction. Individual files caused 315 budget-header probes and 575 ms metadata in one warm probe. |
 | Bounded 32-file authenticated packs with exact file keys | Six paired edits: load/parse 2.216 -> 0.966 s (-56.41%), wall 7.828 -> 6.803 s (-13.09%), 312/313 files reused, 1/23,567 IR bodies checked | Kept. [Matched authored-file benchmark](../bench/compiler-warm-check.md#authored-file-parsing-follow-up-2026-12-01). |
+
+## Resolution replay follow-up (2026-12-01)
+
+| Approach | Measured result | Verdict |
+| --- | --- | --- |
+| Authenticated resolution projection and stable arena patch for resolution-inert literal edits | Six paired edits: resolution 0.652 -> 0.236 s (-63.85%), wall 5.840 -> 5.423 s (-7.13%); cold publication adds cost | Keep conservative producer-only subset; misses 0.2 s target, does not claim arbitrary body/interface incremental resolution. [Matched benchmark](../bench/compiler-warm-check.md#producer-only-resolution-replay-2026-12-01). |

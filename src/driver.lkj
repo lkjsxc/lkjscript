@@ -2653,6 +2653,63 @@ fn decode_outcomes(bytes: &[u8], count: usize) -> Option<(bool, Vec<Outcome>)> {
     Some((accepted != 0, outcomes))
 }
 
+// The authored parse keys commit to exact file bytes and append bases; the
+// separate resolution projections omit only resolution-inert body text. Module
+// discovery and include selection have already run against the current inputs.
+fn resolution_identity(loaded: &source::SourceReport, files: &[String],
+    inputs: &[(String, Vec<u8>)]) -> Option<String> {
+    let program = &loaded.program;
+    if program.resolved || program.macro_input.is_some() || !program.macro_expansions.is_empty()
+        || !program.macro_providers.is_empty() || !program.macro_inputs.is_empty()
+        || !program.source_includes.is_empty() || files.len() != program.files.len()
+        || files.iter().any(|key| key.len() != 65usize) { return None; }
+    let mut data = b"lkjscript-pre-resolution-1"[..].to_vec();
+    let mut paths = BTreeMap::new();
+    store::push_word(&mut data, files.len());
+    for (id, file) in program.files.iter().enumerate() {
+        store::push_bytes(&mut data, files[id].as_bytes());
+        store::push_bytes(&mut data, file.path.as_bytes());
+        store::push_word(&mut data, file.crate_root);
+        store::push_word(&mut data, file.byte_len);
+        paths.insert(file.path.clone(), id);
+    }
+    store::push_word(&mut data, program.loaded_modules.len());
+    for module in &program.loaded_modules {
+        store::push_word(&mut data, module.scope);
+        store::push_word(&mut data, module.file);
+        store::push_bytes(&mut data, module.alternate.as_bytes());
+    }
+    store::push_word(&mut data, program.scopes.len());
+    for scope in &program.scopes {
+        store::push_bytes(&mut data, scope.path.as_bytes());
+        store::push_word(&mut data, scope.parent.map_or(0usize, |id| id + 1usize));
+        store::push_word(&mut data, scope.crate_root);
+    }
+    store::push_word(&mut data, inputs.len());
+    for (path, bytes) in inputs {
+        store::push_bytes(&mut data, path.as_bytes());
+        if !paths.contains_key(path) { store::push_bytes(&mut data, bytes); }
+    }
+    // A selected include can name a parsed source file. Bind the actual
+    // included value even when the authored file has a neutral text edit.
+    store::push_word(&mut data, loaded.included_literals.len());
+    for id in &loaded.included_literals {
+        store::push_word(&mut data, *id);
+        match &program.exprs.get(*id)?.kind {
+            ast::Expr::String(value) => {
+                store::push_word(&mut data, 1usize);
+                store::push_bytes(&mut data, value.as_bytes());
+            }
+            ast::Expr::Bytes(value) => {
+                store::push_word(&mut data, 2usize);
+                store::push_bytes(&mut data, value);
+            }
+            _ => return None,
+        }
+    }
+    Some(sha256::hex_digest(&data))
+}
+
 fn compile_snapshot(
     world: &mut World,
     options: &Options,
@@ -2729,6 +2786,7 @@ fn compile_snapshot(
     store::push_word(&mut pack_context, options.configuration.doc as usize);
     let pack_prefix = sha256::hex_digest(&pack_context);
     let mut parse_groups: Vec<ParseGroup> = Vec::new();
+    let mut resolution_files: Vec<String> = Vec::new();
     let mut loaded = source::load_report_with_parser(&root, standard, &options.macro_providers, options.configuration, &mut |path: &str| {
         let result = if options.command == "check-library" && path == "$toolchain/library-check.lkj" {
             Ok(Some("fn main() {}".as_bytes().to_vec()))
@@ -2768,22 +2826,35 @@ fn compile_snapshot(
                 }
                 let group = parse_groups.get_mut(0usize).unwrap();
                 if let Some(bytes) = group.records.get("parse", &key) {
-                    if let Some(report) = crate::syntax::parse_cache::restore(program, &stamp, &bytes) {
-                        group.keys.push(key);
-                        reused_files += 1usize;
-                        return report;
+                    if bytes.len() >= 65usize {
+                        if let Ok(identity) = String::from_utf8(bytes[..65usize].to_vec()) {
+                            if let Some(report) = crate::syntax::parse_cache::restore(program, &stamp, &bytes[65usize..]) {
+                                resolution_files.push(identity);
+                                group.keys.push(key);
+                                reused_files += 1usize;
+                                return report;
+                            }
+                        }
                     }
                 }
                 parsed_files += 1usize;
                 let report = crate::syntax::parse_file_report(program, text, file, scope);
                 if let Some(bytes) = crate::syntax::parse_cache::encode(program, &stamp, &report) {
-                    group.records.put("parse", &key, &bytes);
+                    let identity = match crate::syntax::parse_cache::resolution_input(program, &stamp, &report, text, file, scope) {
+                        Some(input) => format!("p{}", sha256::hex_digest(&input)),
+                        None => format!("x{key}"),
+                    };
+                    let mut payload = identity.as_bytes().to_vec();
+                    payload.extend_from_slice(&bytes);
+                    group.records.put("parse", &key, &payload);
                     group.keys.push(key);
-                }
+                    resolution_files.push(identity);
+                } else { resolution_files.push(String::new()); }
                 return report;
             }
         }
         parsed_files += 1usize;
+        resolution_files.push(String::new());
         crate::syntax::parse_file_report(program, text, file, scope)
     });
     if let Some(mut group) = parse_groups.pop() {
@@ -2837,7 +2908,26 @@ fn compile_snapshot(
         }
         return Err(analysis_failure(&options.path, &mut loaded, Vec::new(), ""));
     }
-    let resolved = match resolve::resolve(&loaded.program) {
+    let resolution_key = if memo.store.is_some() && !memo.capture_catalog {
+        resolution_identity(&loaded, &resolution_files, &memo.source_inputs)
+    } else { None };
+    let restored = if let Some(key) = &resolution_key {
+        let payload: Option<Vec<u8>> = memo.store.as_mut().and_then(|store| store.get("resolve", key));
+        if let Some(payload) = payload {
+            let mut program = loaded.program.clone();
+            resolve::bind_lexical_scopes(&mut program);
+            if crate::syntax::parse_cache::restore_resolution(&mut program, &payload[..]).is_some() {
+                Some(program)
+            } else { None }
+        } else { None }
+    } else { None };
+    let resolution_hit = restored.is_some();
+    stats.count("resolve_reused", resolution_hit as usize);
+    let resolution = match restored {
+        Some(program) => Ok(program),
+        None => resolve::resolve(&loaded.program),
+    };
+    let resolved = match resolution {
         Ok(resolved) => resolved,
         Err(problem) => {
             let problems = vec![problem];
@@ -2853,6 +2943,20 @@ fn compile_snapshot(
             ));
         }
     };
+    if !resolution_hit {
+        if let Some(key) = &resolution_key {
+            let mut replay = loaded.program.clone();
+            resolve::bind_lexical_scopes(&mut replay);
+            if let Some(payload) = crate::syntax::parse_cache::encode_resolution(&replay, &resolved) {
+                // Validate the complete replay, not just the encoded arenas.
+                // Any new resolver write that the codec omits prevents publication.
+                if crate::syntax::parse_cache::restore_resolution(&mut replay, &payload).is_some()
+                    && replay == resolved {
+                    if let Some(store) = memo.store.as_mut() { store.put("resolve", key, &payload); }
+                }
+            }
+        }
+    }
     stats.mark("resolve")?;
     // The current frontend checkpoint omits definition/source-site evidence.
     // Full reference evidence cannot depend on whether that checkpoint was warm.

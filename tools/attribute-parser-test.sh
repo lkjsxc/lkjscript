@@ -6,14 +6,14 @@ compiler=$(realpath "${1:-$(dirname "$0")/../target/lkjscript}")
 cd "$(dirname "$0")/.."
 entry=${2:-main}
 case "$entry" in
-    main) expected=56 ;;
+    main) expected=60 ;;
     probe_success) expected=5 ;;
     probe_failure) expected=4 ;;
     attribute_failure) expected=4 ;;
     disabled_items) expected=14 ;;
     cfg_attributes) expected=21 ;;
     cfg_depth) expected=2 ;;
-    parse_cache) expected=8 ;;
+    parse_cache) expected=12 ;;
     *) printf 'attribute-parser: unknown entry %s\n' "$entry" >&2; exit 2 ;;
 esac
 library=$PWD/library

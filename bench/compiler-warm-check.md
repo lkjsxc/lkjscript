@@ -191,3 +191,41 @@ absolute arena bases; this is not general relocatable or lazy AST materializatio
 A refused or provider-dependent authored parse is not reused. Warm/cold and
 prior producer edited compiler IR are byte-identical, and both execution engines
 agree. The stored-seed fixed point is retained.
+
+## Producer-only resolution replay (2026-12-01)
+
+Both native inline64 producers check archived source `4762ee5ff`; the
+baseline is main at `6655925ef`. Same six novel edits, fresh stores and
+AB BA BA AB AB BA order as above. The paired mean, in seconds:
+
+| Phase | Baseline | Candidate |
+| --- | ---: | ---: |
+| Wall | 5.840 | 5.423 |
+| Resolution (including replay and its store I/O) | 0.652 | 0.236 |
+| Load/parse | 0.865 | 0.858 |
+| Key hash | 0.780 | 0.781 |
+| Front restore | 1.070 | 1.090 |
+| Type | 0.470 | 0.479 |
+| Body check | 0.214 | 0.216 |
+| Store I/O (other driver phases) | 0.839 | 0.832 |
+
+Each edited run hits resolution, parses 1/reuses 312 files, elaborates and
+independently checks 1/reuses 23,566 bodies. Resolution drops 63.85%;
+wall drops 7.13%, with all six pairs faster. The 0.2 s target is not met.
+Single cold A/B wall is 48.80/49.40 s; cold resolution is 0.652/1.066 s
+including checkpoint publication. Unchanged warm wall is 5.11/4.76 s.
+
+Exact file parse identities and complete body inputs to elaboration remain
+unchanged. The separate resolution projection binds raw header bytes,
+complete parsed arena topology and absolute bases, all non-string AST
+fields, discovery and selected include data. It permits only resolution-
+inert string payload changes inside disjoint authored function bodies;
+current literals are retained. Local-item files take exact identities.
+Macro/provider-dependent contexts and semantic catalog capture do not use
+this replay. Successful cold resolution publishes an authenticated patch
+only after restoring it into a fresh bound clone and comparing the entire
+program to ordinary resolution. This is producer work, not IR admission.
+Other body changes, shifted topology or changed interface identity miss;
+general per-definition lookup invalidation is not implemented. The remaining
+global cloning/patch decoding and later frontend reconstruction are next
+targets, not measured speedups.

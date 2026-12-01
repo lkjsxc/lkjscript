@@ -126,6 +126,62 @@ pub(crate) fn key_input(program: &Program, source: &str, file: FileId, scope: Mo
 /// Only successful authored parses are published. Recovery can inspect and
 /// repair prior declarations; it always runs the ordinary parser instead.
 pub(crate) fn encode(program: &Program, stamp: &Stamp, report: &ParseReport) -> Option<Vec<u8>> {
+    encode_projected(program, stamp, report, &[(0usize, 0usize); 0])
+}
+
+// All source headers and non-string AST fields are exact. Only string payloads
+// within disjoint authored function bodies are opaque to ordinary resolution.
+// The full parse key still binds every byte and the current parse owns literals.
+pub(crate) fn resolution_input(program: &Program, stamp: &Stamp, report: &ParseReport,
+    text: &str, file: FileId, scope: ModuleId) -> Option<Vec<u8>> {
+    // Local item headers/imports are part of declaration identity, not body text.
+    for block in &program.blocks[stamp.blocks..] {
+        if block.statements.iter().any(|statement| matches!(statement, Stmt::Item(_))) { return None; }
+    }
+    let mut regions: Vec<(usize, usize)> = Vec::new();
+    let raw = text.as_bytes();
+    for function in &program.functions[stamp.functions..] {
+        let Some(body) = function.body else { continue; };
+        let site = program.blocks.get(body)?.span;
+        if site.file != file || function.span.file != file || site.start <= function.span.start
+            || site.end > function.span.end || site.start >= site.end || site.end > raw.len()
+            || raw[site.start] != b'{' || raw[site.end - 1usize] != b'}' { continue; }
+        regions.push((site.start, site.end));
+    }
+    regions.sort();
+    let mut out = key_input(program, "", file, scope, stamp)?;
+    put_usize(&mut out, &regions.len());
+    let mut at = 0usize;
+    for (start, end) in &regions {
+        // Nested authored declarations have their own headers. Until they
+        // have a separate interval inventory, use exact file identity.
+        if *start < at { return None; }
+        put_vec_u8(&mut out, &raw[at..*start]);
+        put_usize(&mut out, start);
+        put_usize(&mut out, end);
+        at = *end;
+    }
+    put_vec_u8(&mut out, &raw[at..]);
+    let projection = encode_projected(program, stamp, report, &regions)?;
+    put_vec_u8(&mut out, &projection);
+    Some(out)
+}
+
+fn inside_body(regions: &[(usize, usize)], span: Span) -> bool {
+    let mut low = 0usize;
+    let mut high = regions.len();
+    while low < high {
+        let mid = low + (high - low) / 2usize;
+        let (start, end) = regions[mid];
+        if span.start < start { high = mid; }
+        else if span.start >= end { low = mid + 1usize; }
+        else { return span.end <= end; }
+    }
+    false
+}
+
+fn encode_projected(program: &Program, stamp: &Stamp, report: &ParseReport,
+    regions: &[(usize, usize)]) -> Option<Vec<u8>> {
     if !report.diagnostics.is_empty() || !report.recovery.is_empty()
         || !program.macro_captures.is_empty() || !program.macro_expansions.is_empty()
         || !program.macro_parse_writes.is_empty() { return None; }
@@ -146,7 +202,14 @@ pub(crate) fn encode(program: &Program, stamp: &Stamp, report: &ParseReport) -> 
     put_usize(&mut out, &program.types.len().checked_sub(stamp.types)?);
     for value in &program.types[stamp.types..] { put_type_node(&mut out, value); }
     put_usize(&mut out, &program.exprs.len().checked_sub(stamp.exprs)?);
-    for value in &program.exprs[stamp.exprs..] { put_expr_node(&mut out, value); }
+    for value in &program.exprs[stamp.exprs..] {
+        if matches!(&value.kind, Expr::String(_)) && inside_body(regions, value.span) {
+            put_usize(&mut out, &value.scope);
+            put_option_usize(&mut out, &value.block);
+            put_expr(&mut out, &Expr::String(String::new()));
+            put_span(&mut out, &value.span);
+        } else { put_expr_node(&mut out, value); }
+    }
     put_usize(&mut out, &program.patterns.len().checked_sub(stamp.patterns)?);
     for value in &program.patterns[stamp.patterns..] { put_pattern_node(&mut out, value); }
     put_usize(&mut out, &program.blocks.len().checked_sub(stamp.blocks)?);
@@ -370,4 +433,197 @@ fn restore_into(program: &mut Program, stamp: &Stamp, data: &[u8]) -> Option<Par
     for id in delta.macro_use_modules { program.macro_use_modules.insert(id); }
     for id in delta.relaxed_bounds { program.relaxed_bounds.insert(id); }
     Some(ParseReport { items, diagnostics: Vec::new(), blocked, recovery: Vec::new() })
+}
+
+// A successful resolution is represented by stable source arena IDs and an
+// appended generated suffix. Only these producer facts are replayed; no
+// inference result or checker verdict is supplied by this record.
+pub(crate) fn encode_resolution(before: &Program, after: &Program) -> Option<Vec<u8>> {
+    if before.resolved || !after.resolved { return None; }
+    let mut out = b"LKJRESOLVE1"[..].to_vec();
+
+    if after.types.len() < before.types.len() { return None; }
+    put_usize(&mut out, &before.types.len());
+    let mut changed = Vec::new();
+    for (id, value) in after.types.iter().enumerate() {
+        if before.types.get(id).is_none_or(|old| old != value) {
+            changed.push(id);
+        }
+    }
+    put_usize(&mut out, &changed.len());
+    for id in changed {
+        put_usize(&mut out, &id);
+        put_type_node(&mut out, &after.types[id]);
+    }
+
+    if after.exprs.len() < before.exprs.len() { return None; }
+    put_usize(&mut out, &before.exprs.len());
+    let mut changed = Vec::new();
+    for (id, value) in after.exprs.iter().enumerate() {
+        if before.exprs.get(id).is_none_or(|old| old != value) {
+            if before.exprs.get(id).is_some_and(|old| matches!(&old.kind, Expr::String(_))) { return None; }
+            changed.push(id);
+        }
+    }
+    put_usize(&mut out, &changed.len());
+    for id in changed {
+        put_usize(&mut out, &id);
+        put_expr_node(&mut out, &after.exprs[id]);
+    }
+
+    if after.patterns.len() < before.patterns.len() { return None; }
+    put_usize(&mut out, &before.patterns.len());
+    let mut changed = Vec::new();
+    for (id, value) in after.patterns.iter().enumerate() {
+        if before.patterns.get(id).is_none_or(|old| old != value) {
+            changed.push(id);
+        }
+    }
+    put_usize(&mut out, &changed.len());
+    for id in changed {
+        put_usize(&mut out, &id);
+        put_pattern_node(&mut out, &after.patterns[id]);
+    }
+
+    if after.blocks.len() < before.blocks.len() { return None; }
+    put_usize(&mut out, &before.blocks.len());
+    let mut changed = Vec::new();
+    for (id, value) in after.blocks.iter().enumerate() {
+        if before.blocks.get(id).is_none_or(|old| old != value) {
+            changed.push(id);
+        }
+    }
+    put_usize(&mut out, &changed.len());
+    for id in changed {
+        put_usize(&mut out, &id);
+        put_block(&mut out, &after.blocks[id]);
+    }
+
+    // A local item may change a declaration's lexical module. That uncommon
+    // form takes ordinary resolution until it has a separate owner mapping.
+    if before.functions != after.functions || before.structs != after.structs
+        || before.enums != after.enums || before.traits != after.traits
+        || before.impls != after.impls || before.aliases != after.aliases
+        || before.constants != after.constants { return None; }
+    put_usize(&mut out, &after.declarations.len());
+    for value in &after.declarations {
+        put_string(&mut out, &value.name);
+        put_usize(&mut out, &value.scope);
+        put_item(&mut out, &value.item);
+        put_visibility(&mut out, &value.public);
+        put_span(&mut out, &value.span);
+    }
+    put_usize(&mut out, &after.function_owners.len());
+    for value in &after.function_owners {
+        match value {
+            FunctionOwner::Free => out.push(0u8),
+            FunctionOwner::Implementation(id) => { out.push(1u8); put_usize(&mut out, &id.index); }
+            FunctionOwner::Trait(id) => { out.push(2u8); put_usize(&mut out, &id.index); }
+        }
+    }
+    put_usize(&mut out, &after.for_patterns.len());
+    for (id, value) in &after.for_patterns { put_usize(&mut out, id); put_usize(&mut out, value); }
+    put_usize(&mut out, &after.array_length_constants.len());
+    for (id, value) in &after.array_length_constants {
+        put_usize(&mut out, id); put_tuple_usize_string(&mut out, value);
+    }
+    Some(out)
+}
+
+/// Restore into a disposable, lexically scope-bound clone. The caller must
+/// discard it on failure. The producer store authenticates all bytes first.
+pub(crate) fn restore_resolution(program: &mut Program, data: &[u8]) -> Option<()> {
+    if program.resolved || !program.declarations.is_empty() || !program.function_owners.is_empty()
+        || !data.starts_with(b"LKJRESOLVE1") { return None; }
+    let mut input = Reader::new(&data[11usize..]);
+
+    if input.word()? != program.types.len() { return None; }
+    let mut next = 0usize;
+    for _ in 0usize..input.count()? {
+        let id = input.word()?;
+        if id < next || id > program.types.len() { return None; }
+        next = id + 1usize;
+        let value = take_type_node(&mut input)?;
+        if id == program.types.len() { program.types.push(value); }
+        else {
+            program.types[id] = value;
+        }
+    }
+
+    if input.word()? != program.exprs.len() { return None; }
+    let mut next = 0usize;
+    for _ in 0usize..input.count()? {
+        let id = input.word()?;
+        if id < next || id > program.exprs.len() { return None; }
+        next = id + 1usize;
+        let value = take_expr_node(&mut input)?;
+        if id == program.exprs.len() { program.exprs.push(value); }
+        else {
+            if matches!(&program.exprs[id].kind, Expr::String(_)) { return None; }
+            program.exprs[id] = value;
+        }
+    }
+
+    if input.word()? != program.patterns.len() { return None; }
+    let mut next = 0usize;
+    for _ in 0usize..input.count()? {
+        let id = input.word()?;
+        if id < next || id > program.patterns.len() { return None; }
+        next = id + 1usize;
+        let value = take_pattern_node(&mut input)?;
+        if id == program.patterns.len() { program.patterns.push(value); }
+        else {
+            program.patterns[id] = value;
+        }
+    }
+
+    if input.word()? != program.blocks.len() { return None; }
+    let mut next = 0usize;
+    for _ in 0usize..input.count()? {
+        let id = input.word()?;
+        if id < next || id > program.blocks.len() { return None; }
+        next = id + 1usize;
+        let value = take_block(&mut input)?;
+        if id == program.blocks.len() { program.blocks.push(value); }
+        else {
+            program.blocks[id] = value;
+        }
+    }
+
+    for _ in 0usize..input.count()? {
+        program.declarations.push(Declaration {
+            name: take_string(&mut input)?,
+            scope: input.word()?,
+            item: take_item(&mut input)?,
+            public: take_visibility(&mut input)?,
+            span: take_span(&mut input)?,
+        });
+    }
+    if input.count()? != program.functions.len() { return None; }
+    for _ in 0usize..program.functions.len() {
+        let owner = match input.byte()? {
+            0u8 => FunctionOwner::Free,
+            1u8 => FunctionOwner::Implementation(ImplId { index: input.word()? }),
+            2u8 => FunctionOwner::Trait(TraitId { index: input.word()? }),
+            _ => return None,
+        };
+        program.function_owners.push(owner);
+    }
+    program.for_patterns.clear();
+    for _ in 0usize..input.count()? {
+        let id = input.word()?;
+        let value = input.word()?;
+        if id >= program.blocks.len() || value >= program.patterns.len()
+            || program.for_patterns.insert(id, value).is_some() { return None; }
+    }
+    program.array_length_constants.clear();
+    for _ in 0usize..input.count()? {
+        let id = input.word()?;
+        let value = take_tuple_usize_string(&mut input)?;
+        if id >= program.types.len() || value.0 >= program.declarations.len()
+            || program.array_length_constants.insert(id, value).is_some() { return None; }
+    }
+    if !input.done() { return None; }
+    program.resolved = true;
+    Some(())
 }
