@@ -139,6 +139,21 @@ pub mod parse_cache_bridge {
     pub fn restore(program: &mut ast::Program, stamp: &Stamp, data: &[u8]) -> Option<syntax::ParseReport> {
         syntax::parse_cache::restore(program, &stamp.0, data)
     }
+    pub fn resolution_input(program: &ast::Program, stamp: &Stamp, report: &syntax::ParseReport,
+        text: &str, file: ast::FileId, scope: ast::ModuleId) -> Option<Vec<u8>> {
+        syntax::parse_cache::resolution_input(program, &stamp.0, report, text, file, scope)
+    }
+    pub fn encode_resolution(before: &ast::Program, after: &ast::Program) -> Option<Vec<u8>> {
+        syntax::parse_cache::encode_resolution(before, after)
+    }
+    pub fn restore_resolution(program: &mut ast::Program, data: &[u8]) -> Option<()> {
+        syntax::parse_cache::restore_resolution(program, data)
+    }
+}
+
+/// Bridge the producer's lexical binding step across the witness crate split.
+pub fn bind_lexical_scopes(program: &mut ast::Program) {
+    resolve::bind_lexical_scopes(program)
 }
 
 /// Preserve source-crate access to the retained-body detector in the binary.
