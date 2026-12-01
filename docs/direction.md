@@ -72,9 +72,11 @@ limit of 64. Ordinary output defaults to zero.
 Build one static executable with an embedded source library and runtime. Require
 consecutive current-emitter generations to reproduce byte for byte. Keep direct
 native execution plain. Port gate contracts to checked source and preserve the
-independent witness. Land with targeted checks and gate the published commit.
-Fix forward. Keep representation limits explicit, adapt to
-resource refusals and report measured costs in the owning topic.
+independent witness. Before pushing main, run targeted checks and verify the
+stored-seed fixed point. Watch the hosted check for that commit and fix failures
+forward. Run a local full gate only to reproduce a hosted failure. Keep
+representation limits explicit, adapt to resource refusals and report measured
+costs in the owning topic.
 
 See [compiler rules](compiler-rules.md) for subsystem changes and [status](status.md)
 for current results and next work. The [IR](ir.md) and [language](language.md)

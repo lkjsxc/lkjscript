@@ -39,10 +39,10 @@ Do not create GitHub releases or tags by hand. `.github/workflows/release.yml`
 publishes the gated compiler from main daily.
 
 Run `tools/handoff-check.sh COMPILER [BASELINE]` before handoff. Landing workers
-run targeted checks, push main and run one full gate on the published commit with
-`LKJSCRIPT_GATE_JOBS=4 bash tools/check.sh`. Fix failures forward. Keep fixed
-points. Never run bootstrap concurrently with a process executing
-`target/lkjscript`: the seed bridge cannot overwrite a running ELF (ETXTBSY).
+run targeted checks and verify the stored-seed fixed point, push main, watch
+the hosted check for their exact commit, and fix failures forward. Run a local
+full gate only to reproduce a hosted failure. During bootstrap, keep
+`target/lkjscript` idle so the seed bridge can replace the ELF without ETXTBSY.
 Compiler source may use only the stored seed's embedded library surface.
 At the next seed refresh, restore the std::sha256 re-export and remove src/sha256.lkj.
 

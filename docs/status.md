@@ -33,9 +33,9 @@
   refused roots is frozen at its existing guarantees.
   [Census](real-programs.md#checked-cells-in-the-pinned-census),
   [Compiler rules](compiler-rules.md#recovery-in-refused-roots-frozen)
-- The required native and real-program host-tool checks share an exact-revision
-  release attempt. The Rust witness is advisory.
-  [Recorded hosted check](https://github.com/lkjsxc/lkjscript/actions/runs/45602127307/attempts/1)
+- Native gate, real-program host tools and advisory Rust witness all passed on
+  main at `6de4aa35c`. Releases require the gate and host tools in one attempt.
+  [Hosted check](https://github.com/lkjsxc/lkjscript/actions/runs/46648382058/attempts/1)
 
 ## Next
 
