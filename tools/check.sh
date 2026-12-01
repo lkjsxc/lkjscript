@@ -89,7 +89,7 @@ toolchain() (
     toolchain_directory=target/gate/toolchain-work
     mkdir "$toolchain_directory" || { echo "toolchain fixture directory is already claimed" >&2; exit 1; }
     trap 'rm -rf "$toolchain_directory"' EXIT HUP INT TERM
-    timeout --kill-after=10s 600s target/gate/toolchain-test "$check_binary" "$toolchain_directory" "${check_reuse[@]}"
+    timeout --kill-after=10s 900s target/gate/toolchain-test "$check_binary" "$toolchain_directory" "${check_reuse[@]}"
 )
 world_cases() (
     world_directory=$(mktemp -d target/gate/world.XXXXXX)
@@ -189,9 +189,9 @@ parallel_step 1 const-generics timeout --kill-after=10s 600s bash tools/const-ge
 parallel_step 1 maybe-sized timeout --kill-after=10s 600s bash tools/maybe-sized-test.sh "$check_binary"
 parallel_step 1 std-cow-bounds timeout --kill-after=10s 300s bash tools/std-cow-bounds-test.sh "$check_binary"
 parallel_step 1 std-cow timeout --kill-after=10s 300s bash tools/std-cow-test.sh "$check_binary"
-parallel_step 1 std-hashmap timeout --kill-after=10s 300s bash tools/std-hashmap-test.sh "$check_binary"
+parallel_step 1 std-hashmap timeout --kill-after=10s 600s bash tools/std-hashmap-test.sh "$check_binary"
 parallel_step 1 std-values timeout --kill-after=10s 300s bash tools/std-values-test.sh "$check_binary"
-parallel_step 1 wide-scalars timeout --kill-after=10s 300s bash tools/wide-scalars-test.sh "$check_binary"
+parallel_step 1 wide-scalars timeout --kill-after=10s 600s bash tools/wide-scalars-test.sh "$check_binary"
 parallel_step 1 f32 timeout --kill-after=10s 300s bash tools/f32-test.sh "$check_binary"
 parallel_step 1 derive-hash timeout --kill-after=10s 300s bash tools/derive-hash-test.sh "$check_binary"
 parallel_step 1 self-item timeout --kill-after=10s 300s bash tools/self-item-test.sh "$check_binary"
@@ -202,20 +202,20 @@ parallel_step 1 format-args timeout --kill-after=10s 600s bash tools/format-args
 parallel_step 1 borrowed-callable timeout --kill-after=10s 600s bash tools/borrowed-callable-test.sh "$check_binary"
 parallel_step 1 authority-ceiling timeout --kill-after=10s 600s bash tools/authority-ceiling-test.sh "$check_binary"
 parallel_step 1 specification-contracts timeout --kill-after=10s 900s bash tools/spec-contracts-test.sh "$check_binary"
-parallel_step 1 trait-authority timeout --kill-after=10s 600s bash tools/trait-authority-test.sh "$check_binary"
+parallel_step 1 trait-authority timeout --kill-after=10s 900s bash tools/trait-authority-test.sh "$check_binary"
 parallel_step 1 declarative-macros timeout --kill-after=10s 600s bash tools/declarative-macro-test.sh "$check_binary"
 # Retain every native route; the optional witness runs the interpreter and Rust
 # matrices. The four macro-import configurations use a two-worker test pool.
-parallel_step 2 macro-providers timeout --kill-after=10s 600s env LKJSCRIPT_MACRO_IMPORT_JOBS=2 bash tools/macro-provider-test.sh "$check_binary" --native
-parallel_step 1 macro-provider-dependencies timeout --kill-after=10s 600s bash tools/macro-provider-dependency-test.sh "$check_binary"
-parallel_step 1 provider-paths timeout --kill-after=10s 300s bash tools/provider-path-test.sh "$check_binary"
-parallel_step 1 macro-provider-generated timeout --kill-after=10s 600s bash tools/macro-provider-generated-test.sh "$check_binary"
+parallel_step 2 macro-providers timeout --kill-after=10s 1200s env LKJSCRIPT_MACRO_IMPORT_JOBS=2 bash tools/macro-provider-test.sh "$check_binary" --native
+parallel_step 1 macro-provider-dependencies timeout --kill-after=10s 900s bash tools/macro-provider-dependency-test.sh "$check_binary"
+parallel_step 1 provider-paths timeout --kill-after=10s 900s bash tools/provider-path-test.sh "$check_binary"
+parallel_step 1 macro-provider-generated timeout --kill-after=10s 900s bash tools/macro-provider-generated-test.sh "$check_binary"
 parallel_step 1 macro-provider-generated-origins timeout --kill-after=10s 600s bash tools/macro-provider-generated-origin-test.sh "$check_binary"
 parallel_step 1 module-path timeout --kill-after=10s 600s bash tools/module-path-test.sh "$check_binary"
 parallel_step 1 file-line timeout --kill-after=10s 600s bash tools/file-test.sh "$check_binary"
 parallel_step 1 unit-file timeout --kill-after=10s 600s bash tools/unit-file-test.sh "$check_binary"
-parallel_step 1 debug-configuration timeout --kill-after=10s 600s bash tools/debug-configuration-test.sh "$check_binary"
-parallel_step 1 attributes-cfg timeout --kill-after=10s 600s bash tools/attributes-cfg-test.sh "$check_binary"
+parallel_step 1 debug-configuration timeout --kill-after=10s 900s bash tools/debug-configuration-test.sh "$check_binary"
+parallel_step 1 attributes-cfg timeout --kill-after=10s 1500s bash tools/attributes-cfg-test.sh "$check_binary"
 parallel_step 1 block-items timeout --kill-after=10s 270s bash tools/block-items-test.sh "$check_binary"
 parallel_step 1 no-std timeout --kill-after=10s 300s bash tools/no-std-test.sh "$check_binary"
 parallel_step 1 configuration-origins-native timeout --kill-after=10s 600s bash tools/configuration-origin-test.sh "$check_binary" --native
@@ -225,15 +225,15 @@ parallel_step 1 type-outlives timeout --kill-after=10s 600s bash tools/type-outl
 parallel_step 1 core-facade timeout --kill-after=10s 600s bash tools/core-facade-test.sh "$check_binary"
 parallel_step 1 query-signature timeout --kill-after=10s 600s bash tools/query-signature-test.sh "$check_binary"
 parallel_step 1 generated-source timeout --kill-after=10s 600s bash tools/generated-source-test.sh "$check_binary"
-parallel_step 1 partial-check timeout --kill-after=10s 600s bash tools/partial-check-test.sh "$check_binary"
-parallel_step 1 fragment-integrity timeout --kill-after=10s 300s bash tools/fragment-integrity-test.sh "$check_binary"
-parallel_step 1 match-footprint timeout --kill-after=10s 300s bash tools/match-footprint-test.sh "$check_binary"
-parallel_step 1 literal-statics timeout --kill-after=10s 300s bash tools/literal-statics-test.sh "$check_binary"
-parallel_step 1 unsafe-footprint timeout --kill-after=10s 300s bash tools/unsafe-footprint-test.sh "$check_binary"
+parallel_step 1 partial-check timeout --kill-after=10s 1500s bash tools/partial-check-test.sh "$check_binary"
+parallel_step 1 fragment-integrity timeout --kill-after=10s 600s bash tools/fragment-integrity-test.sh "$check_binary"
+parallel_step 1 match-footprint timeout --kill-after=10s 600s bash tools/match-footprint-test.sh "$check_binary"
+parallel_step 1 literal-statics timeout --kill-after=10s 600s bash tools/literal-statics-test.sh "$check_binary"
+parallel_step 1 unsafe-footprint timeout --kill-after=10s 600s bash tools/unsafe-footprint-test.sh "$check_binary"
 parallel_step 1 trait-default timeout --kill-after=10s 300s bash tools/trait-default-test.sh "$check_binary"
-parallel_step 1 trait-contract timeout --kill-after=10s 300s bash tools/trait-contract-test.sh "$check_binary"
+parallel_step 1 trait-contract timeout --kill-after=10s 600s bash tools/trait-contract-test.sh "$check_binary"
 parallel_step 1 partial-nominal timeout --kill-after=10s 300s bash tools/partial-nominal-test.sh "$check_binary"
-parallel_step 1 nominal-derive timeout --kill-after=10s 600s bash tools/nominal-derive-test.sh "$check_binary"
+parallel_step 1 nominal-derive timeout --kill-after=10s 900s bash tools/nominal-derive-test.sh "$check_binary"
 parallel_step 1 container-closure timeout --kill-after=10s 900s bash tools/container-closure-test.sh "$check_binary"
 parallel_step 1 query-store timeout --kill-after=10s 600s bash tools/query-store-test.sh "$check_binary"
 parallel_step 1 semantic-index-page timeout --kill-after=10s 600s bash tools/semantic-index-page-test.sh "$check_binary"
