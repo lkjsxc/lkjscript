@@ -760,3 +760,52 @@ Source `inline-function` refuses a function with specification clauses because
 that refactor does not yet preserve entry snapshots and implicit boundary guards.
 Use `{"predicate":"contracts-unchanged","id":"FUNCTION"}` in an edit request's
 `require` array to preserve the checked graphs of a selected declaration.
+
+### Checked change certificates
+
+`certificate CANDIDATE --against PARENT` independently admits both complete
+inputs and emits a review of their checked local instance bodies. Source
+inputs use the same separate source/library selectors as `compare`; absolute
+`.lkjir` inputs are accepted as well and are independently rechecked. Neither
+source-catalog associations nor a supplied assertion of validity can supply a
+certificate. No source is published.
+
+The `checked-ir` rows use the existing compare body/type/layout/witness
+projection. Function labels come from admitted IR, not the source catalog;
+ambiguous duplicate labels refuse. These labels are correspondence keys, not
+proof of authored declaration identity. If labels differ but the whole checked
+meaning projection is equal, `correspondence=equal-whole-projection` pairs
+instances by their proved ordinal correspondence. Otherwise distinct labels
+are conservatively added/removed; the command does not guess rename matches.
+Diagnostic locations and local labels are excluded from instance equality.
+Source moves that change arena ordering can still produce conservative changes.
+
+Separate rows compare conservative host-operation sets and entry/child grant
+profiles, declared function/callable/dyn/cleanup ceilings, ordered requires and
+ensures graphs (counts and SHA-256), checked positional signature contracts,
+type representations, layouts and destructor bindings. The unchanged count is
+an equality claim about the local instance projection, not its transitive
+behavior: a called body and authority/representation changes are listed
+separately. It is not a behavioral equivalence solver or an admission token.
+
+Optionally select both `--units MANIFEST --against-units MANIFEST` and the
+existing `--store`/`--store-key` options. Each manifest is independently
+checked through the ordinary unit admission and authenticated current-producer
+reuse path, including its final input sweep. `checked-unit-interface` rows
+compare the actual interface identities of those selected unit manifests, not
+inferred public signatures from the whole-program input. Current unit interface
+identities retain source paths and diagnostic locations; these rows can report
+changes for an otherwise identical tree at another root. This is a conservative
+link-identity comparison, not yet a location-independent interface review. The two selected
+whole programs and two optional manifests are separate checked inputs; no
+claim is made about an arbitrary concurrent filesystem writer or equivalence
+between their selection closures. Without the manifest selectors the report
+explicitly says `unit-interfaces=not-selected`.
+
+The human and `--format json` forms both include whole-program review and exact
+IR digests, all per-kind counts, the parent/candidate instance counts and the
+identical/modified/added/removed partition. Default output includes at most 27
+change rows; `--limit N` bounds rows, not the population checked. Omitted rows
+are counted explicitly. Request a sufficient limit and verify `omitted=0`
+before consuming the complete changed set. The JSON report is version 1. It
+is a report of the current admission, not a separately signed proof artifact.

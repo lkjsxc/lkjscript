@@ -483,6 +483,15 @@ impl Drop for Publication {
     }
 }
 pub(super) fn run(world: &mut World, options: &Options, stats: &mut Stats, memo: &mut Memo) -> Result<u8, String> {
+    run_selected(world, options, stats, memo, &mut None)
+}
+pub(super) fn review_interfaces(world: &mut World, options: &Options, stats: &mut Stats, memo: &mut Memo) -> Result<BTreeMap<String, String>, String> {
+    let mut review = Some(BTreeMap::new());
+    run_selected(world, options, stats, memo, &mut review)?;
+    Ok(review.unwrap())
+}
+fn run_selected(world: &mut World, options: &Options, stats: &mut Stats, memo: &mut Memo,
+    review: &mut Option<BTreeMap<String, String>>) -> Result<u8, String> {
     if memo.store.is_none() { return Err(problem("unit commands require an available --store DIRECTORY and --store-key PRIVATE_KEY")); }
     let key = options.store_key.as_ref().ok_or_else(|| problem("missing private store key"))?;
     memo.private_source_digest = Some(sha256::digest(&read_path(world, key)?));
@@ -599,6 +608,9 @@ pub(super) fn run(world: &mut World, options: &Options, stats: &mut Stats, memo:
         }
         maximum(stats, "unit_input_cached_entries", snapshot.cached_entries());
         maximum(stats, "units_max_dependency_identities", record.dependencies.len());
+        if let Some(rows) = review {
+            rows.insert(record.name.clone(), record.interface.clone());
+        }
         records.insert(&record)?;
         stats.mark("unit_store_link")?;
     }
@@ -641,7 +653,7 @@ pub(super) fn run(world: &mut World, options: &Options, stats: &mut Stats, memo:
         publication.as_mut().unwrap().finish(output)?;
         stats.mark("unit_publish")?;
     }
-    world.stdout().write(format!("LKJSCRIPT_UNITS checked={checked} reused={reused} emitted={emitted} total={total}\n").as_bytes());
+    if review.is_none() { world.stdout().write(format!("LKJSCRIPT_UNITS checked={checked} reused={reused} emitted={emitted} total={total}\n").as_bytes()); }
     Ok(0u8)
 }
 

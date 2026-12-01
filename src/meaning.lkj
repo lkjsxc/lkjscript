@@ -265,21 +265,21 @@ pub(crate) mod verified {
         }
         Ok(fingerprints(checked.program(), &names, &layouts, true))
     }
-    fn witness_identity(program: &ir::Program, catalog: &semantic::Catalog, shapes: &[String], index: usize) -> String {
+    fn witness_identity(program: &ir::Program, ids: &[String], shapes: &[String], index: usize) -> String {
         let witness = &program.dyn_witnesses[index];
         let mut bytes = b"lkjscript-ir-dynamic-witness-2\0"[..].to_vec();
         word(&mut bytes, if witness.owned { 1u64 } else { 0u64 });
         text(&mut bytes, &shapes[witness.interface]);
         text(&mut bytes, &shapes[witness.payload]);
         word(&mut bytes, witness.methods.len() as u64);
-        for method in &witness.methods { text(&mut bytes, &catalog.instance_ids[*method]); }
+        for method in &witness.methods { text(&mut bytes, &ids[*method]); }
         match witness.drop {
-            Some(drop) => { word(&mut bytes, 1u64); text(&mut bytes, &catalog.instance_ids[drop]); }
+            Some(drop) => { word(&mut bytes, 1u64); text(&mut bytes, &ids[drop]); }
             None => word(&mut bytes, 0u64),
         }
         sha256::hex_digest(&bytes)
     }
-    fn instance(program: &ir::Program, catalog: &semantic::Catalog, shapes: &[String], index: usize) -> String {
+    fn instance(program: &ir::Program, ids: &[String], shapes: &[String], index: usize) -> String {
         let original = &program.functions[index];
         let mut type_names: BTreeSet<String> = BTreeSet::new();
         type_names.insert(shapes[original.result].clone());
@@ -287,7 +287,7 @@ pub(crate) mod verified {
         let mut callees: BTreeSet<String> = BTreeSet::new();
         for instruction in &original.body {
             if let ir::Op::Call { function, .. } | ir::Op::Bind { function, .. } = instruction.op {
-                callees.insert(catalog.instance_ids[function].clone());
+                callees.insert(ids[function].clone());
             }
         }
         let witnesses = super::dynamic_witnesses(program, original);
@@ -297,9 +297,9 @@ pub(crate) mod verified {
             let witness = &program.dyn_witnesses[index];
             type_names.insert(shapes[witness.interface].clone());
             type_names.insert(shapes[witness.payload].clone());
-            for method in &witness.methods { callees.insert(catalog.instance_ids[*method].clone()); }
-            if let Some(drop) = witness.drop { callees.insert(catalog.instance_ids[drop].clone()); }
-            let key = witness_identity(program, catalog, shapes, index);
+            for method in &witness.methods { callees.insert(ids[*method].clone()); }
+            if let Some(drop) = witness.drop { callees.insert(ids[drop].clone()); }
+            let key = witness_identity(program, ids, shapes, index);
             witness_names.insert(key.clone()); witness_keys.insert(index, key);
         }
         let mut type_ids: BTreeMap<String, usize> = BTreeMap::new();
@@ -325,7 +325,7 @@ pub(crate) mod verified {
             let instruction = &mut value.body[at];
             instruction.file = None; instruction.line = 0usize; instruction.column = 0usize;
             if let ir::Op::Call { function, .. } | ir::Op::Bind { function, .. } = &mut instruction.op {
-                *function = *call_ids.get(&catalog.instance_ids[*function]).unwrap();
+                *function = *call_ids.get(&ids[*function]).unwrap();
             }
             if let ir::Op::DynBind { witness, .. } = &mut instruction.op {
                 *witness = *witness_ids.get(witness_keys.get(witness).unwrap()).unwrap();
@@ -398,12 +398,184 @@ pub(crate) mod verified {
         }
         Ok((shapes, physical, nominal))
     }
-    fn destructors(checked: &ir::CheckedProgram, catalog: &semantic::Catalog) -> BTreeMap<String, String> {
+    fn destructors(checked: &ir::CheckedProgram, ids: &[String]) -> BTreeMap<String, String> {
         let mut values = BTreeMap::new();
         for (ty, function) in &checked.program().destructors {
-            values.insert(format!("ir:type:{}", semantic::ir_identity_type_name(checked.program(), *ty)), catalog.instance_ids[*function].clone());
+            values.insert(format!("ir:type:{}", semantic::ir_identity_type_name(checked.program(), *ty)), ids[*function].clone());
         }
         values
+    }
+    // Certificate identities come only from admitted IR labels, never from
+    // the producer's declaration catalog. Duplicate labels cannot be paired.
+    fn checked_ids(program: &ir::Program) -> Result<Vec<String>, String> {
+        let mut ids = Vec::new();
+        let mut seen: BTreeSet<String> = BTreeSet::new();
+        for function in &program.functions {
+            let identity = format!("ir:{}", function.name);
+            if !seen.insert(identity.clone()) {
+                return Err(format!("E_CERTIFICATE_IDENTITY duplicate checked IR label {}", semantic::quote(&identity)));
+            }
+            ids.push(identity);
+        }
+        Ok(ids)
+    }
+    fn host_set(operations: &[String]) -> String {
+        let mut values: BTreeSet<String> = BTreeSet::new();
+        for operation in operations {
+            if ir::authority_operation(operation) { values.insert(operation.clone()); }
+        }
+        join(&values)
+    }
+    fn ceiling(function: &ir::Function) -> String {
+        match &function.authority {
+            Some(bound) => format!("declared:{}", host_set(&bound.operations)),
+            None => "undeclared".to_string(),
+        }
+    }
+    // Use the admitted function encoding for positional signatures and graphs;
+    // no source spelling, diagnostic coordinate or body participates.
+    fn signature(function: &ir::Function, types: &[String]) -> String {
+        let mut value = function.clone();
+        value.name = String::new(); value.file = 0usize; value.test = false;
+        value.authority = None; value.requires.clear(); value.ensures.clear(); value.body.clear();
+        let mut bytes = b"lkjscript-certificate-signature-1\0"[..].to_vec();
+        text(&mut bytes, &types[value.result]);
+        value.result = 0usize;
+        let mut params: Vec<ir::Local> = Vec::new();
+        for index in 0usize..value.params {
+            let mut local = value.locals[index].clone();
+            text(&mut bytes, &types[local.ty]);
+            local.ty = 0usize; local.name = String::new();
+            params.push(local);
+        }
+        value.locals = params;
+        bytes.extend_from_slice(&ir_binary::write_function(&value));
+        sha256::hex_digest(&bytes)
+    }
+    fn graph(clauses: &[ir::SpecClause]) -> String {
+        let mut value = ir::Function { requires: clauses.to_vec(), ensures: Vec::new(),
+            authority: None, file: 0usize, name: String::new(), params: 0usize, result: 0usize,
+            return_source: None, locals: Vec::new(), body: Vec::new(), test: false };
+        super::erase_spec_locations(&mut value);
+        let mut bytes = b"lkjscript-certificate-graph-1\0"[..].to_vec();
+        bytes.extend_from_slice(&ir_binary::write_function(&value));
+        format!("clauses={} sha256={}", clauses.len(), sha256::hex_digest(&bytes))
+    }
+    struct CertificateFacts {
+        instances: BTreeMap<String, String>,
+        authority: BTreeMap<String, String>,
+        ceilings: BTreeMap<String, String>,
+        requires: BTreeMap<String, String>,
+        ensures: BTreeMap<String, String>,
+        signatures: BTreeMap<String, String>,
+        layouts: BTreeMap<String, String>,
+        types: BTreeMap<String, String>,
+        destructors: BTreeMap<String, String>,
+    }
+    fn certificate_facts(checked: &ir::CheckedProgram, ids: &[String]) -> Result<CertificateFacts, String> {
+        let program = checked.program();
+        let (shapes, layouts, types) = shapes(checked)?;
+        let mut nominal = Vec::new();
+        for index in 0usize..program.types.len() {
+            let key = format!("ir:type:{}", semantic::ir_identity_type_name(program, index));
+            nominal.push(types.get(&key).unwrap().clone());
+        }
+        let summaries = crate::check::authority_summaries(checked);
+        let mut out = CertificateFacts { instances: BTreeMap::new(), authority: BTreeMap::new(),
+            ceilings: BTreeMap::new(), requires: BTreeMap::new(), ensures: BTreeMap::new(),
+            signatures: BTreeMap::new(), layouts, types, destructors: destructors(checked, ids) };
+        for index in 0usize..program.functions.len() {
+            let name = &ids[index];
+            let function = &program.functions[index];
+            out.instances.insert(name.clone(), instance(program, ids, &shapes, index));
+            let mut actual = host_set(&summaries[index]);
+            // Host and child entries have independent checked grant contracts.
+            if entry_grants::validate(program, index).is_ok() {
+                if let Ok(manifest) = authority::manifest(checked, index) {
+                    actual.push_str(";grants=");
+                    if manifest.full_world { actual.push_str("World,"); }
+                    for grant in &manifest.requirements {
+                        actual.push_str(&format!("{}:{},", grant.parameter, grant.capability));
+                    }
+                }
+            } else if let Ok(manifest) = crate::child_image::manifest(checked, index) {
+                actual.push_str(";child-grants=");
+                for (parameter, slot) in manifest.slots.iter().enumerate() {
+                    actual.push_str(&format!("{parameter}:{},", slot.kind.name()));
+                }
+            }
+            out.authority.insert(name.clone(), actual);
+            out.ceilings.insert(name.clone(), ceiling(function));
+            out.requires.insert(name.clone(), graph(&function.requires));
+            out.ensures.insert(name.clone(), graph(&function.ensures));
+            out.signatures.insert(name.clone(), signature(function, &nominal));
+        }
+        for index in 0usize..program.types.len() {
+            let key = format!("ir:type:{}", semantic::ir_identity_type_name(program, index));
+            match &program.types[index].kind {
+                ir::TypeKind::Function { authority, .. } => {
+                    out.ceilings.insert(key, format!("callable:{}", host_set(authority)));
+                }
+                ir::TypeKind::Dyn { slots, drop_authority } => {
+                    out.ceilings.insert(format!("{key}::drop"), format!("cleanup:{}", host_set(drop_authority)));
+                    for (index, slot) in slots.iter().enumerate() {
+                        let name = format!("{key}::slot:{index}");
+                        out.ceilings.insert(name.clone(), format!("declared:{}", host_set(&slot.authority)));
+                        out.requires.insert(name.clone(), graph(&slot.requires));
+                        out.ensures.insert(name, graph(&slot.ensures));
+                    }
+                }
+                _ => {}
+            }
+        }
+        Ok(out)
+    }
+    pub struct Certificate {
+        pub facts: Vec<Fact>,
+        pub parent: usize,
+        pub candidate: usize,
+        pub identical: usize,
+        pub modified: usize,
+        pub added: usize,
+        pub removed: usize,
+        pub correspondence: String,
+    }
+    pub fn certificate(old: &ir::CheckedProgram, new: &ir::CheckedProgram,
+        old_units: &BTreeMap<String, String>, new_units: &BTreeMap<String, String>) -> Result<Certificate, String> {
+        let old_ids = checked_ids(old.program())?;
+        let mut new_ids = checked_ids(new.program())?;
+        let mut correspondence = "checked-ir-label".to_string();
+        // Whole-program projection equality proves an ordinal correspondence,
+        // including direct and dynamic call targets, even if labels were renamed.
+        // No heuristic rename matching is performed on unequal projections.
+        let renamed = old_ids != new_ids && super::identity(old) == super::identity(new);
+        if renamed {
+            new_ids = old_ids.clone();
+            correspondence = "equal-whole-projection".to_string();
+        }
+        let before = certificate_facts(old, &old_ids)?;
+        let after = certificate_facts(new, &new_ids)?;
+        let mut facts = Vec::new();
+        delta(&mut facts, "instance", &before.instances, &after.instances);
+        let mut modified = 0usize; let mut added = 0usize; let mut removed = 0usize;
+        for fact in &facts {
+            if fact.before == "absent" { added += 1usize; }
+            else if fact.after == "absent" { removed += 1usize; }
+            else { modified += 1usize; }
+        }
+        delta(&mut facts, "authority", &before.authority, &after.authority);
+        delta(&mut facts, "ceiling", &before.ceilings, &after.ceilings);
+        delta(&mut facts, "requires", &before.requires, &after.requires);
+        delta(&mut facts, "ensures", &before.ensures, &after.ensures);
+        delta(&mut facts, "signature", &before.signatures, &after.signatures);
+        delta(&mut facts, "layout", &before.layouts, &after.layouts);
+        delta(&mut facts, "type-identity", &before.types, &after.types);
+        delta(&mut facts, "destructor", &before.destructors, &after.destructors);
+        delta(&mut facts, "unit-interface", old_units, new_units);
+        let parent = before.instances.len();
+        let candidate = after.instances.len();
+        Ok(Certificate { facts, parent, candidate, identical: parent - modified - removed,
+            modified, added, removed, correspondence })
     }
     pub fn changes(before: &semantic::Catalog, old: &ir::CheckedProgram,
         after: &semantic::Catalog, new: &ir::CheckedProgram) -> Result<Vec<Fact>, String> {
@@ -413,20 +585,90 @@ pub(crate) mod verified {
         let (new_shapes, new_layouts, new_types) = shapes(new)?;
         delta(&mut out, "layout", &old_layouts, &new_layouts);
         delta(&mut out, "type-identity", &old_types, &new_types);
-        delta(&mut out, "destructor", &destructors(old, before), &destructors(new, after));
+        delta(&mut out, "destructor", &destructors(old, &before.instance_ids), &destructors(new, &after.instance_ids));
         let mut old_instances = BTreeMap::new();
         let mut new_instances = BTreeMap::new();
         for index in 0usize..old.program().functions.len() {
-            old_instances.insert(before.instance_ids[index].clone(), instance(old.program(), before, &old_shapes, index));
+            old_instances.insert(before.instance_ids[index].clone(), instance(old.program(), &before.instance_ids, &old_shapes, index));
         }
         for index in 0usize..new.program().functions.len() {
-            new_instances.insert(after.instance_ids[index].clone(), instance(new.program(), after, &new_shapes, index));
+            new_instances.insert(after.instance_ids[index].clone(), instance(new.program(), &after.instance_ids, &new_shapes, index));
         }
         delta(&mut out, "instance", &old_instances, &new_instances);
         Ok(out)
     }
 }
 
+
+pub fn certificate(old: &ir::CheckedProgram, new: &ir::CheckedProgram,
+    old_units: &std::collections::BTreeMap<String, String>, new_units: &std::collections::BTreeMap<String, String>,
+    units_selected: bool, limit: usize, format: &str) -> Result<String, String> {
+    let report = verified::certificate(old, new, old_units, new_units)?;
+    let old_digest = identity(old);
+    let new_digest = identity(new);
+    let old_exact = exact_identity(old);
+    let new_exact = exact_identity(new);
+    let kinds: Vec<String> = vec!["instance".to_string(), "authority".to_string(), "ceiling".to_string(),
+        "requires".to_string(), "ensures".to_string(), "signature".to_string(), "unit-interface".to_string(),
+        "layout".to_string(), "type-identity".to_string(), "destructor".to_string()];
+    let mut counts = vec![0usize; kinds.len()];
+    let mut groups: Vec<Vec<usize>> = vec![Vec::new(); kinds.len()];
+    for (index, fact) in report.facts.iter().enumerate() {
+        let kind = kinds.iter().position(|kind| kind.as_str() == fact.kind.as_str()).unwrap();
+        counts[kind] += 1usize;
+        groups[kind].push(index);
+    }
+    let units = if units_selected { "checked-or-authenticated-current-producer" } else { "not-selected" };
+    // Round-robin by category, so a large instance population cannot hide every
+    // changed authority/contract fact in the short default report.
+    let mut selected = Vec::new();
+    let mut at = 0usize;
+    while selected.len() < limit && selected.len() < report.facts.len() {
+        for group in &groups {
+            if selected.len() == limit { break; }
+            if at < group.len() { selected.push(group[at]); }
+        }
+        at += 1usize;
+    }
+    let omitted = report.facts.len() - selected.len();
+    let mut out = String::new();
+    if format == "json" {
+        out.push_str(&format!("{{\"version\":1,\"level\":\"checked-ir\",\"scope\":\"local-instance-body; called bodies compared separately\",\"correspondence\":{},\"parent\":{},\"candidate\":{},\"exact_parent\":{},\"exact_candidate\":{},\"unit_interfaces\":{},\"counts\":{{\"parent_instances\":{},\"candidate_instances\":{},\"identical\":{},\"modified\":{},\"added\":{},\"removed\":{},\"omitted\":{omitted},\"by_kind\":{{",
+            semantic::quote(&report.correspondence), semantic::quote(&old_digest), semantic::quote(&new_digest),
+            semantic::quote(&old_exact), semantic::quote(&new_exact), semantic::quote(units),
+            report.parent, report.candidate, report.identical, report.modified, report.added, report.removed));
+        for index in 0usize..kinds.len() {
+            if index != 0usize { out.push(','); }
+            out.push_str(&format!("{}:{}", semantic::quote(&kinds[index]), counts[index]));
+        }
+        out.push_str("}},\"changes\":[");
+        for (at, index) in selected.iter().enumerate() {
+            if at != 0usize { out.push(','); }
+            let fact = &report.facts[*index];
+            let level = if fact.kind == "unit-interface" { "checked-unit-interface" } else { "checked-ir" };
+            out.push_str(&format!("{{\"identity\":{},\"kind\":{},\"level\":{},\"before\":{},\"after\":{}}}",
+                semantic::quote(&fact.identity), semantic::quote(&fact.kind), semantic::quote(level),
+                semantic::quote(&fact.before), semantic::quote(&fact.after)));
+        }
+        out.push_str("],\"all_other_instances_identical\":true}\n");
+    } else {
+        out.push_str(&format!("certificate v1 level=checked-ir correspondence={} parent={} candidate={}\n",
+            report.correspondence, old_digest, new_digest));
+        out.push_str(&format!("exact-parent={} exact-candidate={} unit-interfaces={}\n", old_exact, new_exact, units));
+        for index in selected {
+            let fact = &report.facts[index];
+            let level = if fact.kind == "unit-interface" { "checked-unit-interface" } else { "checked-ir" };
+            out.push_str(&format!("{} level={level} changed={} before={} after={}\n",
+                semantic::quote(&fact.identity), fact.kind, semantic::quote(&fact.before), semantic::quote(&fact.after)));
+        }
+        out.push_str("changes");
+        for index in 0usize..kinds.len() { out.push_str(&format!(" {}={}", kinds[index], counts[index])); }
+        out.push_str(&format!(" omitted={omitted}\n"));
+        out.push_str(&format!("All other {} checked instances are identical in checked local meaning (parent={} candidate={} modified={} added={} removed={}; called bodies compared separately).\n",
+            report.identical, report.parent, report.candidate, report.modified, report.added, report.removed));
+    }
+    Ok(out)
+}
 
 fn authority_fact(fact: &verified::Fact) -> String {
     let mut before: BTreeSet<String> = BTreeSet::new();
