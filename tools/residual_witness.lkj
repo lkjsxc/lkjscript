@@ -28,6 +28,8 @@ pub fn matches(report: &[u8], diagnostic: &[u8]) -> bool {
                     3u64 => kind == "index-bounds" || kind == "range-bounds" || kind == "utf8-boundary" || kind == "argument-bounds",
                     5u64 => kind == "assert",
                     7u64 => kind == "host-write",
+                    9u64 => kind == "precondition",
+                    10u64 => kind == "postcondition",
                     _ => code >= 16u64 && kind == "explicit-trap",
                 };
                 if compatible { return true; }
@@ -46,4 +48,10 @@ pub fn contracts() {
     assert!(!matches(report.as_bytes(), b"probe.lkj:5: R0003 index out of bounds"));
     let discounted = "site\t0\t0\tchecked-arithmetic\tdischarged\t0\t5\t1\t\"probe.lkj\"\n";
     assert!(!matches(discounted.as_bytes(), b"probe.lkj:5: R0001 integer overflow"));
+    let requires = "site\t0\trequires:0\tprecondition\tresidual\t1\t17\t3\t\"contracts.lkj\"\n";
+    let ensures = "site\t0\tensures:0\tpostcondition\tresidual\t1\t23\t3\t\"contracts.lkj\"\n";
+    assert!(matches(requires.as_bytes(), b"contracts.lkj:17: R0009 precondition failed"));
+    assert!(matches(ensures.as_bytes(), b"contracts.lkj:23: R0010 postcondition failed"));
+    assert!(!matches(requires.as_bytes(), b"contracts.lkj:17: R0010 postcondition failed"));
+    assert!(!matches(ensures.as_bytes(), b"contracts.lkj:17: R0010 postcondition failed"));
 }

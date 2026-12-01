@@ -8,6 +8,7 @@ pub mod units;
 mod io;
 mod dyn_objects;
 mod image_data;
+mod spec_contracts;
 pub(crate) mod scoped;
 
 fn error(line: usize, code: &str, message: &str) -> Diagnostic {
@@ -3935,6 +3936,7 @@ fn check_structure(program: &Program) -> Result<(), Diagnostic> {
                 ));
             }
         }
+        spec_contracts::check(program, function)?;
         if function.test && (function.params != 0 || function.result != UNIT) {
             return Err(error(
                 1,

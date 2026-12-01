@@ -236,6 +236,43 @@ fn operation_set(words: &[String]) -> Vec<String> {
     for name in names { result.push(name); }
     result
 }
+fn spec_clause(words: &[String], file: usize, line: usize) -> Result<SpecClause> {
+    let location = word(words, 1, line)?.strip_prefix('@')
+        .ok_or_else(|| error(line, "contract needs @[file/]source-line[:column]"))?;
+    let (file, location) = match location.split_once('/') {
+        Some((source, location)) => (source.parse::<usize>().map_err(|_| error(line, "invalid contract file"))?, location),
+        None => (file, location),
+    };
+    let (source_line, column) = match location.split_once(':') {
+        Some((source_line, column)) => (source_line, column.parse::<usize>().map_err(|_| error(line, "invalid contract column"))?),
+        None => (location, 1usize),
+    };
+    let source_line = source_line.parse::<usize>().map_err(|_| error(line, "invalid contract line"))?;
+    let mut nodes = Vec::new();
+    for value in &words[2usize..] {
+        let node = if value == "result" { SpecOp::Result }
+        else if value == "bool:true" { SpecOp::Bool(true) }
+        else if value == "bool:false" { SpecOp::Bool(false) }
+        else if let Some(value) = value.as_str().strip_prefix("int:") {
+            SpecOp::Int(value.parse::<i64>().map_err(|_| error(line, "invalid specification integer"))?)
+        } else if let Some(value) = value.as_str().strip_prefix("param:") {
+            SpecOp::Param(value.parse::<usize>().map_err(|_| error(line, "invalid specification parameter"))?)
+        } else if let Some(value) = value.as_str().strip_prefix("not:") {
+            SpecOp::Not(value.parse::<usize>().map_err(|_| error(line, "invalid specification operand"))?)
+        } else if let Some(value) = value.as_str().strip_prefix("binary:") {
+            let (name, operands) = value.split_once(':').ok_or_else(|| error(line, "invalid specification binary node"))?;
+            let (left, right) = operands.split_once(':').ok_or_else(|| error(line, "invalid specification binary operands"))?;
+            SpecOp::Binary {
+                op: BinaryOp::parse(name).ok_or_else(|| error(line, "unknown specification operator"))?,
+                left: left.parse::<usize>().map_err(|_| error(line, "invalid specification left operand"))?,
+                right: right.parse::<usize>().map_err(|_| error(line, "invalid specification right operand"))?,
+            }
+        } else { return Err(error(line, "unknown specification node")); };
+        nodes.push(node);
+    }
+    Ok(SpecClause { nodes, file, line: source_line, column })
+}
+
 fn parameters_and_authority(words: &[String], start: usize, line: usize) -> Result<(Vec<usize>, Vec<String>)> {
     let mut at = start;
     while at < words.len() && words[at] != "authority" { at += 1usize; }
@@ -642,6 +679,8 @@ pub fn read(text: &str) -> Result<Program> {
         }
         if let Some(mut function) = current.take() {
             match words[0].as_str() {
+                "requires" => { function.requires.push(spec_clause(&words, function.file, line)?); }
+                "ensures" => { function.ensures.push(spec_clause(&words, function.file, line)?); }
                 "authority" => {
                     if function.authority.is_some() { return Err(error(line, "repeated authority bound")); }
                     let location = word(&words, 1, line)?.strip_prefix('@')
@@ -885,7 +924,7 @@ pub fn read(text: &str) -> Result<Program> {
                         _ => return Err(error(line, "unknown or repeated function flag")),
                     }
                 }
-                current = Some(Function { authority: None,
+                current = Some(Function { requires: Vec::new(), ensures: Vec::new(), authority: None,
                     file: file.unwrap_or(0),
                     name: words[1].clone(),
                     params: number(&words, 2, line)?,
@@ -1110,6 +1149,8 @@ pub fn read_located(text: &str, path: &str) -> Result<Program> {
     program.sources.push(path.to_string());
     let mut function = 0usize;
     let mut instruction_index = 0usize;
+    let mut require_index = 0usize;
+    let mut ensure_index = 0usize;
     let mut inside = false;
     for (offset, line_text) in text.lines().enumerate() {
         let line = offset + 1;
@@ -1118,10 +1159,19 @@ pub fn read_located(text: &str, path: &str) -> Result<Program> {
         if fields[0] == "fn" {
             inside = true;
             instruction_index = 0;
+            require_index = 0; ensure_index = 0;
             program.functions[function].file = 0;
         } else if fields[0] == "endfn" {
             inside = false;
             function += 1;
+        } else if inside && fields[0] == "requires" {
+            let clause = &mut program.functions[function].requires[require_index];
+            clause.file = 0; clause.line = line; clause.column = 1;
+            require_index += 1;
+        } else if inside && fields[0] == "ensures" {
+            let clause = &mut program.functions[function].ensures[ensure_index];
+            clause.file = 0; clause.line = line; clause.column = 1;
+            ensure_index += 1;
         } else if inside && fields[0] == "authority" {
             if let Some(bound) = &mut program.functions[function].authority {
                 bound.file = 0; bound.line = line; bound.column = 1;
@@ -1314,6 +1364,8 @@ fn write_function_into(text: &mut String, function: &Function) {
         for operation in &bound.operations { text.push(' '); text.push_str(&quoted(operation)); }
         text.push('\n');
     }
+    write_spec_clauses(text, "requires", &function.requires);
+    write_spec_clauses(text, "ensures", &function.ensures);
     if let Some(ReturnSource::Leaves(leaves)) = &function.return_source {
         for leaf in leaves { write_return_leaf(text, "return-leaf", leaf); }
     }
@@ -1336,4 +1388,21 @@ pub(crate) fn write_function(function: &Function) -> String {
     let mut text = String::new();
     write_function_into(&mut text, function);
     text
+}
+
+fn write_spec_clauses(text: &mut String, name: &str, clauses: &[SpecClause]) {
+    for clause in clauses {
+        text.push_str(&format!("{name} @{}/{}:{}", clause.file, clause.line, clause.column));
+        for node in &clause.nodes {
+            match node {
+                SpecOp::Bool(value) => text.push_str(if *value { " bool:true" } else { " bool:false" }),
+                SpecOp::Int(value) => text.push_str(&format!(" int:{value}")),
+                SpecOp::Param(index) => text.push_str(&format!(" param:{index}")),
+                SpecOp::Result => text.push_str(" result"),
+                SpecOp::Not(input) => text.push_str(&format!(" not:{input}")),
+                SpecOp::Binary { op, left, right } => text.push_str(&format!(" binary:{}:{left}:{right}", op.as_str())),
+            }
+        }
+        text.push('\n');
+    }
 }

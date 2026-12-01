@@ -229,7 +229,8 @@ fn static_trap_message(program: &crate::ir::Program, code: u64) -> Option<String
     let fixed: &str = match code {
         1 => "integer overflow", 2 => "division by zero", 3 => "index out of bounds",
         4 => "explicit trap", 5 => "assertion failed", 6 => "heap allocation failed",
-        8 => "stack exhausted", 9..=15 => "trap", _ => "",
+        8 => "stack exhausted", 9 => "precondition failed", 10 => "postcondition failed",
+        11..=15 => "trap", _ => "",
     };
     if !fixed.is_empty() { return Some(fixed.to_string()); }
     if code < 16 { return None; }

@@ -15,6 +15,9 @@ struct Shape {
 }
 
 fn shape(function: &Function, limit: usize) -> Option<Shape> {
+    // Boundary guards live in metadata; copying only the body would erase them.
+    // Re-enable these callees only with an inliner that preserves both guards.
+    if !function.requires.is_empty() || !function.ensures.is_empty() { return None; }
     let mut returns = 0usize;
     for instruction in &function.body {
         match instruction.op {

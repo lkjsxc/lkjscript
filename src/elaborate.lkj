@@ -1,6 +1,7 @@
 //! Rust-compatible syntax to explicit IR. Inference lives here; IR trusts none of it.
 mod assignment;
 mod authority_contracts;
+mod spec_contracts;
 mod associated_bindings;
 mod borrow_cleanup;
 mod borrow_order;
@@ -1362,7 +1363,8 @@ impl Compiler<'_> {
             }
         }
         let authority = authority_contracts::source_bound(&source);
-        self.functions.push(ir::Function { authority,
+        let (requires, ensures) = spec_contracts::lower(&source, &self.types, &locals, result)?;
+        self.functions.push(ir::Function { requires, ensures, authority,
             file: source.span.file,
             name,
             params: locals.len(),

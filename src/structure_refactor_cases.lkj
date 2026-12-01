@@ -249,6 +249,18 @@ mod cases {
         refuses(early, r#"{"op":"inline-function","id":"helper"}"#, "E_EDIT_CONTROL")?;
         let generic = "fn helper<T>(x: i64) -> i64 { x + 1i64 } fn main() -> i64 { helper::<bool>(3i64) }";
         refuses(generic, r#"{"op":"inline-function","id":"helper"}"#, "E_EDIT_GENERIC_INLINE")?;
+        for attribute in vec!["#[requires(x >= 0)]".to_string(), "#[ensures(result >= x)]".to_string()] {
+            let contracted = format!("{attribute}\nfn helper(x: i64) -> i64 {{ x }} fn main() -> i64 {{ helper(3i64) }}");
+            let operation = r#"{"op":"inline-function","id":"helper","remove":true}"#;
+            refuses(&contracted, operation, "E_EDIT_CONTRACT")?;
+            let parsed = snapshot(&contracted)?;
+            let error = match plan(&parsed, operation) {
+                Err(error) => error,
+                Ok(_) => return Err("contracted inline unexpectedly admitted".to_string()),
+            };
+            let location = format!("{}:0..{}", semantic::quote("fixture.lkj"), attribute.len());
+            if !error.ends_with(&location) { return Err(format!("expected contract attribute location {location}, got {error}")); }
+        }
         let nested = "fn helper(x: i64) -> i64 { x + 1i64 } fn main() -> i64 { helper(helper(3i64)) }";
         same(nested, r#"{"op":"inline-function","id":"helper","remove":true}"#)?;
         let selective = "fn helper(x: i64) -> i64 { x + 1i64 } fn main() -> i64 { helper(1i64) + helper(3i64) }";
@@ -298,7 +310,7 @@ mod cases {
         assert_eq!(output(&snapshot(&after)?)?, expected);
         let anonymous_reference = "fn wildcard(_: i64, _: i64) -> i64 { _ } fn main() -> i64 { wildcard(1i64, 2i64) }";
         refuses(anonymous_reference, r#"{"op":"inline-function","id":"wildcard","remove":true}"#, "E_EDIT_WILDCARD_PARAMETER")?;
-        Ok(19usize)
+        Ok(21usize)
     }
     fn report(world: &mut World, result: Result<usize, String>) -> usize {
         match result {

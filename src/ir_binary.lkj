@@ -170,6 +170,25 @@ fn op(out: &mut Vec<u8>, value: &ir::Op) {
         ir::Op::Trap { message } => { out.push(29); text(out, message); }
     }
 }
+fn spec_clauses(out: &mut Vec<u8>, clauses: &[ir::SpecClause]) {
+    word(out, clauses.len());
+    for clause in clauses {
+        word(out, clause.file); word(out, clause.line); word(out, clause.column);
+        word(out, clause.nodes.len());
+        for node in &clause.nodes {
+            match node {
+                ir::SpecOp::Bool(value) => { out.push(0); boolean(out, *value); }
+                ir::SpecOp::Int(value) => { out.push(1); fixed(out, *value as usize); }
+                ir::SpecOp::Param(index) => { out.push(2); word(out, *index); }
+                ir::SpecOp::Result => out.push(3),
+                ir::SpecOp::Not(input) => { out.push(4); word(out, *input); }
+                ir::SpecOp::Binary { op, left, right } => {
+                    out.push(5); text(out, op.as_str()); word(out, *left); word(out, *right);
+                }
+            }
+        }
+    }
+}
 fn function(out: &mut Vec<u8>, value: &ir::Function) {
     word(out, value.file); text(out, &value.name); word(out, value.params); word(out, value.result);
     returns(out, &value.return_source); boolean(out, value.test);
@@ -181,6 +200,7 @@ fn function(out: &mut Vec<u8>, value: &ir::Function) {
             for operation in &bound.operations { text(out, operation); }
         }
     }
+    spec_clauses(out, &value.requires); spec_clauses(out, &value.ensures);
     word(out, value.locals.len());
     for local in &value.locals { text(out, &local.name); word(out, local.ty); boolean(out, local.mutable); }
     word(out, value.body.len());
@@ -191,11 +211,11 @@ fn function(out: &mut Vec<u8>, value: &ir::Function) {
 }
 
 pub fn write_function(value: &ir::Function) -> Vec<u8> {
-    let mut out = b"LKJIRF02"[..].to_vec();
+    let mut out = b"LKJIRF03"[..].to_vec();
     function(&mut out, value); out
 }
 pub fn write(program: &ir::Program) -> Vec<u8> {
-    let mut out = b"LKJIRB05"[..].to_vec();
+    let mut out = b"LKJIRB06"[..].to_vec();
     word(&mut out, program.sources.len());
     for source in &program.sources { text(&mut out, source); }
     word(&mut out, program.types.len());
@@ -424,6 +444,28 @@ impl<'a> Reader<'a> {
             _ => return None,
         })
     }
+    fn spec_clauses(&mut self) -> Option<Vec<ir::SpecClause>> {
+        let count = self.count(4)?; let mut clauses = Vec::new();
+        for _ in 0..count {
+            let file = self.word()?; let line = self.word()?; let column = self.word()?;
+            let count = self.count(1)?; let mut nodes = Vec::new();
+            for _ in 0..count {
+                nodes.push(match self.byte()? {
+                    0 => ir::SpecOp::Bool(self.boolean()?),
+                    1 => ir::SpecOp::Int(self.fixed()? as i64),
+                    2 => ir::SpecOp::Param(self.word()?),
+                    3 => ir::SpecOp::Result,
+                    4 => ir::SpecOp::Not(self.word()?),
+                    5 => ir::SpecOp::Binary {
+                        op: ir::BinaryOp::parse(&self.text()?)?, left: self.word()?, right: self.word()?
+                    },
+                    _ => return None,
+                });
+            }
+            clauses.push(ir::SpecClause { nodes, file, line, column });
+        }
+        Some(clauses)
+    }
     fn function(&mut self) -> Option<ir::Function> {
         let file = self.word()?; let name = self.text()?; let params = self.word()?; let result = self.word()?;
         let return_source = self.returns()?; let test = self.boolean()?;
@@ -437,6 +479,7 @@ impl<'a> Reader<'a> {
             }
             _ => return None,
         };
+        let requires = self.spec_clauses()?; let ensures = self.spec_clauses()?;
         let count = self.count(3)?; let mut locals = Vec::new();
         for _ in 0..count { locals.push(ir::Local { name: self.text()?, ty: self.word()?, mutable: self.boolean()? }); }
         let count = self.count(4)?; let mut body = Vec::new();
@@ -445,19 +488,19 @@ impl<'a> Reader<'a> {
             let line = self.word()?; let column = self.word()?; let op = self.op()?;
             body.push(ir::Instruction { file, line, column, op });
         }
-        Some(ir::Function { authority, file, name, params, result, return_source, test, locals, body })
+        Some(ir::Function { requires, ensures, authority, file, name, params, result, return_source, test, locals, body })
     }
     fn done(&self) -> bool { self.at == self.data.len() }
 }
 
 pub fn read_function(data: &[u8]) -> Option<ir::Function> {
-    if !data.starts_with(b"LKJIRF02") { return None; }
+    if !data.starts_with(b"LKJIRF03") { return None; }
     let mut input = Reader::new(&data[8..]);
     let function = input.function()?;
     if input.done() { Some(function) } else { None }
 }
 pub fn read(data: &[u8]) -> Option<ir::Program> {
-    if !data.starts_with(b"LKJIRB05") { return None; }
+    if !data.starts_with(b"LKJIRB06") { return None; }
     let mut input = Reader::new(&data[8..]);
     let count = input.count(1)?; let mut sources = Vec::new();
     for _ in 0..count { sources.push(input.text()?); }

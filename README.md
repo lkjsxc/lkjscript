@@ -129,6 +129,10 @@ rule and [benchmarks](bench/README.md) for cold, warm and one-edit measurements.
 
 ## Language and authority
 
+Function preconditions and postconditions use a checked total scalar fragment,
+execute on both engines, and appear in checked interfaces and `query --kind contracts`.
+See [function specifications](docs/language.md#function-specifications).
+
 The language supports conditional initialization, local views, per-leaf returned
 reference origins, custom Drop, generics, traits, arrays, slices, Box and Vec.
 Patterns, guards, question-mark, closures and value-producing breaks lower to

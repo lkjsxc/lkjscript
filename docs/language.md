@@ -1658,6 +1658,53 @@ The conformance cases distinguish non-Copy element types, absent Send/Sync
 obligations, whole-value outlives requirements, destruction, region boundaries
 and attempts to use the physical array representation as source authority.
 
+## Function specifications
+
+Nongeneric free functions may declare preconditions and postconditions:
+
+```rust
+#[requires(value >= 0)]
+#[ensures(result > value)]
+fn advance(mut value: i64) -> i64 { value += 1; value }
+```
+
+The specification fragment contains bool literals, decimal i64 literals (including
+a directly signed minimum), bool/i64 parameter names, postcondition `result`,
+parentheses, `!`, `&&`, `||`, and scalar comparisons. Equality requires
+matching types; ordering requires i64. Comparisons cannot be chained without
+parentheses. Literals have no suffix, radix prefix or digit separator. A minus
+may precede only a decimal literal. Every clause must produce bool.
+
+All parameter references denote **entry values**, including after a parameter is
+reassigned. `result` is available only in a postcondition and cannot also be a
+parameter name. Other parameter/result types may exist but cannot be read by a
+clause. Bindings resolve only to unique named parameters, never ordinary locals,
+constants or globals. Calls, arithmetic, indexing, casts, references, blocks and
+macros are outside the fragment. Invalid expressions and attachments produce a
+located `E_CONTRACT`. Traits, methods, generic functions and generated contracts
+are deferred; authored `cfg_attr` can select a contract.
+
+Each clause is a finite, well-typed graph of literals, immutable scalar reads and
+total operations. Independent checking proves that predicate evaluation
+terminates and has no host operations, guest heap allocation or language traps.
+An empty authority ceiling alone does not prove those properties. Finite
+implementation storage still uses the ordinary resource checks.
+
+Preconditions execute in declaration order before body instructions.
+Postconditions execute in declaration order on every normal return against entry
+snapshots and the returned value. A false clause traps at its attribute:
+`R0009 precondition failed` or `R0010 postcondition failed`. Body traps,
+divergence and process exit do not run postconditions. Enforcement is identical
+on both engines and always enabled, including with debug assertions off.
+Contracted callees cannot yet be inlined by optimization or source refactoring.
+
+These are runtime guarantees on normal return, not static proof that a caller
+satisfies a precondition or that a function always returns. The checker admits a
+well-formed false clause; execution then traps. Checked interfaces retain the
+predicate, and `query --kind contracts` exposes its checked fragment and runtime
+enforcement status. See [unit contracts](units.md#function-specifications) and
+the [IR representation](ir.md#function-specifications).
+
 ## Declared authority ceilings
 
 A function can bound the host operations that it and every callee may reach:

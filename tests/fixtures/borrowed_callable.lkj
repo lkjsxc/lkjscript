@@ -12,7 +12,7 @@ fn instruction(op: Op) -> ir::Instruction { ir::Instruction { file: None, line: 
 fn function(name: &str, params: usize, result: usize, locals: Vec<ir::Local>, ops: Vec<Op>) -> ir::Function {
     let mut body = Vec::new();
     for op in ops { body.push(instruction(op)); }
-    ir::Function { authority: None, file: 0, name: name.to_string(), params, result, return_source: None,
+    ir::Function { requires: Vec::new(), ensures: Vec::new(), authority: None, file: 0, name: name.to_string(), params, result, return_source: None,
         locals, body, test: false }
 }
 fn at_bind(program: &ir::Program) -> usize {

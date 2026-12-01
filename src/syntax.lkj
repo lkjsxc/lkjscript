@@ -75,6 +75,9 @@ struct Token {
 pub(crate) fn identifier_name(spelling: &str) -> &str {
     if spelling.starts_with("r#") { &spelling[2usize..] } else { spelling }
 }
+fn specification_attribute(name: &str) -> bool {
+    name == "requires" || name == "ensures"
+}
 fn forbidden_raw_identifier(name: &str) -> bool {
     matches!(name, "crate" | "self" | "Self" | "super" | "_")
 }
@@ -1680,10 +1683,10 @@ impl Parser {
                     }
                 }
                 let configuration = name == "cfg" || name == "cfg_attr";
-                if !delimiters.is_empty() && (configuration || !self.is(",")) {
+                if !delimiters.is_empty() && (configuration || specification_attribute(&name) || !self.is(",")) {
                     let value = if configuration && self.token().kind == TokenKind::String {
                         format!("\"{}\"", self.token().text)
-                    } else if !configuration && self.token().kind == TokenKind::Ident {
+                    } else if !configuration && !specification_attribute(&name) && self.token().kind == TokenKind::Ident {
                         identifier_name(&self.token().text).to_string()
                     } else { self.token().text.clone() };
                     args.push(value);
@@ -1799,7 +1802,17 @@ impl Parser {
         }
         Ok(())
     }
+    fn no_specification(&self, attrs: &[Attribute]) -> Result<(), Diagnostic> {
+        for attribute in attrs {
+            if specification_attribute(&attribute.name) {
+                return Err(Diagnostic::new(attribute.span, "E_CONTRACT",
+                    "specification contracts require a nongeneric free function"));
+            }
+        }
+        Ok(())
+    }
     fn no_authority(&self, attrs: &[Attribute]) -> Result<(), Diagnostic> {
+        self.no_specification(attrs)?;
         for attribute in attrs {
             if attribute.name == "authority" {
                 return Err(Diagnostic::new(attribute.span, "E_AUTHORITY", "authority requires a function or method"));
@@ -1813,6 +1826,40 @@ impl Parser {
     fn admit_attribute(&self, input: &AttributeInput, crate_header: bool) -> Result<(), Diagnostic> {
         let name = input.attribute.name.as_str();
         let span = input.diagnostic;
+        if specification_attribute(name) {
+            let Some((start, end)) = input.arguments.filter(|_| input.parentheses) else {
+                return Err(Diagnostic::new(input.attribute.span, "E_CONTRACT",
+                    "specification contracts require a parenthesized expression"));
+            };
+            if start == end {
+                return Err(Diagnostic::new(input.attribute.span, "E_CONTRACT",
+                    "specification expression must not be empty"));
+            }
+            // Macro transcription can rename locals independently of token spelling.
+            // This first fragment accepts authored attributes until it carries that
+            // hygiene identity rather than silently binding a different parameter.
+            if self.fragment || self.expansion.is_some()
+                || self.tokens[start..end].iter().any(|token| token.context != 0usize || token.origin != token.span) {
+                return Err(Diagnostic::new(input.attribute.span, "E_CONTRACT",
+                    "macro-generated specification contracts require hygienic signature binding and are not supported"));
+            }
+            for token in &self.tokens[start..end] {
+                let admitted = match token.kind {
+                    TokenKind::Ident => matches!(token.text.as_str(), "true" | "false")
+                        || identifier_spelling(&token.text),
+                    TokenKind::Number => !token.text.is_empty()
+                        && token.text.as_bytes().iter().all(|byte| byte.is_ascii_digit()),
+                    TokenKind::Symbol => matches!(token.text.as_str(),
+                        "(" | ")" | "!" | "-" | "&&" | "||" | "==" | "!=" | "<" | "<=" | ">" | ">="),
+                    _ => false,
+                };
+                if !admitted {
+                    return Err(Diagnostic::new(token.span, "E_CONTRACT",
+                        "expression is outside the bool/i64 specification fragment; literals use unsuffixed decimal integers"));
+                }
+            }
+            return Ok(());
+        }
         if name == "authority" || name == "drop_authority" {
             let Some((start, end)) = input.arguments.filter(|_| input.parentheses) else {
                 return Err(Diagnostic::new(span, "E_AUTHORITY", "authority requires a parenthesized operation set"));
@@ -1935,6 +1982,10 @@ impl Parser {
                     continue;
                 }
                 if inner {
+                    if specification_attribute(&input.attribute.name) {
+                        return Err(Diagnostic::new(extent, "E_CONTRACT",
+                            "specification contracts require outer function attributes"));
+                    }
                     if input.attribute.name == "authority" || input.attribute.name == "drop_authority" {
                         return Err(Diagnostic::new(extent, "E_AUTHORITY", "authority requires an outer function attribute"));
                     }
@@ -1988,10 +2039,12 @@ impl Parser {
             .is_some_and(|token| token.kind == TokenKind::Symbol && token.text == "[")
             || !self.tokens.get(self.at + 2usize).is_some_and(|token|
                 token.kind == TokenKind::Ident && (lint_attribute(identifier_name(&token.text))
+                    || specification_attribute(identifier_name(&token.text))
                     || identifier_name(&token.text) == "cfg_attr")) {
             return Ok(());
         }
         let attrs = self.attrs(false)?;
+        self.no_specification(&attrs)?;
         if let Some(attribute) = attrs.iter().find(|attribute| !lint_attribute(&attribute.name)) {
             return Err(Diagnostic::new(attribute.span, "E_PARSE", "this field position supports only lint attributes"));
         }
@@ -2238,6 +2291,7 @@ impl Parser {
             return Ok(None);
         }
         if self.is_macro_rules_definition() {
+            self.no_specification(&attrs)?;
             self.macro_definition(&attrs, &public)?;
             *disabled = true;
             return Ok(None);
@@ -2300,6 +2354,7 @@ impl Parser {
 
     fn item(&mut self, attrs: Vec<Attribute>, public: Visibility, start: Span) -> Result<Item, Diagnostic> {
         if !self.is("fn") && !(self.is("const") && self.tokens[self.at + 1usize].text == "fn") {
+            self.no_specification(&attrs)?;
             if self.is("trait") {
                 for attribute in &attrs {
                     if attribute.name == "authority" {
@@ -3337,6 +3392,23 @@ impl Parser {
             }
         }
         self.argument_impl_traits(&params, &mut generics);
+        if let Some(attribute) = attrs.iter().find(|attribute| specification_attribute(&attribute.name)) {
+            if !generics.is_empty() {
+                return Err(Diagnostic::new(attribute.span, "E_CONTRACT",
+                    "specification contracts on generic functions are not supported"));
+            }
+            let mut names = BTreeSet::<String>::new();
+            for parameter in &params {
+                if parameter.name == "result" {
+                    return Err(Diagnostic::new(attribute.span, "E_CONTRACT",
+                        "a contracted function cannot name a parameter result"));
+                }
+                if !names.insert(parameter.name.clone()) {
+                    return Err(Diagnostic::new(attribute.span, "E_CONTRACT",
+                        "a contracted function requires unique parameter names"));
+                }
+            }
+        }
         let id = self.program.functions.len();
         if let Some(form) = self.program.impl_traits.get_mut(&result) {
             form.result = Some(id);
@@ -3363,6 +3435,10 @@ impl Parser {
         while !self.is(end) {
             let span = self.token().span;
             for attr in self.attrs(false)? {
+                if specification_attribute(&attr.name) {
+                    return Err(Diagnostic::new(attr.span, "E_CONTRACT",
+                        "specification contracts require a nongeneric free function"));
+                }
                 if attr.name == "authority" || attr.name == "drop_authority" {
                     return Err(Diagnostic::new(attr.span, "E_AUTHORITY", "authority requires a function or implementation method"));
                 }
@@ -3453,6 +3529,10 @@ impl Parser {
         while !self.is("}") {
             let start = self.token().span;
             for attr in self.attrs(false)? {
+                if specification_attribute(&attr.name) {
+                    return Err(Diagnostic::new(attr.span, "E_CONTRACT",
+                        "specification contracts require a nongeneric free function"));
+                }
                 if attr.name == "authority" || attr.name == "drop_authority" {
                     return Err(Diagnostic::new(attr.span, "E_AUTHORITY", "authority requires a function or implementation method"));
                 }
@@ -3553,6 +3633,7 @@ impl Parser {
             self.skip_disabled()?;
             return Ok(());
         }
+        self.no_specification(&attrs)?;
         if !self.is("fn") && !(self.is("const") && self.tokens[self.at + 1].text == "fn") {
             self.no_authority(&attrs)?;
         }
@@ -3646,6 +3727,7 @@ impl Parser {
             return Ok(None);
         }
         let public = self.visibility()?;
+        self.no_specification(&attrs)?;
         if !self.is("fn") && !(self.is("const") && self.tokens[self.at + 1usize].text == "fn") {
             self.no_authority(&attrs)?;
         }
@@ -3997,6 +4079,7 @@ impl Parser {
                 return self.block_item(attrs, start);
             }
             if enabled {
+                self.no_specification(&attrs)?;
                 if let Some(attribute) = attrs.iter().find(|attribute| !lint_attribute(&attribute.name)
                     && !matches!(attribute.name.as_str(), "cfg" | "rustfmt::skip")) {
                     let macro_statement = self.macro_statement_ahead()?.is_some();
@@ -4545,6 +4628,7 @@ impl Parser {
     fn atom(&mut self, allow_struct: bool) -> Result<ExprId, Diagnostic> {
         if self.is("#") {
             let attrs = self.attrs(false)?;
+            self.no_specification(&attrs)?;
             for attr in &attrs {
                 if !lint_attribute(&attr.name) && attr.name != "rustfmt::skip" {
                     return Err(Diagnostic::new(attr.span, "E_UNSUPPORTED",
@@ -4785,6 +4869,7 @@ impl Parser {
             while !self.is("}") {
                 let start = self.token().span;
                 let attrs = self.attrs(false)?;
+                self.no_specification(&attrs)?;
                 for attr in &attrs {
                     if !lint_attribute(&attr.name) && !matches!(attr.name.as_str(), "cfg" | "rustfmt::skip") {
                         return Err(Diagnostic::new(attr.span, "E_UNSUPPORTED", "match arms support only cfg or rustfmt::skip attributes"));

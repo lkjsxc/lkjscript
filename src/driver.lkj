@@ -907,7 +907,7 @@ enum Completion {
 fn semantic_trap(code: u64) -> bool {
     // Fixed language traps and message-table traps are deterministic. Resource,
     // output and reserved trap codes cannot authorize a reusable observation.
-    (code >= 1 && code <= 5) || code >= 16
+    (code >= 1 && code <= 5) || code == 9 || code == 10 || code >= 16
 }
 #[derive(Clone)]
 struct Outcome {
@@ -1024,6 +1024,8 @@ pub(crate) fn complete_semantic_trap(program: &ir::Program, code: u64, message: 
         3 => return message == "index out of bounds",
         4 => return message == "explicit trap",
         5 => return message == "assertion failed",
+        9 => return message == "precondition failed",
+        10 => return message == "postcondition failed",
         _ => {}
     }
     if code < 16 { return false; }

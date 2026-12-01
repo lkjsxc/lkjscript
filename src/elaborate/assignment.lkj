@@ -91,7 +91,7 @@ impl Builder<'_, '_> {
         // Only source-visible bindings are needed, not the function's transient
         // locals or existing instructions. The common structural path above
         // needs no copy of this environment.
-        let mut function = ir::Function { authority: None,
+        let mut function = ir::Function { requires: Vec::new(), ensures: Vec::new(), authority: None,
             file: self.file,
             name: "$assignment_type".to_string(),
             params: 0,

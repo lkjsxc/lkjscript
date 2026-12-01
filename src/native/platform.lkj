@@ -992,6 +992,8 @@ pub(super) fn message_data(a: &mut Assembler, label: Label, bytes: &mut Vec<u8>,
         "heap allocation failed".to_string(),
         "host operation failed".to_string(),
         "stack exhausted".to_string(),
+        "precondition failed".to_string(),
+        "postcondition failed".to_string(),
     ];
     while text.len() < 16 {
         text.push("trap".to_string());

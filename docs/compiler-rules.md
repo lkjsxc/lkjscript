@@ -229,6 +229,11 @@ Preserve this behavior at its present scope.
 
 ## Interface authority
 
+- Prove specification fragment membership independently of source lowering and
+ host-authority ceilings. Preserve observable contract guards through optimization,
+ refactoring, residual reports and cached execution; entry snapshots are immutable
+ (specification checker owner; checked by the specification-contracts suite).
+
 - Check conservative host-operation closure containment independently, including complete
  custom and structural owned cleanup. Export a declared unit ceiling only after that proof;
  retain non-host computation facts in interface identity so dependent policy proofs cannot

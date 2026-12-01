@@ -74,6 +74,7 @@ fn custom_messages(a: &mut Assembler, p: platform::Platform, output: &mut Output
         "completed".to_string(), "integer overflow".to_string(), "division by zero".to_string(),
         "index out of bounds".to_string(), "explicit trap".to_string(), "assertion failed".to_string(),
         "heap allocation failed".to_string(), "host operation failed".to_string(), "stack exhausted".to_string(),
+        "precondition failed".to_string(), "postcondition failed".to_string(),
     ];
     for index in 0usize..16usize {
         let raw = if index < defaults.len() { defaults[index].as_str() } else { "trap" };

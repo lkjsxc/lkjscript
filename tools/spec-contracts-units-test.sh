@@ -1,0 +1,195 @@
+#!/usr/bin/env bash
+# Function specifications cross authenticated unit, query and meaning boundaries.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+[[ $# == 1 ]] || { printf 'usage: %s COMPILER\n' "$0" >&2; exit 2; }
+compiler=$(realpath "$1")
+library=$PWD/library
+mkdir -p target
+work=$(mktemp -d "$PWD/target/spec-contracts-units.XXXXXX")
+started=$(date +%s%N)
+cleanup() {
+    local status=$?
+    trap - EXIT HUP INT TERM
+    if ((status)); then
+        for log in "$work/error" "$work/output" "$work/query" "$work/compare"; do
+            [[ ! -s $log ]] || tail -n 60 "$log" >&2
+        done
+    fi
+    if [[ ${LKJSCRIPT_SPEC_KEEP:-0} == 1 ]]; then
+        printf 'retained_fixture=%s\n' "$work" >&2
+    else rm -rf -- "$work"; fi
+    exit "$status"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' HUP TERM
+fail() { printf 'spec-contracts-units: %s\n' "$*" >&2; exit 1; }
+values=0 traps=0
+
+umask 077
+mkdir "$work/source" "$work/store" "$work/old" "$work/new"
+head -c 32 /dev/urandom > "$work/key"
+cat > "$work/source/units.lkj" <<'SOURCE'
+const UNITS: &[&str] = &["provider=provider.lkj", "app=app.lkj"];
+const DEPENDS: &[&str] = &["app=provider"];
+const ENTRY: &str = "app::main";
+SOURCE
+cat > "$work/source/provider.lkj" <<'SOURCE'
+#[authority()]
+#[requires(x >= 0)]
+#[ensures(result > x)]
+pub fn advance(mut x: i64) -> i64 { x = x + 1i64; x }
+SOURCE
+cat > "$work/source/app.lkj" <<'SOURCE'
+pub fn main(mut out: Stdout) {
+    let answer = crate::provider::advance(41i64);
+    let _ = out.write(format!("{answer}\n").as_bytes());
+}
+SOURCE
+cat > "$work/source/whole.lkj" <<'SOURCE'
+mod provider;
+mod app;
+pub fn main(out: Stdout) { app::main(out); }
+SOURCE
+common=(--source-dir "$work/source" --library-dir "$library" --store "$work/store" --store-key "$work/key")
+
+unit_build() {
+    local phase=$1
+    "$compiler" build-units units.lkj "${common[@]}" --grant out -o "$work/$phase" \
+        > "$work/$phase.stats" 2> "$work/error" || fail "$phase unit build"
+}
+image_value() {
+    local image=$1 expected=$2
+    "$image" > "$work/output" 2> "$work/error" || fail "$image execution"
+    [[ $(< "$work/output") == "$expected" && ! -s $work/error ]] || fail "$image value"
+    values=$((values + 1))
+}
+source_values() {
+    local phase=$1 expected=$2
+    for engine in native interpreter; do
+        "$compiler" run whole.lkj "${common[@]}" --grant out --engine "$engine" \
+            > "$work/output" 2> "$work/error" || fail "$phase/$engine execution"
+        [[ $(< "$work/output") == "$expected" && ! -s $work/error ]] || fail "$phase/$engine value"
+        values=$((values + 1))
+    done
+}
+index_source() {
+    "$compiler" build whole.lkj "${common[@]}" --grant out --index -o "$work/whole" \
+        > "$work/output" 2> "$work/error" || fail 'whole-source index build'
+}
+query_contracts() {
+    local identity=$1
+    "$compiler" query whole.lkj "${common[@]}" --kind contracts --id "$identity" \
+        > "$work/query" 2> "$work/error" || fail "$identity contract query"
+    grep -Fq 'fragment=checked enforcement=runtime truth=not-statically-proven parameters=entry' "$work/query" \
+        || fail 'query confused fragment checking with static truth'
+    grep -Fq '= arg0;' "$work/query" || fail 'query omitted entry parameter'
+    grep -Fq '= result;' "$work/query" || fail 'query omitted result'
+    grep -Fq 'kind=requires' "$work/query" || fail 'query omitted precondition'
+    grep -Fq 'kind=ensures' "$work/query" || fail 'query omitted postcondition'
+}
+
+for phase in cold warm; do
+    unit_build "$phase"
+    image_value "$work/$phase" 42
+done
+grep -Fq 'checked=2 reused=0' "$work/cold.stats" || fail 'cold unit admission'
+grep -Fq 'checked=0 reused=2 emitted=0' "$work/warm.stats" || fail 'warm unit reuse'
+cmp -s "$work/cold" "$work/warm" || fail 'warm unit image differs'
+source_values cold 42
+index_source
+image_value "$work/whole" 42
+query_contracts provider::advance
+grep 'fact=contract' "$work/query" > "$work/contracts.before"
+instance=$(sed -n 's/^"\([^"]*\)"[[:space:]].*fact=contract.*/\1/p' "$work/query" | head -n 1)
+[[ -n $instance ]] || fail 'query omitted checked-instance identity'
+query_contracts "$instance"
+grep 'fact=contract' "$work/query" > "$work/contracts.instance"
+cmp -s "$work/contracts.before" "$work/contracts.instance" || fail 'source and checked-instance contract facts differ'
+
+# This same-line edit changes the implementation while preserving every
+# declaration, contract, source projection and exported computation fact.
+# A postcondition reads entry x even after the parameter has been assigned.
+sed -i 's/x + 1i64/x + 2i64/' "$work/source/provider.lkj"
+"$compiler" check-units units.lkj "${common[@]}" --stats \
+    > "$work/body-check.stats" 2> "$work/error" || fail 'body-only unit check'
+grep -Fq 'checked=1 reused=1' "$work/body-check.stats" || fail 'body edit invalidated caller'
+unit_build body
+grep -Fq 'checked=1 reused=1 emitted=1' "$work/body.stats" || fail 'body edit did not link fresh provider'
+image_value "$work/body" 43
+source_values body 43
+index_source
+query_contracts provider::advance
+grep 'fact=contract' "$work/query" > "$work/contracts.body"
+cmp -s "$work/contracts.before" "$work/contracts.body" || fail 'body edit changed contract facts'
+
+# Predicate structure is part of the checked interface, independently of whether
+# the unchanged body happens to satisfy both the old and new predicates.
+sed -i 's/ensures(result > x)/ensures(result >= x)/' "$work/source/provider.lkj"
+unit_build contract
+grep -Fq 'checked=2 reused=0' "$work/contract.stats" || fail 'contract edit reused stale caller'
+image_value "$work/contract" 43
+source_values contract 43
+index_source
+query_contracts provider::advance
+grep 'fact=contract' "$work/query" > "$work/contracts.changed"
+! cmp -s "$work/contracts.before" "$work/contracts.changed" || fail 'predicate edit preserved old query facts'
+grep 'kind=ensures' "$work/query" | grep -Fq ' >= ' || fail 'query did not print changed predicate'
+
+# False predicates are well-formed contracts, not static proofs. Both engines
+# and the separately linked callee enforce the same contract at runtime.
+assert_trap() {
+    local phase=$1 code=$2 line=$3 message=$4 status=0
+    unit_build "$phase"
+    "$work/$phase" > "$work/output" 2> "$work/error" || status=$?
+    [[ $status == 1 && ! -s $work/error ]] || fail "$phase linked trap status"
+    grep -Fxq "$work/source/provider.lkj:$line: $code $message" "$work/output" \
+        || fail "$phase linked trap location"
+    traps=$((traps + 1))
+    for engine in native interpreter; do
+        status=0
+        "$compiler" run whole.lkj "${common[@]}" --grant out --engine "$engine" \
+            > "$work/output" 2> "$work/error" || status=$?
+        [[ $status == 1 && ! -s $work/output ]] || fail "$phase/$engine trap status"
+        grep -Fxq "$work/source/provider.lkj:$line: $code $message" "$work/error" \
+            || fail "$phase/$engine trap location"
+        traps=$((traps + 1))
+    done
+}
+sed -i 's/requires(x >= 0)/requires(x > 41)/' "$work/source/provider.lkj"
+assert_trap require R0009 2 'precondition failed'
+# Coordinates may conservatively invalidate an interface. Cached executable
+# diagnostics must nevertheless name the current callee location on every route.
+{ printf '// moved clause\n\n'; cat "$work/source/provider.lkj"; } > "$work/provider.moved"
+mv "$work/provider.moved" "$work/source/provider.lkj"
+assert_trap moved R0009 4 'precondition failed'
+sed -i 's/requires(x > 41)/requires(x >= 0)/; s/ensures(result >= x)/ensures(result == x)/' "$work/source/provider.lkj"
+assert_trap ensure R0010 5 'postcondition failed'
+
+# Checked meaning retains predicates and clause order, while diagnostic
+# movement remains presentation. No source-language arithmetic enters a clause.
+cat > "$work/old/main.lkj" <<'SOURCE'
+#[requires(x >= 0)]
+#[ensures(result > x)]
+fn advance(mut x: i64) -> i64 { x = x + 1i64; x }
+pub fn main() -> i64 { advance(41i64) }
+SOURCE
+{ printf '\n// only contract positions move\n'; cat "$work/old/main.lkj"; } > "$work/new/main.lkj"
+compare() {
+    "$compiler" compare "$work/new/main.lkj" --against "$work/old/main.lkj" --no-library --no-store \
+        > "$work/compare" 2> "$work/error" || fail 'checked meaning comparison'
+}
+compare
+grep -Fq 'verdict="text differs, checked IR identical"' "$work/compare" || fail 'contract positions changed checked meaning'
+"$compiler" compare "$work/new/main.lkj" --against "$work/old/main.lkj" --no-library --no-store --id ir:advance \
+    > "$work/compare" 2> "$work/error" || fail 'instance meaning comparison'
+! grep -Fq 'changed=instance' "$work/compare" || fail 'contract positions changed instance meaning'
+sed -i 's/ensures(result > x)/ensures(result >= x)/' "$work/new/main.lkj"
+compare
+grep -Fq 'verdict="checked IR differs"' "$work/compare" || fail 'predicate was erased from checked meaning'
+grep -Fq 'changed=instance' "$work/compare" || fail 'predicate was erased from instance meaning'
+
+elapsed=$(awk -v ns="$(($(date +%s%N)-started))" 'BEGIN {printf "%.3f", ns/1000000000}')
+printf 'ok spec-contracts-units: %d values, %d located traps, cold/warm and body/contract invalidation, authenticated query facts and checked meaning (%s s)\n' \
+    "$values" "$traps" "$elapsed"

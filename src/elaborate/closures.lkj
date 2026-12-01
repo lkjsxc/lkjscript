@@ -242,7 +242,7 @@ impl Compiler<'_> {
             for variable in &variables {
                 locals.push(ir::Local { name: variable.name.clone(), ty: variable.ty, mutable: true });
             }
-            let source = ir::Function { authority: None, file: self.source.exprs[expression].span.file,
+            let source = ir::Function { requires: Vec::new(), ensures: Vec::new(), authority: None, file: self.source.exprs[expression].span.file,
                 name: String::new(), params: 0, locals, result: ir::UNIT,
                 return_source: None, body: Vec::new(), test: false };
             fields.clear();
@@ -768,7 +768,7 @@ impl Compiler<'_> {
             });
         }
         let index = self.functions.len();
-        self.functions.push(ir::Function { authority: None,
+        self.functions.push(ir::Function { requires: Vec::new(), ensures: Vec::new(), authority: None,
             file: span.file,
             name: format!("$callable:{ty}"),
             params: locals.len(),
@@ -914,7 +914,7 @@ impl Compiler<'_> {
             ir::Op::Return { src: output },
         ];
         let return_source = self.forwarded_callable_result(function, &place)?;
-        let index = self.register_closure_function(ir::Function { authority: None,
+        let index = self.register_closure_function(ir::Function { requires: Vec::new(), ensures: Vec::new(), authority: None,
             file: span.file,
             name: format!("$closure:{}:{ty}:{}", entry.expression, requested.name()),
             params,
@@ -1008,7 +1008,7 @@ impl Compiler<'_> {
             },
             ir::Op::Return { src: output },
         ];
-        let index = self.register_closure_function(ir::Function { authority: None,
+        let index = self.register_closure_function(ir::Function { requires: Vec::new(), ensures: Vec::new(), authority: None,
             file: span.file,
             name: format!("$reference-call:{ty}:{}", requested.name()),
             params,
@@ -1195,7 +1195,7 @@ impl Builder<'_, '_> {
                 aliases.insert(*expression, ir::Place::local(local));
             }
         }
-        let mut function = ir::Function { authority: None,
+        let mut function = ir::Function { requires: Vec::new(), ensures: Vec::new(), authority: None,
             file: span.file,
             name: format!("$closure:{}:{ty}", entry.expression),
             params: param_count,

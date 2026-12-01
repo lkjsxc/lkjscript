@@ -1226,6 +1226,14 @@ mod functions {
         let target = edit::item(catalog, &operation.identity)?;
         if !free(catalog, target) { return Err(fail(&target.identity, "FUNCTION", "inlining currently needs a free function identity")); }
         let source = parse_unit(catalog, target, inputs)?; let function = function(&source)?;
+        // Moving only the body into a caller would erase entry snapshots and guards.
+        for attribute in &function.attrs {
+            if attribute.name == "requires" || attribute.name == "ensures" {
+                let (start, end) = absolute(&source, attribute.span);
+                return Err(fail(&target.identity, "CONTRACT",
+                    &format!("inlining specification contracts needs explicit boundary preservation at {}:{start}..{end}", semantic::quote(&target.file))));
+            }
+        }
         if !function.generics.is_empty() { return Err(fail(&target.identity, "GENERIC_INLINE", "generic inlining needs instance substitutions; choose a concrete wrapper")); }
         for (position, parameter) in function.params.iter().enumerate() {
             if parameter.name != "_" { continue; }

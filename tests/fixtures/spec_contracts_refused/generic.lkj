@@ -1,0 +1,3 @@
+#[requires(true)]
+fn value<T>(x: T) -> T { x }
+fn main() -> i64 { 42 }

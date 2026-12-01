@@ -1,0 +1,53 @@
+bare.lkj|1:1|specification contracts require a parenthesized expression
+bracket.lkj|1:1|specification contracts require a parenthesized expression
+empty.lkj|1:1|specification expression must not be empty
+comma.lkj|1:16|outside the bool/i64 specification fragment
+float.lkj|1:12|outside the bool/i64 specification fragment
+string.lkj|1:12|outside the bool/i64 specification fragment
+suffix.lkj|1:12|outside the bool/i64 specification fragment
+hexadecimal.lkj|1:12|outside the bool/i64 specification fragment
+digit_separator.lkj|1:12|outside the bool/i64 specification fragment
+positive_overflow.lkj|1:1|integer literal is outside the i64 range
+negative_overflow.lkj|1:1|minus requires a decimal literal in the i64 range
+minus_parameter.lkj|1:1|minus requires a decimal literal in the i64 range
+minus_group.lkj|1:1|minus requires a decimal literal in the i64 range
+double_minus.lkj|1:1|minus requires a decimal literal in the i64 range
+comparison_chain.lkj|1:1|comparisons cannot be chained without parentheses
+boolean_chain.lkj|1:1|comparisons cannot be chained without parentheses
+unknown_parameter.lkj|1:1|unknown specification parameter missing
+body_local.lkj|1:1|unknown specification parameter local
+result_parameter.lkj|1:1|cannot name a parameter result
+duplicate_parameter.lkj|1:1|requires unique parameter names
+wide_parameter.lkj|1:1|can read only bool or i64 parameters
+wide_result.lkj|1:1|can read only a bool or i64 result
+reference_parameter.lkj|1:1|can read only bool or i64 parameters
+integer_not.lkj|1:1|specification ! requires bool
+integer_boolean.lkj|1:1|boolean operators require bool operands
+boolean_order.lkj|1:1|ordering requires i64 operands
+mixed_equality.lkj|1:1|equality requires matching bool or i64 operands
+nonboolean_clause.lkj|1:1|clause must have type bool
+dereference.lkj|1:12|outside the bool/i64 specification fragment
+index.lkj|1:18|outside the bool/i64 specification fragment
+field.lkj|1:17|outside the bool/i64 specification fragment
+cast.lkj|1:14|outside the bool/i64 specification fragment
+mutation.lkj|1:14|outside the bool/i64 specification fragment
+loop.lkj|1:12|outside the bool/i64 specification fragment
+host_method.lkj|1:17|outside the bool/i64 specification fragment
+macro_expression.lkj|1:21|outside the bool/i64 specification fragment
+constant.lkj|1:1|specification contracts require a nongeneric free function
+trait.lkj|1:1|specification contracts require a nongeneric free function
+trait_method.lkj|2:5|specification contracts require a nongeneric free function
+inherent_method.lkj|3:5|specification contracts require a nongeneric free function
+trait_implementation.lkj|4:5|specification contracts require a nongeneric free function
+field_attribute.lkj|2:5|specification contracts require a nongeneric free function
+variant_attribute.lkj|2:5|specification contracts require a nongeneric free function
+statement_attribute.lkj|2:5|specification contracts require a nongeneric free function
+expression_attribute.lkj|2:17|specification contracts require a nongeneric free function
+match_arm.lkj|3:9|specification contracts require a nongeneric free function
+literal_field_attribute.lkj|4:9|specification contracts require a nongeneric free function
+inner.lkj|1:1|require outer function attributes
+macro_definition.lkj|1:1|specification contracts require a nongeneric free function
+generic.lkj|1:1|contracts on generic functions are not supported
+implicit_generic.lkj|1:1|contracts on generic functions are not supported
+lifetime_generic.lkj|1:1|contracts on generic functions are not supported
+generated_attribute.lkj|2:1|macro-generated specification contracts require hygienic signature binding

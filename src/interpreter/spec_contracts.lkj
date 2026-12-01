@@ -1,0 +1,171 @@
+//! Independent admission and evaluation of total scalar specification clauses.
+use super::*;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Kind { Bool, Int }
+
+impl<H: Host> Interpreter<'_, H> {
+    fn spec_kind(&self, ty: usize) -> Result<Kind, RunError> {
+        match self.kind(ty)? {
+            TypeKind::Bool => Ok(Kind::Bool),
+            TypeKind::Int { bits: 64, signed: true } => Ok(Kind::Int),
+            _ => Err(self.invalid("specification input must be bool or i64")),
+        }
+    }
+    fn spec_clause(
+        &self, function: &ir::Function, clause: &ir::SpecClause, post: bool,
+    ) -> Result<(), RunError> {
+        if clause.file >= self.program.sources.len().max(1usize)
+            || clause.line == 0 || clause.column == 0 {
+            return Err(self.invalid("specification source location is invalid"));
+        }
+        if clause.nodes.is_empty() { return Err(self.invalid("specification clause is empty")); }
+        let mut kinds: Vec<Kind> = Vec::new();
+        for node in &clause.nodes {
+            let kind = match node {
+                ir::SpecOp::Bool(_) => Kind::Bool,
+                ir::SpecOp::Int(_) => Kind::Int,
+                ir::SpecOp::Param(index) => {
+                    if *index >= function.params || *index >= function.locals.len() {
+                        return Err(self.invalid("specification parameter is outside the signature"));
+                    }
+                    self.spec_kind(function.locals[*index].ty)?
+                }
+                ir::SpecOp::Result => {
+                    if !post { return Err(self.invalid("precondition cannot read the result")); }
+                    self.spec_kind(function.result)?
+                }
+                ir::SpecOp::Not(source) => {
+                    if kinds.get(*source) != Some(&Kind::Bool) {
+                        return Err(self.invalid("specification not requires a preceding bool"));
+                    }
+                    Kind::Bool
+                }
+                ir::SpecOp::Binary { op, left, right } => {
+                    let left = kinds.get(*left)
+                        .ok_or_else(|| self.invalid("specification operand must precede its use"))?;
+                    let right = kinds.get(*right)
+                        .ok_or_else(|| self.invalid("specification operand must precede its use"))?;
+                    let valid = match op {
+                        ir::BinaryOp::Eq | ir::BinaryOp::Ne => left == right,
+                        ir::BinaryOp::Lt | ir::BinaryOp::Le | ir::BinaryOp::Gt | ir::BinaryOp::Ge =>
+                            *left == Kind::Int && *right == Kind::Int,
+                        ir::BinaryOp::And | ir::BinaryOp::Or =>
+                            *left == Kind::Bool && *right == Kind::Bool,
+                        _ => return Err(self.invalid("operation is outside the specification fragment")),
+                    };
+                    if !valid { return Err(self.invalid("specification operand types differ")); }
+                    Kind::Bool
+                }
+            };
+            kinds.push(kind);
+        }
+        if kinds.last() != Some(&Kind::Bool) {
+            return Err(self.invalid("specification clause must produce bool"));
+        }
+        Ok(())
+    }
+    pub(super) fn validate_specifications(&mut self) -> Result<(), RunError> {
+        let previous = self.site;
+        let program = self.program;
+        for (index, function) in program.functions.iter().enumerate() {
+            if function.requires.is_empty() && function.ensures.is_empty() { continue; }
+            self.site = Site { function: index, file: function.file, line: 1 };
+            if function.params > function.locals.len() {
+                return Err(self.invalid("contracted function parameters are missing"));
+            }
+            // Sealed primitives substitute their bodies. They cannot discard a contract.
+            if self.runtime.is_some()
+                && crate::runtime_memory::Primitive::parse(&function.name).is_some() {
+                return Err(self.invalid("runtime primitive cannot carry specification contracts"));
+            }
+            for clause in &function.requires {
+                self.site = Site { function: index, file: clause.file, line: clause.line };
+                self.spec_clause(function, clause, false)?;
+            }
+            for clause in &function.ensures {
+                self.site = Site { function: index, file: clause.file, line: clause.line };
+                self.spec_clause(function, clause, true)?;
+            }
+        }
+        self.site = previous;
+        Ok(())
+    }
+    pub(super) fn spec_arguments(
+        &self, function: usize, args: &[(usize, Value)],
+    ) -> Result<Vec<Option<u64>>, RunError> {
+        let declaration = &self.program.functions[function];
+        if declaration.requires.is_empty() && declaration.ensures.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut values = Vec::new();
+        for (ty, value) in args {
+            let value = match self.kind(*ty)? {
+                TypeKind::Bool | TypeKind::Int { bits: 64, signed: true } => {
+                    let Value::Bits(word) = value else {
+                        return Err(self.invalid("specification argument is not a scalar"));
+                    };
+                    Some(*word)
+                }
+                _ => None,
+            };
+            values.push(value);
+        }
+        Ok(values)
+    }
+    fn spec_value(
+        &self, clause: &ir::SpecClause, args: &[Option<u64>], result: Option<u64>,
+    ) -> Result<bool, RunError> {
+        let mut values: Vec<u64> = Vec::new();
+        for node in &clause.nodes {
+            let value = match node {
+                ir::SpecOp::Bool(value) => if *value { 1u64 } else { 0u64 },
+                ir::SpecOp::Int(value) => *value as u64,
+                ir::SpecOp::Param(index) => args.get(*index).copied().flatten()
+                    .ok_or_else(|| self.invalid("specification parameter snapshot is missing"))?,
+                ir::SpecOp::Result => result
+                    .ok_or_else(|| self.invalid("specification return snapshot is missing"))?,
+                ir::SpecOp::Not(source) => {
+                    let value = *values.get(*source)
+                        .ok_or_else(|| self.invalid("specification operand must precede its use"))?;
+                    if value == 0 { 1u64 } else { 0u64 }
+                }
+                ir::SpecOp::Binary { op, left, right } => {
+                    let left = *values.get(*left)
+                        .ok_or_else(|| self.invalid("specification operand must precede its use"))?;
+                    let right = *values.get(*right)
+                        .ok_or_else(|| self.invalid("specification operand must precede its use"))?;
+                    let value = match op {
+                        ir::BinaryOp::Eq => left == right,
+                        ir::BinaryOp::Ne => left != right,
+                        ir::BinaryOp::Lt => (left as i64) < (right as i64),
+                        ir::BinaryOp::Le => (left as i64) <= (right as i64),
+                        ir::BinaryOp::Gt => (left as i64) > (right as i64),
+                        ir::BinaryOp::Ge => (left as i64) >= (right as i64),
+                        ir::BinaryOp::And => left != 0 && right != 0,
+                        ir::BinaryOp::Or => left != 0 || right != 0,
+                        _ => return Err(self.invalid("operation is outside the specification fragment")),
+                    };
+                    if value { 1u64 } else { 0u64 }
+                }
+            };
+            values.push(value);
+        }
+        Ok(*values.last().ok_or_else(|| self.invalid("specification clause is empty"))? != 0)
+    }
+    pub(super) fn specifications(
+        &mut self, function: usize, clauses: &[ir::SpecClause],
+        args: &[Option<u64>], result: Option<u64>, post: bool,
+    ) -> Result<(), RunError> {
+        let previous = self.site;
+        for clause in clauses {
+            self.site = Site { function, file: clause.file, line: clause.line };
+            if !self.spec_value(clause, args, result)? {
+                return Err(if post { self.trap(10, "postcondition failed") }
+                    else { self.trap(9, "precondition failed") });
+            }
+        }
+        self.site = previous;
+        Ok(())
+    }
+}

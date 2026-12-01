@@ -1299,7 +1299,7 @@ impl Compiler<'_> {
         }
         let reference = self.reference(ty, false);
         let index = self.functions.len();
-        self.functions.push(ir::Function { authority: None,
+        self.functions.push(ir::Function { requires: Vec::new(), ensures: Vec::new(), authority: None,
             file: span.file,
             name: format!("$contract:{operation}:{ty}"),
             params: 2,
@@ -1371,7 +1371,7 @@ impl Compiler<'_> {
         }
         let return_source = self.builtin_method_return_source(receiver, method);
         let index = self.functions.len();
-        self.functions.push(ir::Function { authority: None,
+        self.functions.push(ir::Function { requires: Vec::new(), ensures: Vec::new(), authority: None,
             file: span.file,
             name: format!("$contract:{}:{receiver}", method.name()),
             params: locals.len(),

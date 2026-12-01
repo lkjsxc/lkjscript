@@ -14,7 +14,7 @@ fn function(
     for (index, op) in operations.into_iter().enumerate() {
         body.push(instruction(op, index + 1));
     }
-    ir::Function { authority: None,
+    ir::Function { requires: Vec::new(), ensures: Vec::new(), authority: None,
         file: 0, name: name.to_string(), params, result, return_source: None,
         locals, body, test: false,
     }

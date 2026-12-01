@@ -1,0 +1,117 @@
+//! Boundary predicates use private fixed frame storage and scratch registers only.
+use super::*;
+
+pub(super) struct Storage {
+    pub parameters: Vec<Option<i64>>,
+    pub values: Vec<i64>,
+    pub result: Option<i64>,
+}
+fn inputs(clauses: &[ir::SpecClause], used: &mut [bool], count: &mut usize) -> bool {
+    let mut result = false;
+    for clause in clauses {
+        *count = (*count).max(clause.nodes.len());
+        for node in &clause.nodes {
+            match node {
+                ir::SpecOp::Param(index) => used[*index] = true,
+                ir::SpecOp::Result => result = true,
+                _ => {}
+            }
+        }
+    }
+    result
+}
+impl Storage {
+    pub(super) fn new(function: &Function, frame: &mut u64, site: Span) -> Result<Self, Diagnostic> {
+        if function.requires.is_empty() && function.ensures.is_empty() {
+            return Ok(Self { parameters: Vec::new(), values: Vec::new(), result: None });
+        }
+        let mut used = vec![false; function.params];
+        let mut count = 0usize;
+        inputs(&function.requires, &mut used, &mut count);
+        let needs_result = inputs(&function.ensures, &mut used, &mut count);
+        let mut parameters = Vec::new();
+        for used in used {
+            parameters.push(if used { Some(allocate_slot(frame, 8, 8, site)?) } else { None });
+        }
+        let mut values = Vec::new();
+        for _ in 0..count { values.push(allocate_slot(frame, 8, 8, site)?); }
+        let result = if needs_result { Some(allocate_slot(frame, 8, 8, site)?) } else { None };
+        Ok(Self { parameters, values, result })
+    }
+}
+impl Body<'_> {
+    pub(super) fn capture_spec_arguments(&mut self) {
+        for index in 0..self.spec.parameters.len() {
+            if let Some(slot) = self.spec.parameters[index] {
+                self.read(index, A);
+                self.a.store(BP, slot, A);
+            }
+        }
+    }
+    pub(super) fn specifications(
+        &mut self, clauses: &[ir::SpecClause], result: Option<usize>, post: bool,
+    ) -> Result<(), Diagnostic> {
+        if clauses.is_empty() { return Ok(()); }
+        let previous = self.site;
+        let previous_kind = self.a.scope_kind(KIND_CHECK);
+        if post {
+            if let Some(slot) = self.spec.result {
+                let local = result.ok_or_else(|| self.problem("postcondition has no return value"))?;
+                self.read(local, A);
+                self.a.store(BP, slot, A);
+            }
+        }
+        for clause in clauses {
+            self.site = Span { file: clause.file + self.source_base, start: 0, end: 0,
+                line: clause.line, column: clause.column };
+            self.a.location(self.site.file, self.site.line, self.site.column);
+            for (index, node) in clause.nodes.iter().enumerate() {
+                match node {
+                    ir::SpecOp::Bool(value) => { self.a.immediate(A, if *value { 1 } else { 0 }); }
+                    ir::SpecOp::Int(value) => { self.a.immediate(A, *value as u64); }
+                    ir::SpecOp::Param(parameter) => {
+                        let slot = self.spec.parameters[*parameter]
+                            .ok_or_else(|| self.problem("contract parameter has no entry snapshot"))?;
+                        self.a.load(A, BP, slot);
+                    }
+                    ir::SpecOp::Result => {
+                        let slot = self.spec.result
+                            .ok_or_else(|| self.problem("contract result has no return snapshot"))?;
+                        self.a.load(A, BP, slot);
+                    }
+                    ir::SpecOp::Not(source) => {
+                        self.a.load(A, BP, self.spec.values[*source]);
+                        self.a.immediate(C, 1);
+                        self.a.rr(0x31, A, C, true);
+                    }
+                    ir::SpecOp::Binary { op, left, right } => {
+                        self.a.load(A, BP, self.spec.values[*left]);
+                        self.a.load(C, BP, self.spec.values[*right]);
+                        match op {
+                            BinaryOp::And => self.a.rr(0x21, A, C, true),
+                            BinaryOp::Or => self.a.rr(0x09, A, C, true),
+                            BinaryOp::Eq | BinaryOp::Ne | BinaryOp::Lt | BinaryOp::Le
+                            | BinaryOp::Gt | BinaryOp::Ge => {
+                                let condition = match op {
+                                    BinaryOp::Eq => 4, BinaryOp::Ne => 5,
+                                    BinaryOp::Lt => 12, BinaryOp::Le => 14,
+                                    BinaryOp::Gt => 15, _ => 13,
+                                };
+                                self.a.compare(A, C);
+                                self.a.setcc(A, condition);
+                            }
+                            _ => return Err(self.problem("operation is outside the specification fragment")),
+                        }
+                    }
+                }
+                self.a.store(BP, self.spec.values[index], A);
+            }
+            self.a.test(A, true);
+            self.trap_if(4, if post { 10 } else { 9 });
+        }
+        self.site = previous;
+        self.a.location(previous.file, previous.line, previous.column);
+        self.a.scope_kind(previous_kind);
+        Ok(())
+    }
+}

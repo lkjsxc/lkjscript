@@ -16,7 +16,7 @@ fn place(index:usize)->Place {Place{local:index,projections:Vec::new()}}
 fn instruction(op:Op)->Instruction {Instruction{file:None,line:1usize,column:1usize,op}}
 fn program(types:Vec<Type>,locals:Vec<Local>,params:usize,result:usize,source:Option<ReturnSource>,ops:Vec<Op>)->Program {
     let mut body=Vec::new();for op in ops {body.push(instruction(op));}
-    Program{sources:Vec::new(),dyn_witnesses: Vec::new(), destructors: Vec::new(),types,functions:vec![Function{ authority: None,file:0usize,name:"probe".to_string(),params,result,return_source:source,locals,body,test:false}]}
+    Program{sources:Vec::new(),dyn_witnesses: Vec::new(), destructors: Vec::new(),types,functions:vec![Function{ requires: Vec::new(), ensures: Vec::new(), authority: None,file:0usize,name:"probe".to_string(),params,result,return_source:source,locals,body,test:false}]}
 }
 fn add(types:&mut Vec<Type>,kind:TypeKind)->usize {let index=types.len();types.push(Type{name:String::new(),kind});index}
 fn result(types:&mut Vec<Type>,success:usize)->usize {

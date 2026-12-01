@@ -30,6 +30,7 @@ impl Keys {
                 parameters.push(local.clone());
             }
             signatures.push(ir::Function { authority: function.authority.clone(),
+                requires: function.requires.clone(), ensures: function.ensures.clone(),
                 file: function.file,
                 name: function.name.clone(),
                 params: function.params,
@@ -98,6 +99,7 @@ pub(crate) fn same_check_graph(left: &ir::Program, right: &ir::Program) -> bool 
         if left.file != right.file || left.name != right.name || left.test != right.test
             || left.params != right.params || left.result != right.result
             || left.return_source != right.return_source || left.authority != right.authority
+            || left.requires != right.requires || left.ensures != right.ensures
             || left.locals[..left.params] != right.locals[..right.params] {
             return false;
         }

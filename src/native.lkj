@@ -42,6 +42,7 @@ mod lifecycle;
 pub mod profiling;
 mod registers;
 mod scalar;
+mod spec_contracts;
 mod wide;
 
 use layout::Layouts;
@@ -427,6 +428,7 @@ struct Body<'a> {
     result_slot: Option<i64>,
     return_label: Label,
     source_base: usize,
+    spec: spec_contracts::Storage,
 }
 impl<'a> Body<'a> {
     fn problem(&self, message: &str) -> Diagnostic {
@@ -1309,6 +1311,8 @@ impl<'a> Body<'a> {
                 self.a.jump(target);
             }
             Op::Return { src } => {
+                let clauses = self.function.ensures.clone();
+                self.specifications(&clauses, Some(*src), true)?;
                 if let Some(slot) = self.result_slot {
                     self.a.load(DI, BP, slot);
                     self.local_address(*src, SI);
@@ -1406,6 +1410,7 @@ fn emit_function(
     } else {
         Some(allocate_slot(&mut frame, 8, 8, site)?)
     };
+    let spec = spec_contracts::Storage::new(function, &mut frame, site)?;
     let frame = frame_extent(frame, site)?;
     let return_label = a.label();
     a.location(site.file, site.line, site.column);
@@ -1490,7 +1495,10 @@ fn emit_function(
         result_slot,
         return_label,
         source_base,
+        spec,
     };
+    body.capture_spec_arguments();
+    body.specifications(&function.requires, None, false)?;
     let mut at = 0usize;
     while at < function.body.len() {
         if let Some((source, destination, count, bits)) = scalar::rotation(program, function, at) {

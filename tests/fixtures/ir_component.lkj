@@ -331,7 +331,7 @@ fn model() -> ir::Program {
         });
         index = index + 1;
     }
-    let function = ir::Function { authority: None,
+    let function = ir::Function { requires: Vec::new(), ensures: Vec::new(), authority: None,
         file: 2,
         name: "function\0é水😀".to_string(),
         params: 1,

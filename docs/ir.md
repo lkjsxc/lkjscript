@@ -157,12 +157,45 @@ or `(authenticated import; declared ceiling)` for an imported callee, without
 claiming the operation occurs in the current callee body.
 Source-less text IR locates the declaration at its actual directive; explicit
 source records preserve the supplied file/line/column. Function binary framing
-(`LKJIRF02`, full program `LKJIRB05`) includes the optional bound and position.
+(`LKJIRF03`, full program `LKJIRB06`) includes the optional bound and position.
 Decoding supplies no admission. Exported unit headers carry the same field;
 imports match bound presence and set, and independently checked local closures
 use authenticated dependency summaries. Reused body proofs do not skip this
 transitive check. Checked-meaning and instance identities retain the bound while
 erasing its diagnostic location.
+
+### Function specifications
+
+A function carries ordered `requires` and `ensures` lists. Each clause has its
+own source file/line/column and a finite scalar node vector. Text IR records one
+clause per directive; node positions start at zero:
+
+```text
+requires @0/2:1 param:0 int:0 binary:>=:0:1
+ensures @0/3:1 result param:0 binary:>:0:1
+```
+
+Nodes are `bool:true`, `bool:false`, `int:SIGNED_I64`, `param:INDEX`,
+`result`, `not:NODE`, or `binary:OP:LEFT:RIGHT`. Every referenced node
+strictly precedes its user. Parameter indices address the signature and denote
+entry snapshots, never body-local values. `result` is legal only in ensures.
+The independent structural checker validates source coordinates, every node,
+bool/i64 input types, operator membership and a final bool, even in unused
+functions and bodyless imported headers. Only `! && || == != < <= > >=`
+are admitted; parsing another ordinary BinaryOp grants no fragment membership.
+
+Finite acyclic evaluation gives a predicate-local proof of termination, no host
+effects, no guest allocation and no language traps. Clause failure is a separate
+boundary guard, enforced by each engine at entry or normal return with R0009 or
+R0010. No body entailment or caller discharge is claimed. Metadata cannot be
+bypassed by omitting ordinary assertion instructions. Unit signatures compare
+predicate structure, and authenticated restoration rechecks graph membership.
+
+Binary function/program formats are `LKJIRF03` / `LKJIRB06`. Predicate nodes,
+clause order and coordinates are losslessly encoded. Semantic comparisons erase
+coordinates but retain graph structure; they do not prove logical equivalence
+between different graphs. Query rendering names nodes once, so shared DAGs have
+linear output rather than recursively expanded expressions.
 
 A `test` function takes no parameters and returns unit. Control cannot fall
 through endfn. Slice, str, function and dyn cannot be direct local/result types.
@@ -1249,12 +1282,17 @@ that is process-kill atomicity, not a sudden-power-loss experiment.
 
 ## Residual instruction report
 
-`lkjscript residual SOURCE_OR_IR --entry FUNCTION` lists instruction traps in
+`lkjscript residual SOURCE_OR_IR --entry FUNCTION` lists instruction traps and
+function specification guards in
 any checked function's call and owned-cleanup closure, using the existing
 `authority::relations` graph. Arguments are already supplied. Executable entries
 start after grant acquisition, before the first user instruction. Grant failures,
 including an explicitly granted native profiling prefix, belong to a separate
 pre-entry execution phase. They are not synthetic IR sites.
+
+Contract sites use `requires:N` or `ensures:N`, with separate clause origins and
+their own source coordinates. They never masquerade as instruction indices.
+The witness matches their exact code, location and fixed message.
 
 The report is untrusted metadata. It changes no IR or native code and confers no
 checked judgment of trap freedom or functional correctness. Both checked branches
@@ -1267,6 +1305,8 @@ representation exhaustion in the interpreter.
 
 | Instruction or kind | Report class | Trap condition |
 | --- | --- | --- |
+| `requires` clause | `precondition` | False predicate before body instructions (R0009). |
+| `ensures` clause | `postcondition` | False predicate on a reachable normal return (R0010). |
 | `trap` | `explicit-trap` | Every explicit message, including producer fallback messages; text grants no authority. |
 | Integer `unary -` | `checked-arithmetic` | Negation overflow. |
 | Integer `binary +`, `-`, `*` | `checked-arithmetic` | Checked integer result is unrepresentable. |

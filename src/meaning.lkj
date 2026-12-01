@@ -4,6 +4,24 @@
 use crate::{ir, ir_binary, semantic, sha256};
 use std::collections::BTreeSet;
 
+fn erase_spec_locations(function: &mut ir::Function) {
+    for index in 0usize..function.requires.len() { function.requires[index].erase_location(); }
+    for index in 0usize..function.ensures.len() { function.ensures[index].erase_location(); }
+}
+fn spec_sources(
+    clauses: &mut [ir::SpecClause], program: &ir::Program,
+    source_ids: &mut std::collections::BTreeMap<usize, usize>, sources: &mut Vec<String>,
+) {
+    for index in 0usize..clauses.len() {
+        let clause = &mut clauses[index];
+        if !source_ids.contains_key(&clause.file) {
+            source_ids.insert(clause.file, sources.len());
+            sources.push(program.sources[clause.file].clone());
+        }
+        clause.file = *source_ids.get(&clause.file).unwrap();
+    }
+}
+
 pub fn projection(program: &ir::Program) -> ir::Program {
     let mut value = program.clone();
     let mut sources: Vec<String> = Vec::new();
@@ -33,6 +51,7 @@ pub fn projection(program: &ir::Program) -> ir::Program {
         let function = &mut value.functions[index];
         function.file = 0usize;
         if let Some(bound) = &mut function.authority { bound.erase_location(); }
+        erase_spec_locations(function);
         function.name = String::new();
         for local in 0usize..function.locals.len() { function.locals[local].name = String::new(); }
         for at in 0usize..function.body.len() {
@@ -293,6 +312,7 @@ pub(crate) mod verified {
         let mut value = original.clone();
         value.name = String::new(); value.file = 0usize;
         if let Some(bound) = &mut value.authority { bound.erase_location(); }
+        super::erase_spec_locations(&mut value);
         value.result = *type_ids.get(&shapes[value.result]).unwrap();
         for at in 0usize..value.locals.len() {
             value.locals[at].name = String::new();
@@ -711,10 +731,13 @@ pub fn closure_identity(checked: &ir::CheckedProgram, entry: usize, diagnostic_m
                 }
                 bound.file = *source_ids.get(&bound.file).unwrap();
             }
+            spec_sources(&mut function.requires, program, &mut source_ids, &mut projected.sources);
+            spec_sources(&mut function.ensures, program, &mut source_ids, &mut projected.sources);
         } else {
             function.file = 0usize;
             function.name = String::new();
             if let Some(bound) = &mut function.authority { bound.erase_location(); }
+            erase_spec_locations(&mut function);
         }
         function.result = types[function.result].unwrap();
         for index in 0usize..function.locals.len() {

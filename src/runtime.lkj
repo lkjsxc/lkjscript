@@ -119,6 +119,9 @@ pub fn seal(checked: CheckedProgram) -> Result<Runtime, Diagnostic> {
         let index = *names
             .get(&name)
             .ok_or_else(|| problem(&format!("missing runtime primitive {name}")))?;
+        if !program.functions[index].requires.is_empty() || !program.functions[index].ensures.is_empty() {
+            return Err(problem(&format!("runtime primitive {name} cannot carry specification contracts")));
+        }
         if !signature(program, index, primitive.parameters()) {
             return Err(problem(&format!(
                 "runtime primitive {name} has the wrong signature"

@@ -1,0 +1,217 @@
+//! Independent producer, checker, interpreter, encoding and import-contract controls.
+mod diagnostic; mod facts; mod ir; mod ir_text; mod ir_binary; mod reuse;
+mod check; mod interpreter; mod runtime_memory;
+pub use std::sha256;
+use ir::{BinaryOp, Function, Op, Place, SpecClause, SpecOp};
+use check::units::{self, Import, Interface};
+
+fn instruction(op: Op) -> ir::Instruction {
+    ir::Instruction { op, file: None, line: 20, column: 1 }
+}
+fn local(name: &str, ty: usize) -> ir::Local {
+    ir::Local { name: name.to_string(), ty, mutable: false }
+}
+fn clause(nodes: Vec<SpecOp>, line: usize) -> SpecClause {
+    SpecClause { nodes, file: 0, line, column: 3 }
+}
+fn function(name: &str, params: usize, locals: Vec<ir::Local>, ops: Vec<Op>) -> Function {
+    let mut body = Vec::new();
+    for op in ops { body.push(instruction(op)); }
+    Function { requires: Vec::new(), ensures: Vec::new(), authority: None,
+        file: 0, name: name.to_string(), params, result: ir::I64, return_source: None,
+        locals, body, test: false }
+}
+fn original() -> ir::Program {
+    let mut provider = function("provider::identity", 1, vec![local("x", ir::I64), local("answer", ir::I64)],
+        vec![Op::Read { dst: 1, place: Place::local(0), moving: false },
+            Op::Drop { place: Place::local(0) }, Op::Return { src: 1 }]);
+    provider.requires.push(clause(vec![SpecOp::Param(0), SpecOp::Int(0),
+        SpecOp::Binary { op: BinaryOp::Ge, left: 0, right: 1 }], 7));
+    provider.ensures.push(clause(vec![SpecOp::Result, SpecOp::Param(0),
+        SpecOp::Binary { op: BinaryOp::Eq, left: 0, right: 1 }], 11));
+    let probe = function("probe", 0, vec![local("x", ir::I64), local("answer", ir::I64)],
+        vec![Op::Int { dst: 0, value: 42 }, Op::Call { dst: 1, function: 0, args: vec![0] },
+            Op::Return { src: 1 }]);
+    ir::Program { sources: vec!["specification-core.lkj".to_string()], types: ir::primitives(),
+        functions: vec![provider, probe], destructors: Vec::new(), dyn_witnesses: Vec::new() }
+}
+fn run(program: &ir::Program) -> Result<interpreter::RunResult, interpreter::RunError> {
+    let mut host: Vec<u8> = Vec::new();
+    let arguments: Vec<u64> = Vec::new();
+    let answer = interpreter::run(program, 1, &arguments, &mut host);
+    assert!(host.is_empty());
+    answer
+}
+fn accepted(program: &ir::Program) {
+    assert!(check::check(program.clone()).is_ok());
+    match run(program).unwrap().value {
+        interpreter::Scalar::Int { value, .. } => assert_eq!(value, 42u64),
+        _ => panic!("specification control is not an integer"),
+    }
+}
+fn refused(program: &ir::Program) {
+    let problem = match check::check(program.clone()) {
+        Err(problem) => problem,
+        Ok(_) => panic!("forged specification acquired checked admission"),
+    };
+    assert_eq!(problem.code, "E_CONTRACT");
+    match run(program) {
+        Err(problem) => assert!(problem.kind == interpreter::ErrorKind::Interpreter(interpreter::InterpreterError::InvalidIr)),
+        Ok(_) => panic!("raw interpreter accepted a forged specification"),
+    }
+}
+fn decoded(program: &ir::Program, route: usize) -> ir::Program {
+    if route == 0 { program.clone() }
+    else if route == 1 { ir_text::read(&ir_text::write(program)).unwrap() }
+    else { ir_binary::read(&ir_binary::write(program)).unwrap() }
+}
+fn malformed_controls() {
+    let base = original();
+    for variant in 0usize..22usize {
+        let mut program = base.clone();
+        match variant {
+            0 => program.functions[0].requires[0].nodes.clear(),
+            1 => program.functions[0].requires[0].nodes[0] = SpecOp::Param(1),
+            2 => program.functions[0].requires[0].nodes[0] = SpecOp::Param(usize::MAX),
+            3 => program.functions[0].requires[0].nodes[0] = SpecOp::Result,
+            4 => program.functions[0].requires[0].nodes = vec![SpecOp::Not(0)],
+            5 => program.functions[0].requires[0].nodes[2] = SpecOp::Binary { op: BinaryOp::Eq, left: 0, right: 2 },
+            6 => program.functions[0].requires[0].nodes[2] = SpecOp::Binary { op: BinaryOp::Add, left: 0, right: 1 },
+            7 => program.functions[0].requires[0].nodes[2] = SpecOp::Binary { op: BinaryOp::Div, left: 0, right: 1 },
+            8 => program.functions[0].requires[0].nodes[2] = SpecOp::Binary { op: BinaryOp::WrappingAdd, left: 0, right: 1 },
+            9 => program.functions[0].requires[0].nodes[2] = SpecOp::Binary { op: BinaryOp::Shl, left: 0, right: 1 },
+            10 => program.functions[0].requires[0].nodes = vec![SpecOp::Int(1)],
+            11 => program.functions[0].requires[0].nodes = vec![SpecOp::Bool(true), SpecOp::Int(1),
+                SpecOp::Binary { op: BinaryOp::Eq, left: 0, right: 1 }],
+            12 => program.functions[0].requires[0].nodes = vec![SpecOp::Bool(true), SpecOp::Bool(false),
+                SpecOp::Binary { op: BinaryOp::Lt, left: 0, right: 1 }],
+            13 => program.functions[0].requires[0].nodes[2] = SpecOp::Binary { op: BinaryOp::And, left: 0, right: 1 },
+            14 => program.functions[0].requires[0].nodes = vec![SpecOp::Int(1), SpecOp::Not(0)],
+            15 => program.functions[0].locals[0].ty = ir::I32,
+            16 => program.functions[0].result = ir::UNIT,
+            17 => program.functions[0].requires[0].file = 99,
+            18 => program.functions[0].requires[0].line = 0,
+            19 => program.functions[0].ensures[0].column = 0,
+            20 => program.functions[0].ensures[0].nodes = vec![SpecOp::Bool(true), SpecOp::Not(usize::MAX)],
+            _ => {
+                let mut unused = program.functions[0].clone();
+                unused.name = "unused".to_string();
+                unused.requires[0].nodes = vec![SpecOp::Not(0)];
+                program.functions.push(unused);
+            }
+        }
+        for route in 0usize..3usize { refused(&decoded(&program, route)); }
+    }
+}
+fn truthful_controls() {
+    let base = original();
+    for route in 0usize..3usize {
+        let program = decoded(&base, route);
+        assert!(program == base);
+        accepted(&program);
+    }
+    for function in &base.functions {
+        assert_eq!(ir_binary::read_function(&ir_binary::write_function(function)), Some(function.clone()));
+    }
+    // A valid false clause is a dynamic guard, not a claimed static theorem.
+    for post in vec![false, true] {
+        let mut program = base.clone();
+        if post { program.functions[0].ensures[0].nodes = vec![SpecOp::Bool(false)]; }
+        else { program.functions[0].requires[0].nodes = vec![SpecOp::Bool(false)]; }
+        assert!(check::check(program.clone()).is_ok());
+        let problem = match run(&program) { Err(problem) => problem, Ok(_) => panic!("false contract returned normally") };
+        assert_eq!(problem.code(), if post { "R0010" } else { "R0009" });
+        assert_eq!(problem.line, if post { 11usize } else { 7usize });
+        assert_eq!(problem.message, if post { "postcondition failed" } else { "precondition failed" });
+    }
+    // Arbitrary sharing is linear; even an exponentially expanding display tree is finite IR.
+    let mut diamond = base.clone();
+    let mut nodes = vec![SpecOp::Bool(true)];
+    for at in 1usize..257usize {
+        nodes.push(SpecOp::Binary { op: BinaryOp::And, left: at - 1usize, right: at - 1usize });
+    }
+    diamond.functions[0].requires[0].nodes = nodes;
+    accepted(&diamond);
+    let bytes = ir_binary::write(&diamond);
+    assert!(bytes.len() < 10000usize);
+    accepted(&ir_binary::read(&bytes).unwrap());
+    let mut unused = base.clone();
+    let mut unreachable = unused.functions[0].clone();
+    unreachable.name = "unused".to_string();
+    unreachable.requires[0].nodes = vec![SpecOp::Bool(false)];
+    unused.functions.push(unreachable);
+    accepted(&unused);
+    // Signature proof reuse changes when only a clause changes.
+    let mut changed = base.clone();
+    changed.functions[0].requires[0].nodes[1] = SpecOp::Int(1);
+    assert!(!reuse::same_check_graph(&base, &changed));
+}
+fn imports(interface: &Interface) -> Import {
+    let mut types = Vec::new(); let mut functions = Vec::new();
+    for index in 0usize..interface.program().types.len() { types.push((index, index)); }
+    for index in 0usize..interface.program().functions.len() { functions.push((index, index)); }
+    Import { interface: interface.clone(), types, functions }
+}
+fn unit_controls() {
+    let no_imports: Vec<Import> = Vec::new();
+    let whole = original();
+    let mut provider = whole.clone(); provider.functions.pop();
+    let checked = units::check_unit("provider", "input", provider.clone(), &no_imports).unwrap();
+    let exported = checked.interface();
+    assert!(ir::same_spec_clauses(&exported.program().functions[0].requires, &whole.functions[0].requires));
+    assert!(ir::same_spec_clauses(&exported.program().functions[0].ensures, &whole.functions[0].ensures));
+    let producer = [7u8; 32]; let secret = [9u8; 32];
+    let envelope = exported.seal(&producer, &secret);
+    let interface = Interface::authenticate(&producer, &secret, "provider", "input", exported.dependencies(), &envelope).unwrap();
+    let mut candidate = interface.program().clone(); candidate.functions.push(whole.functions[1].clone());
+    assert!(units::check_unit("app", "app-input", candidate.clone(), &[imports(&interface)]).is_ok());
+    for variant in 0usize..4usize {
+        let mut forged = candidate.clone();
+        match variant {
+            0 => forged.functions[0].requires.clear(),
+            1 => forged.functions[0].ensures.clear(),
+            2 => forged.functions[0].requires[0].nodes[1] = SpecOp::Int(1),
+            _ => forged.functions[0].ensures[0].nodes = vec![SpecOp::Bool(true)],
+        }
+        match units::check_unit("app", "forged", forged, &[imports(&interface)]) {
+            Err(problems) => assert_eq!(problems[0].code, "E_UNIT"),
+            Ok(_) => panic!("forged imported contract acquired admission"),
+        }
+    }
+    let mut body_edit = provider.clone();
+    body_edit.functions[0].body[0].op = Op::Int { dst: 1, value: 42 };
+    let body_checked = units::check_unit("provider", "body-edit", body_edit, &no_imports).unwrap();
+    assert_eq!(exported.identity(), body_checked.interface().identity());
+    provider.functions[0].requires[0].nodes[1] = SpecOp::Int(1);
+    let changed = units::check_unit("provider", "contract-edit", provider, &no_imports).unwrap();
+    assert!(exported.identity() != changed.interface().identity());
+    // Re-sign malformed predicate bytes to exercise structural interface admission,
+    // rather than merely proving that changing an HMAC-protected byte is noticed.
+    let payload = exported.encode();
+    let key = Interface::store_key(exported.name(), exported.input_identity(), exported.dependencies());
+    let honest = reuse::seal(&producer, &secret, units::STORE_NAMESPACE, &key, &payload);
+    assert!(Interface::authenticate(&producer, &secret, "provider", "input", exported.dependencies(), &honest).is_some());
+    let needle = [5u8, 2u8, 62u8, 61u8, 0u8, 1u8];
+    let mut at = None;
+    for index in 0usize..payload.len() - needle.len() + 1usize {
+        if &payload[index..index + needle.len()] == &needle[..] { assert!(at.is_none()); at = Some(index); }
+    }
+    let at = at.unwrap();
+    for variant in 0usize..2usize {
+        let mut malformed = payload.clone();
+        if variant == 0 { malformed[at + 2usize] = 60; malformed[at + 3usize] = 60; }
+        else { malformed[at + 5usize] = 2; }
+        let signed = reuse::seal(&producer, &secret, units::STORE_NAMESPACE, &key, &malformed);
+        assert!(Interface::authenticate(&producer, &secret, "provider", "input", exported.dependencies(), &signed).is_none());
+    }
+    let mut corrupt = envelope.clone();
+    let at = corrupt.len() - 1usize; corrupt[at] ^= 1u8;
+    assert!(Interface::authenticate(&producer, &secret, "provider", "input", exported.dependencies(), &corrupt).is_none());
+}
+
+pub fn main(mut out: Stdout) {
+    truthful_controls();
+    malformed_controls();
+    unit_controls();
+    out.write(b"specification-core: 66 malformed routes, runtime truths/traps, encodings and authenticated units passed\n");
+}

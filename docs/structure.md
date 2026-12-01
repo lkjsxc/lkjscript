@@ -725,3 +725,18 @@ them. A source-body change outside the closure can reuse a freshly checked,
 identical closed image. A changed compiler still checks fresh IR; no compiler
 admission verdict crosses producer generations. Runtime or emitted-byte changes
 still invalidate the execution proof even if the checked closure is unchanged.
+
+### Inspecting function specifications
+
+`query SOURCE --kind contracts --id FUNCTION` exposes checked function
+preconditions and postconditions on declaration and checked-instance identities.
+Facts distinguish `fragment=checked`, `enforcement=runtime` and
+`truth=not-statically-proven`. Each ordered clause prints a linear graph:
+`argN` names an entry parameter, `result` the normal return value, and
+`nN` an earlier scalar node. Shared nodes are printed once. Existing bounded
+query chunks and authenticated snapshots apply.
+
+Source `inline-function` refuses a function with specification clauses because
+that refactor does not yet preserve entry snapshots and implicit boundary guards.
+The existing `same-signature` edit predicate retains its documented type-only
+scope; it is not a promise that specifications are unchanged.

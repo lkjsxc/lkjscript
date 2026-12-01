@@ -363,3 +363,23 @@ exact source lines separately from manifest/driver lines, independently checks
 generated output, compares fixed body edits and captures external memory,
 wall/CPU time, load and frontier counts. A retained successful compile is not
 substituted for a failed or unattempted rung.
+
+## Function specifications
+
+Function pre/post clauses survive declaration projection and checked interface
+headers. Imported signatures must match their exact predicate graph and clause
+order, independently of diagnostic coordinates. Authentication is followed by
+structural fragment checking, including for headers whose bodies are absent.
+Both omitted and changed imported predicates are rejected.
+
+A same-line body edit that retains the contracts and other exported facts can
+reuse the dependent unit. Changing a predicate invalidates that dependency.
+Non-host intrinsic summaries and source projection identity remain independent
+invalidation inputs; line movement may conservatively invalidate a unit too.
+Exact implementation/object keys retain current clause coordinates, and runtime
+guards always execute in the linked callee definition. Coordinate-free checked
+meaning retains predicates but ignores their positions.
+
+`tools/spec-contracts-test.sh COMPILER` covers both engines, forged encodings and
+authenticated imports, with unit reuse/invalidation and query controls in
+`tools/spec-contracts-units-test.sh`.

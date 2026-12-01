@@ -80,6 +80,12 @@ pub(super) fn project(
             if let Some(bound) = &program.functions[*index].authority {
                 named_sources.insert(program.sources[bound.file].clone(), 0usize);
             }
+            for clause in &program.functions[*index].requires {
+                named_sources.insert(program.sources[clause.file].clone(), 0usize);
+            }
+            for clause in &program.functions[*index].ensures {
+                named_sources.insert(program.sources[clause.file].clone(), 0usize);
+            }
         }
     }
     let mut source_names = Vec::new();
@@ -103,6 +109,14 @@ pub(super) fn project(
             function.file = *named_sources.get(&program.sources[function.file]).expect("selected source has an index");
             if let Some(bound) = &mut function.authority {
                 bound.file = *named_sources.get(&program.sources[bound.file]).expect("selected source has an index");
+            }
+            for index in 0usize..function.requires.len() {
+                let clause = &mut function.requires[index];
+                clause.file = *named_sources.get(&program.sources[clause.file]).expect("selected source has an index");
+            }
+            for index in 0usize..function.ensures.len() {
+                let clause = &mut function.ensures[index];
+                clause.file = *named_sources.get(&program.sources[clause.file]).expect("selected source has an index");
             }
         }
         projected_functions.push(function);

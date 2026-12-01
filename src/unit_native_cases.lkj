@@ -5,7 +5,7 @@ fn local(name: &str, ty: usize) -> ir::Local { ir::Local { name: name.to_string(
 fn function(name: &str, locals: Vec<ir::Local>, ops: Vec<ir::Op>) -> ir::Function {
     let mut body = Vec::new();
     for op in ops { body.push(ir::Instruction { file: None, line: 7usize, column: 3usize, op }); }
-    ir::Function { authority: None, file: 0usize, name: name.to_string(), params: 0usize, result: ir::I64,
+    ir::Function { requires: Vec::new(), ensures: Vec::new(), authority: None, file: 0usize, name: name.to_string(), params: 0usize, result: ir::I64,
         return_source: None, locals, body, test: false }
 }
 fn provider(value: i64, trapping: bool) -> CheckedUnit {

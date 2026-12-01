@@ -28,7 +28,7 @@ pub(super) fn signature(slot: &DynSlot, receiver: usize) -> Function {
     for parameter in &slot.params {
         locals.push(Local { name: String::new(), ty: *parameter, mutable: false });
     }
-    Function { authority: None, file: 0, name: slot.name.clone(), params: locals.len(), result: slot.result,
+    Function { requires: Vec::new(), ensures: Vec::new(), authority: None, file: 0, name: slot.name.clone(), params: locals.len(), result: slot.result,
         return_source: slot.return_source.clone(), locals, body: Vec::new(), test: false }
 }
 

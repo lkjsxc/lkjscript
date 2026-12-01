@@ -30,6 +30,38 @@ fn chunks(value: &str) -> Vec<String> {
     if result.is_empty() { result.push(String::new()); }
     result
 }
+// Keep shared DAG nodes as references: expanding them into nested source
+// expressions could make a linear checked contract produce exponential text.
+fn specification(clause: &ir::SpecClause) -> String {
+    let mut text = String::new();
+    for (index, node) in clause.nodes.iter().enumerate() {
+        let expression = match node {
+            ir::SpecOp::Bool(value) => format!("{value}"),
+            ir::SpecOp::Int(value) => format!("{value}"),
+            ir::SpecOp::Param(index) => format!("arg{index}"),
+            ir::SpecOp::Result => "result".to_string(),
+            ir::SpecOp::Not(value) => format!("!n{value}"),
+            ir::SpecOp::Binary { op, left, right } => format!("n{left} {} n{right}", op.as_str()),
+        };
+        text.push_str(&format!("n{index} = {expression}; "));
+    }
+    text.push_str(&format!("yield n{}", clause.nodes.len() - 1usize));
+    text
+}
+fn specification_facts(identity: &str, kind: &str, clauses: &[ir::SpecClause]) -> Vec<String> {
+    let mut result = Vec::new();
+    for (index, clause) in clauses.iter().enumerate() {
+        let text = specification(clause);
+        let parts = chunks(&text);
+        let total = parts.len();
+        for (part, text) in parts.iter().enumerate() {
+            result.push(fact(identity, "checked-ir", "contract",
+                &format!("kind={kind} clause={index:016x} nodes={} fragment=checked enforcement=runtime truth=not-statically-proven parameters=entry chunk={part:016x} chunks={total} text={} complete={}",
+                    clause.nodes.len(), semantic::quote(text), part + 1usize == total)));
+        }
+    }
+    result
+}
 fn source_signature(item: &semantic::Item) -> Vec<String> {
     let signature = std::str::trim_ascii(item.signature.as_str());
     let parts = chunks(signature);
@@ -297,6 +329,19 @@ pub fn build_emitted(catalog: &semantic::Catalog, checked: &ir::CheckedProgram, 
         let summary = fact(identity, "checked-ir", "authority", &crate::check::authority_fact(function, &effects[index]));
         result.add("authority", identity, summary.clone());
         if !source.is_empty() { result.add("authority", source, summary); }
+        let summary = fact(identity, "checked-ir", "contracts",
+            &format!("requires={} ensures={} fragment=checked enforcement=runtime truth=not-statically-proven parameters=entry",
+                function.requires.len(), function.ensures.len()));
+        result.add("contracts", identity, summary.clone());
+        if !source.is_empty() { result.add("contracts", source, summary); }
+        for clause in specification_facts(identity, "requires", &function.requires) {
+            result.add("contracts", identity, clause.clone());
+            if !source.is_empty() { result.add("contracts", source, clause); }
+        }
+        for clause in specification_facts(identity, "ensures", &function.ensures) {
+            result.add("contracts", identity, clause.clone());
+            if !source.is_empty() { result.add("contracts", source, clause); }
+        }
         for (callee, cleanup) in &relations[index].calls {
             let target = &catalog.instance_ids[*callee];
             let detail = format!("caller={} cleanup={}", semantic::quote(identity), cleanup);

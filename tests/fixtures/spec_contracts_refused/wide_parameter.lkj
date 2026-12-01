@@ -1,0 +1,3 @@
+#[requires(x == 0)]
+fn value(x: u64) -> u64 { x }
+fn main() -> i64 { 42 }

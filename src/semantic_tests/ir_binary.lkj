@@ -2,7 +2,7 @@
 use crate::{ir, ir_binary, ir_text};
 
 fn empty_function() -> ir::Function {
-    ir::Function { authority: None, file: 0, name: String::new(), params: 0, result: 0,
+    ir::Function { requires: Vec::new(), ensures: Vec::new(), authority: None, file: 0, name: String::new(), params: 0, result: 0,
         return_source: None, locals: Vec::new(), body: Vec::new(), test: false }
 }
 fn instruction(op: ir::Op, index: usize) -> ir::Instruction {
@@ -109,7 +109,7 @@ fn rich() -> ir::Program {
         Some(ir::ReturnSource::Leaves(Vec::new())), Some(ir::ReturnSource::Leaves(leaves)),
     ] {
         let index = functions.len();
-        functions.push(ir::Function { authority: None,
+        functions.push(ir::Function { requires: Vec::new(), ensures: Vec::new(), authority: None,
             file: 18446744073709551615usize, name: format!("f{index}"), params: 1, result: 3,
             return_source: contract, test: index % 2 == 0,
             locals: vec![
@@ -168,7 +168,7 @@ fn malformed_data_and_canonical_encoding() {
         vec![255u8, 255, 255, 255, 255, 255, 255, 255, 255, 129, 0],
         vec![255u8, 255, 255, 255, 255, 255, 255, 255, 255, 1],
     ] {
-        let mut hostile = b"LKJIRB05"[..].to_vec(); hostile.extend_from_slice(&tail);
+        let mut hostile = b"LKJIRB06"[..].to_vec(); hostile.extend_from_slice(&tail);
         assert!(ir_binary::read(&hostile).is_none());
     }
     let function = empty_function();

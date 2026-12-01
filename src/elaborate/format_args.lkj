@@ -36,7 +36,7 @@ impl Compiler<'_> {
         if let Some(function) = self.formats.helpers.get(&key) { return Ok(*function); }
         let ir::TypeKind::Function { params, result, .. } = self.types[signature].kind.clone() else { unreachable!() };
         let environment = self.reference(environment, false);
-        let function = ir::Function { authority: None,
+        let function = ir::Function { requires: Vec::new(), ensures: Vec::new(), authority: None,
             file: span.file, name: format!("$format:{}:{}:{}", span.file, site, self.formats.helpers.len()),
             params: 2, result, return_source: None, test: false,
             locals: vec![ir::Local { name: "$environment".to_string(), ty: environment, mutable: false },

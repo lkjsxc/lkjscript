@@ -922,8 +922,39 @@ pub fn same_authority(left: &Option<AuthorityCeiling>, right: &Option<AuthorityC
         _ => false,
     }
 }
+/// A finite scalar specification graph. Every operand must precede its user.
+/// Admission independently restricts BinaryOp to total comparisons and booleans.
+#[derive(Clone, PartialEq)]
+pub enum SpecOp {
+    Bool(bool),
+    Int(i64),
+    Param(usize),
+    Result,
+    Not(usize),
+    Binary { op: BinaryOp, left: usize, right: usize },
+}
+#[derive(Clone, PartialEq)]
+pub struct SpecClause {
+    pub nodes: Vec<SpecOp>,
+    pub file: usize,
+    pub line: usize,
+    pub column: usize,
+}
+impl SpecClause {
+    pub fn erase_location(&mut self) { self.file = 0; self.line = 0; self.column = 0; }
+}
+/// Diagnostic coordinates do not change a declaration's predicate.
+pub fn same_spec_clauses(left: &[SpecClause], right: &[SpecClause]) -> bool {
+    if left.len() != right.len() { return false; }
+    for at in 0..left.len() {
+        if left[at].nodes != right[at].nodes { return false; }
+    }
+    true
+}
 #[derive(Clone, PartialEq)]
 pub struct Function {
+    pub requires: Vec<SpecClause>,
+    pub ensures: Vec<SpecClause>,
     pub authority: Option<AuthorityCeiling>,
     pub file: usize,
     pub name: String,

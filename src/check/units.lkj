@@ -174,6 +174,8 @@ fn same_signature(
     if imported.name != candidate.name || imported.params != candidate.params
         || imported.test != candidate.test || imported.return_source != candidate.return_source
         || !ir::same_authority(&imported.authority, &candidate.authority)
+        || !ir::same_spec_clauses(&imported.requires, &candidate.requires)
+        || !ir::same_spec_clauses(&imported.ensures, &candidate.ensures)
         || mapped(types, imported.result)? != candidate.result
         || candidate.locals.len() != candidate.params || !candidate.body.is_empty() {
         return Ok(false);
@@ -207,6 +209,7 @@ fn header(program: &ir::Program) -> ir::Program {
         let mut parameters = Vec::new();
         for parameter in &function.locals[..function.params] { parameters.push(parameter.clone()); }
         functions.push(ir::Function { authority: function.authority.clone(),
+            requires: function.requires.clone(), ensures: function.ensures.clone(),
             file: function.file, name: function.name.clone(), params: function.params,
             result: function.result, return_source: function.return_source.clone(),
             locals: parameters, body: Vec::new(), test: function.test,
@@ -292,7 +295,7 @@ fn check_unit_inner(
         }
         for (source, target) in &import.functions {
             if !same_signature(&interface.program.functions[*source], &program.functions[*target], &types)? {
-                return Err(problem("imported signature, returned-view contract or empty body differs"));
+                return Err(problem("imported signature, function contract, returned-view contract or empty body differs"));
             }
             let binding = interface.binding(*source);
             if imported[*target] {
