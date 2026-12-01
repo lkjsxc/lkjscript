@@ -769,6 +769,11 @@ inputs use the same separate source/library selectors as `compare`; absolute
 `.lkjir` inputs are accepted as well and are independently rechecked. Neither
 source-catalog associations nor a supplied assertion of validity can supply a
 certificate. No source is published.
+For compiler review, `tools/review-commit.sh PARENT [COMPILER [ROW_LIMIT]]`
+compares committed HEAD against the selected Git revision using complete
+tracked compiler and library trees, not the working tree. The same compiler
+checks both revisions. The human output defaults to 27 change rows; a
+nonzero exit refuses the review if either input cannot be checked.
 
 The `checked-ir` rows use the existing compare body/type/layout/witness
 projection. Function labels come from admitted IR, not the source catalog;
