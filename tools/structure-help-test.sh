@@ -16,6 +16,9 @@ done
 grep -Fxq 'put the complete JSON in request and omit --request from argv.' "$fixture/edit-help"
 grep -Fq 'contracts-unchanged preserves the checked requires and ensures graphs' "$fixture/edit-help"
 "$compiler" --help > "$fixture/global-help"
+for file in global-help query-help edit-help; do
+    grep -Fq 'query --kind neighborhood --id math::increment' "$fixture/$file"
+done
 grep -q 'query --help' "$fixture/global-help"
 grep -q 'edit --help' "$fixture/global-help"
 grep -q 'compare --help' "$fixture/global-help"
@@ -66,6 +69,6 @@ grep -q 'E_QUERY_KIND' "$fixture/error"
 grep -q 'lkjscript query --help' "$fixture/error"
 if "$compiler" query "${common[@]}" --kind text --id missing > "$fixture/out" 2> "$fixture/error"; then exit 1; fi
 grep -q 'E_QUERY_ID' "$fixture/error"
-grep -q 'lkjscript query --help' "$fixture/error"
+grep -Fq 'then --kind neighborhood --id math::increment' "$fixture/error"
 test ! -s "$fixture/out"
 printf 'ok structural help: printed JSON edits a program; native/interpreter agree; refusals point to help\n'

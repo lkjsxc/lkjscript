@@ -151,7 +151,7 @@ pub fn run<Q: store::QueryAccess>(store: &mut Q, selector: &str, options: &Optio
         }
     }
     if choices.len() > 1usize {
-        return Err(format!("{} E_QUERY_AMBIGUOUS select one canonical identity: {}", semantic::quote(&options.identity), detail));
+        return Err(format!("{} E_QUERY_AMBIGUOUS select one canonical identity: {}; inspect its definition/dependencies with --kind neighborhood --id math::increment (use the selected identity)", semantic::quote(&options.identity), detail));
     }
     let requested = options.identity.clone();
     let mut selected = options.clone();
@@ -159,7 +159,7 @@ pub fn run<Q: store::QueryAccess>(store: &mut Q, selector: &str, options: &Optio
     else if !file_outline {
         if let Some(page) = reader.page(&mut *store, "@namespace-slot", &options.identity, 0usize)? {
             let owner = page.lines.first().map_or("", |line| line.as_str());
-            return Err(format!("{} E_QUERY_ID constructor slot belongs to {}", semantic::quote(&options.identity), semantic::quote(owner)));
+            return Err(format!("{} E_QUERY_ID constructor slot belongs to {}; inspect the owner with --kind neighborhood --id {}", semantic::quote(&options.identity), semantic::quote(owner), semantic::quote(owner)));
         }
     }
     let options = &selected;
@@ -177,6 +177,14 @@ pub fn run<Q: store::QueryAccess>(store: &mut Q, selector: &str, options: &Optio
             snapshot.producer, snapshot.identity, snapshot.source, snapshot.checked_ir, options.kind, options.depth,
             if options.snapshot.is_some() { "explicit" } else { "stored-pointer" }));
     if requested != options.identity { output.push_str(&format!(" selected={}", semantic::quote(&options.identity))); }
+    // This is reader guidance in the bounded protocol header, not a source
+    // or checked fact. The authenticated traversal and cursors are unchanged.
+    if matches!(options.kind.as_str(), "file-outline" | "outline") {
+        output.push_str(" next-query=\"For a returned declaration's definition and direct dependencies/users: query --kind neighborhood --id math::increment (use its returned ID)\"");
+    } else if matches!(options.kind.as_str(), "item" | "text" | "slice" | "signature" | "meta") {
+        let hint = format!("Definition and direct dependencies/users: query --kind neighborhood --id {}", semantic::quote(&options.identity));
+        output.push_str(&format!(" next-query={}", semantic::quote(&hint)));
+    }
     output.push('\n');
     let mut emitted = 0usize; let mut steps = 0usize;
     let budget = options.limit.checked_mul(8usize).unwrap_or(!0usize - 32usize).checked_add(32usize).unwrap_or(!0usize);
@@ -202,7 +210,7 @@ pub fn run<Q: store::QueryAccess>(store: &mut Q, selector: &str, options: &Optio
                 }
                 if hidden { continue; }
                 if current.kind == "file-outline" {
-                    return Err(format!("E_QUERY_ID no file outline for {} in this snapshot; use a source path and an index that records file outlines; see lkjscript query --help", semantic::quote(&current.identity)));
+                    return Err(format!("E_QUERY_ID no file outline for {} in this snapshot; use an indexed source path; for definition/dependencies: --kind neighborhood --id math::increment (use a declaration ID)", semantic::quote(&current.identity)));
                 }
                 if neighbor {
                     semantic_store::Page { lines: vec![semantic_facts::fact(&current.identity, "protocol", "unavailable",
@@ -210,10 +218,10 @@ pub fn run<Q: store::QueryAccess>(store: &mut Q, selector: &str, options: &Optio
                 } else {
                     if reader.page(&mut *store, "meta", &current.identity, 0usize)?.is_none() {
                         if current.identity.ends_with(".lkj") {
-                            return Err(format!("E_QUERY_ID no {} fact for {}; use --kind file-outline --id PATH to find declarations in a source file; see lkjscript query --help",
+                            return Err(format!("E_QUERY_ID no {} fact for {}; use --kind neighborhood --id src/math.lkj (use your path) for definitions/dependencies, or file-outline for IDs",
                                 current.kind, semantic::quote(&current.identity)));
                         }
-                        return Err(format!("E_QUERY_ID no {} fact for {}; use --kind outline --id crate and copy a returned identity; see lkjscript query --help", current.kind, semantic::quote(&current.identity)));
+                        return Err(format!("E_QUERY_ID no {} fact for {}; use --kind outline --id crate to select an ID, then --kind neighborhood --id math::increment (use that ID) for definition/dependencies", current.kind, semantic::quote(&current.identity)));
                     }
                     semantic_store::Page { lines: vec![semantic_facts::fact(&current.identity, "protocol", "empty-indexed-result",
                         &format!("kind={} claim=recorded-facts-only", current.kind))], next: None }

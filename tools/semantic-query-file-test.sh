@@ -42,6 +42,17 @@ grep -Fq $'"value@renamed::increment"\tlevel=source-claim\tfact=signature' "$fix
 grep -Fq $'"value@renamed::double"\tlevel=source-claim\tfact=signature' "$fixture/math"
 grep -Fq $'"type@renamed::inline"\tlevel=source-claim\tfact=signature' "$fixture/math"
 if grep -Eq '::param:|::inline::hidden' "$fixture/math"; then exit 1; fi
+grep -Fq "query --kind neighborhood --id math::increment" "$fixture/math"
+query --kind outline --id renamed > "$fixture/module"
+grep -Fq "query --kind neighborhood --id math::increment" "$fixture/module"
+for kind in text item slice; do
+    query --kind "$kind" --id renamed::increment > "$fixture/navigation"
+    grep -Fq 'next-query=' "$fixture/navigation"
+    grep -Fq 'query --kind neighborhood --id ' "$fixture/navigation"
+    grep -Fq 'value@renamed::increment' "$fixture/navigation"
+done
+refuse query --kind item --id renamed::missing
+grep -Fq 'then --kind neighborhood --id math::increment' "$fixture/refused.err"
 outline "$source/renamed/mod.lkj" > "$fixture/absolute"
 cmp "$fixture/math" "$fixture/absolute"
 "$compiler" query "${common[@]}" --kind file-outline --id renamed/mod.lkj > "$fixture/latest"
@@ -52,7 +63,7 @@ grep -Fq 'cursor=none facts=0' "$fixture/empty"
 refuse outline unselected.lkj
 grep -Fq 'E_QUERY_ID no file outline' "$fixture/refused.err"
 refuse query --kind item --id renamed/mod.lkj
-grep -Fq 'use --kind file-outline --id PATH' "$fixture/refused.err"
+grep -Fq 'use --kind neighborhood --id src/math.lkj' "$fixture/refused.err"
 refuse outline renamed/mod.lkj --bytes 64
 grep -Fq 'E_QUERY_BOUND' "$fixture/refused.err"
 
