@@ -28,7 +28,7 @@ fail() { printf 'spec-contracts-units: %s\n' "$*" >&2; exit 1; }
 values=0 traps=0
 
 umask 077
-mkdir "$work/source" "$work/store" "$work/old" "$work/new"
+mkdir "$work/source" "$work/unit-store" "$work/source-store" "$work/old" "$work/new"
 head -c 32 /dev/urandom > "$work/key"
 cat > "$work/source/units.lkj" <<'SOURCE'
 const UNITS: &[&str] = &["provider=provider.lkj", "app=app.lkj"];
@@ -52,11 +52,14 @@ mod provider;
 mod app;
 pub fn main(out: Stdout) { app::main(out); }
 SOURCE
-common=(--source-dir "$work/source" --library-dir "$library" --store "$work/store" --store-key "$work/key")
+common=(--source-dir "$work/source" --library-dir "$library" --store-key "$work/key")
+# Whole-source snapshots can evict the unit records needed for reuse and tampering.
+unit_options=("${common[@]}" --store "$work/unit-store")
+source_options=("${common[@]}" --store "$work/source-store")
 
 unit_build() {
     local phase=$1
-    "$compiler" build-units units.lkj "${common[@]}" --grant out -o "$work/$phase" \
+    "$compiler" build-units units.lkj "${unit_options[@]}" --grant out -o "$work/$phase" \
         > "$work/$phase.stats" 2> "$work/error" || fail "$phase unit build"
 }
 image_value() {
@@ -68,19 +71,19 @@ image_value() {
 source_values() {
     local phase=$1 expected=$2
     for engine in native interpreter; do
-        "$compiler" run whole.lkj "${common[@]}" --grant out --engine "$engine" \
+        "$compiler" run whole.lkj "${source_options[@]}" --grant out --engine "$engine" \
             > "$work/output" 2> "$work/error" || fail "$phase/$engine execution"
         [[ $(< "$work/output") == "$expected" && ! -s $work/error ]] || fail "$phase/$engine value"
         values=$((values + 1))
     done
 }
 index_source() {
-    "$compiler" build whole.lkj "${common[@]}" --grant out --index -o "$work/whole" \
+    "$compiler" build whole.lkj "${source_options[@]}" --grant out --index -o "$work/whole" \
         > "$work/output" 2> "$work/error" || fail 'whole-source index build'
 }
 query_contracts() {
     local identity=$1
-    "$compiler" query whole.lkj "${common[@]}" --kind contracts --id "$identity" \
+    "$compiler" query whole.lkj "${source_options[@]}" --kind contracts --id "$identity" \
         > "$work/query" 2> "$work/error" || fail "$identity contract query"
     grep -Fq 'fragment=checked enforcement=runtime truth=not-statically-proven parameters=entry' "$work/query" \
         || fail 'query confused fragment checking with static truth'
@@ -112,7 +115,7 @@ cmp -s "$work/contracts.before" "$work/contracts.instance" || fail 'source and c
 # declaration, contract, source projection and exported computation fact.
 # A postcondition reads entry x even after the parameter has been assigned.
 sed -i 's/x + 1i64/x + 2i64/' "$work/source/provider.lkj"
-"$compiler" check-units units.lkj "${common[@]}" --stats \
+"$compiler" check-units units.lkj "${unit_options[@]}" --stats \
     > "$work/body-check.stats" 2> "$work/error" || fail 'body-only unit check'
 grep -Fq 'checked=1 reused=1' "$work/body-check.stats" || fail 'body edit invalidated caller'
 unit_build body
@@ -149,7 +152,7 @@ assert_trap() {
     traps=$((traps + 1))
     for engine in native interpreter; do
         status=0
-        "$compiler" run whole.lkj "${common[@]}" --grant out --engine "$engine" \
+        "$compiler" run whole.lkj "${source_options[@]}" --grant out --engine "$engine" \
             > "$work/output" 2> "$work/error" || status=$?
         [[ $status == 1 && ! -s $work/output ]] || fail "$phase/$engine trap status"
         grep -Fxq "$work/source/provider.lkj:$line: $code $message" "$work/error" \
@@ -214,7 +217,7 @@ pub fn main(mut out: Stdout) {
 }
 SOURCE
 length_query() {
-    "$compiler" query whole.lkj "${common[@]}" --kind contracts --id "$1" \
+    "$compiler" query whole.lkj "${source_options[@]}" --kind contracts --id "$1" \
         > "$work/query" 2> "$work/error" || fail 'length contract query'
     grep -Fq 'fragment=checked enforcement=runtime truth=not-statically-proven parameters=entry' "$work/query" \
         || fail 'length query lost enforcement labels'
@@ -348,8 +351,12 @@ length_query provider::prefix
 [[ $(grep -c '= 3usize;' "$work/query") == 3 ]] || fail 'generic query reused old predicate'
 
 # A corrupted authenticated projection must be a miss, including for templates.
+unit_build generic-before-corruption
+grep -Fq 'checked=0 reused=2 emitted=0' "$work/generic-before-corruption.stats" \
+    || fail 'generic projections were already cold before corruption'
+cmp -s "$work/generic-bound" "$work/generic-before-corruption" || fail 'warm generic image differs'
 source tools/fixture-bytes.sh
-projections=("$work/store"/unit-source-*)
+projections=("$work/unit-store"/unit-source-*)
 [[ -f ${projections[0]} ]] || fail 'missing retained generic projections'
 for projection in "${projections[@]}"; do fixture_flip_last_byte "$projection"; done
 unit_build generic-recovered
@@ -361,7 +368,8 @@ cmp -s "$work/generic-bound" "$work/generic-recovered" || fail 'recovered generi
 # the linked executable and before admitting any incompatible predicate node.
 cp "$work/source/app.lkj" "$work/generic-app.saved"
 sed -i 's/identity::<i64>(42i64)/identity::<u8>(42u8)/' "$work/source/app.lkj"
-if "$compiler" build-units units.lkj "${common[@]}" --grant out -o "$work/generic-recovered"         > "$work/refused.stats" 2> "$work/error"; then
+if "$compiler" build-units units.lkj "${unit_options[@]}" --grant out -o "$work/generic-recovered" \
+        > "$work/refused.stats" 2> "$work/error"; then
     fail 'incompatible imported generic instance admitted'
 fi
 grep -Fq 'E_CONTRACT' "$work/error" || fail 'generic instance refusal code'
@@ -427,7 +435,7 @@ grep -Fq 'T=(),U=i64>' "$work/query" || fail 'combined impl and method substitut
 grep -Fq '= arg1;' "$work/query" || fail 'method scalar observation missing'
 cp "$work/source/app.lkj" "$work/method-app.saved"
 sed -i 's/identity::<i64>(42i64)/identity::<u8>(42u8)/' "$work/source/app.lkj"
-if "$compiler" build-units units.lkj "${common[@]}" --grant out -o "$work/method-warm" \
+if "$compiler" build-units units.lkj "${unit_options[@]}" --grant out -o "$work/method-warm" \
         > "$work/refused.stats" 2> "$work/error"; then
     fail 'incompatible imported method instance admitted'
 fi
@@ -497,7 +505,7 @@ length_query "$trait_id"
 [[ $(grep -c '= 3usize;' "$work/query") == 3 ]] || fail 'trait query reused stale predicate'
 cp "$work/source/provider.lkj" "$work/trait-provider.saved"
 sed -i '/^    fn count_typed(\&self, values/i\    #[requires(count < values.len())]' "$work/source/provider.lkj"
-if "$compiler" build-units units.lkj "${common[@]}" --grant out -o "$work/trait-warm" \
+if "$compiler" build-units units.lkj "${unit_options[@]}" --grant out -o "$work/trait-warm" \
         > "$work/refused.stats" 2> "$work/error"; then
     fail 'stronger imported generic trait precondition admitted'
 fi
