@@ -209,7 +209,7 @@ pub fn __lkjscript_compare(left: &str, right: &str) -> i32 {
 }
 
 use crate::Result;
-use crate::iter::{IntoIterator, Iterator};
+use crate::iter::{DoubleEndedIterator, IntoIterator, Iterator};
 
 /// Text iteration keeps a view of the input and an ordinary byte cursor.
 pub struct Bytes<'a> {
@@ -377,6 +377,65 @@ impl<'a, P: Pattern> IntoIterator for Split<'a, P> {
     type IntoIter = Self;
     fn into_iter(self) -> Self {
         self
+    }
+}
+
+/// A borrowing iterator over nonempty words separated by ASCII whitespace.
+#[derive(Clone)]
+pub struct SplitAsciiWhitespace<'a> {
+    value: &'a str,
+    start: usize,
+    end: usize,
+}
+impl<'a> Iterator for SplitAsciiWhitespace<'a> {
+    type Item = &'a str;
+    fn next(&mut self) -> Option<&'a str> {
+        let value = self.value;
+        let bytes = value.as_bytes();
+        let mut start = self.start;
+        let end = self.end;
+        while start < end && bytes[start].is_ascii_whitespace() {
+            start += 1;
+        }
+        let mut stop = start;
+        while stop < end && !bytes[stop].is_ascii_whitespace() {
+            stop += 1;
+        }
+        self.start = stop;
+        // An ASCII separator is always a UTF-8 character boundary.
+        if start == stop { Option::None }
+        else { Option::Some(&value[start..stop]) }
+    }
+}
+impl<'a> DoubleEndedIterator for SplitAsciiWhitespace<'a> {
+    fn next_back(&mut self) -> Option<&'a str> {
+        let value = self.value;
+        let bytes = value.as_bytes();
+        let start = self.start;
+        let mut end = self.end;
+        while end > start && bytes[end - 1].is_ascii_whitespace() {
+            end -= 1;
+        }
+        let mut first = end;
+        while first > start && !bytes[first - 1].is_ascii_whitespace() {
+            first -= 1;
+        }
+        self.end = first;
+        if first == end { Option::None }
+        else { Option::Some(&value[first..end]) }
+    }
+}
+impl<'a> IntoIterator for SplitAsciiWhitespace<'a> {
+    type IntoIter = Self;
+    fn into_iter(self) -> Self { self }
+}
+
+pub trait SplitAsciiWhitespaceSource {
+    fn split_ascii_whitespace<'a>(&'a self) -> SplitAsciiWhitespace<'a>;
+}
+impl SplitAsciiWhitespaceSource for str {
+    fn split_ascii_whitespace<'a>(&'a self) -> SplitAsciiWhitespace<'a> {
+        SplitAsciiWhitespace { value: self, start: 0, end: self.len() }
     }
 }
 

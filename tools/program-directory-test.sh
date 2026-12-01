@@ -58,7 +58,14 @@ reject source-suffix E_SOURCE_EXTENSION check "$program/renamed.rs"
 rm "$program/renamed.rs"
 mv "$program/helper.lkj" "$program/helper.rs"
 reject module-suffix E_MODULE_MISSING check "$program/main.lkj"
+reject directory-module-suffix E_MODULE_MISSING check "$program"
 mv "$program/helper.rs" "$program/helper.lkj"
+"$compiler" check "$program" > "$work/check"
+test ! -s "$work/check" || fail 'directory check printed output'
+"$compiler" ir "$program" -o "$work/directory.lkjir"
+"$compiler" check "$work/directory.lkjir"
+"$compiler" ir main.lkj --source-dir "$program" -o "$work/source.lkjir"
+cmp "$work/source.lkjir" "$work/directory.lkjir"
 "$compiler" build "$program" -o "$work/image"
 (cd /; "$work/image") > "$work/output"
 cmp "$program/data/number" "$work/output"
@@ -107,7 +114,7 @@ sed 's/root=data/root=env:/' "$work/manifest" > "$program/program.lkj"
 reject empty-environment 'directory environment grant needs one nonempty variable name' build "$program"
 cp "$work/manifest" "$program/program.lkj"
 
-for command in build test authority; do
+for command in check ir build test authority; do
     sed 's/"out", "root=data"/"out"/' "$work/manifest" > "$program/program.lkj"
     reject "missing-$command" 'missing --grant root' "$command" "$program"
     grep -Fq "$program/program.lkj" "$work/errors" || fail 'missing grant omitted manifest'
@@ -118,6 +125,12 @@ for command in build test authority; do
     grep -Fq 'main.lkj::main(out, root)' "$work/errors" || fail 'unused grant omitted entry signature'
 done
 cp "$work/manifest" "$program/program.lkj"
+sed 's/ENTRY: \&str = "main"/ENTRY: \&str = "absent"/' "$work/manifest" > "$program/program.lkj"
+reject unknown-entry 'E_ENTRY unknown function absent' check "$program"
+cp "$work/manifest" "$program/program.lkj"
+reject check-override-grant 'E_USAGE --grant requires' check "$program" --grant out
+reject ir-override-entry E_PROGRAM ir "$program" --entry main
+reject check-override-root E_PROGRAM check "$program" --source-dir "$program"
 reject override-grant E_PROGRAM build "$program" --grant out
 reject override-entry E_PROGRAM authority "$program" --entry main
 reject override-root E_PROGRAM test "$program" --source-dir "$program"
@@ -126,7 +139,8 @@ cp "$work/bad-case" "$program/cases.lkj"
 reject case-failure E_TEST test "$program" --jobs 1
 
 sed 's/SOURCE: \&str = "main.lkj"/SOURCE: \&str = "..\/main.lkj"/' "$work/manifest" > "$program/program.lkj"
-reject source-escape E_PROGRAM build "$program"
+reject build-source-escape E_PROGRAM build "$program"
+reject source-escape E_PROGRAM check "$program"
 sed 's/\&\["cases.lkj"\]/\&["..\/cases.lkj"]/' "$work/manifest" > "$program/program.lkj"
 reject case-escape E_PROGRAM test "$program"
 sed '/const CASES/d' "$work/manifest" > "$program/program.lkj"
@@ -164,4 +178,4 @@ for adopted in examples/site examples/journal examples/desk; do
         "$adopted_load_before" "$adopted_load_built" "$(cat /proc/loadavg)"
 done
 bash tools/programs-unit-cases.sh "$compiler" src/programs_directory_cases.lkj
-printf 'ok program directories (module discovery, cases, authority, exact grants, invocation environment, literal source, isolated cache identity)\n'
+printf 'ok program directories (checking, IR export, module discovery, cases, authority, exact grants, invocation environment, literal source, isolated cache identity)\n'

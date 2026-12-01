@@ -126,6 +126,28 @@ impl<T> VecMutate<T> for Vec<T> {
     }
 }
 
+/// Transfer an element to the caller while preserving the order of the survivors.
+pub trait VecRemove<T> {
+    fn remove(&mut self, index: usize) -> T;
+}
+impl<T> VecRemove<T> for Vec<T> {
+    fn remove(&mut self, index: usize) -> T {
+        let len = self.len();
+        if index >= len {
+            panic!("removal index should be < len");
+        }
+        // Carry the last element left through the tail, moving each replaced
+        // element into the next slot or out to the caller.
+        let mut value = self.pop().unwrap();
+        let mut position = len - 1;
+        while position > index {
+            position -= 1;
+            value = std::mem::replace(&mut self[position], value);
+        }
+        value
+    }
+}
+
 /// Stable merge sorting requires only checked indexing and owned Option slots.
 /// Each pass is linear; the number of passes grows logarithmically with length.
 pub trait VecSort<T: Ord> {

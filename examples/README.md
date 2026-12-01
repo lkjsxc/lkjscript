@@ -20,6 +20,7 @@ and reject stale edits after a deletion. A layout pass wraps paragraphs and
 maps each surviving node to its line range.
 
 ```sh
+target/lkjscript check examples/document_tree
 target/lkjscript run examples/document_tree
 target/lkjscript run examples/document_tree --engine interpreter
 ```

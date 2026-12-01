@@ -48,19 +48,7 @@ impl Component for Paragraph {
         let columns = if page.width > indent { page.width - indent } else { 0usize };
         let mut line = String::new();
         let mut used = 0usize;
-        let bytes = self.text.as_bytes();
-        let mut end = 0usize;
-        while end < bytes.len() {
-            if bytes[end].is_ascii_whitespace() {
-                end += 1usize;
-                continue;
-            }
-            let start = end;
-            while end < bytes.len() && !bytes[end].is_ascii_whitespace() {
-                end += 1usize;
-            }
-            // ASCII separators only occur at UTF-8 character boundaries.
-            let word = std::str::from_utf8(&bytes[start..end]).unwrap();
+        for word in self.text.as_str().split_ascii_whitespace() {
             let length = word.chars().count();
             if used != 0usize && used + 1usize + length > columns {
                 page.line(depth, "", line.as_str());
@@ -184,11 +172,7 @@ impl Document {
         while children[index] != id {
             index += 1usize;
         }
-        while index + 1usize < children.len() {
-            children[index] = children[index + 1usize];
-            index += 1usize;
-        }
-        children.pop();
+        children.remove(index);
     }
 
     fn move_to_end(&mut self, id: NodeId, destination: NodeId) -> bool {

@@ -90,15 +90,17 @@ const GRANTS: &[&str] = &["out", "clock", "listen=127.0.0.1:8080"];
 const CASES: &[&str] = &["cases"];
 ```
 
-`build path/to/program`, `test path/to/program`, and `authority path/to/program`
-use the same entry and grant values. `run` accepts the directory too. Ordinary
-module discovery follows `SOURCE`; source and case paths remain beneath the
-directory. Directory grant values are relative to that directory unless absolute or the existing env:NAME invocation selector.
+Pass the directory to `check`, `ir`, `build`, `run`, `test`, or `authority` to
+use the reviewed source, entry and grants. Ordinary module discovery follows
+`SOURCE`. Source and case paths remain beneath the directory. Directory grant
+values are relative to that directory unless absolute or selected by `env:NAME`.
 The entry signature alone determines authority: missing and unrequested grants
 are errors naming both `program.lkj` and the entry's parameters. Command-line
 entry, grant and source-root overrides reject instead of bypassing the review.
-Testing first validates that invocation, then runs the listed case files or
-collections. No manifest expression is executed. The default build output is
+Checking validates the entry and grants and is silent on success. IR export
+validates the same invocation before writing the checked source IR. Testing
+validates the invocation, then runs the listed case files or collections.
+No manifest expression is executed. The default build output is
 `path/to/program/program.elf`; `-o` can select another artifact path.
 
 ## Reuse across builds

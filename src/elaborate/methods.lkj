@@ -15,6 +15,10 @@ pub(super) fn library_fallback(source: &a::Program, implementation: usize, name:
         "$std::integer::ScalarOrder"
     } else if name == "join" && owner.module == "$std::slice" {
         "$std::slice::Join"
+    } else if name == "remove" && owner.module == "$std::sequence" {
+        "$std::sequence::VecRemove"
+    } else if name == "split_ascii_whitespace" && owner.module == "$std::str" {
+        "$std::str::SplitAsciiWhitespaceSource"
     } else {
         return false;
     };

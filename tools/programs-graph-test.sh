@@ -42,7 +42,7 @@ trap 'exit 143' HUP TERM
 before=$(cat /proc/loadavg)
 started=$(date +%s%N)
 document=examples/document_tree
-"$compiler" check "$document/main.lkj" --library-dir library --no-store
+"$compiler" check "$document" --library-dir library --no-store
 "$compiler" build "$document" --library-dir library --no-store -o "$work/document" 2>"$work/build.err"
 "$compiler" test "$document" --library-dir library --no-store --jobs 1
 "$compiler" authority "$document" --library-dir library --no-store >"$work/authority"

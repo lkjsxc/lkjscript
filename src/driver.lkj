@@ -1872,7 +1872,7 @@ fn program_options(options: &Options, plan: crate::program_directory::Plan) -> R
 }
 
 fn execute(world: &mut World, options: &Options, stats: &mut Stats, memo: &mut Memo) -> Result<u8, String> {
-    if options.program.is_none() && matches!(options.command.as_str(), "build" | "run" | "test" | "authority") {
+    if options.program.is_none() && matches!(options.command.as_str(), "check" | "ir" | "build" | "run" | "test" | "authority") {
         if let Some(plan) = crate::program_directory::load(world, &options.path, options.configuration)? {
             let configured = program_options(options, plan.clone())?;
             if options.command != "test" {
@@ -2008,6 +2008,11 @@ fn execute_source(world: &mut World, options: &Options, stats: &mut Stats, memo:
         }
     }
     let checked = compile(world, options, stats, memo)?;
+    if options.program.is_some() && matches!(options.command.as_str(), "check" | "ir") {
+        let program = checked.original().program();
+        let selected = checked_entry(program, &options.entry)?;
+        prepare_grants(program, selected, options)?;
+    }
     if options.command == "check" || options.command == "check-library" {
         return Ok(0);
     }
