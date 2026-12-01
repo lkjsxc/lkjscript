@@ -381,7 +381,7 @@ fn length_truthful_controls() {
         assert!(ir_text::read(&text.replace("usize:3", &format!("usize:{literal}"))).is_err());
     }
     let mut binary = ir_binary::write(&base);
-    assert!(binary.starts_with(b"LKJIRB09"));
+    assert!(binary.starts_with(b"LKJIRB10"));
     binary[7] = b'6'; assert!(ir_binary::read(&binary).is_none());
     let mut binary = ir_binary::write_function(&base.functions[0]);
     assert!(binary.starts_with(b"LKJIRF04"));
@@ -638,6 +638,126 @@ fn dyn_interface_identity() {
     assert!(exported.identity() != changed.interface().identity());
 }
 
+// Arithmetic is an exact signed two-limb delta; the producer, checker and raw
+// interpreter must agree after direct, text and binary round trips.
+fn arithmetic_original() -> ir::Program {
+    let mut program = original();
+    for index in 0usize..program.functions.len() {
+        program.functions[index].result = ir::U64;
+        for local in 0usize..program.functions[index].locals.len() {
+            program.functions[index].locals[local].ty = ir::U64;
+        }
+    }
+    program.functions[0].body = vec![
+        instruction(Op::Drop { place: Place::local(0) }),
+        instruction(Op::Int { dst: 1, value: 42 }),
+        instruction(Op::Return { src: 1 })];
+    program.functions[1].body[0].op = Op::Int { dst: 0, value: -1 };
+    program.functions[0].requires = vec![
+        clause(vec![SpecOp::Param(0), SpecOp::Usize(1),
+            SpecOp::Binary { op: BinaryOp::Add, left: 0, right: 1 },
+            SpecOp::Usize(18446744073709551615u64),
+            SpecOp::Binary { op: BinaryOp::Gt, left: 2, right: 3 }], 7),
+        clause(vec![SpecOp::Usize(0), SpecOp::Param(0),
+            SpecOp::Binary { op: BinaryOp::Sub, left: 0, right: 1 },
+            SpecOp::Usize(0), SpecOp::Binary { op: BinaryOp::Lt, left: 2, right: 3 }], 8),
+        clause(vec![SpecOp::Param(0), SpecOp::Usize(1),
+            SpecOp::Binary { op: BinaryOp::Add, left: 0, right: 1 },
+            SpecOp::Usize(1), SpecOp::Param(0),
+            SpecOp::Binary { op: BinaryOp::Add, left: 3, right: 4 },
+            SpecOp::Binary { op: BinaryOp::Eq, left: 2, right: 5 }], 9)];
+    program.functions[0].ensures = vec![
+        clause(vec![SpecOp::Result, SpecOp::Usize(42),
+            SpecOp::Binary { op: BinaryOp::Eq, left: 0, right: 1 }], 11),
+        clause(vec![SpecOp::Usize(0), SpecOp::Param(0),
+            SpecOp::Binary { op: BinaryOp::Sub, left: 0, right: 1 },
+            SpecOp::Usize(18446744073709551615u64),
+            SpecOp::Binary { op: BinaryOp::Ne, left: 2, right: 3 }], 12)];
+    program
+}
+fn arithmetic_controls() {
+    let base = arithmetic_original();
+    for route in 0usize..3usize {
+        let program = decoded(&base, route);
+        assert!(program == base);
+        accepted(&program);
+    }
+    for function in &base.functions {
+        assert_eq!(ir_binary::read_function(&ir_binary::write_function(function)), Some(function.clone()));
+    }
+    for post in vec![false, true] {
+        let mut false_predicate = base.clone();
+        if post {
+            false_predicate.functions[0].ensures[0].nodes = vec![
+                SpecOp::Result, SpecOp::Param(0), SpecOp::Usize(1),
+                SpecOp::Binary { op: BinaryOp::Add, left: 1, right: 2 },
+                SpecOp::Binary { op: BinaryOp::Eq, left: 0, right: 3 }];
+        } else {
+            false_predicate.functions[0].requires[0].nodes[4] =
+                SpecOp::Binary { op: BinaryOp::Eq, left: 2, right: 3 };
+        }
+        for route in 0usize..3usize {
+            let program = decoded(&false_predicate, route);
+            assert!(check::check(program.clone()).is_ok());
+            let problem = match run(&program) { Err(problem) => problem,
+                Ok(_) => panic!("overflow was incorrectly wrapped or discarded") };
+            assert_eq!(problem.code(), if post { "R0010" } else { "R0009" });
+            assert_eq!(problem.line, if post { 11usize } else { 7usize });
+        }
+    }
+    let no_imports: Vec<Import> = Vec::new();
+    let mut provider = base.clone(); provider.functions.pop();
+    let authenticated = units::check_unit("arithmetic", "input", provider.clone(), &no_imports).unwrap();
+    let exported = authenticated.interface();
+    provider.functions[0].requires[0].nodes[2] =
+        SpecOp::Binary { op: BinaryOp::Sub, left: 0, right: 1 };
+    let mut different_graph = base.clone();
+    different_graph.functions[0].requires[0].nodes[2] =
+        SpecOp::Binary { op: BinaryOp::Sub, left: 0, right: 1 };
+    assert!(!reuse::same_check_graph(&base, &different_graph));
+    let modified = units::check_unit("arithmetic", "input2", provider, &no_imports).unwrap();
+    assert!(exported.identity() != modified.interface().identity());
+    let producer = [13u8; 32]; let secret = [19u8; 32];
+    let envelope = exported.seal(&producer, &secret);
+    let restored = Interface::authenticate(&producer, &secret, "arithmetic", "input",
+        exported.dependencies(), &envelope).unwrap();
+    assert_eq!(restored.identity(), exported.identity());
+    for variant in 0usize..15usize {
+        let mut program = base.clone();
+        let graph = &mut program.functions[0].requires[0].nodes;
+        match variant {
+            0 => graph[1] = SpecOp::Int(1),
+            1 => graph[0] = SpecOp::Int(-1),
+            2 => graph[0] = SpecOp::Bool(true),
+            3 => graph[2] = SpecOp::Binary { op: BinaryOp::Add, left: 0, right: 99 },
+            4 => graph[2] = SpecOp::Binary { op: BinaryOp::Sub, left: 0, right: 2 },
+            5 => graph[3] = SpecOp::Int(1),
+            6 => graph[3] = SpecOp::Bool(true),
+            7 => *graph = vec![SpecOp::Param(0), SpecOp::Usize(1),
+                SpecOp::Binary { op: BinaryOp::Add, left: 0, right: 1 },
+                SpecOp::Usize(1), SpecOp::Binary { op: BinaryOp::Add, left: 2, right: 3 },
+                SpecOp::Usize(0), SpecOp::Binary { op: BinaryOp::Gt, left: 4, right: 5 }],
+            8 => *graph = vec![SpecOp::Param(0), SpecOp::Usize(1),
+                SpecOp::Binary { op: BinaryOp::Sub, left: 0, right: 1 },
+                SpecOp::Usize(1), SpecOp::Binary { op: BinaryOp::Sub, left: 2, right: 3 },
+                SpecOp::Usize(0), SpecOp::Binary { op: BinaryOp::Lt, left: 4, right: 5 }],
+            9 => graph[2] = SpecOp::Binary { op: BinaryOp::Div, left: 0, right: 1 },
+            10 => graph[2] = SpecOp::Binary { op: BinaryOp::WrappingAdd, left: 0, right: 1 },
+            11 => graph[2] = SpecOp::Binary { op: BinaryOp::Mul, left: 0, right: 1 },
+            12 => graph[2] = SpecOp::Binary { op: BinaryOp::Add, left: 0, right: 0 },
+            13 => *graph = vec![SpecOp::Param(0), SpecOp::Usize(1),
+                SpecOp::Binary { op: BinaryOp::Add, left: 0, right: 1 },
+                SpecOp::Not(2)],
+            _ => *graph = vec![SpecOp::Int(0), SpecOp::Int(1),
+                SpecOp::Binary { op: BinaryOp::Sub, left: 0, right: 1 },
+                SpecOp::Usize(0), SpecOp::Binary { op: BinaryOp::Eq, left: 2, right: 3 }],
+        }
+        // A named signed scalar cannot be coerced into a usize operand.
+        if variant == 12usize { graph[0] = SpecOp::Int(0); }
+        for route in 0usize..3usize { refused(&decoded(&program, route)); }
+    }
+}
+
 pub fn main(mut out: Stdout) {
     truthful_controls();
     malformed_controls();
@@ -646,7 +766,8 @@ pub fn main(mut out: Stdout) {
     length_malformed_controls();
     length_unit_controls();
     owned_length_controls();
+    arithmetic_controls();
     dyn_specification_controls();
     dyn_interface_identity();
-    out.write(b"specification-core: 66 scalar, 75 length, 72 owned-length and 24 dyn malformed routes, runtime truths/traps, encodings and authenticated units passed\n");
+    out.write(b"specification-core: 66 scalar, 75 length, 72 owned-length, 45 arithmetic and 24 dyn malformed routes, runtime truths/traps, encodings and authenticated units passed\n");
 }

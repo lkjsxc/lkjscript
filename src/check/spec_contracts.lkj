@@ -7,7 +7,7 @@ fn error(clause: &SpecClause, message: &str) -> Diagnostic {
         start: 0, end: 0 }, "E_CONTRACT", message)
 }
 
-// Zero denotes unsupported, one bool, two signed i64, three unsigned word.
+// Zero unsupported, one bool, two signed i64, three unsigned word, four exact widened delta.
 fn scalar(program: &Program, ty: usize) -> u8 {
     match program.types.get(ty).map(|value| &value.kind) {
         Some(TypeKind::Bool) => 1,
@@ -115,20 +115,29 @@ fn clause(program: &Program, function: &Function, value: &SpecClause, post: bool
                 if *left >= at || *right >= at {
                     return Err(error(value, "specification operands must precede their use"));
                 }
+                let numeric = |ty: u8| ty == 3 || ty == 4;
                 match op {
+                    BinaryOp::Add | BinaryOp::Sub => {
+                        if types[*left] != 3 || types[*right] != 3 {
+                            return Err(error(value, "specification arithmetic requires two usize operands"));
+                        }
+                        types.push(4);
+                        continue;
+                    }
                     BinaryOp::And | BinaryOp::Or => {
                         if types[*left] != 1 || types[*right] != 1 {
                             return Err(error(value, "specification boolean operators require bool"));
                         }
                     }
                     BinaryOp::Eq | BinaryOp::Ne => {
-                        if types[*left] != types[*right] {
+                        if types[*left] != types[*right] && !(numeric(types[*left]) && numeric(types[*right])) {
                             return Err(error(value, "specification equality requires matching scalar types"));
                         }
                     }
                     BinaryOp::Lt | BinaryOp::Le | BinaryOp::Gt | BinaryOp::Ge => {
-                        if (types[*left] != 2 && types[*left] != 3) || types[*left] != types[*right] {
-                            return Err(error(value, "specification ordering requires matching i64 or usize operands"));
+                        if !((types[*left] == 2 && types[*right] == 2)
+                            || (numeric(types[*left]) && numeric(types[*right]))) {
+                            return Err(error(value, "specification ordering requires matching i64 or widened usize operands"));
                         }
                     }
                     _ => return Err(error(value, "operator is outside the specification fragment")),

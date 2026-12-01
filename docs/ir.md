@@ -157,7 +157,7 @@ or `(authenticated import; declared ceiling)` for an imported callee, without
 claiming the operation occurs in the current callee body.
 Source-less text IR locates the declaration at its actual directive; explicit
 source records preserve the supplied file/line/column. Function binary framing
-(`LKJIRF04`, full program `LKJIRB09`) includes the optional bound and position.
+(`LKJIRF04`, full program `LKJIRB10`) includes the optional bound and position.
 Decoding supplies no admission. Exported unit headers carry the same field;
 imports match bound presence and set, and independently checked local closures
 use authenticated dependency summaries. Reused body proofs do not skip this
@@ -222,17 +222,35 @@ refused in preconditions, on results, on non-owned parameters, and on any
 other expression; it has no general arbitrary-expression semantics.
 `result.len()` reads the owned result count at a normal return, before
 transfer/drop. No postcondition follows a body trap. Neither a precondition
-nor checked abstract definition may assume a predicate is true. The bounded
-fragment still has no arithmetic; comparing two counts is the admitted
-end-to-end example until a separately specified total arithmetic operator
-is introduced.
+nor checked abstract definition may assume a predicate is true.
+
+Each arithmetic node admits a single non-chaining unsigned-word delta:
+`usize + usize` or `usize - usize` (including view/owned length words).
+Distinct deltas may be compared in the same predicate.
+Its value is the **exact mathematical** sum or difference, represented by two
+64-bit limbs as a signed widened count: a signed high limb (-1, 0, or +1)
+and unsigned low limb. This makes addition above `u64::MAX` and subtraction
+below zero ordinary predicate values, not wrapping, saturation, language traps
+or an invalid/unknown truth value. A widened value can be compared with another
+widened value or a plain `usize` using exact signed-128 ordering/equality; it
+cannot be used in another arithmetic operation or coerced into a source
+`usize` or `i64`. Each arithmetic input must be a plain `usize`, so the
+fixed-width widened representation is sufficient for every admitted graph.
+A nonnegative unsuffixed decimal literal is contextually treated as `usize`
+only when it directly participates in `+` or `-` with a `usize` operand.
+Signed arithmetic, multiplication, division, nested arithmetic, casts and
+other source operators remain outside this fragment. Regular source and
+checked-IR integer operations retain their existing overflow policy.
 
 The independent structural checker validates source coordinates, every node,
-input/result kinds, exact view shapes, operator membership and a final bool,
-even in unused functions and bodyless imported headers. Equality requires matching
-kinds; ordering requires matching signed or unsigned integer kinds and uses that
-kind's ordering. Only `! && || == != < <= > >=` are admitted; parsing another
-ordinary BinaryOp grants no fragment membership.
+input/result kinds (including the distinct widened count kind), exact view shapes,
+operator membership and a final bool, even in unused functions and bodyless imported headers. Equality requires matching
+scalar kinds or a `usize`/widened mix; ordering requires matching i64 operands
+or compatible unsigned/widened counts, with signed-high/unsigned-low ordering. Only `! && || == != < <= > >=`
+and the strictly typed `usize + usize` /
+`usize - usize` operations are admitted; parsing an ordinary BinaryOp alone
+grants no fragment membership. Unsigned/widened mixed comparisons are admitted,
+while signed/widened mixing and chained arithmetic are independently refused.
 
 Finite acyclic evaluation gives a predicate-local proof of termination, no host
 effects, no guest allocation and no language traps. Clause failure is a separate
@@ -248,7 +266,7 @@ Every witness, even unused and owning, must have exactly those predicate graphs
 on its selected concrete function. The body retains its authored trap sites.
 Authenticated type interfaces and checked graph identity include slot predicates.
 
-Binary function/program formats are `LKJIRF04` / `LKJIRB09`. Predicate nodes,
+Binary function/program formats are `LKJIRF04` / `LKJIRB10`. Predicate nodes,
 clause order and coordinates are losslessly encoded. Semantic comparisons erase
 coordinates but retain graph structure; they do not prove logical equivalence
 between different graphs. Query rendering names nodes once, so shared DAGs have

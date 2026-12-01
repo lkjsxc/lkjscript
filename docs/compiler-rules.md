@@ -232,7 +232,9 @@ Preserve this behavior at its present scope.
 - Prove specification fragment membership independently of source lowering and
  host-authority ceilings. Preserve observable contract guards through optimization,
  refactoring, residual reports and cached execution. Capture scalar, view-length and authenticated owned-container length
- words at boundaries; never retain a guest reference for postconditions
+ words at boundaries; evaluate `usize` addition/subtraction as a total widened
+ exact count (including carry and borrow at numeric limits), not as ordinary
+ checked/wrapping arithmetic; never retain a guest reference for postconditions
  (specification checker owner; checked by the specification-contracts suite).
 
 - Check conservative host-operation closure containment independently, including complete

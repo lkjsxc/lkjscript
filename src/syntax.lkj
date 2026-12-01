@@ -1857,7 +1857,7 @@ impl Parser {
                         !literal.is_empty() && literal.as_bytes().iter().all(|byte| byte.is_ascii_digit())
                     }
                     TokenKind::Symbol => matches!(token.text.as_str(),
-                        "(" | ")" | "!" | "-" | "&&" | "||" | "==" | "!=" | "<" | "<=" | ">" | ">=")
+                        "(" | ")" | "!" | "+" | "-" | "&&" | "||" | "==" | "!=" | "<" | "<=" | ">" | ">=")
                         || (token.text == "." && offset > 0usize && start + offset + 3usize < end
                             && self.tokens[start + offset - 1usize].kind == TokenKind::Ident
                             && self.tokens[start + offset + 1usize].text == "len"

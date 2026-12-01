@@ -41,7 +41,9 @@ publishes the gated compiler from main daily.
 Run `tools/handoff-check.sh COMPILER [BASELINE]` before handoff. Landing workers
 run targeted checks, push main and run one full gate on the published commit with
 `LKJSCRIPT_GATE_JOBS=4 bash tools/check.sh`. Fix failures forward. Keep fixed
-points. Compiler source may use only the stored seed's embedded library surface.
+points. Never run bootstrap concurrently with a process executing
+`target/lkjscript`: the seed bridge cannot overwrite a running ELF (ETXTBSY).
+Compiler source may use only the stored seed's embedded library surface.
 At the next seed refresh, restore the std::sha256 re-export and remove src/sha256.lkj.
 
 Prefix compiler gateway IDs with compiler- and recover uncertain operations before

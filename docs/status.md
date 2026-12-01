@@ -2,10 +2,10 @@
 
 ## Compiler
 
-- Specification contracts: scalar and immutable-view length, plus separately
-  checked owned Vec/String lengths and `old(v.len())` entry snapshots, through
-  generic functions, inherent methods and inherited trait slots (static/dyn).
-  Runtime guards remain checked in both engines and authenticated units.
+- Specifications: scalar/view/owned Vec/String lengths, `old(v.len())`
+  snapshots and exact widened `usize` +/- deltas (no wrapping/traps).
+  Generic functions and inherent/trait (static/dyn) methods preserve checked
+  boundary guards in both engines and authenticated units.
   [Function specifications](language.md#function-specifications)
 - Authority ceilings cover functions, traits, dyn/shared callables and owned-dyn
   cleanup. Unit ceilings preserve callers after in-ceiling host edits.

@@ -927,7 +927,8 @@ pub fn same_authority(left: &Option<AuthorityCeiling>, right: &Option<AuthorityC
     }
 }
 /// A finite scalar specification graph. Every operand must precede its user.
-/// Admission independently restricts BinaryOp to total comparisons and booleans.
+/// Admission independently restricts BinaryOp to total comparisons, booleans
+/// and exact one-step unsigned deltas (not ordinary checked arithmetic).
 #[derive(Clone, PartialEq)]
 pub enum SpecOp {
     Bool(bool),

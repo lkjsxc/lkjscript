@@ -1673,9 +1673,12 @@ fn prefix<T>(input: &[T], count: usize) -> &[T] { &input[..count] }
 
 The total fragment contains bool literals, decimal i64 literals (including a
 directly signed minimum), decimal literals with the `usize` suffix, bool/i64/usize
-parameter names, postcondition `result`, parentheses, `!`, `&&`, `||`, and
-scalar comparisons. Equality requires matching kinds; ordering requires matching
-i64 or usize kinds. Unsuffixed literals remain i64: compare a length against
+parameter names, postcondition `result`, parentheses, `!`, `&&`, `||`,
+scalar comparisons, and non-chaining widened `usize` addition/subtraction.
+Equality
+requires matching scalar kinds or a `usize`/widened mix; ordering requires a
+matching i64 pair or unsigned/widened operands. Unsuffixed literals remain i64:
+compare a length against
 `0usize`, not `0`. Unsigned comparisons preserve the complete 0 through
 18446744073709551615 range on the current x86-64 target. The equivalent 64-bit
 `isize`/`u64` representations and type aliases retain their scalar semantics.
@@ -1707,12 +1710,22 @@ exclusive loan changes its length later. In an `ensures` clause only,
 `old(v.len())` explicitly names that entry count for an owned parameter.
 Bare `v.len()` also means entry count; `result.len()` means return count.
 `old` on a result, shared receiver, arbitrary expression, or in a `requires`
-clause is refused. The existing predicate fragment intentionally has no `+`;
-an exact increment will need separately defined total arithmetic. Result observations describe the value at a normal return before its
+clause is refused. A specification `+` or binary `-` accepts exactly two `usize` operands,
+including length observations. The result is an exact widened signed count
+(two 64-bit limbs): even `18446744073709551615usize + 1usize` is greater
+than every `usize`, never wrapped to zero or trapped. The result can be compared
+with another widened count or an ordinary `usize`, but cannot enter another
+arithmetic operation. A nonnegative unsuffixed decimal literal next to a
+`usize` operand in `+` / binary `-` becomes `usize` (so `old(v.len()) + 1`
+works). A bare length comparison still requires a suffixed `usize` literal.
+Signed `i64` arithmetic, chained arithmetic, multiplication, division, and
+unary minus on anything but a decimal signed literal remain refused. Ordinary
+checked arithmetic is unchanged. Result observations describe the value at a
+normal return before its
 transfer to the caller. `result` cannot also be a parameter name.
 Bindings resolve only to unique named parameters, never ordinary locals, constants
-or globals. Calls, arithmetic, indexing, casts, dereferences, blocks and macros
-are outside the fragment. Invalid expressions and attachments produce a located
+or globals. Calls, arithmetic other than the single widened unsigned delta,
+indexing, casts, dereferences, blocks and macros are outside the fragment. Invalid expressions and attachments produce a located
 `E_CONTRACT`. Inherent methods use the same signature slots, including `self`
 only when its resolved type has an admitted scalar or immutable-view shape.
 Neither field access nor ordinary method calls are predicate observations.
