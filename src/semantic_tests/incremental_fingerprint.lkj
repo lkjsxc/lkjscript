@@ -1,4 +1,4 @@
-//! Fixed schema-8 fingerprint vectors, independently checked from AST coordinates.
+//! Fixed schema-9 fingerprint vectors, independently checked from AST coordinates.
 use crate::{ast, elaborate, resolve, source};
 
 fn multi_inputs() -> Vec<(String, Vec<u8>)> {
@@ -44,10 +44,10 @@ fn case_name(case: usize) -> String {
     }
 }
 
-fn resolved(root: &str, inputs: &[(String, Vec<u8>)]) -> ast::Program {
+fn resolved(root: &str, inputs: &[(String, Vec<u8>)]) -> (ast::Program, Vec<ast::ExprId>) {
     // Raw loading preserves the binary include containing 0xff. A SourceBundle
     // contains UTF-8 Strings and cannot represent this exact fixed input.
-    let parsed = source::load(
+    let parsed = source::load_report(
         root,
         None,
         &mut |path: &str| -> Result<Option<Vec<u8>>, String> {
@@ -58,8 +58,9 @@ fn resolved(root: &str, inputs: &[(String, Vec<u8>)]) -> ast::Program {
             }
             Ok(None)
         },
-    ).unwrap();
-    resolve::resolve(&parsed).unwrap()
+    );
+    assert!(parsed.diagnostics.is_empty());
+    (resolve::resolve(&parsed.program).unwrap(), parsed.included_literals)
 }
 
 fn function_index(program: &ast::Program, name: &str) -> usize {
@@ -99,7 +100,7 @@ fn prepend(
     result
 }
 
-fn fixture(case: usize) -> (ast::Program, Vec<(String, Vec<u8>)>) {
+fn fixture(case: usize) -> (ast::Program, Vec<(String, Vec<u8>)>, Vec<ast::ExprId>) {
     assert!(case < 17usize);
     let mut inputs = if case < 13usize { multi_inputs() } else { include_inputs() };
     // Include payloads must change before parsing so their expanded AST literals
@@ -114,7 +115,7 @@ fn fixture(case: usize) -> (ast::Program, Vec<(String, Vec<u8>)>) {
         assert_eq!(inputs[3].0, "inc/message.txt");
         inputs[3].1 = "ρ\n".as_bytes().to_vec();
     }
-    let mut program = if case < 13usize {
+    let (mut program, included) = if case < 13usize {
         resolved("src/main.lkj", &inputs)
     } else {
         resolved("inc/main.lkj", &inputs)
@@ -128,6 +129,11 @@ fn fixture(case: usize) -> (ast::Program, Vec<(String, Vec<u8>)>) {
                 reversed.push(function);
             }
             program.functions = reversed;
+            let mut reversed_owners = Vec::new();
+            while let Some(owner) = program.function_owners.pop() {
+                reversed_owners.push(owner);
+            }
+            program.function_owners = reversed_owners;
         }
         2 => {
             inputs.push((
@@ -206,12 +212,12 @@ fn fixture(case: usize) -> (ast::Program, Vec<(String, Vec<u8>)>) {
         }
         _ => {}
     }
-    (program, inputs)
+    (program, inputs, included)
 }
 
 fn record(case: usize) -> String {
-    let (program, inputs) = fixture(case);
-    let fingerprint = elaborate::incremental::fingerprint(&program, &inputs);
+    let (program, inputs, included) = fixture(case);
+    let fingerprint = elaborate::incremental::fingerprint(&program, &inputs, &included);
     let must_refuse = case == 4usize || case == 5usize || case == 7usize
         || case == 8usize || case == 9usize || case == 10usize;
     assert_eq!(fingerprint.is_none(), must_refuse, "fixed fingerprint outcome");
@@ -243,27 +249,27 @@ pub fn dump() -> String {
     out
 }
 
-/// Fixed schema-8 records are checked independently from exported AST coordinates.
+/// Fixed schema-9 records are checked independently from exported AST coordinates.
 /// The body hashes and refusal outcomes retain the previous fixed contract.
 fn expected(case: usize) -> String {
     match case {
-        0usize => "case 0 multi-base\nsome 8b5f4f9dcf208727d68d35b956b1b5156b33bdec8e4ad33b31e24380e58b43b6 6\nbody 0 empty\nbody 1 4cbba832175686dacb7e8f39a244ed8b4f33239a65f284e31c1253848d318e95\nbody 2 3ef043c83bc7c7e5f1646595d391eeded8d1501ef6628cbcd5e0cf9dd4176579\nbody 3 366d80ad3b958cbdd4249af7ba4b709b9b6fa55b504ee045cf2ef842bc8c0a3a\nbody 4 9f3ca80399c69a3f9a93915e5754ffa5e21bd62e17bc94e8f76f6ce130307551\nbody 5 f04df8fd64b957042c2b62f3ca5821196676aa7024b94e7c45a68dc4558a41e1\nend\n".to_string(),
-        1usize => "case 1 multi-reversed-functions\nsome 9803b9b982330984f8d35726096de9fd4a20e7a4e1b9c253503d8f0b69448639 6\nbody 0 f04df8fd64b957042c2b62f3ca5821196676aa7024b94e7c45a68dc4558a41e1\nbody 1 9f3ca80399c69a3f9a93915e5754ffa5e21bd62e17bc94e8f76f6ce130307551\nbody 2 366d80ad3b958cbdd4249af7ba4b709b9b6fa55b504ee045cf2ef842bc8c0a3a\nbody 3 3ef043c83bc7c7e5f1646595d391eeded8d1501ef6628cbcd5e0cf9dd4176579\nbody 4 4cbba832175686dacb7e8f39a244ed8b4f33239a65f284e31c1253848d318e95\nbody 5 empty\nend\n".to_string(),
-        2usize => "case 2 duplicate-parsed-later\nsome 8b5f4f9dcf208727d68d35b956b1b5156b33bdec8e4ad33b31e24380e58b43b6 6\nbody 0 empty\nbody 1 4cbba832175686dacb7e8f39a244ed8b4f33239a65f284e31c1253848d318e95\nbody 2 3ef043c83bc7c7e5f1646595d391eeded8d1501ef6628cbcd5e0cf9dd4176579\nbody 3 366d80ad3b958cbdd4249af7ba4b709b9b6fa55b504ee045cf2ef842bc8c0a3a\nbody 4 9f3ca80399c69a3f9a93915e5754ffa5e21bd62e17bc94e8f76f6ce130307551\nbody 5 f04df8fd64b957042c2b62f3ca5821196676aa7024b94e7c45a68dc4558a41e1\nend\n".to_string(),
-        3usize => "case 3 duplicate-parsed-first\nsome 8b5f4f9dcf208727d68d35b956b1b5156b33bdec8e4ad33b31e24380e58b43b6 6\nbody 0 empty\nbody 1 4cbba832175686dacb7e8f39a244ed8b4f33239a65f284e31c1253848d318e95\nbody 2 3ef043c83bc7c7e5f1646595d391eeded8d1501ef6628cbcd5e0cf9dd4176579\nbody 3 366d80ad3b958cbdd4249af7ba4b709b9b6fa55b504ee045cf2ef842bc8c0a3a\nbody 4 9f3ca80399c69a3f9a93915e5754ffa5e21bd62e17bc94e8f76f6ce130307551\nbody 5 20df9286b5b47e7f8d1c878dfba28ed577d2c52dc3aaf66e4aa4f50097420cde\nend\n".to_string(),
+        0usize => "case 0 multi-base\nsome cb19dc56d7e0b6546915d29c8725c0f54a9280792093c5c648b7faf44b9c87d2 6\nbody 0 empty\nbody 1 4cbba832175686dacb7e8f39a244ed8b4f33239a65f284e31c1253848d318e95\nbody 2 3ef043c83bc7c7e5f1646595d391eeded8d1501ef6628cbcd5e0cf9dd4176579\nbody 3 366d80ad3b958cbdd4249af7ba4b709b9b6fa55b504ee045cf2ef842bc8c0a3a\nbody 4 9f3ca80399c69a3f9a93915e5754ffa5e21bd62e17bc94e8f76f6ce130307551\nbody 5 f04df8fd64b957042c2b62f3ca5821196676aa7024b94e7c45a68dc4558a41e1\nend\n".to_string(),
+        1usize => "case 1 multi-reversed-functions\nsome 6673e6ed8880e9380b82e7b61fe0cfbc33cc05f3dfd912b1750d9b328634261b 6\nbody 0 f04df8fd64b957042c2b62f3ca5821196676aa7024b94e7c45a68dc4558a41e1\nbody 1 9f3ca80399c69a3f9a93915e5754ffa5e21bd62e17bc94e8f76f6ce130307551\nbody 2 366d80ad3b958cbdd4249af7ba4b709b9b6fa55b504ee045cf2ef842bc8c0a3a\nbody 3 3ef043c83bc7c7e5f1646595d391eeded8d1501ef6628cbcd5e0cf9dd4176579\nbody 4 4cbba832175686dacb7e8f39a244ed8b4f33239a65f284e31c1253848d318e95\nbody 5 empty\nend\n".to_string(),
+        2usize => "case 2 duplicate-parsed-later\nsome cb19dc56d7e0b6546915d29c8725c0f54a9280792093c5c648b7faf44b9c87d2 6\nbody 0 empty\nbody 1 4cbba832175686dacb7e8f39a244ed8b4f33239a65f284e31c1253848d318e95\nbody 2 3ef043c83bc7c7e5f1646595d391eeded8d1501ef6628cbcd5e0cf9dd4176579\nbody 3 366d80ad3b958cbdd4249af7ba4b709b9b6fa55b504ee045cf2ef842bc8c0a3a\nbody 4 9f3ca80399c69a3f9a93915e5754ffa5e21bd62e17bc94e8f76f6ce130307551\nbody 5 f04df8fd64b957042c2b62f3ca5821196676aa7024b94e7c45a68dc4558a41e1\nend\n".to_string(),
+        3usize => "case 3 duplicate-parsed-first\nsome cb19dc56d7e0b6546915d29c8725c0f54a9280792093c5c648b7faf44b9c87d2 6\nbody 0 empty\nbody 1 4cbba832175686dacb7e8f39a244ed8b4f33239a65f284e31c1253848d318e95\nbody 2 3ef043c83bc7c7e5f1646595d391eeded8d1501ef6628cbcd5e0cf9dd4176579\nbody 3 366d80ad3b958cbdd4249af7ba4b709b9b6fa55b504ee045cf2ef842bc8c0a3a\nbody 4 9f3ca80399c69a3f9a93915e5754ffa5e21bd62e17bc94e8f76f6ce130307551\nbody 5 20df9286b5b47e7f8d1c878dfba28ed577d2c52dc3aaf66e4aa4f50097420cde\nend\n".to_string(),
         4usize => "case 4 missing-bodyless-source\nnone\nend\n".to_string(),
         5usize => "case 5 duplicate-first-truncated\nnone\nend\n".to_string(),
-        6usize => "case 6 ignored-invalid-function-file\nsome 8bcf9ffdda01920f9db73a6ec62e77f2bc4a6d40cbf029ff9c76b2c1327d6a9d 6\nbody 0 empty\nbody 1 empty\nbody 2 3ef043c83bc7c7e5f1646595d391eeded8d1501ef6628cbcd5e0cf9dd4176579\nbody 3 366d80ad3b958cbdd4249af7ba4b709b9b6fa55b504ee045cf2ef842bc8c0a3a\nbody 4 9f3ca80399c69a3f9a93915e5754ffa5e21bd62e17bc94e8f76f6ce130307551\nbody 5 f04df8fd64b957042c2b62f3ca5821196676aa7024b94e7c45a68dc4558a41e1\nend\n".to_string(),
+        6usize => "case 6 ignored-invalid-function-file\nsome b45c3d2b76454b1cf563daa4bc15cfd4729a4e577833104f8cc4e70d4a2d4568 6\nbody 0 empty\nbody 1 empty\nbody 2 3ef043c83bc7c7e5f1646595d391eeded8d1501ef6628cbcd5e0cf9dd4176579\nbody 3 366d80ad3b958cbdd4249af7ba4b709b9b6fa55b504ee045cf2ef842bc8c0a3a\nbody 4 9f3ca80399c69a3f9a93915e5754ffa5e21bd62e17bc94e8f76f6ce130307551\nbody 5 f04df8fd64b957042c2b62f3ca5821196676aa7024b94e7c45a68dc4558a41e1\nend\n".to_string(),
         7usize => "case 7 reversed-body-bounds\nnone\nend\n".to_string(),
         8usize => "case 8 body-past-eof\nnone\nend\n".to_string(),
         9usize => "case 9 overlapping-bodies\nnone\nend\n".to_string(),
         10usize => "case 10 type-past-eof\nnone\nend\n".to_string(),
-        11usize => "case 11 unparsed-order\nsome c7d44f7676ec7e474e27a8241bf92bede02b8568817d285332ea0e800d1fd90a 6\nbody 0 empty\nbody 1 4cbba832175686dacb7e8f39a244ed8b4f33239a65f284e31c1253848d318e95\nbody 2 3ef043c83bc7c7e5f1646595d391eeded8d1501ef6628cbcd5e0cf9dd4176579\nbody 3 366d80ad3b958cbdd4249af7ba4b709b9b6fa55b504ee045cf2ef842bc8c0a3a\nbody 4 9f3ca80399c69a3f9a93915e5754ffa5e21bd62e17bc94e8f76f6ce130307551\nbody 5 f04df8fd64b957042c2b62f3ca5821196676aa7024b94e7c45a68dc4558a41e1\nend\n".to_string(),
-        12usize => "case 12 unparsed-duplicate\nsome 160698eac45b096c77b78d0290446e1381ad486ab652d62ed428cba70c2ac020 6\nbody 0 empty\nbody 1 4cbba832175686dacb7e8f39a244ed8b4f33239a65f284e31c1253848d318e95\nbody 2 3ef043c83bc7c7e5f1646595d391eeded8d1501ef6628cbcd5e0cf9dd4176579\nbody 3 366d80ad3b958cbdd4249af7ba4b709b9b6fa55b504ee045cf2ef842bc8c0a3a\nbody 4 9f3ca80399c69a3f9a93915e5754ffa5e21bd62e17bc94e8f76f6ce130307551\nbody 5 f04df8fd64b957042c2b62f3ca5821196676aa7024b94e7c45a68dc4558a41e1\nend\n".to_string(),
-        13usize => "case 13 include-base\nsome 0f630485b6e180c22a83fc25c0e67067bb208033cccf5c022df9088277e633e0 2\nbody 0 1086b8a175d4faf302d9cba3952e6c5993afba025c2123560d2f0b6bdfbe979b\nbody 1 6de380ea28ddebf42cafa84572c96a2784d6421fb89134ebd0daca249516e6ee\nend\n".to_string(),
-        14usize => "case 14 include-parsed-body\nsome 312838c5117df40692cafa2a3962083be0296a36c773a30c41ffc8ff3edbb015 2\nbody 0 1086b8a175d4faf302d9cba3952e6c5993afba025c2123560d2f0b6bdfbe979b\nbody 1 7c661f9a5e9dbdc8c3c46376af8060132c245f34dd18859e01cfaa6e9ffbfb49\nend\n".to_string(),
-        15usize => "case 15 include-binary-payload\nsome b7606882a99e5137c92b0269ff0e3ed9155de3b4ef76cf75cf7add36f6314e80 2\nbody 0 1086b8a175d4faf302d9cba3952e6c5993afba025c2123560d2f0b6bdfbe979b\nbody 1 6de380ea28ddebf42cafa84572c96a2784d6421fb89134ebd0daca249516e6ee\nend\n".to_string(),
-        16usize => "case 16 include-string-payload\nsome 39b3c8851acc23046be6239d224020a074a72323f9575341db8c3f8e80665682 2\nbody 0 1086b8a175d4faf302d9cba3952e6c5993afba025c2123560d2f0b6bdfbe979b\nbody 1 6de380ea28ddebf42cafa84572c96a2784d6421fb89134ebd0daca249516e6ee\nend\n".to_string(),
+        11usize => "case 11 unparsed-order\nsome 7bcc7d2cba264b5690eee83eb46a1653b7e143ed82faf0dd8d2d9c604ce3949c 6\nbody 0 empty\nbody 1 4cbba832175686dacb7e8f39a244ed8b4f33239a65f284e31c1253848d318e95\nbody 2 3ef043c83bc7c7e5f1646595d391eeded8d1501ef6628cbcd5e0cf9dd4176579\nbody 3 366d80ad3b958cbdd4249af7ba4b709b9b6fa55b504ee045cf2ef842bc8c0a3a\nbody 4 9f3ca80399c69a3f9a93915e5754ffa5e21bd62e17bc94e8f76f6ce130307551\nbody 5 f04df8fd64b957042c2b62f3ca5821196676aa7024b94e7c45a68dc4558a41e1\nend\n".to_string(),
+        12usize => "case 12 unparsed-duplicate\nsome 050df682a1b0327a36e696f01be38f881dce9957d631221d8ef851673c9c5dfd 6\nbody 0 empty\nbody 1 4cbba832175686dacb7e8f39a244ed8b4f33239a65f284e31c1253848d318e95\nbody 2 3ef043c83bc7c7e5f1646595d391eeded8d1501ef6628cbcd5e0cf9dd4176579\nbody 3 366d80ad3b958cbdd4249af7ba4b709b9b6fa55b504ee045cf2ef842bc8c0a3a\nbody 4 9f3ca80399c69a3f9a93915e5754ffa5e21bd62e17bc94e8f76f6ce130307551\nbody 5 f04df8fd64b957042c2b62f3ca5821196676aa7024b94e7c45a68dc4558a41e1\nend\n".to_string(),
+        13usize => "case 13 include-base\nsome a1ad7bcae6bfe94d27031239234cef1b102d619359ad2e8ec1e318552ebd8d35 2\nbody 0 1086b8a175d4faf302d9cba3952e6c5993afba025c2123560d2f0b6bdfbe979b\nbody 1 6de380ea28ddebf42cafa84572c96a2784d6421fb89134ebd0daca249516e6ee\nend\n".to_string(),
+        14usize => "case 14 include-parsed-body\nsome bcd04791d52242d727046cb05c8decb3bb63ea651bd5b9a9bbe63d5c71bf1c89 2\nbody 0 1086b8a175d4faf302d9cba3952e6c5993afba025c2123560d2f0b6bdfbe979b\nbody 1 7c661f9a5e9dbdc8c3c46376af8060132c245f34dd18859e01cfaa6e9ffbfb49\nend\n".to_string(),
+        15usize => "case 15 include-binary-payload\nsome be984870eb238ca17c339cb8a8ccf344acc8428de4bf873fbfc9cd66c169b54d 2\nbody 0 1086b8a175d4faf302d9cba3952e6c5993afba025c2123560d2f0b6bdfbe979b\nbody 1 6de380ea28ddebf42cafa84572c96a2784d6421fb89134ebd0daca249516e6ee\nend\n".to_string(),
+        16usize => "case 16 include-string-payload\nsome 2677c29cbabe806b3f7c6387e23c9df495fd1830adf436d48a68bc53eb189aa2 2\nbody 0 1086b8a175d4faf302d9cba3952e6c5993afba025c2123560d2f0b6bdfbe979b\nbody 1 6de380ea28ddebf42cafa84572c96a2784d6421fb89134ebd0daca249516e6ee\nend\n".to_string(),
         _ => panic!("unknown fingerprint golden {case}"),
     }
 }
@@ -279,42 +285,42 @@ fn fixed_topology_vectors() {
         assert_case(case);
     }
     // Independently encoded off-mode vector: only the explicit mode word changes.
-    let (mut program, inputs) = fixture(0usize);
-    let enabled = elaborate::incremental::fingerprint(&program, &inputs).unwrap();
+    let (mut program, inputs, included) = fixture(0usize);
+    let enabled = elaborate::incremental::fingerprint(&program, &inputs, &included).unwrap();
     program.configuration.debug_assertions = false;
-    let disabled = elaborate::incremental::fingerprint(&program, &inputs).unwrap();
-    assert_eq!(disabled.shape, "4fe3fced91e0513b050293651f23d059d5952f64fe37a5a4f65d8080d115d876", "explicit debug assertions off topology");
+    let disabled = elaborate::incremental::fingerprint(&program, &inputs, &included).unwrap();
+    assert_eq!(disabled.shape, "8ef1da0fe47217c53b1935bd7a7db2b2ec8bd6492ba9c2cd56fb07ca853acabe", "explicit debug assertions off topology");
     assert_eq!(enabled.bodies, disabled.bodies, "configuration preserves body hashes");
     // Doctest is independently bound even though ordinary commands disable it.
     program.configuration.doctest = true;
-    let doctest_off = elaborate::incremental::fingerprint(&program, &inputs).unwrap();
-    assert_eq!(doctest_off.shape, "1299e4a51847b6142d099fd296900ddeac0a00c61924f97ad876acede28451e2", "explicit doctest with debug assertions off topology");
+    let doctest_off = elaborate::incremental::fingerprint(&program, &inputs, &included).unwrap();
+    assert_eq!(doctest_off.shape, "cbed51e78c219cd6410c0e832e0c78e05f3de9e8a87134e1ebcea9a81b006fc5", "explicit doctest with debug assertions off topology");
     assert_eq!(disabled.bodies, doctest_off.bodies, "doctest preserves body hashes");
     program.configuration.debug_assertions = true;
-    let doctest_on = elaborate::incremental::fingerprint(&program, &inputs).unwrap();
-    assert_eq!(doctest_on.shape, "0519404afe021cb9bfef231da70f20c05cdee54aefca60fc7cb534e2bc74f551", "explicit doctest with debug assertions on topology");
+    let doctest_on = elaborate::incremental::fingerprint(&program, &inputs, &included).unwrap();
+    assert_eq!(doctest_on.shape, "2f1f0f6876d723c183f2b6bd8fea512ca1aa1580b239ef493e3a4e820275856a", "explicit doctest with debug assertions on topology");
     assert_eq!(enabled.bodies, doctest_on.bodies, "doctest preserves body hashes");
     // Independently encoded doc words distinguish all existing configuration modes.
     program.configuration.doc = true;
     program.configuration.debug_assertions = false;
     program.configuration.doctest = false;
-    let doc_0_0 = elaborate::incremental::fingerprint(&program, &inputs).unwrap();
-    assert_eq!(doc_0_0.shape, "c76a6de489449218a778bd220fc13062946f04bb3af2643277e1b05ac9c352b1", "explicit doc topology 0/0");
+    let doc_0_0 = elaborate::incremental::fingerprint(&program, &inputs, &included).unwrap();
+    assert_eq!(doc_0_0.shape, "505f2a2b1f18186285560304b20f59125d0afe53290b8d8c8652e6f4042193e0", "explicit doc topology 0/0");
     assert_eq!(enabled.bodies, doc_0_0.bodies, "doc preserves body hashes");
     program.configuration.debug_assertions = false;
     program.configuration.doctest = true;
-    let doc_0_1 = elaborate::incremental::fingerprint(&program, &inputs).unwrap();
-    assert_eq!(doc_0_1.shape, "ddfc31190784329ed7387d7a443ca87743791742d75a7b4e7b524f0c3e6da0ca", "explicit doc topology 0/1");
+    let doc_0_1 = elaborate::incremental::fingerprint(&program, &inputs, &included).unwrap();
+    assert_eq!(doc_0_1.shape, "a2bc26f55f51d078817945d57068eca6a90edb71a1ab795545ebcf28de70a904", "explicit doc topology 0/1");
     assert_eq!(enabled.bodies, doc_0_1.bodies, "doc preserves body hashes");
     program.configuration.debug_assertions = true;
     program.configuration.doctest = false;
-    let doc_1_0 = elaborate::incremental::fingerprint(&program, &inputs).unwrap();
-    assert_eq!(doc_1_0.shape, "cabdc3db3316c2c70a4ce33081a61c453ee1e0a3039e392d85adc10d8d4b340f", "explicit doc topology 1/0");
+    let doc_1_0 = elaborate::incremental::fingerprint(&program, &inputs, &included).unwrap();
+    assert_eq!(doc_1_0.shape, "aeee66e8ecbc7c587166310f21d8f333e0886aba2a2f6e773f8e85b87321f66c", "explicit doc topology 1/0");
     assert_eq!(enabled.bodies, doc_1_0.bodies, "doc preserves body hashes");
     program.configuration.debug_assertions = true;
     program.configuration.doctest = true;
-    let doc_1_1 = elaborate::incremental::fingerprint(&program, &inputs).unwrap();
-    assert_eq!(doc_1_1.shape, "f9a99f168e856eaec2d248bc6d04349dcc771157eb84b967efea2c508e348bda", "explicit doc topology 1/1");
+    let doc_1_1 = elaborate::incremental::fingerprint(&program, &inputs, &included).unwrap();
+    assert_eq!(doc_1_1.shape, "98eea23a61b151e6ffe4b7a503916d35cf713a188b086338a04d9c58793b3033", "explicit doc topology 1/1");
     assert_eq!(enabled.bodies, doc_1_1.bodies, "doc preserves body hashes");
 
 }
@@ -354,10 +360,11 @@ fn derived_topology() {
 fn derived_fingerprint(discriminant: u8, result: i64) -> elaborate::incremental::Fingerprint {
     let text: String = format!("#[repr(u8)] #[derive(Debug, Hash)] enum Choice {{ First = {discriminant}u8, Second = 1u8 }} fn main() -> i64 {{ {result}i64 }}");
     let root = "derived.lkj";
-    let parsed = source::load(root, Some("$std/lib.lkj"), &mut |path: &str| -> Result<Option<Vec<u8>>, String> {
+    let parsed = source::load_report(root, Some("$std/lib.lkj"), &mut |path: &str| -> Result<Option<Vec<u8>>, String> {
         if path == "derived.lkj" { Ok(Some(text.as_bytes().to_vec())) } else { Ok(crate::embedded::library(path)) }
-    }).unwrap();
-    let program = resolve::resolve(&parsed).unwrap();
+    });
+    assert!(parsed.diagnostics.is_empty());
+    let program = resolve::resolve(&parsed.program).unwrap();
     let mut inputs = vec![(root.to_string(), text.as_bytes().to_vec())];
     for file in &program.files {
         if file.path != root {
@@ -370,7 +377,7 @@ fn derived_fingerprint(discriminant: u8, result: i64) -> elaborate::incremental:
     let hash_span = program.blocks[program.functions[hash].body.unwrap()].span;
     assert_eq!(debug_span.start, hash_span.start, "the derives share a declaration anchor");
     assert_eq!(debug_span.end, hash_span.end, "the derives share a declaration extent");
-    let fingerprint = elaborate::incremental::fingerprint(&program, &inputs).unwrap();
+    let fingerprint = elaborate::incremental::fingerprint(&program, &inputs, &parsed.included_literals).unwrap();
     assert!(fingerprint.bodies[debug].is_empty() && fingerprint.bodies[hash].is_empty());
     fingerprint
 }
@@ -378,15 +385,16 @@ fn derived_fingerprint(discriminant: u8, result: i64) -> elaborate::incremental:
 fn lexical_topology() {
     let inputs = vec![("scope.lkj".to_string(),
         "mod a { pub fn value() -> i64 { 1i64 } } mod b { pub fn value() -> i64 { 2i64 } } pub fn main() -> i64 { use a::value; { use b::value; value() } }".as_bytes().to_vec())];
-    let program = resolved("scope.lkj", &inputs);
-    let before = elaborate::incremental::fingerprint(&program, &inputs).unwrap();
+    let (program, included) = resolved("scope.lkj", &inputs);
+    let before = elaborate::incremental::fingerprint(&program, &inputs, &included).unwrap();
     let mut nested = None;
     for (id, block) in program.blocks.iter().enumerate() {
         if block.parent.is_some() { nested = Some(id); }
     }
     let edited = vec![("scope.lkj".to_string(),
         "mod a { pub fn value() -> i64 { 1i64 } } mod b { pub fn value() -> i64 { 2i64 } } pub fn main() -> i64 { use a::value; { use a::value; value() } }".as_bytes().to_vec())];
-    let after = elaborate::incremental::fingerprint(&resolved("scope.lkj", &edited), &edited).unwrap();
+    let (edited_program, edited_included) = resolved("scope.lkj", &edited);
+    let after = elaborate::incremental::fingerprint(&edited_program, &edited, &edited_included).unwrap();
     assert_eq!(before.shape, after.shape, "same-width local import preserves topology");
     for (index, function) in program.functions.iter().enumerate() {
         if function.name == "main" { assert_ne!(before.bodies[index], after.bodies[index]); }
@@ -395,15 +403,15 @@ fn lexical_topology() {
     let id = nested.unwrap();
     let mut changed = program.clone();
     changed.blocks[id].parent = None;
-    assert_ne!(before.shape, elaborate::incremental::fingerprint(&changed, &inputs).unwrap().shape);
+    assert_ne!(before.shape, elaborate::incremental::fingerprint(&changed, &inputs, &included).unwrap().shape);
     changed = program.clone();
     changed.blocks[id].scope = program.scopes.len();
-    assert_ne!(before.shape, elaborate::incremental::fingerprint(&changed, &inputs).unwrap().shape);
+    assert_ne!(before.shape, elaborate::incremental::fingerprint(&changed, &inputs, &included).unwrap().shape);
     changed = program.clone();
     let mut expression = None;
     for (index, node) in program.exprs.iter().enumerate() {
         if node.block == Some(id) { expression = Some(index); }
     }
     changed.exprs[expression.unwrap()].block = None;
-    assert_ne!(before.shape, elaborate::incremental::fingerprint(&changed, &inputs).unwrap().shape);
+    assert_ne!(before.shape, elaborate::incremental::fingerprint(&changed, &inputs, &included).unwrap().shape);
 }

@@ -25,7 +25,7 @@ pub struct SourceReport {
     pub recovery: Vec<Recovery>,
     pub macro_expansion_attempts: usize,
     /// Expanded include expressions whose contents came from a source read.
-    pub(crate) included_literals: Vec<ExprId>,
+    pub included_literals: Vec<ExprId>,
     /// Original loaded UTF-8 source bytes, indexed by program.files. Recovered
     /// syntax and these texts support diagnostics only, never source admission.
     pub texts: Vec<String>,
