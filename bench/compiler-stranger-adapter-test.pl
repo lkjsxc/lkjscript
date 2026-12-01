@@ -180,4 +180,80 @@ for my $stage ('agent','setup') {
     }
     close $coordinator_out;close $coordinator_err;
 }
-print "ok stranger adapter: UTF-8 bytes, request/help attribution, budget-refused candidate, drained wall clock, setup idle and timeout report\n";
+# Campaign startup/transport failures are not experiment trials. Use a small
+# disposable Git history and a PATH that cannot fall through to a real agent.
+my $history="$fixture/history";
+my $driver="$fixture/driver/bench";
+my $bin="$fixture/bin";
+make_path($driver,$bin,map {"$history/$_"} qw(src library tools tests));
+copy($harness,"$driver/compiler-stranger.pl") or die $!;
+my $driver_harness="$driver/compiler-stranger.pl";
+run('','git','init','-q',$history);
+for my $name (qw(src library tools tests)) {write_bytes("$history/$name/item.lkj","parent\n");}
+run('','git','-C',$history,'add','.');
+run('','git','-C',$history,'-c','user.name=Fixture','-c','user.email=fixture@example.invalid','commit','-qm','parent');
+write_bytes("$history/src/item.lkj","target\n");
+run('','git','-C',$history,'-c','user.name=Fixture','-c','user.email=fixture@example.invalid','commit','-qam','target');
+my $revision=run('','git','-C',$history,'rev-parse','HEAD');chomp $revision;
+put("$driver/compiler-stranger-cases.json",{cases=>[map {{id=>$_,revision=>$revision,paths=>['src/item.lkj'],task=>'fixture'}} (1,2)]});
+for my $name (qw(git tar perl)) {
+    my ($path)=grep {-x $_ && -f $_} map {"$_/$name"} split /:/,$ENV{PATH};
+    die "missing fixture dependency $name" unless defined $path;
+    symlink(abs_path($path),"$bin/$name") or die $!;
+}
+my $agent="$bin/codex";
+my $fixture_compiler="$fixture/campaign-compiler";
+write_bytes($fixture_compiler,"#!/bin/sh\nexit 7\n");
+chmod 0755,$fixture_compiler or die $!;
+sub campaign_fixture {
+    my ($label,$program,$executable,$selection,$mode,$seconds)=@_;
+    write_bytes($agent,$program);chmod($executable?0755:0644,$agent) or die $!;
+    my $output="$fixture/campaign-$label";
+    local $ENV{PATH}=$bin;
+    my ($in,$out);my $err=gensym;
+    my $pid=open3($in,$out,$err,$^X,$driver_harness,'campaign',$history,$fixture_compiler,$output,
+        'synthetic',$selection,$mode,$seconds,2);
+    close $in;
+    local $/;my $stdout=<$out>//'';my $stderr=<$err>//'';
+    close $out;close $err;waitpid($pid,0);
+    return ($output,$?,$stderr,$stdout);
+}
+my $adapter_agent=<<'AGENT';
+#!/bin/sh
+while [ "$#" -gt 1 ]; do
+    if [ "$1" = --cd ]; then run=${2%/agent}; break; fi
+    shift
+done
+/bin/chmod 0644 "$run/../compiler"
+printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"gate","arguments":{}}}' |
+    perl "$FIXTURE_HARNESS" serve "$run" >/dev/null
+exec /bin/sleep 30
+AGENT
+local $ENV{FIXTURE_HARNESS}=$driver_harness;
+for my $scenario (
+    ['adapter-exec',$adapter_agent,1,'files','compiler launch/capture'],
+    ['transport',"#!/bin/sh\nprintf '%s\\n' '{\"type\":\"item.completed\",\"item\":{\"type\":\"mcp_tool_call\",\"server\":\"stranger\",\"error\":{\"message\":\"transport closed\"}}}' '{\"type\":\"turn.completed\"}'\n",1,'files','MCP transport failed'],
+    ['noexec',"#!/bin/sh\nexit 0\n",0,'files','agent launch/exec'],
+    ['failed-exit',"#!/bin/sh\nexit 9\n",1,'files','process failure'],
+    ['failed-turn',"#!/bin/sh\nprintf '%s\\n' '{\"type\":\"turn.failed\"}'\n",1,'files','failed turn'],
+    ['no-turn',"#!/bin/sh\nexit 0\n",1,'files','without a completed turn'],
+    ['startup',"#!/bin/sh\nprintf '%s\\n' 'MCP startup incomplete' >&2\nprintf '%s\\n' '{\"type\":\"turn.completed\"}'\n",1,'files','MCP approval or startup'],
+    ['setup',"#!/bin/sh\nexit 0\n",1,'commands','trial setup failed'],
+) {
+    my ($label,$program,$executable,$mode,$message)=@$scenario;
+    my ($output,$status,$stderr)=campaign_fixture($label,$program,$executable,'1,2',$mode,5);
+    my $trial="$output/01-$mode";
+    require_true($status && $stderr =~ /campaign infrastructure failure.*\Q$message\E/,'campaign did not stop: '.$label);
+    require_true(-f "$trial/infrastructure-failure.json" && !-e "$trial/state.json" &&
+        !-e "$output/02-$mode" && !-e "$output/results.json",'infrastructure attempt became a trial: '.$label);
+    my $receipt=get("$trial/infrastructure-failure.json");
+    require_true($receipt->{case}{id}==1 && $receipt->{infrastructure_error}=~/\Q$message\E/,'failure receipt lost: '.$label);
+    require_true(!@{$json->decode(run('',$^X,$driver_harness,'report',$output))},'explicit report counted infrastructure attempt');
+}
+my ($completed,$completed_status)=campaign_fixture('normal',"#!/bin/sh\nprintf '%s\\n' '{\"type\":\"turn.completed\"}'\n",1,'1','files',5);
+require_true(!$completed_status && @{get("$completed/results.json")}==1 &&
+    !get("$completed/01-files/state.json")->{timed_out},'completed turn without submission became infrastructure failure');
+my ($limited,$limited_status)=campaign_fixture('allowance',"#!/bin/sh\nexec /bin/sleep 30\n",1,'1','files',0.5);
+require_true(!$limited_status && @{get("$limited/results.json")}==1 &&
+    get("$limited/01-files/state.json")->{timed_out},'intentional timeout became infrastructure failure');
+print "ok stranger adapter: UTF-8 bytes, request/help attribution, budget-refused candidate, drained wall clock, setup idle, timeout report and campaign infrastructure fail-fast\n";

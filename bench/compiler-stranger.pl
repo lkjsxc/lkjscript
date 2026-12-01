@@ -33,8 +33,10 @@ sub capture {
     my ($cwd,$stdin,@command)=@_;
     my $old=Cwd::getcwd(); chdir $cwd or die "$cwd: $!";
     my ($in,$out); my $err=gensym;
-    my $pid=open3($in,$out,$err,@command);
+    my $pid=eval {open3($in,$out,$err,@command)};
+    my $launch_error=$@;
     chdir $old or die $!;
+    die $launch_error if $launch_error;
     binmode $in; binmode $out; binmode $err;
     print $in $stdin if defined $stdin;
     close $in;
@@ -49,7 +51,7 @@ sub capture {
             if (fileno($handle)==$out_fileno) {$stdout.=$chunk;} else {$stderr.=$chunk;}
         }
     }
-    waitpid($pid,0);
+    waitpid($pid,0)==$pid or die "wait for child: $!";
     return {exit=>($?&127 ? 128+($?&127) : $?>>8),stdout=>$stdout,stderr=>$stderr};
 }
 sub require_ok { my ($r,$what)=@_; die "$what failed: $r->{stderr}\n$r->{stdout}" if $r->{exit}; return $r->{stdout}; }
@@ -82,8 +84,15 @@ sub selector {
 }
 sub compiler_run {
     my ($run,$state,$command,@args)=@_;
-    my $r=$command eq '--help' ? capture("$run/source",undef,$state->{binary},'--help')
-        : capture("$run/source",undef,$state->{binary},$command,'src/main.lkj',selector($run),@args);
+    my $r=eval {
+        $command eq '--help' ? capture("$run/source",undef,$state->{binary},'--help')
+            : capture("$run/source",undef,$state->{binary},$command,'src/main.lkj',selector($run),@args);
+    };
+    if ($@) {
+        my $error=$@;
+        save_json("$run/adapter-failure.json",{error=>"compiler launch/capture: $error"});
+        die $error;
+    }
     $r->{stdout}=decode('UTF-8',$r->{stdout},FB_CROAK);
     $r->{stderr}=decode('UTF-8',$r->{stderr},FB_CROAK);
     return $r;
@@ -318,12 +327,6 @@ sub finish_run {
         }
         $state->{attempted_tool_calls}=$attempted;
         $state->{outside_tool_calls}=$outside;
-        if (!$state->{calls} && $raw =~ /MCP tool call requires approval/) {
-            $state->{setup_error}='CLI rejected fixture tool approval before execution';
-        }
-        if (!$state->{calls} && ($state->{agent_exit}//0) && !$state->{timed_out} && !$state->{pause_timeout}) {
-            $state->{setup_error}//='CLI exited before any experiment tool call; see its trace and stderr';
-        }
     }
     delete $state->{baseline};
     save_json("$run/state.json",$state);
@@ -354,31 +357,80 @@ sub run_agent {
     save_json("$run/state.json",$state);
     my $pid=fork();die "fork: $!" unless defined $pid;
     if (!$pid) {
-        setsid()>=0 or die "setsid: $!";
-        open STDIN,'<:raw',"$run/prompt.txt" or die $!;
-        open STDOUT,'>:raw',"$run/agent-trace.jsonl" or die $!;
-        open STDERR,'>:raw',"$run/agent-stderr.txt" or die $!;
-        exec 'codex','exec','--ephemeral','--skip-git-repo-check',
-            '--model',$state->{model},'-c','model_reasoning_effort="medium"',
-            '--approve-for-me','--cd',"$run/agent",'--trust','--json','--color','never',
-            '--disable','shell_tool','--disable','unified_exec','--disable','apps',
-            '--disable','browser_use','--disable','computer_use','--disable','skill_search',
-            '--enable','skip_host_skill_discovery','-c','web_search="disabled"',
-            '-c','mcp_servers.stranger.command="perl"',
-            '-c','mcp_servers.stranger.args='.$json->encode([$script,'serve',$run]),
-            '-c','mcp_servers.stranger.tool_timeout_sec=900',
-            '-o',"$run/agent-final.txt",'-';
-        die "exec codex: $!";
+        eval {
+            setsid()>=0 or die "setsid: $!";
+            open STDIN,'<:raw',"$run/prompt.txt" or die $!;
+            open STDOUT,'>:raw',"$run/agent-trace.jsonl" or die $!;
+            open STDERR,'>:raw',"$run/agent-stderr.txt" or die $!;
+            exec 'codex','exec','--ephemeral','--skip-git-repo-check',
+                '--model',$state->{model},'-c','model_reasoning_effort="medium"',
+                '--approve-for-me','--cd',"$run/agent",'--trust','--json','--color','never',
+                '--disable','shell_tool','--disable','unified_exec','--disable','apps',
+                '--disable','browser_use','--disable','computer_use','--disable','skill_search',
+                '--enable','skip_host_skill_discovery','-c','web_search="disabled"',
+                '-c','mcp_servers.stranger.command="perl"',
+                '-c','mcp_servers.stranger.args='.$json->encode([$script,'serve',$run]),
+                '-c','mcp_servers.stranger.tool_timeout_sec=900',
+                '-o',"$run/agent-final.txt",'-';
+            die "exec codex: $!";
+        };
+        print STDERR $@;
+        POSIX::_exit(127);
     }
-    my $started=time;my $timed_out=0;
-    while (waitpid($pid,WNOHANG)==0) {
-        if (time-$started>$seconds) {$timed_out=1;kill 'TERM',-$pid;sleep 1;kill 'KILL',-$pid;waitpid($pid,0);last;}
+    my $started=time;my $timed_out=0;my $status;
+    while (1) {
+        my $wait=waitpid($pid,WNOHANG);
+        if ($wait==$pid) {$status=$?;last;}
+        die "wait for agent: $!" if $wait<0;
+        if (-f "$run/adapter-failure.json" || time-$started>$seconds) {
+            $timed_out=1 unless -f "$run/adapter-failure.json";
+            kill 'TERM',-$pid,$pid;sleep 1;kill 'KILL',-$pid,$pid;
+            waitpid($pid,0)==$pid or die "reap agent: $!";
+            $status=$?;last;
+        }
         sleep 0.25;
     }
-    my $exit=$?&127 ? 128+($?&127) : $?>>8;
+    my $exit=$status&127 ? 128+($status&127) : $status>>8;
     $state=load_json("$run/state.json");
     $state->{agent_exit}=$exit;$state->{timed_out}=($timed_out || $state->{pause_timeout})?JSON::PP::true:JSON::PP::false;
     save_json("$run/state.json",$state);
+    # Allowance exhaustion is an experiment outcome; a failed CLI or
+    # unavailable fixture is not. Even a partial proposal cannot make it one.
+    my $error;
+    if (-f "$run/adapter-failure.json") {
+        $error=load_json("$run/adapter-failure.json")->{error};
+    } elsif (!$state->{timed_out} && $exit) {
+        $error="agent launch/exec or process failure (exit $exit)";
+    } else {
+        my $trace=-f "$run/agent-trace.jsonl"?read_bytes("$run/agent-trace.jsonl"):'';
+        my $stderr=-f "$run/agent-stderr.txt"?read_bytes("$run/agent-stderr.txt"):'';
+        my @events=map {my $event=eval {$json->decode($_)}; ref($event) eq 'HASH' ? ($event) : ()} split /\n/,$trace;
+        my @diagnostics=($stderr);
+        for my $event (@events) {
+            my $type=$event->{type}//'';
+            if ($type eq 'error' || $type eq 'turn.failed') {push @diagnostics,$json->encode($event);}
+            elsif ($type eq 'item.completed' && ($event->{item}{type}//'') eq 'mcp_tool_call' &&
+                ($event->{item}{server}//'') eq 'stranger' && defined($event->{item}{error})) {
+                my $detail=$json->encode($event->{item}{error});
+                push @diagnostics,$detail;
+                $error="experiment MCP transport failed" if $detail =~ /(?:transport|connection) (?:closed|error)|broken pipe/i;
+            }
+        }
+        if (grep {/MCP tool call requires approval|MCP startup (?:failed|incomplete)|MCP client for .stranger. failed to start/i} @diagnostics) {
+            $error="experiment MCP approval or startup failed";
+        } elsif (!$state->{timed_out} && !defined($error)) {
+            if (grep {($_->{type}//'') eq 'turn.failed'} @events) {
+                $error="agent reported a failed turn";
+            } elsif (!grep {($_->{type}//'') eq 'turn.completed'} @events) {
+                $error="agent exited without a completed turn";
+            }
+        }
+    }
+    if (defined $error) {
+        # Reap the agent group, including any surviving MCP adapter.
+        if (kill 0,-$pid) {kill 'TERM',-$pid;sleep 1;kill 'KILL',-$pid;}
+        die "$error; see $run/agent-stderr.txt and agent-trace.jsonl\n";
+    }
     return finish_run($run);
 }
 sub edit_metrics {
@@ -846,15 +898,30 @@ if ($action eq 'campaign') {
             while (-e "$out/pause") {last CASE if -e "$out/stop-after-current";sleep 0.25;}
             die "unknown arm" unless $mode eq 'files' || $mode eq 'commands' || $mode eq 'hybrid';
             my $run=sprintf("%s/%02d-%s",$out,$case->{id},$mode);
+            die "infrastructure-failed prior attempt requires inspection: $run\n" if -f "$run/infrastructure-failure.json";
             if (-e "$run/state.json") {
                 my $old=load_json("$run/state.json");
                 die "replicate seed differs from prior run: $run" unless ($old->{replicate_seed}//'') eq ($replicate_seed//'');
-                die "unfinished prior run requires inspection: $run" unless exists $old->{wall_seconds};
+                die "unfinished or infrastructure-failed prior run requires inspection: $run" unless exists($old->{wall_seconds}) && !$old->{setup_error};
                 next;
             }
-            my $s=prepare($repository,$frozen,$run,$case,$mode,$model,$calls,$replicate_seed);
-            if (!$s->{setup_error}) {$s=run_agent($run,$s,$seconds);}
-            else {$s->{reason}=$s->{setup_error};save_json("$run/state.json",$s);$s=finish_run($run);}
+            die "existing run requires inspection: $run\n" if -e $run;
+            my $s=eval {
+                my $prepared=prepare($repository,$frozen,$run,$case,$mode,$model,$calls,$replicate_seed);
+                die "trial setup failed: $prepared->{setup_error}\n" if $prepared->{setup_error};
+                run_agent($run,$prepared,$seconds);
+            };
+            if ($@) {
+                my $error=$@;
+                # Keep diagnostics and the partial state, but do not expose a
+                # state.json to the report/scorer or advance to another trial.
+                my $failed=-f "$run/state.json"?load_json("$run/state.json"):{case=>$case,mode=>$mode};
+                $failed->{infrastructure_error}=$error;$failed->{aborted_at}=time;
+                make_path($run);
+                save_json("$run/infrastructure-failure.json",$failed);
+                if (-e "$run/state.json") {unlink "$run/state.json" or die "remove aborted trial state: $!";}
+                die "campaign infrastructure failure (case $case->{id}, $mode): $error";
+            }
             print $json->encode({case=>$case->{id},mode=>$mode,calls=>$s->{calls},reason=>$s->{reason}//'',wall_seconds=>$s->{wall_seconds}}),"\n";
             remove_tree("$run/source","$run/desired","$run/store");
             unlink "$run/key","$run/index-image","$run/request.json";
