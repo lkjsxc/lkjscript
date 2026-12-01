@@ -831,3 +831,22 @@ change rows; `--limit N` bounds rows, not the population checked. Omitted rows
 are counted explicitly. Request a sufficient limit and verify `omitted=0`
 before consuming the complete changed set. The JSON report is version 1. It
 is a report of the current admission, not a separately signed proof artifact.
+
+`--policy` opts into baseline-relative refusal. For each corresponding
+function, a gained host operation in the checked conservative authority
+closure refuses, including in functions with no declared ceiling. A new
+function is compared against an empty host set. Grant metadata alone is not a
+host operation; dynamic and callable dispatch charge their checked promises.
+Every old requires/ensures clause must retain its exact checked positional
+graph (ignoring diagnostic coordinates), including multiplicity. Added clauses
+can pass; replaced clauses refuse even if logically stronger or equivalent.
+Removed functions or dyn slots with baseline clauses refuse as well. This
+rule does not prove logical implication or runtime reachability.
+
+`--refactor` implies `--policy` and refuses any changed certificate review row,
+including unit-interface rows when selected. It is a conservative structural
+gate, not a proof of behavioral equivalence or a claim about unselected
+templates. Both flags retain the normal report on stdout (including JSON);
+each refused row is named on stderr with `E_CERTIFICATE_POLICY` and status 1.
+The gate considers all rows even when `--limit 0` hides them. Without either
+flag, changes remain advisory and do not change the exit status.

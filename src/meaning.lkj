@@ -496,12 +496,13 @@ pub(crate) mod verified {
         ceilings: BTreeMap<String, String>,
         requires: BTreeMap<String, String>,
         ensures: BTreeMap<String, String>,
+        guard_clauses: BTreeMap<(String, String), Vec<ir::SpecClause>>,
         signatures: BTreeMap<String, String>,
         layouts: BTreeMap<String, String>,
         types: BTreeMap<String, String>,
         destructors: BTreeMap<String, String>,
     }
-    fn certificate_facts(checked: &ir::CheckedProgram, ids: &[String]) -> Result<CertificateFacts, String> {
+    fn certificate_facts(checked: &ir::CheckedProgram, ids: &[String], policy: bool) -> Result<CertificateFacts, String> {
         let program = checked.program();
         let mut seen: BTreeSet<String> = BTreeSet::new();
         for index in 0usize..program.types.len() {
@@ -519,7 +520,7 @@ pub(crate) mod verified {
         let summaries = crate::check::authority_summaries(checked);
         let mut out = CertificateFacts { instances: BTreeMap::new(), authority: BTreeMap::new(),
             ceilings: BTreeMap::new(), requires: BTreeMap::new(), ensures: BTreeMap::new(),
-            signatures: BTreeMap::new(), layouts, types, destructors: destructors(checked, ids) };
+            guard_clauses: BTreeMap::new(), signatures: BTreeMap::new(), layouts, types, destructors: destructors(checked, ids) };
         for index in 0usize..program.functions.len() {
             let name = &ids[index];
             let function = &program.functions[index];
@@ -545,6 +546,10 @@ pub(crate) mod verified {
             out.requires.insert(name.clone(), graph(&function.requires));
             out.ensures.insert(name.clone(), graph(&function.ensures));
             out.signatures.insert(name.clone(), signature(function, &nominal));
+            if policy {
+                out.guard_clauses.insert((name.clone(), "requires".to_string()), function.requires.clone());
+                out.guard_clauses.insert((name.clone(), "ensures".to_string()), function.ensures.clone());
+            }
         }
         for index in 0usize..program.types.len() {
             let key = format!("ir:type:{}", semantic::ir_identity_type_name(program, index));
@@ -558,7 +563,11 @@ pub(crate) mod verified {
                         let name = format!("{key}::slot:{index}");
                         out.ceilings.insert(name.clone(), format!("declared:{}", host_set(&slot.authority)));
                         out.requires.insert(name.clone(), graph(&slot.requires));
-                        out.ensures.insert(name, graph(&slot.ensures));
+                        out.ensures.insert(name.clone(), graph(&slot.ensures));
+                        if policy {
+                            out.guard_clauses.insert((name.clone(), "requires".to_string()), slot.requires.clone());
+                            out.guard_clauses.insert((name, "ensures".to_string()), slot.ensures.clone());
+                        }
                     }
                 }
                 _ => {}
@@ -566,7 +575,61 @@ pub(crate) mod verified {
         }
         Ok(out)
     }
+    // Each original positional graph must survive, including repeated clauses.
+    // Exact graph preservation is deliberately not a logical implication solver.
+    fn preserved_clauses(old: &[ir::SpecClause], new: &[ir::SpecClause]) -> bool {
+        let mut used = vec![false; new.len()];
+        for clause in old {
+            let mut found = false;
+            for at in 0usize..new.len() {
+                if !used[at] && clause.nodes == new[at].nodes {
+                    used[at] = true;
+                    found = true;
+                    break;
+                }
+            }
+            if !found { return false; }
+        }
+        true
+    }
+    fn gained_effects(fact: &Fact) -> String {
+        let before = fact.before.as_str().split(';').next().unwrap();
+        let after = fact.after.as_str().split(';').next().unwrap();
+        let mut gained: BTreeSet<String> = BTreeSet::new();
+        for effect in after.split(',') {
+            if ir::authority_operation(effect) && !before.split(',').any(|value| value == effect) {
+                gained.insert(effect.to_string());
+            }
+        }
+        join(&gained)
+    }
+    fn refusals(facts: &[Fact], before: &CertificateFacts, after: &CertificateFacts, refactor: bool) -> String {
+        let mut out = String::new();
+        for fact in facts {
+            let mut reason = String::new();
+            if fact.kind == "authority" {
+                let gained = gained_effects(fact);
+                if !gained.is_empty() { reason = format!("new reachable host effects={}", semantic::quote(&gained)); }
+            } else if fact.kind == "requires" || fact.kind == "ensures" {
+                let key = (fact.identity.clone(), fact.kind.clone());
+                if let Some(old) = before.guard_clauses.get(&key) {
+                    let new: &[ir::SpecClause] = match after.guard_clauses.get(&key) {
+                        Some(clauses) => &clauses[..],
+                        None => &[],
+                    };
+                    if !preserved_clauses(old, new) { reason = "baseline clause removed or changed".to_string(); }
+                }
+            }
+            if reason.is_empty() && refactor { reason = "checked meaning changed under --refactor".to_string(); }
+            if !reason.is_empty() {
+                if !out.is_empty() { out.push('\n'); }
+                out.push_str(&format!("E_CERTIFICATE_POLICY {} changed={} {reason}", semantic::quote(&fact.identity), fact.kind));
+            }
+        }
+        out
+    }
     pub struct Certificate {
+        pub refused: String,
         pub facts: Vec<Fact>,
         pub parent: usize,
         pub candidate: usize,
@@ -577,7 +640,8 @@ pub(crate) mod verified {
         pub correspondence: String,
     }
     pub fn certificate(old: &ir::CheckedProgram, new: &ir::CheckedProgram,
-        old_units: &BTreeMap<String, crate::check::units::ReviewIdentity>, new_units: &BTreeMap<String, crate::check::units::ReviewIdentity>) -> Result<Certificate, String> {
+        old_units: &BTreeMap<String, crate::check::units::ReviewIdentity>, new_units: &BTreeMap<String, crate::check::units::ReviewIdentity>,
+        policy: bool, refactor: bool) -> Result<Certificate, String> {
         let old_ids = checked_ids(old.program())?;
         let mut new_ids = checked_ids(new.program())?;
         let mut correspondence = "checked-ir-label".to_string();
@@ -589,8 +653,8 @@ pub(crate) mod verified {
             new_ids = old_ids.clone();
             correspondence = "equal-whole-projection".to_string();
         }
-        let before = certificate_facts(old, &old_ids)?;
-        let after = certificate_facts(new, &new_ids)?;
+        let before = certificate_facts(old, &old_ids, policy)?;
+        let after = certificate_facts(new, &new_ids, policy)?;
         let mut facts = Vec::new();
         delta(&mut facts, "instance", &before.instances, &after.instances);
         let mut modified = 0usize; let mut added = 0usize; let mut removed = 0usize;
@@ -614,7 +678,8 @@ pub(crate) mod verified {
         delta(&mut facts, "unit-interface", &old_interfaces, &new_interfaces);
         let parent = before.instances.len();
         let candidate = after.instances.len();
-        Ok(Certificate { facts, parent, candidate, identical: parent - modified - removed,
+        let refused = if policy { refusals(&facts, &before, &after, refactor) } else { String::new() };
+        Ok(Certificate { refused, facts, parent, candidate, identical: parent - modified - removed,
             modified, added, removed, correspondence })
     }
     pub fn changes(before: &semantic::Catalog, old: &ir::CheckedProgram,
@@ -669,8 +734,8 @@ fn binding_list(values: &[String]) -> String {
 }
 pub fn certificate(old: &ir::CheckedProgram, new: &ir::CheckedProgram,
     old_units: &std::collections::BTreeMap<String, crate::check::units::ReviewIdentity>, new_units: &std::collections::BTreeMap<String, crate::check::units::ReviewIdentity>,
-    units_selected: bool, limit: usize, format: &str) -> Result<String, String> {
-    let report = verified::certificate(old, new, old_units, new_units)?;
+    units_selected: bool, limit: usize, format: &str, policy: bool, refactor: bool) -> Result<(String, String), String> {
+    let report = verified::certificate(old, new, old_units, new_units, policy, refactor)?;
     let kinds: Vec<String> = vec!["instance".to_string(), "authority".to_string(), "ceiling".to_string(),
         "requires".to_string(), "ensures".to_string(), "signature".to_string(), "unit-interface".to_string(),
         "layout".to_string(), "type-identity".to_string(), "destructor".to_string()];
@@ -751,7 +816,7 @@ pub fn certificate(old: &ir::CheckedProgram, new: &ir::CheckedProgram,
             out.push('\n');
         }
     }
-    Ok(out)
+    Ok((out, report.refused))
 }
 
 // Human review preserves readable facts and presence, not opaque digests.

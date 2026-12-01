@@ -155,3 +155,61 @@ if "$compiler" certificate "$work/invalid.lkjir" --against "$work/parent.lkjir" 
 fi
 test ! -s "$work/invalid.out"
 printf 'ok certificate: rename, widened ceiling, removed guard, unit interfaces, raw IR, bounded output, rejection\n'
+
+# Baseline-relative policy checks are independent of display truncation.
+policy() {
+    local variant=$1 status=0
+    shift
+    "$compiler" certificate main.lkj --against main.lkj --source-dir "$work/$variant" \
+        --against-source-dir "$work/policy-parent" --library-dir "$library" \
+        --against-library-dir "$library" --no-store "$@" \
+        >"$work/$variant.policy.out" 2>"$work/$variant.policy.err" || status=$?
+    return "$status"
+}
+mkdir "$work/policy-parent"
+cat > "$work/policy-parent/main.lkj" <<'SOURCE'
+#[requires(n >= 0)]
+#[ensures(result >= 0)]
+fn guarded(n: i64) -> i64 { n }
+fn write(world: &mut World) {
+    world.stdout().write(b"ok");
+}
+fn main(world: &mut World) {
+    write(world);
+    assert_eq!(guarded(2), 2);
+}
+SOURCE
+for variant in policy-widen policy-narrow policy-guard policy-ensures policy-add policy-rename policy-meaning policy-new policy-stronger; do
+    mkdir "$work/$variant"
+    cp "$work/policy-parent/main.lkj" "$work/$variant/main.lkj"
+done
+sed -i '/world.stdout().write/a\    world.stderr().write(b"new");' "$work/policy-widen/main.lkj"
+sed -i '/world.stdout().write/d' "$work/policy-narrow/main.lkj"
+sed -i 's/n >= 0/n >= -1/' "$work/policy-guard/main.lkj"
+sed -i '/#\[ensures/d' "$work/policy-ensures/main.lkj"
+sed -i '/#\[requires/a\#[requires(n <= 10)]' "$work/policy-add/main.lkj"
+sed -i 's/\bguarded\b/renamed/g' "$work/policy-rename/main.lkj"
+sed -i 's/guarded(2), 2/guarded(3), 3/' "$work/policy-meaning/main.lkj"
+sed -i '/fn main/i\fn newly_effectful(world: \&mut World) { world.stderr().write(b"new"); }' "$work/policy-new/main.lkj"
+sed -i 's/n >= 0/n >= 1/' "$work/policy-stronger/main.lkj"
+policy policy-widen
+policy policy-meaning --policy
+policy policy-add --policy
+policy policy-narrow --policy
+policy policy-rename --refactor
+for variant in policy-widen policy-guard policy-ensures policy-stronger policy-new; do
+    status=0
+    policy "$variant" --policy --limit 0 --format json || status=$?
+    [[ $status == 1 ]]
+    jq -e '.counts.omitted > 0 and (.changes|length)==0' "$work/$variant.policy.out" >/dev/null
+    grep -q '^E_CERTIFICATE_POLICY ' "$work/$variant.policy.err"
+done
+grep -q 'changed=authority new reachable host effects="stderr_write"' "$work/policy-widen.policy.err"
+grep -q 'changed=requires baseline clause removed or changed' "$work/policy-guard.policy.err"
+grep -q 'changed=ensures baseline clause removed or changed' "$work/policy-ensures.policy.err"
+grep -q '"ir:newly_effectful" changed=authority' "$work/policy-new.policy.err"
+status=0
+policy policy-meaning --refactor --limit 0 || status=$?
+[[ $status == 1 ]]
+grep -q 'changed=instance checked meaning changed under --refactor' "$work/policy-meaning.policy.err"
+printf 'ok certificate policy: effect gains, losses, new function, guard changes/additions, rename, refactor, hidden rows\n'

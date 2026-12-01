@@ -16,6 +16,8 @@ struct Request {
     format: String,
     units: String,
     against_units: String,
+    policy: bool,
+    refactor: bool,
 }
 fn parse(values: &[String]) -> Result<Request, String> {
     let mut arguments: Vec<Vec<u8>> = Vec::new();
@@ -31,11 +33,15 @@ fn parse(values: &[String]) -> Result<Request, String> {
     let mut format = "human".to_string();
     let mut units = String::new();
     let mut against_units = String::new();
+    let mut policy = false;
+    let mut refactor = false;
     let mut at = 1usize;
     while at < values.len() {
         let name = values[at].as_str();
         if name == "--dry-run" { dry = true; }
         else if name == "--recover" { recover = true; }
+        else if name == "--policy" { policy = true; }
+        else if name == "--refactor" { policy = true; refactor = true; }
         else if matches!(name, "--request" | "--against" | "--against-source-dir" | "--against-library-dir" | "--limit" | "--id" | "--format" | "--units" | "--against-units") {
             at += 1usize;
             if at == values.len() { return Err(format!("E_USAGE {name} needs a value")); }
@@ -59,6 +65,7 @@ fn parse(values: &[String]) -> Result<Request, String> {
     if values[0usize] != "certificate" && (format != "human" || !units.is_empty() || !against_units.is_empty()) {
         return Err("E_USAGE --format/--units/--against-units require certificate".to_string());
     }
+    if values[0usize] != "certificate" && policy { return Err("E_USAGE --policy/--refactor require certificate".to_string()); }
     if !matches!(format.as_str(), "human" | "json") { return Err("E_USAGE certificate --format must be human or json".to_string()); }
     if units.is_empty() != against_units.is_empty() { return Err("E_USAGE certificate requires both --units and --against-units".to_string()); }
     let mut options = super::options(arguments)?;
@@ -68,7 +75,7 @@ fn parse(values: &[String]) -> Result<Request, String> {
     options.command = "check".to_string();
     options.index = false;
     options.inline_limit = Some(0usize);
-    Ok(Request { options, request, dry, recover, against, against_source, against_library, limit, detail, format, units, against_units })
+    Ok(Request { options, request, dry, recover, against, against_source, against_library, limit, detail, format, units, against_units, policy, refactor })
 }
 fn normal(path: &str) -> String {
     if path.starts_with("./") { path[2usize..].to_string() } else { path.to_string() }
@@ -240,9 +247,10 @@ fn certificate(world: &mut World, request: &Request, stats: &mut Stats) -> Resul
     drop(after);
     let old_units = unit_identities(world, &before_options, &request.against_units, stats)?;
     let new_units = unit_identities(world, &request.options, &request.units, stats)?;
-    let report = meaning::certificate(old.original().checked(), new.original().checked(), &old_units, &new_units,
-        !request.units.is_empty(), request.limit, request.format.as_str())?;
+    let (report, refused) = meaning::certificate(old.original().checked(), new.original().checked(), &old_units, &new_units,
+        !request.units.is_empty(), request.limit, request.format.as_str(), request.policy, request.refactor)?;
     world.stdout().write(report.as_bytes());
+    if !refused.is_empty() { return Err(refused); }
     Ok(0u8)
 }
 
