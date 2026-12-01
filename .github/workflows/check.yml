@@ -90,10 +90,14 @@ jobs:
         id: inputs
         run: |
           printf '## Checked change certificate\n\n' >> "$GITHUB_STEP_SUMMARY"
-          if ! git rev-parse --verify --quiet HEAD^ >/dev/null; then
+          git config --global --add safe.directory "$PWD"
+          commit=$(git cat-file -p HEAD)
+          parent=$(printf '%s\n' "$commit" | sed -n '1,/^$/s/^parent //p' | head -n 1)
+          if [ -z "$parent" ]; then
             echo 'Skipped: HEAD has no parent.' | tee -a "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
+          git rev-parse --verify HEAD^ >/dev/null
           changes=$(git diff --name-only HEAD^ HEAD -- src/ library/)
           if [ -z "$changes" ]; then
             echo 'Skipped: no changes under src/ or library/ relative to the first parent.' | tee -a "$GITHUB_STEP_SUMMARY"
