@@ -69,6 +69,20 @@ authenticated continuations as item queries. A missing outline refuses,
 including for a historical index that predates this fact.
 An item query that misses a `.lkj` path points to `neighborhood` and file-outline.
 
+`change-surface` coordinates several explicit roots in one authenticated question:
+`--kind change-surface --id 'src/api.lkj|src/driver.lkj' --limit 120 --bytes 50000`.
+For each selected file it reports distinct directly linked source files and
+the selected file's top-level signatures. For declaration roots (for example
+`--id 'api::parse|driver::run'`) it reports exact authored text, metadata and
+distinct cross-file declaration dependencies/users with their file paths.
+File and declaration selectors may be mixed; `|` separates distinct roots.
+Links summarize recorded resolved authored cross-file references only, not
+transitive reach, generated or unresolved edges, or a proof of the required
+change set. A historical snapshot lacking these facts reports unavailable.
+The complete ordered root list is authenticated in the cursor; depth is 1.
+After selecting the affected declarations, place their related edits in one
+request to check and publish the candidate together.
+
 Signature text is trimmed at its ASCII whitespace edges and split at UTF-8
 boundaries into fragments of at most 1,024 bytes. One-fragment signatures retain
 their original fact spelling. Longer signatures add `chunk=` (zero-based,

@@ -107,6 +107,27 @@ fn edge(result: &mut Facts, kind: &str, from: &str, to: &str, level: &str, detai
     result.add(kind, from, fact(to, level, kind, detail));
     result.add(&format!("@{kind}"), from, to.to_string());
 }
+// Summarize only recorded authored cross-file edges. Deduplicate sites before
+// storing the map; neither unresolved nor generated edges prove layer coverage.
+fn layer_link(layers: &mut BTreeMap<String, BTreeSet<String>>, root: &str, other: &str, file: &str, direction: &str) {
+    let key = root.to_string();
+    if !layers.contains_key(&key) { layers.insert(key.clone(), BTreeSet::new()); }
+    layers.get_mut(&key).unwrap().insert(fact(root, "source-claim", "layer-link",
+        &format!("direction={direction} identity={} file={} coverage=recorded-authored-cross-file", semantic::quote(other), semantic::quote(file))));
+}
+fn record_layers(catalog: &semantic::Catalog, layers: &mut BTreeMap<String, BTreeSet<String>>, reference: &semantic::Reference) {
+    if let Some(owner) = catalog.by_identity.get(&reference.owner) {
+        if let Some(target) = catalog.by_identity.get(&reference.target) {
+            let from = &catalog.items[*owner]; let to = &catalog.items[*target];
+            if from.file != to.file && from.generated_from.is_empty() && to.generated_from.is_empty() {
+                layer_link(layers, &from.identity, &to.identity, &to.file, "dependency");
+                layer_link(layers, &to.identity, &from.identity, &from.file, "user");
+                layer_link(layers, &from.file, &to.file, &to.file, "dependency");
+                layer_link(layers, &to.file, &from.file, &from.file, "user");
+            }
+        }
+    }
+}
 /// Conservative host operations of each admitted instance, including cleanup.
 pub fn reachable_effects(checked: &ir::CheckedProgram) -> Vec<BTreeSet<String>> {
     let mut result = Vec::new();
@@ -237,6 +258,7 @@ pub fn build_emitted(catalog: &semantic::Catalog, checked: &ir::CheckedProgram, 
         &format!("source={} items={} unresolved={} freshness=not-asserted", catalog.input_digest, catalog.items.len(), catalog.unresolved.len())));
     result.empty("outline", "crate"); result.empty("@outline", "crate");
     for source in &catalog.module_sources {
+        result.add("layer-links", &source.file, fact(&source.file, "source-claim", "layer", "kind=file coverage=recorded-authored-cross-file"));
         result.empty("file-outline", &source.file);
         result.empty("@file-neighborhood", &source.file);
         if source.identity != "crate" && !catalog.by_identity.contains_key(&source.identity) {
@@ -255,6 +277,7 @@ pub fn build_emitted(catalog: &semantic::Catalog, checked: &ir::CheckedProgram, 
             &format!("kind={} parent={} file={} start={} end={} file-sha256={} item-sha256={} references-complete={}{}",
                 item.kind, semantic::quote(&item.parent), semantic::quote(&item.file), item.start, item.end,
                 item.file_digest, item.text_digest, item.references_complete, origin)));
+        result.empty("layer-links", &item.identity);
         result.add("neighborhood", &item.identity, fact(&item.identity, "source-claim", "direct-neighborhood",
             &format!("edges=direct-only transitive=false reference-coverage={} users-coverage=recorded-sites checked-instance-coverage=demanded source-freshness=not-asserted",
                 if item.references_complete { "complete" } else { "partial-unavailable" })));
@@ -321,7 +344,9 @@ pub fn build_emitted(catalog: &semantic::Catalog, checked: &ir::CheckedProgram, 
             }
         }
     }
+    let mut layers: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     for reference in &catalog.references {
+        record_layers(catalog, &mut layers, reference);
         edge(&mut result, "references", &reference.owner, &reference.target, "source-claim",
             &format!("from={} file={} start={} end={} kind={}", semantic::quote(&reference.owner),
                 semantic::quote(&reference.file), reference.start, reference.end, reference.kind));
@@ -329,6 +354,9 @@ pub fn build_emitted(catalog: &semantic::Catalog, checked: &ir::CheckedProgram, 
             &format!("target={} file={} start={} end={} kind={}", semantic::quote(&reference.target),
                 semantic::quote(&reference.file), reference.start, reference.end, reference.kind));
         edge(&mut result, "dependents", &reference.target, &reference.owner, "source-claim", "change=signature conservative=true");
+    }
+    for (root, lines) in layers {
+        for line in lines { result.add("layer-links", &root, line); }
     }
     for reference in &catalog.generated_references {
         let index = catalog.by_identity.get(&reference.owner)

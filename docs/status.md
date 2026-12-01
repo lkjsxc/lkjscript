@@ -20,6 +20,7 @@
   [Checked editing](structure.md#inspecting-function-specifications)
 - Stranger: 51 submissions/49 inputs. Changed first files/commands Luna 15/0, Astra 20/13. Luna commands repeat 5/20, all passed.
   Case 06 replay 7,526 to 998 bytes. Insertion repeats 2/3, 1/3 (baseline 1/3). Guidance 07/19, 0/2 to 3/4.
+  Cross-layer query: 0/4 blockers resolved; changed checker passes 5/14 to 3/14, calls/pass 49.2 to 78, bytes/pass 246,928 to 601,968. Narrower evidence and edits remain needed.
   [Stranger benchmark](../bench/compiler-stranger.md#full-luna-commands-repeat)
 - Checked cells preserve 112 checked objects and 7,352 item identities in the unchanged-source census. Refused-root recovery stays frozen.
   [Census](real-programs.md#checked-cells-in-the-pinned-census), [Compiler rules](compiler-rules.md#recovery-in-refused-roots-frozen)

@@ -1072,8 +1072,9 @@ traffic or recoverable execution time.
 source/checked-IR snapshot and prints `LKJSCRIPT_SNAPSHOT ID`. `query SOURCE`
 uses the same source/library selection and store, with `--kind`, `--id`,
 `--snapshot ID`, `--depth`, `--limit`, `--bytes` and `--cursor`.
-Kinds are outline, item/text, slice, uses, callers, callees, impls, instances,
-type, layout, authority and dependents; meta/signature/references expose detail.
+Kinds are outline, file-outline, neighborhood, change-surface, item/text, slice,
+uses, callers, callees, impls, instances, type, layout, authority, contracts and
+dependents; meta/signature/references expose detail.
 Every fact starts with its quoted identity and declares source-claim, checked-ir
 or protocol. Layout uses the native target's actual checked-IR layout; reachable
 effects include destruction and work for ordinary functions with scalar inputs.
@@ -1090,6 +1091,12 @@ and total `bytes`; only the last fragment has `complete=true`. Concatenating
 its body. Bounded continuation carries all remaining fragments, including across
 stored pages. Short signatures retain their single-fact form. Historical pins
 retain their original producer's claims; rebuild to publish newly complete facts.
+
+Change-surface binds the ordered canonical file/declaration roots into its
+query identity and continuation. Layer links are authenticated source claims
+deduplicated from resolved authored cross-file reference sites, not checked
+call edges or proof of completeness. Missing historical layer maps are
+unavailable, not evidence of no links.
 
 Source identities use semantic paths, independent of physical files and whitespace.
 Fields, variants, named parameters, generic parameters and implementations have

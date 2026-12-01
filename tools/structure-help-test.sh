@@ -18,6 +18,7 @@ grep -Fq 'contracts-unchanged preserves the checked requires and ensures graphs'
 "$compiler" --help > "$fixture/global-help"
 for file in global-help query-help edit-help; do
     grep -Fq 'query --kind neighborhood --id math::increment' "$fixture/$file"
+    grep -Fq "query --kind change-surface --id 'src/a.lkj|src/b.lkj'" "$fixture/$file"
 done
 grep -q 'query --help' "$fixture/global-help"
 grep -q 'edit --help' "$fixture/global-help"
