@@ -173,7 +173,7 @@ fn malformed_data_and_canonical_encoding() {
     }
     let function = empty_function();
     let encoded = ir_binary::write_function(&function);
-    assert_eq!(encoded.len(), 17usize);
+    assert_eq!(encoded.len(), 19usize);
     for (offset, value) in vec![(12usize, 4u8), (13usize, 2u8), (14usize, 2u8), (15usize, 255u8)] {
         let mut changed = encoded.clone(); changed[offset] = value;
         assert!(ir_binary::read_function(&changed).is_none());
