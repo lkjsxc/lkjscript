@@ -3152,6 +3152,11 @@ return type of `f32::total_cmp`. In the same four observations,
 prior outer cause. The nom, DOM and selectors diagnostic streams are
 byte-identical to the baseline.
 
+The focused matrix covers 36 source and eight direct IR routes, three
+unchecked-interpreter refusals and authenticated cold/warm unit layouts.
+The Rust witness agrees on 2,549 exact output lines per configuration
+across both source/IR engine routes.
+
 ## Applied trait bounds in nom
 
 The open pair covers nine constructors in both debug configurations. The
@@ -3377,3 +3382,14 @@ measured again. Shared owning graphs such as `Rc<RefCell<T>>` remain a separate
 representation decision; Rc is not added by this slice. Guard projection and
 clone helpers also require explicit lifetime and counter contracts. Ambient
 time/environment operations retain their capability boundaries.
+
+## Immutable statics and borrowed trait objects in the pinned census
+
+The [immutable statics](language.md#immutable-statics) comparison keeps 7,352
+item identities and all 112 checked objects. Ordinary diagnostics fall from
+4,652 to 4,576. Of the 304 prior static causes, 208 reach thread-local storage
+and 96 reach other causes. All 200 prior thread-local observations still refuse.
+
+The separate [borrowed trait object](language.md#borrowed-trait-objects)
+comparison keeps all 112 checked objects, adds 78 blocked rows and removes
+194 ordinary diagnostic records. Each comparison admits zero new rows.

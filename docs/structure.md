@@ -552,6 +552,13 @@ output of a historical compiler producer. The history harness freezes its
 revision population and compiler bytes, records compatibility environments
 and refusals, and applies explicit external memory/time limits.
 
+In the retained pre-call-edit adoption cohort, checked operations produced all
+1,012 changed language lines and 12,197 of 18,060 compiler lines (67.536%),
+excluding Programs imports. The original 3,199 handwritten checking-unit
+implementation lines received no operation credit. The combined production
+replay checked 13,824 fresh instances across 11 operations and reproduced the
+desired checked-meaning digest `f01ae908…c739e`.
+
 ## Publication and recovery
 
 Apply/recovery requires a private 32-byte authentication key outside every

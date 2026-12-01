@@ -506,3 +506,27 @@ The published producer also passed [CI 44031513044](https://github.com/lkjsxc/lk
 the seed-only gate completed in 883.243 s with all 5,470 requests freshly run,
 and the independent Rust witness passed. The earlier cross-filesystem fixture
 failure did not recur.
+
+## At fixed checking frontier
+
+Against `f51e26a93`, a fixed 161-line unit fixture grew from 33 to 385 units.
+The largest frontier held 146 checked IR functions, 19 source entries and one
+dependency identity at both sizes.
+
+| Phase | Baseline peak RSS, 33 / 385 units (KiB) | Disk-backed peak RSS, 33 / 385 units (KiB) | Wall at 385 units, baseline → disk-backed (s) |
+| --- | ---: | ---: | ---: |
+| Cold build | 31,628 / 67,544 | 34,584 / 35,340 | 13.51 → 26.93 |
+| Fresh check | 26,316 / 46,732 | 27,668 / 28,980 | 11.02 → 23.02 |
+
+The input cache sampled 66 entries at each size as final input reads rose from
+1,057 to 12,673. Interface, projection, input-record and native-object payloads,
+and both emitted images, matched across producers. Dependency vectors and
+demanded interfaces still contribute to the active frontier.
+
+CPU sampling identified SHA-256 and byte-order comparisons as the largest
+cold costs. The streamed scheduler and final source sweep, active manifest
+definition reuse, smaller scratch keys and single-buffer framing kept exact
+claims, validation and publication order. The first 385-unit cold follow-up
+took 26.24 s at 40,020 KiB versus 31.91 s at 38,796 KiB for its disk-backed
+control. Complete executables and stored payloads matched at both fixture
+sizes. This timing pair awaits a repeat.
