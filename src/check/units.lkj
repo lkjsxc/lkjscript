@@ -61,6 +61,43 @@ impl Interface {
         } else { self.origins[function].clone() }
     }
     pub fn encode(&self) -> Vec<u8> { encoding::encode(self, false) }
+    /// Review only: never used for imports, stored proofs or linking.
+    /// The previously admitted dependency pairs bind the exact link identity
+    /// to its separately derived review identity, in manifest order.
+    pub fn review_identity(&self, reviewed: &BTreeMap<String, (String, String)>) -> Result<String, Diagnostic> {
+        let mut value = self.clone();
+        value.program.sources.clear();
+        for index in 0usize..value.program.functions.len() {
+            let function = &mut value.program.functions[index];
+            function.file = 0usize;
+            if let Some(bound) = &mut function.authority { bound.erase_location(); }
+            for at in 0usize..function.requires.len() { function.requires[at].erase_location(); }
+            for at in 0usize..function.ensures.len() { function.ensures[at].erase_location(); }
+        }
+        for index in 0usize..value.program.types.len() {
+            if let ir::TypeKind::Dyn { slots, .. } = &mut value.program.types[index].kind {
+                for at in 0usize..slots.len() {
+                    let slot = &mut slots[at];
+                    for clause in 0usize..slot.requires.len() { slot.requires[clause].erase_location(); }
+                    for clause in 0usize..slot.ensures.len() { slot.ensures[clause].erase_location(); }
+                }
+            }
+        }
+        for index in 0usize..value.origins.len() {
+            if !value.defined[index] {
+                let origin = &mut value.origins[index];
+                let dependency = reviewed.get(&origin.unit)
+                    .ok_or_else(|| problem("missing admitted dependency review identity"))?;
+                if origin.interface_identity != dependency.0 {
+                    return Err(problem("dependency review does not match the admitted binding"));
+                }
+                origin.interface_identity = dependency.1.clone();
+            }
+        }
+        let mut bytes = b"lkjscript-unit-review-1\0"[..].to_vec();
+        bytes.extend_from_slice(&encoding::encode(&value, true));
+        Ok(sha256::hex_digest(&bytes))
+    }
     pub fn store_key(name: &str, input: &str, dependencies: &[Dependency]) -> String {
         encoding::store_key(name, input, dependencies)
     }

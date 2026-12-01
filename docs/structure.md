@@ -772,7 +772,7 @@ certificate. No source is published.
 
 The `checked-ir` rows use the existing compare body/type/layout/witness
 projection. Function labels come from admitted IR, not the source catalog;
-ambiguous duplicate labels refuse. These labels are correspondence keys, not
+ambiguous duplicate function labels and canonical type labels refuse. These labels are correspondence keys, not
 proof of authored declaration identity. If labels differ but the whole checked
 meaning projection is equal, `correspondence=equal-whole-projection` pairs
 instances by their proved ordinal correspondence. Otherwise distinct labels
@@ -792,19 +792,23 @@ Optionally select both `--units MANIFEST --against-units MANIFEST` and the
 existing `--store`/`--store-key` options. Each manifest is independently
 checked through the ordinary unit admission and authenticated current-producer
 reuse path, including its final input sweep. `checked-unit-interface` rows
-compare the actual interface identities of those selected unit manifests, not
-inferred public signatures from the whole-program input. Current unit interface
-identities retain source paths and diagnostic locations; these rows can report
-changes for an otherwise identical tree at another root. This is a conservative
-link-identity comparison, not yet a location-independent interface review. The two selected
+compare a location-independent review identity derived from those admitted
+interfaces, not inferred public signatures from the whole-program input. It
+erases diagnostic paths and coordinates and normalizes imported bindings using
+the previously admitted dependencies' review identities. Exact interface
+identities, store authentication and linker admission remain unchanged.
+Names of concrete linkage declarations are retained, including private helpers
+exported into the declaration projection for generic templates; their renames
+can still change the interface review identity. The two selected
 whole programs and two optional manifests are separate checked inputs; no
 claim is made about an arbitrary concurrent filesystem writer or equivalence
 between their selection closures. Without the manifest selectors the report
 explicitly says `unit-interfaces=not-selected`.
 
-The human and `--format json` forms both include whole-program review and exact
-IR digests, all per-kind counts, the parent/candidate instance counts and the
-identical/modified/added/removed partition. Default output includes at most 27
+Both forms include all per-kind counts, the parent/candidate instance counts
+and the identical/modified/added/removed partition. The human form leads with
+that summary and omits opaque digests; `--format json` includes review and exact
+IR digests and per-row fingerprints. Default output includes at most 27
 change rows; `--limit N` bounds rows, not the population checked. Omitted rows
 are counted explicitly. Request a sufficient limit and verify `omitted=0`
 before consuming the complete changed set. The JSON report is version 1. It

@@ -474,6 +474,13 @@ pub(crate) mod verified {
     }
     fn certificate_facts(checked: &ir::CheckedProgram, ids: &[String]) -> Result<CertificateFacts, String> {
         let program = checked.program();
+        let mut seen: BTreeSet<String> = BTreeSet::new();
+        for index in 0usize..program.types.len() {
+            let identity = format!("ir:type:{}", semantic::ir_identity_type_name(program, index));
+            if !seen.insert(identity.clone()) {
+                return Err(format!("E_CERTIFICATE_IDENTITY duplicate canonical type label {}", semantic::quote(&identity)));
+            }
+        }
         let (shapes, layouts, types) = shapes(checked)?;
         let mut nominal = Vec::new();
         for index in 0usize..program.types.len() {
@@ -604,10 +611,6 @@ pub fn certificate(old: &ir::CheckedProgram, new: &ir::CheckedProgram,
     old_units: &std::collections::BTreeMap<String, String>, new_units: &std::collections::BTreeMap<String, String>,
     units_selected: bool, limit: usize, format: &str) -> Result<String, String> {
     let report = verified::certificate(old, new, old_units, new_units)?;
-    let old_digest = identity(old);
-    let new_digest = identity(new);
-    let old_exact = exact_identity(old);
-    let new_exact = exact_identity(new);
     let kinds: Vec<String> = vec!["instance".to_string(), "authority".to_string(), "ceiling".to_string(),
         "requires".to_string(), "ensures".to_string(), "signature".to_string(), "unit-interface".to_string(),
         "layout".to_string(), "type-identity".to_string(), "destructor".to_string()];
@@ -633,6 +636,10 @@ pub fn certificate(old: &ir::CheckedProgram, new: &ir::CheckedProgram,
     let omitted = report.facts.len() - selected.len();
     let mut out = String::new();
     if format == "json" {
+        let old_digest = identity(old);
+        let new_digest = identity(new);
+        let old_exact = exact_identity(old);
+        let new_exact = exact_identity(new);
         out.push_str(&format!("{{\"version\":1,\"level\":\"checked-ir\",\"scope\":\"local-instance-body; called bodies compared separately\",\"correspondence\":{},\"parent\":{},\"candidate\":{},\"exact_parent\":{},\"exact_candidate\":{},\"unit_interfaces\":{},\"counts\":{{\"parent_instances\":{},\"candidate_instances\":{},\"identical\":{},\"modified\":{},\"added\":{},\"removed\":{},\"omitted\":{omitted},\"by_kind\":{{",
             semantic::quote(&report.correspondence), semantic::quote(&old_digest), semantic::quote(&new_digest),
             semantic::quote(&old_exact), semantic::quote(&new_exact), semantic::quote(units),
@@ -652,22 +659,34 @@ pub fn certificate(old: &ir::CheckedProgram, new: &ir::CheckedProgram,
         }
         out.push_str("],\"all_other_instances_identical\":true}\n");
     } else {
-        out.push_str(&format!("certificate v1 level=checked-ir correspondence={} parent={} candidate={}\n",
-            report.correspondence, old_digest, new_digest));
-        out.push_str(&format!("exact-parent={} exact-candidate={} unit-interfaces={}\n", old_exact, new_exact, units));
-        for index in selected {
-            let fact = &report.facts[index];
-            let level = if fact.kind == "unit-interface" { "checked-unit-interface" } else { "checked-ir" };
-            out.push_str(&format!("{} level={level} changed={} before={} after={}\n",
-                semantic::quote(&fact.identity), fact.kind, semantic::quote(&fact.before), semantic::quote(&fact.after)));
-        }
         out.push_str("changes");
         for index in 0usize..kinds.len() { out.push_str(&format!(" {}={}", kinds[index], counts[index])); }
         out.push_str(&format!(" omitted={omitted}\n"));
         out.push_str(&format!("All other {} checked instances are identical in checked local meaning (parent={} candidate={} modified={} added={} removed={}; called bodies compared separately).\n",
             report.identical, report.parent, report.candidate, report.modified, report.added, report.removed));
+        out.push_str(&format!("certificate v1 level=checked-ir correspondence={} unit-interfaces={}\n",
+            report.correspondence, units));
+        for index in selected {
+            let fact = &report.facts[index];
+            let level = if fact.kind == "unit-interface" { "checked-unit-interface" } else { "checked-ir" };
+            let before = review_display(&fact.kind, &fact.before);
+            let after = review_display(&fact.kind, &fact.after);
+            out.push_str(&format!("{} level={level} changed={} before={} after={}\n",
+                semantic::quote(&fact.identity), fact.kind, semantic::quote(before), semantic::quote(after)));
+        }
     }
     Ok(out)
+}
+
+// Human review preserves readable facts and presence, not opaque digests.
+fn review_display<'a>(kind: &str, value: &'a str) -> &'a str {
+    if value == "absent" { return value; }
+    match kind {
+        "instance" | "signature" | "type-identity" | "unit-interface" => "present",
+        "requires" | "ensures" => value.split(" sha256=").next().unwrap(),
+        "layout" => value.split(" layout=").next().unwrap(),
+        _ => value,
+    }
 }
 
 fn authority_fact(fact: &verified::Fact) -> String {

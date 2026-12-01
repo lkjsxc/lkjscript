@@ -488,10 +488,19 @@ pub(super) fn run(world: &mut World, options: &Options, stats: &mut Stats, memo:
 pub(super) fn review_interfaces(world: &mut World, options: &Options, stats: &mut Stats, memo: &mut Memo) -> Result<BTreeMap<String, String>, String> {
     let mut review = Some(BTreeMap::new());
     run_selected(world, options, stats, memo, &mut review)?;
-    Ok(review.unwrap())
+    let mut rows = BTreeMap::new();
+    for (name, (_, identity)) in review.unwrap() { rows.insert(name, identity); }
+    Ok(rows)
+}
+fn record_review(review: &mut Option<BTreeMap<String, (String, String)>>, interface: &Interface) -> Result<(), String> {
+    if let Some(rows) = review {
+        let identity = interface.review_identity(rows).map_err(|error| problem(&error.message))?;
+        rows.insert(interface.name().to_string(), (interface.identity().to_string(), identity));
+    }
+    Ok(())
 }
 fn run_selected(world: &mut World, options: &Options, stats: &mut Stats, memo: &mut Memo,
-    review: &mut Option<BTreeMap<String, String>>) -> Result<u8, String> {
+    review: &mut Option<BTreeMap<String, (String, String)>>) -> Result<u8, String> {
     if memo.store.is_none() { return Err(problem("unit commands require an available --store DIRECTORY and --store-key PRIVATE_KEY")); }
     let key = options.store_key.as_ref().ok_or_else(|| problem("missing private store key"))?;
     memo.private_source_digest = Some(sha256::digest(&read_path(world, key)?));
@@ -574,10 +583,11 @@ fn run_selected(world: &mut World, options: &Options, stats: &mut Stats, memo: &
         }
         if build && object.is_none() { ready = None; }
         let record = match ready {
-            Some((_, record)) => { reused += 1usize; record }
+            Some((interface, record)) => { record_review(review, &interface)?; reused += 1usize; record }
             None => {
                 let (unit, record) = admit(world, &definition, &mut plan, &root, &manifest_path, &expected, &source_names, &source_identity, &mut records, options, stats, memo)?;
                 checked += 1usize;
+                record_review(review, unit.interface())?;
                 if build {
                     let context = context.as_ref().unwrap();
                     let generated = match crate::native::units::emit(&unit, context, source_base) {
@@ -608,9 +618,6 @@ fn run_selected(world: &mut World, options: &Options, stats: &mut Stats, memo: &
         }
         maximum(stats, "unit_input_cached_entries", snapshot.cached_entries());
         maximum(stats, "units_max_dependency_identities", record.dependencies.len());
-        if let Some(rows) = review {
-            rows.insert(record.name.clone(), record.interface.clone());
-        }
         records.insert(&record)?;
         stats.mark("unit_store_link")?;
     }
