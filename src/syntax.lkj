@@ -1807,7 +1807,7 @@ impl Parser {
         for attribute in attrs {
             if specification_attribute(&attribute.name) {
                 return Err(Diagnostic::new(attribute.span, "E_CONTRACT",
-                    "specification contracts require a nongeneric free function"));
+                    "specification contracts require a free function"));
             }
         }
         Ok(())
@@ -3402,9 +3402,9 @@ impl Parser {
         }
         self.argument_impl_traits(&params, &mut generics);
         if let Some(attribute) = attrs.iter().find(|attribute| specification_attribute(&attribute.name)) {
-            if !generics.is_empty() {
+            if generics.iter().any(|parameter| parameter.lifetime || parameter.constant || parameter.implicit) {
                 return Err(Diagnostic::new(attribute.span, "E_CONTRACT",
-                    "specification contracts on generic functions are not supported"));
+                    "specification contracts require nongeneric or explicitly type-generic free functions"));
             }
             let mut names = BTreeSet::<String>::new();
             for parameter in &params {
@@ -3446,7 +3446,7 @@ impl Parser {
             for attr in self.attrs(false)? {
                 if specification_attribute(&attr.name) {
                     return Err(Diagnostic::new(attr.span, "E_CONTRACT",
-                        "specification contracts require a nongeneric free function"));
+                        "specification contracts require a free function"));
                 }
                 if attr.name == "authority" || attr.name == "drop_authority" {
                     return Err(Diagnostic::new(attr.span, "E_AUTHORITY", "authority requires a function or implementation method"));
@@ -3540,7 +3540,7 @@ impl Parser {
             for attr in self.attrs(false)? {
                 if specification_attribute(&attr.name) {
                     return Err(Diagnostic::new(attr.span, "E_CONTRACT",
-                        "specification contracts require a nongeneric free function"));
+                        "specification contracts require a free function"));
                 }
                 if attr.name == "authority" || attr.name == "drop_authority" {
                     return Err(Diagnostic::new(attr.span, "E_AUTHORITY", "authority requires a function or implementation method"));

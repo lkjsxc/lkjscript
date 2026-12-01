@@ -380,6 +380,10 @@ reuse the dependent unit. Changing a predicate, length bound or observed input
 invalidates that dependency.
 Non-host intrinsic summaries and source projection identity remain independent
 invalidation inputs; line movement may conservatively invalidate a unit too.
+Type-generic free-function templates preserve authored clauses with their body in
+the authenticated source projection. Consumers independently lower and check
+each demanded instance against its resolved signature. A template contract edit
+invalidates consumers, even if the provider has no demanded instances itself.
 Exact implementation/object keys retain current clause coordinates, and runtime
 guards always execute in the linked callee definition. Coordinate-free checked
 meaning retains predicates but ignores their positions.

@@ -286,6 +286,96 @@ sed -i 's/input.len() <= 4usize/input.len() <= 3usize/' "$work/new/main.lkj"
 compare
 grep -Fq 'verdict="checked IR differs"' "$work/compare" || fail 'unsigned bound erased from checked meaning'
 
+# Imported generic templates are authenticated producer inputs, not proofs
+# for every possible T. The consumer specializes and checks all three views.
+cat > "$work/source/provider.lkj" <<'SOURCE'
+#[authority()]
+#[requires(n <= input.len())]
+#[requires(input.len() <= 4usize)]
+#[ensures(result.len() == n)]
+pub fn prefix<T>(input: &[T], n: usize) -> &[T] { &input[..n] }
+
+#[authority()]
+#[requires(value == value)]
+#[ensures(result == value)]
+pub fn identity<T>(value: T) -> T { value }
+SOURCE
+cat > "$work/source/app.lkj" <<'SOURCE'
+pub fn main(mut out: Stdout) {
+    let bytes = [1u8, 2u8, 3u8];
+    let words = [10i64, 20i64, 30i64];
+    let units = [(), (), ()];
+    let a = crate::provider::prefix::<u8>(&bytes, 1usize);
+    let b = crate::provider::prefix::<i64>(&words, 2usize);
+    let c = crate::provider::prefix::<()>(&units, 3usize);
+    let d = crate::provider::identity::<i64>(42i64);
+    let _ = out.write(format!("{}:{}:{}:{}\n", a.len(), b.len(), c.len(), d).as_bytes());
+}
+SOURCE
+for phase in generic-cold generic-warm; do
+    unit_build "$phase"
+    image_value "$work/$phase" '1:2:3:42'
+done
+grep -Fq 'checked=2 reused=0' "$work/generic-cold.stats" || fail 'generic cold admission'
+grep -Fq 'checked=0 reused=2 emitted=0' "$work/generic-warm.stats" || fail 'generic warm reuse'
+cmp -s "$work/generic-cold" "$work/generic-warm" || fail 'generic warm image differs'
+source_values generic-cold '1:2:3:42'
+index_source
+length_query provider::prefix
+grep -E 'fact=contract[[:space:]]' "$work/query" > "$work/generic-contracts"
+[[ $(grep -c 'kind=requires' "$work/generic-contracts") == 6 ]] || fail 'missing three generic precondition pairs'
+[[ $(grep -c 'kind=ensures' "$work/generic-contracts") == 3 ]] || fail 'missing three generic postconditions'
+[[ $(grep -c '= arg0.len();' "$work/generic-contracts") == 6 ]] || fail 'missing generic length observations'
+[[ $(grep -c '= result.len();' "$work/generic-contracts") == 3 ]] || fail 'missing generic result observations'
+sed -n 's/^"\([^"]*\)"[[:space:]].*fact=contract[[:space:]].*/\1/p' "$work/generic-contracts" | sort -u > "$work/generic-instances"
+[[ $(wc -l < "$work/generic-instances") == 3 ]] || fail 'generic contracts lack distinct instance identities'
+while IFS= read -r instance; do
+    length_query "$instance"
+    grep -E 'fact=contract[[:space:]]' "$work/query" > "$work/generic-instance"
+    [[ $(wc -l < "$work/generic-instance") == 3 ]] || fail 'instance query omitted clauses'
+    grep -F "\"$instance\"" "$work/generic-contracts" > "$work/generic-source-instance"
+    cmp -s "$work/generic-instance" "$work/generic-source-instance" || fail 'generic source and instance facts differ'
+done < "$work/generic-instances"
+
+# A template predicate edit invalidates the consumer even though the provider
+# need not instantiate prefix itself.
+sed -i 's/input.len() <= 4usize/input.len() <= 3usize/' "$work/source/provider.lkj"
+unit_build generic-bound
+grep -Fq 'checked=2 reused=0' "$work/generic-bound.stats" || fail 'generic predicate reused stale consumer'
+image_value "$work/generic-bound" '1:2:3:42'
+index_source
+length_query provider::prefix
+[[ $(grep -c '= 3usize;' "$work/query") == 3 ]] || fail 'generic query reused old predicate'
+
+# A corrupted authenticated projection must be a miss, including for templates.
+source tools/fixture-bytes.sh
+projections=("$work/store"/unit-source-*)
+[[ -f ${projections[0]} ]] || fail 'missing retained generic projections'
+for projection in "${projections[@]}"; do fixture_flip_last_byte "$projection"; done
+unit_build generic-recovered
+grep -Fq 'checked=2 reused=0' "$work/generic-recovered.stats" || fail 'corrupt projection was reused'
+image_value "$work/generic-recovered" '1:2:3:42'
+cmp -s "$work/generic-bound" "$work/generic-recovered" || fail 'recovered generic image differs'
+
+# Existing i64 admission does not license a u8 instance. Refuse before replacing
+# the linked executable and before admitting any incompatible predicate node.
+cp "$work/source/app.lkj" "$work/generic-app.saved"
+sed -i 's/identity::<i64>(42i64)/identity::<u8>(42u8)/' "$work/source/app.lkj"
+if "$compiler" build-units units.lkj "${common[@]}" --grant out -o "$work/generic-recovered"         > "$work/refused.stats" 2> "$work/error"; then
+    fail 'incompatible imported generic instance admitted'
+fi
+grep -Fq 'E_CONTRACT' "$work/error" || fail 'generic instance refusal code'
+grep -Fq 'a specification can read only bool, i64 or usize parameters' "$work/error" || fail 'generic instance refusal reason'
+image_value "$work/generic-recovered" '1:2:3:42'
+mv "$work/generic-app.saved" "$work/source/app.lkj"
+
+# False, well-typed clauses trap at the authored template location, including
+# in the separately linked consumer object.
+sed -i 's/input.len() <= 3usize/input.len() <= 2usize/' "$work/source/provider.lkj"
+assert_trap generic-require R0009 3 'precondition failed'
+sed -i 's/input.len() <= 2usize/input.len() <= 3usize/; s/result.len() == n/result.len() < n/' "$work/source/provider.lkj"
+assert_trap generic-ensure R0010 4 'postcondition failed'
+
 elapsed=$(awk -v ns="$(($(date +%s%N)-started))" 'BEGIN {printf "%.3f", ns/1000000000}')
 printf 'ok spec-contracts-units: %d values, %d located traps, cold/warm and body/contract invalidation, authenticated query facts and checked meaning (%s s)\n' \
     "$values" "$traps" "$elapsed"

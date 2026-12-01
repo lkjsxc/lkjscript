@@ -1660,14 +1660,15 @@ and attempts to use the physical array representation as source authority.
 
 ## Function specifications
 
-Nongeneric free functions may declare preconditions and postconditions:
+Free functions without generics or with explicit type parameters may declare
+preconditions and postconditions:
 
 ```rust
 #[requires(count <= input.len())]
 #[requires(input.len() <= 4096usize)]
 #[ensures(result.len() == count)]
 #[ensures(result.len() <= input.len())]
-fn prefix(input: &[u8], count: usize) -> &[u8] { &input[..count] }
+fn prefix<T>(input: &[T], count: usize) -> &[T] { &input[..count] }
 ```
 
 The total fragment contains bool literals, decimal i64 literals (including a
@@ -1699,8 +1700,14 @@ transfer to the caller. `result` cannot also be a parameter name.
 Bindings resolve only to unique named parameters, never ordinary locals, constants
 or globals. Calls, arithmetic, indexing, casts, dereferences, blocks and macros
 are outside the fragment. Invalid expressions and attachments produce a located
-`E_CONTRACT`. Traits, methods, generic functions and generated contracts are
+`E_CONTRACT`. Traits, methods, explicit lifetime or const parameters,
+argument-position impl Trait and generated contracts are
 deferred; authored `cfg_attr` can select a contract.
+A type-generic template retains its authored clauses. Each demanded instance is
+checked against its resolved signature: for example, a scalar observation of
+`T` may admit bool, i64 or usize instances and refuse a u8 instance. Undemanded
+templates have no checked predicate graph; predicate admission waits for a use.
+The contract vocabulary and view shape are unchanged.
 
 Each clause is a finite, well-typed graph of literals, captured scalar/length reads
 and total operations. Independent checking proves that predicate evaluation

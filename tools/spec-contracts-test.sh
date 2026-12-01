@@ -27,7 +27,7 @@ trap 'exit 130' INT
 trap 'exit 143' HUP TERM
 fail() { printf 'spec-contracts: %s\n' "$*" >&2; exit 1; }
 values=0 traps=0 refusals=0
-for name in values extra owned lengths; do
+for name in values extra owned lengths generic; do
     for debug in on off; do
         for inline in 0 64; do
             for engine in native interpreter; do
@@ -87,6 +87,8 @@ const_post|R0010|3|postcondition failed||
 lengths_pre|R0009|1|precondition failed||
 lengths_post|R0010|1|postcondition failed||
 lengths_unsigned|R0009|1|precondition failed||
+generic_pre|R0009|1|precondition failed||
+generic_post|R0010|1|postcondition failed||
 CASES
 
 for engine in native interpreter; do

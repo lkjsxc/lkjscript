@@ -1343,6 +1343,12 @@ impl Compiler<'_> {
         let result = self.resolve(source.result, &sub)?;
         let (return_source, infer_return) =
             self.return_source(index, &source, &locals, result, &sub)?;
+        // Definition verification uses rigid placeholder types and discards its IR.
+        // Specification guards are not premises of that proof; admit them only
+        // against the concrete signature of a demanded generic instance.
+        let (requires, ensures) = if self.contracts.is_some() && !source.generics.is_empty() {
+            (Vec::new(), Vec::new())
+        } else { spec_contracts::lower(&source, &self.types, &locals, result)? };
         let id = self.functions.len();
         if infer_return {
             self.return_inference.insert(id);
@@ -1363,7 +1369,6 @@ impl Compiler<'_> {
             }
         }
         let authority = authority_contracts::source_bound(&source);
-        let (requires, ensures) = spec_contracts::lower(&source, &self.types, &locals, result)?;
         self.functions.push(ir::Function { requires, ensures, authority,
             file: source.span.file,
             name,
