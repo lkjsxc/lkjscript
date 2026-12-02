@@ -34,11 +34,7 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' HUP TERM
 mkdir "$fixture/contracts"
-for source in ast diagnostic ir names syntax resolve source; do
-    cp "src/$source.lkj" "$fixture/contracts/$source.lkj"
-done
-cp -R src/ast src/syntax src/resolve src/source "$fixture/contracts/"
-cp tests/fixtures/attribute_parser.lkj "$fixture/contracts/main.lkj"
+sh tools/harness-closure.sh tests/fixtures/attribute_parser.lkj "$fixture/contracts"
 cp tests/fixtures/attribute_parser_tests.lkj "$fixture/contracts/syntax/attribute_parser_tests.lkj"
 printf '\npub(crate) mod attribute_parser_tests;\n' >> "$fixture/contracts/syntax.lkj"
 for engine in native interpreter; do

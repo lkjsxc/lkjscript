@@ -116,12 +116,7 @@ done
 # nor binary encoding is an admission proof, and imports must retain their
 # authenticated bounds. The harness compares complete public fact bytes.
 mkdir "$work/contracts"
-for module in diagnostic facts ir ir_text ir_binary reuse entry_grants child_image json check; do
-    cp "src/$module.lkj" "$work/contracts/$module.lkj"
-done
-cp -R src/check "$work/contracts/"
-cp tests/fixtures/authority_ceiling.lkj "$work/contracts/main.lkj"
-cp tests/fixtures/unit_authority_contracts.lkj "$work/contracts/unit_authority_contracts.lkj"
+sh tools/harness-closure.sh tests/fixtures/authority_ceiling.lkj "$work/contracts"
 cp "$fixtures/direct.lkjir" "$work/contracts/direct.lkjir"
 cp "$fixtures/contracts.lkjir" "$work/contracts/contracts.lkjir"
 cp "$fixtures/drop_contract.lkjir" "$work/contracts/drop_contract.lkjir"

@@ -80,6 +80,8 @@ step() {
     ' "$details"
 }
 step driver-roots sh tools/check-roots.sh
+step harness-closure sh tools/harness-closure.sh
+step harness-closure-test sh tools/harness-closure-test.sh
 if [[ ${LKJSCRIPT_BOOTSTRAP_HANDOFF+x} ]]; then
     step bootstrap bash tools/bootstrap-handoff.sh verify "$LKJSCRIPT_BOOTSTRAP_HANDOFF" "${LKJSCRIPT_STORE_KEY:-}" "${LKJSCRIPT_STORE:-}"
     unset LKJSCRIPT_BOOTSTRAP_HANDOFF

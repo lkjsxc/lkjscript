@@ -26,9 +26,7 @@ trap 'exit 143' HUP TERM
 # Freeze the selected executable and model source for this execution. No
 # pre-generated observation or Rust/Node process participates in the verdict.
 cp "$compiler" "$work/compiler"
-cp tests/fixtures/wide_scalars/model/main.lkj "$work/main.lkj"
-cp src/ir.lkj src/interpreter.lkj src/runtime_memory.lkj "$work/"
-cp -R src/interpreter "$work/interpreter"
+sh tools/harness-closure.sh tests/fixtures/wide_scalars/model/main.lkj "$work"
 cp -R library "$work/library"
 "$work/compiler" run "$work/main.lkj" --library-dir "$work/library" \
     --engine native --no-store > "$work/output" 2> "$work/error"

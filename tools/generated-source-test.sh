@@ -176,10 +176,6 @@ test "$("$compiler" run main.lkj --source-dir "$fixture/source" --no-store)" = 7
 query text "$generated" "$fixture/historical-text"
 grep -Fq 'fact=text-unavailable' "$fixture/historical-text"
 # Classifier contract: exact production dependencies, only reporting data stubbed.
-for source in ast diagnostic ir names syntax resolve source; do cp "src/$source.lkj" "$fixture/contracts/$source.lkj"; done
-cp -R src/ast src/syntax src/resolve src/source "$fixture/contracts/"
-cp src/semantic/origins.lkj "$fixture/contracts/origins.lkj"
-cp -R src/semantic/origins "$fixture/contracts/"
 cat > "$fixture/contracts/main.lkj" <<'SOURCE'
 mod ast; mod diagnostic; mod ir; mod names; mod syntax; mod resolve; mod source; mod origins;
 mod diagnostics {
@@ -287,6 +283,7 @@ fn main() {
     refused(&wrong_bound);
 }
 SOURCE
+sh tools/harness-closure.sh "$fixture/contracts/main.lkj" "$fixture/contracts" main.lkj origins=semantic/origins
 cp "$fixture/contracts/main.lkj" "$fixture/contracts-source.lkj"
 "$compiler" build main.lkj --source-dir "$fixture/contracts" --no-store -o "$fixture/contracts-image" > "$fixture/contracts.out" 2> "$fixture/contracts.err"
 "$fixture/contracts-image" >> "$fixture/contracts.out" 2>> "$fixture/contracts.err"

@@ -133,11 +133,7 @@ cp "$work/predicate-components" "$work/source/components.lkj"
 
 # The interface-restoration case uses the real checked-unit checker, reseals
 # the altered declarations with a valid private key and rejects stale imports.
-for module in diagnostic facts ir ir_text ir_binary reuse entry_grants child_image json check; do
-    cp "src/$module.lkj" "$work/import/$module.lkj"
-done
-cp -R src/check "$work/import/check"
-cp tests/fixtures/document_unit_import_integrity.lkj "$work/import/main.lkj"
+sh tools/harness-closure.sh tests/fixtures/document_unit_import_integrity.lkj "$work/import"
 "$compiler" build main.lkj --source-dir "$work/import" --library-dir "$library" \
     --no-store --grant output -o "$work/import-checker" > "$work/import-build.stdout" \
     2> "$work/import-build.err" || fail 'independent import-contract harness build'

@@ -27,11 +27,7 @@ trap 'exit 130' INT
 trap 'exit 129' HUP
 trap 'exit 143' TERM
 mkdir "$fixture/contracts"
-for source in ast diagnostic ir names syntax resolve source; do
-    cp "src/$source.lkj" "$fixture/contracts/$source.lkj"
-done
-cp -R src/ast src/syntax src/resolve src/source "$fixture/contracts/"
-cp tests/fixtures/configuration_origins.lkj "$fixture/contracts/main.lkj"
+sh tools/harness-closure.sh tests/fixtures/configuration_origins.lkj "$fixture/contracts"
 for engine in native interpreter; do
     if [[ $mode == --native && $engine != native || $mode == --interpreter && $engine != interpreter ]]; then continue; fi
     "$compiler" run main.lkj --source-dir "$fixture/contracts" --library-dir "$library" --no-store \

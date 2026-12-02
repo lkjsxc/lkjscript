@@ -26,6 +26,8 @@
   [Stranger benchmark](../bench/compiler-stranger.md#full-luna-commands-repeat)
 - Checked cells preserve 112 checked objects and 7,352 item identities in the unchanged-source census. Refused-root recovery stays frozen.
   [Census](real-programs.md#checked-cells-in-the-pinned-census), [Compiler rules](compiler-rules.md#recovery-in-refused-roots-frozen)
+- Isolated copied harnesses derive their module closure; explicit roots refuse missing
+  compiler dependencies in the fast landing preflight.
 - Native gate, real-program host tools and advisory Rust witness all passed on
   main at `6de4aa35c`. Releases require the gate and host tools in one attempt.
   [Hosted check](https://github.com/lkjsxc/lkjscript/actions/runs/46648382058/attempts/1)

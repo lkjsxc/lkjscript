@@ -163,6 +163,12 @@ launch() {
 launch 1 driver-roots sh tools/check-roots.sh
 wait_finished
 ((failed == 0)) || exit 1
+launch 1 harness-closure sh tools/harness-closure.sh
+wait_finished
+((failed == 0)) || exit 1
+launch 1 harness-closure-test sh tools/harness-closure-test.sh
+wait_finished
+((failed == 0)) || exit 1
 launch 1 bootstrap bash -euc 'handoff_bootstrap "$@"' -- "$work"
 wait_finished
 ((failed == 0)) || exit 1

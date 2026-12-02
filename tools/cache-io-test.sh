@@ -45,7 +45,6 @@ cached() {
         --store-key "$fixture/key" --inline-limit 0 -o "$fixture/image" "$@"
 }
 mkdir "$fixture/timing"
-bash tools/store-fixture-source.sh "$fixture/timing"
 cat > "$fixture/timing/main.lkj" <<'SOURCE'
 mod diagnostic;
 mod ir;
@@ -56,6 +55,7 @@ mod store;
 pub use std::sha256;
 fn main() { store::io_timing_contracts(); }
 SOURCE
+sh tools/harness-closure.sh "$fixture/timing/main.lkj" "$fixture/timing"
 run timing-native run main.lkj --source-dir "$fixture/timing" --no-store --engine native
 run timing-interpreter run main.lkj --source-dir "$fixture/timing" --no-store --engine interpreter
 cmp "$fixture/timing-native.stdout" "$fixture/timing-interpreter.stdout"

@@ -315,6 +315,9 @@ Preserve this behavior at its present scope.
  seed's library/forms.
 - Verify native main/admission driver-root parity before bootstrap. Check bridge/wrapper
  parity in optional witness preflight.
+- Stage copied compiler harnesses from their declared modules and the production import
+ closure. Check explicit in-tree root closures before any compilation. Preserve intentional
+ partial-module mounts, independent oracles and fixture-local stubs.
 - Close inherited lock and timer descriptors in children before applying descriptor limits.
 - Update generated callers and independent golden vectors when signatures or fingerprint
  schemas change.

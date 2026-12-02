@@ -196,10 +196,6 @@ for engine in native interpreter; do
 done
 "$compiler" ir layout.lkj --source-dir "$fixture/source" --library-dir "$fixture/library" \
     --no-store -o "$fixture/layout/program.lkjir" > "$fixture/layout-ir.log" 2>&1
-cp src/ir.lkj src/ir_text.lkj src/diagnostic.lkj "$fixture/layout/"
-cp src/native/layout.lkj "$fixture/layout/native_layout.lkj"
-mkdir "$fixture/layout/checked"
-cp src/check/units/layout.lkj "$fixture/layout/checked/layout.lkj"
 sha256sum src/ir.lkj src/ir_text.lkj src/diagnostic.lkj src/native/layout.lkj \
     src/check/units/layout.lkj src/check.lkj > "$fixture/layout-sources.sha256"
 cat > "$fixture/layout/checked.lkj" <<'SOURCE'
@@ -258,6 +254,7 @@ perl -0ne '
     die "expected one production direct_children helper\n" unless @functions==1;
     print "\n",$functions[0],"\n";
 ' src/check.lkj >> "$fixture/layout/main.lkj"
+sh tools/harness-closure.sh "$fixture/layout/main.lkj" "$fixture/layout" main.lkj native_layout=native/layout checked/layout=check/units/layout
 cmp src/native/layout.lkj "$fixture/layout/native_layout.lkj"
 cmp src/check/units/layout.lkj "$fixture/layout/checked/layout.lkj"
 "$compiler" run main.lkj --source-dir "$fixture/layout" --library-dir "$fixture/library" \

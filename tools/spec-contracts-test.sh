@@ -171,11 +171,7 @@ done
 # These independently authored IR programs run the ordinary checker and raw
 # interpreter directly. A successful text/binary parse is never an admission.
 mkdir "$work/core"
-for module in diagnostic facts ir ir_text ir_binary reuse entry_grants child_image json check interpreter runtime_memory; do
-    cp "src/$module.lkj" "$work/core/$module.lkj"
-done
-cp -R src/check src/interpreter "$work/core/"
-cp "$fixtures/spec_contracts_core.lkj" "$work/core/main.lkj"
+sh tools/harness-closure.sh tests/fixtures/spec_contracts_core.lkj "$work/core"
 "$compiler" build main.lkj --source-dir "$work/core" --library-dir "$library" --grant out --no-store \
     -o "$work/core-program" > "$work/output" 2> "$work/error" || fail 'independent core build'
 "$work/core-program" > "$work/output" 2> "$work/core.err" || fail 'independent core execution'

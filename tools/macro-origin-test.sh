@@ -66,11 +66,7 @@ umask 077
 fail() { printf 'macro-origins: %s\n' "$*" >&2; exit 1; }
 prepare_contracts() {
     mkdir "$fixture/contracts"
-    for source in ast diagnostic ir names syntax resolve source; do cp "src/$source.lkj" "$fixture/contracts/$source.lkj"; done
-    cp -R src/ast src/syntax src/resolve src/source "$fixture/contracts/"
-    cp src/semantic/origins.lkj "$fixture/contracts/origins.lkj"
-    cp -R src/semantic/origins "$fixture/contracts/"
-    cp tests/fixtures/macro_origins.lkj "$fixture/contracts/main.lkj"
+    sh tools/harness-closure.sh tests/fixtures/macro_origins.lkj "$fixture/contracts" main.lkj origins=semantic/origins
 }
 contracts=(main.lkj --source-dir "$fixture/contracts" --library-dir "$library" --no-store)
 run_interpreter() {

@@ -60,8 +60,6 @@ run "$compiler" build-entries "$work/checked.lkjir" --library-dir library \
 
 # Keep module/source names stable across fresh directories and producers. Only
 # these independent model sources are needed; no frontend/checker is linked.
-cp src/diagnostic.lkj src/ir.lkj src/ir_text.lkj src/runtime_memory.lkj src/interpreter.lkj "$work/model/"
-cp -R src/interpreter "$work/model/"
 cp "$work/checked.lkjir" "$work/model/checked.lkjir"
 printf '%s\n' "$count" >"$work/model/count"
 cat >"$work/model/units.lkj" <<'SOURCE'
@@ -91,6 +89,7 @@ pub fn main() {
     assert_eq!(observed, expected);
 }
 SOURCE
+sh tools/harness-closure.sh "$work/model/units.lkj" "$work/model" units.lkj
 # Native entry reports below require no grants/reachable effects, so the model
 # receives no host capabilities. Its Vec host captures output; all other effects
 # are unavailable. Normal unit completion and empty output are explicit checks.

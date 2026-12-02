@@ -39,7 +39,8 @@ Do not create GitHub releases or tags by hand. `.github/workflows/release.yml`
 publishes the gated compiler from main daily.
 
 Run `tools/handoff-check.sh COMPILER [BASELINE]` before handoff. Landing workers
-run targeted checks and verify the stored-seed fixed point, push main, watch
+run targeted checks (always `sh tools/harness-closure.sh`) and verify the
+stored-seed fixed point, push main, watch
 the hosted check for their exact commit, and fix failures forward. Run a local
 full gate only to reproduce a hosted failure. During bootstrap, keep
 `target/lkjscript` idle so the seed bridge can replace the ELF without ETXTBSY.

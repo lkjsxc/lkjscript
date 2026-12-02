@@ -157,11 +157,7 @@ for target in Packet 'Wrapper<T>' 'Choice<T>'; do
 done
 
 mkdir "$fixture/contracts"
-for source in ast diagnostic ir names syntax resolve source; do cp "src/$source.lkj" "$fixture/contracts/$source.lkj"; done
-cp -R src/ast src/syntax src/resolve src/source "$fixture/contracts/"
-cp src/semantic/origins.lkj "$fixture/contracts/origins.lkj"
-cp -R src/semantic/origins "$fixture/contracts/"
-cp tests/fixtures/debug_origins.lkj "$fixture/contracts/main.lkj"
+sh tools/harness-closure.sh tests/fixtures/debug_origins.lkj "$fixture/contracts" main.lkj origins=semantic/origins
 "$compiler" build main.lkj --source-dir "$fixture/contracts" --library-dir "$library" --no-store -o "$fixture/contracts-image" > "$fixture/contracts-out" 2> "$fixture/contracts-error" || { cat "$fixture/contracts-error" >&2; fail 'origin contract build'; }
 "$fixture/contracts-image" >> "$fixture/contracts-out" 2>> "$fixture/contracts-error" || { cat "$fixture/contracts-error" >&2; fail 'origin contract execution'; }
 printf 'ok Debug formatting: trait/type/implementation and concrete/generic struct/enum generated-origin queries; checked rename/body edit; capture and generated-edit refusals; independent same-named module rename; twelve malformed origins rejected; both engines\n'

@@ -59,11 +59,7 @@ for name in dyn_owned_custom callable_effectful_parameter trait_required_effect;
     values=$((values + 1))
 done
 mkdir "$work/contracts"
-for module in diagnostic facts ir ir_text ir_binary reuse entry_grants child_image json check interpreter runtime_memory; do
-    cp "src/$module.lkj" "$work/contracts/$module.lkj"
-done
-cp -R src/check src/interpreter "$work/contracts/"
-cp tests/fixtures/trait_authority_core.lkj "$work/contracts/main.lkj"
+sh tools/harness-closure.sh tests/fixtures/trait_authority_core.lkj "$work/contracts"
 cp tests/fixtures/dyn_trait/ir/owned-box.lkjir "$work/contracts/owned.lkjir"
 "$compiler" build main.lkj --source-dir "$work/contracts" --library-dir "$library" --grant out --no-store -o "$work/contracts-program" > "$work/output" 2> "$work/error" || fail 'independent contract harness build'
 "$work/contracts-program" > "$work/output" 2> "$work/contracts.err" || fail 'independent contract harness execution'

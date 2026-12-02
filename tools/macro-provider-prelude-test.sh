@@ -454,9 +454,7 @@ fi
 # Validate the actual source snapshot, including optional declarations; expansion
 # replay alone can leave a qualified call unchanged after forged macro_use state.
 mkdir "$work/origins"
-for module in ast diagnostic ir names syntax resolve source; do cp "src/$module.lkj" "$work/origins/"; done
-cp -R src/ast src/syntax src/resolve src/source "$work/origins/"
-cp tests/fixtures/macro_provider_origins.lkj "$work/origins/main.lkj"
+sh tools/harness-closure.sh tests/fixtures/macro_provider_origins.lkj "$work/origins"
 for engine in "${engines[@]}"; do
     "$compiler" run main.lkj --source-dir "$work/origins" --library-dir "$PWD/library" \
         --no-store --engine "$engine" > "$work/origins-output" 2> "$work/origins-error" \

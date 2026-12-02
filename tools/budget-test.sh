@@ -37,8 +37,6 @@ measured() {
 trap 'exit 130' HUP INT TERM
 umask 022
 mkdir "$fixture/source" "$fixture/owned"
-bash tools/store-fixture-source.sh "$fixture/source"
-cp src/ir_text.lkj "$fixture/source/"
 cat > "$fixture/source/unit_budget_main.lkj" <<'ANONYMOUS_SOURCE'
 //! Anonymous-file controls for the authenticated Budget implementation.
 mod diagnostic;
@@ -80,6 +78,8 @@ fn main(mut world: World) {
     }
 }
 HOST_SOURCE
+sh tools/harness-closure.sh "$fixture/source/unit_budget_main.lkj" "$fixture/source" unit_budget_main.lkj
+sh tools/harness-closure.sh "$fixture/source/unit_budget_host_main.lkj" "$fixture/source" unit_budget_host_main.lkj
 sha256sum "$compiler" > "$fixture/compiler.sha256"
 for entry in unit_budget_main unit_budget_host_main; do
     measured "$fixture/$entry.build.time" "$compiler" build "$entry.lkj" \

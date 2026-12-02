@@ -90,11 +90,7 @@ if "$compiler" edit "${common[@]}" --request "$work/request" > "$work/plan" 2> "
 cmp "$work/unchanged" "$project/main.lkj" || fail 'invalid replacement changed source'
 [[ ! -e $project/.lkjscript-edit.pending ]] || fail 'invalid replacement pending file'
 value 42
-for source in ast diagnostic ir names syntax resolve source; do cp "src/$source.lkj" "$work/contracts/$source.lkj"; done
-cp -R src/ast src/syntax src/resolve src/source "$work/contracts/"
-cp src/semantic/origins.lkj "$work/contracts/origins.lkj"
-cp -R src/semantic/origins "$work/contracts/"
-cp tests/fixtures/hash_origins.lkj "$work/contracts/main.lkj"
+sh tools/harness-closure.sh tests/fixtures/hash_origins.lkj "$work/contracts" main.lkj origins=semantic/origins
 "$compiler" build main.lkj --source-dir "$work/contracts" --library-dir "$library" --no-store -o "$work/contracts-image" > "$work/output" 2> "$work/error" || fail 'origin contract build'
 "$work/contracts-image" > "$work/output" 2> "$work/error" || fail 'origin contract execution'
 if [[ ${2:-} == --interpreter ]]; then

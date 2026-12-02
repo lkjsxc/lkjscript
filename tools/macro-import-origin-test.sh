@@ -23,9 +23,7 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
-for module in ast diagnostic ir names syntax resolve source; do cp "src/$module.lkj" "$work/"; done
-cp -R src/ast src/syntax src/resolve src/source "$work/"
-cp tests/fixtures/macro_import_origins.lkj "$work/main.lkj"
+sh tools/harness-closure.sh tests/fixtures/macro_import_origins.lkj "$work"
 for engine in "${engines[@]}"; do
     "$compiler" run main.lkj --source-dir "$work" --library-dir "$root/library" --no-store \
         --engine "$engine" > "$work/output" 2> "$work/error"
