@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Core source identities, honest zero-storage markers and checked edits.
-set -euo pipefail
+set -Eeuo pipefail
 cd "$(dirname "$0")/.."
+trap 'status=$?; printf "core facade: %s:%s: command failed (%s): %s\n" "${BASH_SOURCE[0]}" "$LINENO" "$status" "$BASH_COMMAND" >&2' ERR
 compiler=$(realpath "${1:-target/lkjscript}")
 witness=${2:-}
 [[ -z "$witness" || "$witness" == --witness ]]
@@ -212,8 +213,15 @@ mod ir;
 mod ir_text;
 mod native_layout;
 mod checked;
-use diagnostic::{Diagnostic, Span};
-use ir::{Program, TypeKind};
+use ir::TypeKind;
+pub fn main() -> i64 { native_layout::probe() }
+SOURCE
+# Preserve the native layout module's original parent so super::* does not import the root.
+cat > "$fixture/layout/native_layout.lkj" <<'SOURCE'
+mod layout;
+use crate::diagnostic::{Diagnostic, Span};
+use crate::{checked, ir_text};
+use crate::ir::{self, Program, TypeKind};
 fn result_type(program: &Program, name: &str) -> usize {
     let mut selected: Option<usize> = None;
     for function in &program.functions {
@@ -221,9 +229,9 @@ fn result_type(program: &Program, name: &str) -> usize {
     }
     selected.unwrap()
 }
-pub fn main() -> i64 {
+pub fn probe() -> i64 {
     let program = ir_text::read(include_str!("program.lkjir")).unwrap();
-    let native = native_layout::Layouts::new(&program).unwrap();
+    let native = layout::Layouts::new(&program).unwrap();
     let checked = checked::layouts(&program);
     let names: Vec<String> = vec!["marker_u8".to_string(), "marker_u64".to_string(),
         "marker_string".to_string(), "marker_str".to_string(), "marker_slice".to_string()];
@@ -254,8 +262,8 @@ perl -0ne '
     die "expected one production direct_children helper\n" unless @functions==1;
     print "\n",$functions[0],"\n";
 ' src/check.lkj >> "$fixture/layout/main.lkj"
-sh tools/harness-closure.sh "$fixture/layout/main.lkj" "$fixture/layout" main.lkj native_layout=native/layout checked/layout=check/units/layout
-cmp src/native/layout.lkj "$fixture/layout/native_layout.lkj"
+sh tools/harness-closure.sh "$fixture/layout/main.lkj" "$fixture/layout" main.lkj native_layout/layout=native/layout checked/layout=check/units/layout
+cmp src/native/layout.lkj "$fixture/layout/native_layout/layout.lkj"
 cmp src/check/units/layout.lkj "$fixture/layout/checked/layout.lkj"
 "$compiler" run main.lkj --source-dir "$fixture/layout" --library-dir "$fixture/library" \
     --no-store --engine native > "$fixture/layout-native.log" 2>&1

@@ -13,8 +13,9 @@ function token(t,    path, name, level) {
         else supers = 1
     }
     # Absolute paths at the start of a use or expression have the same root.
+    # Use literal token membership rather than an implementation-dependent bracket regex.
     if (previous == "::" && (previous2 == "crate" || previous2 == "use" ||
-        previous2 ~ /^[({[=,;&!>:]$/ || (previous2 == "super" && t != "super"))) {
+        (length(previous2) == 1 && index("({[=,;&!>:", previous2)) || (previous2 == "super" && t != "super"))) {
         level = previous2 == "super" ? supers - module_depth : "crate"
         if (t == "{") { group = 1; member = 1; group_level = level }
         else reference(t, level)

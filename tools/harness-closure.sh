@@ -23,11 +23,12 @@ else
 fi
 # Native gate intentionally needs no compiler, Rust, Node or witness.
 # Source and fixture module paths are compiler-owned, without whitespace.
-set -- $(find src -name '*.lkj' -type f | LC_ALL=C sort)
+# Include file symlinks such as the stored-seed SHA bridge; cp stages their bytes.
+set -- $(find src -name '*.lkj' -xtype f | LC_ALL=C sort)
 if [ "$mode" = derive ]; then
     case "$fixture_dir" in
         src|src/*) ;;
-        *) set -- "$@" $(find "$fixture_dir" -name '*.lkj' -type f | LC_ALL=C sort) ;;
+        *) set -- "$@" $(find "$fixture_dir" -name '*.lkj' -xtype f | LC_ALL=C sort) ;;
     esac
 fi
 plan=$(LC_ALL=C awk -v mode="$mode" -v harness="$harness" -v fixture_dir="$fixture_dir" -v mounts="$mounts" -f tools/harness-closure.awk "$@")
