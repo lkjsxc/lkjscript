@@ -3,6 +3,12 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 publish=0
+unit_mode=0
+if [[ ${1:-} == --units ]]; then
+    unit_mode=1
+    shift
+    set -- --publish "$@"
+fi
 if [[ ${1:-} == --publish ]]; then
     publish=1
     shift
@@ -257,6 +263,10 @@ batch() {
     for pid in "${pids[@]}"; do wait "$pid" || failed=1; done
     (( failed == 0 ))
 }
+if ((unit_mode)); then
+    source "$root/bench/refusal-yield-units.sh"
+    exit 0
+fi
 batch baseline "$work"/base/*
 batch score "$work"/edits/*
 {

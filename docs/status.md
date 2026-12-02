@@ -2,7 +2,7 @@
 
 ## Compiler
 
-[Refusal yield](refusal-yield.md)
+[Refusal yield](refusal-yield.md) · [Authenticated unit refusal yield](refusal-yield-units.md)
 
 - Scalar, view and owned Vec/String guards support entry snapshots and exact widened `usize` deltas.
   Generic, inherent and trait guards run on both engines and survive authenticated units.
@@ -32,18 +32,13 @@
 
 ## Next
 
-- Finish historical stranger gates and frozen-help repeats in separate
-  four-worker windows; prioritize completed changes through commands.
-- Repeat fixed-frontier unit timings and measure warm checkpoint overhead as
-  the source root grows. Keep package principals through imported generic
-  instantiation and package-wide authority as compiler handoffs.
-- At integration, remeasure the 254 prior Ref observations with borrowed dyn and
-  checked cells together. Measure the opaque HTTPS capture and enum glob demand
-  separately. Keep binding-pattern disagreements explicit. Compare a safe string
-  split and prove the affected impl selection in the pinned nom root.
-- Add pure `from_raw_os_error` through the ordinary standard-value provider.
-  Keep projected slice-key indexing and VecDeque/BTreeMap Index on the library
-  frontier. Real-program refusals precede optimizer work.
+Follow the owner-approved 2026-12-02 direction decision (crew council
+`lkjscript-direction-20261202`, sections 4 and 5). Slices A–C and the
+hybrid-arm result are prior work; use the authenticated-unit refusal-yield
+measurement above as a baseline for E. D (proved obligations) and E (compiler
+as checked units) wait for ChatGPT Pro. Section 5 stops query/help growth,
+predicate syntax growth, Rust-census chores and further monolithic warm
+checkpoint work; keep large-body edits deferred under the hybrid-arm decision.
 
 ## Programs
 
