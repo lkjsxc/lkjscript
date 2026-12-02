@@ -133,7 +133,7 @@ cp "$work/predicate-components" "$work/source/components.lkj"
 
 # The interface-restoration case uses the real checked-unit checker, reseals
 # the altered declarations with a valid private key and rejects stale imports.
-for module in diagnostic facts ir ir_text ir_binary reuse check; do
+for module in diagnostic facts ir ir_text ir_binary reuse entry_grants child_image json check; do
     cp "src/$module.lkj" "$work/import/$module.lkj"
 done
 cp -R src/check "$work/import/check"

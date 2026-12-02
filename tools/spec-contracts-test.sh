@@ -171,7 +171,7 @@ done
 # These independently authored IR programs run the ordinary checker and raw
 # interpreter directly. A successful text/binary parse is never an admission.
 mkdir "$work/core"
-for module in diagnostic facts ir ir_text ir_binary reuse check interpreter runtime_memory; do
+for module in diagnostic facts ir ir_text ir_binary reuse entry_grants child_image json check interpreter runtime_memory; do
     cp "src/$module.lkj" "$work/core/$module.lkj"
 done
 cp -R src/check src/interpreter "$work/core/"

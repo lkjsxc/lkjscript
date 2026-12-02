@@ -25,7 +25,7 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 130' HUP INT TERM
 mkdir "$work/contracts"
-for module in diagnostic facts ir ir_text ir_binary reuse check interpreter runtime_memory; do
+for module in diagnostic facts ir ir_text ir_binary reuse entry_grants child_image json check interpreter runtime_memory; do
     cp "src/$module.lkj" "$work/contracts/$module.lkj"
 done
 cp -R src/check src/interpreter "$work/contracts/"

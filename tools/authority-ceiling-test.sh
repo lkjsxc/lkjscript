@@ -116,7 +116,7 @@ done
 # nor binary encoding is an admission proof, and imports must retain their
 # authenticated bounds. The harness compares complete public fact bytes.
 mkdir "$work/contracts"
-for module in diagnostic facts ir ir_text ir_binary reuse check; do
+for module in diagnostic facts ir ir_text ir_binary reuse entry_grants child_image json check; do
     cp "src/$module.lkj" "$work/contracts/$module.lkj"
 done
 cp -R src/check "$work/contracts/"

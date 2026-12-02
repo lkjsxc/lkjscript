@@ -1,5 +1,5 @@
 //! Direct untrusted text/binary IR and authenticated independent-unit controls.
-mod diagnostic; mod facts; mod ir; mod ir_text; mod ir_binary; mod reuse; mod check;
+mod diagnostic; mod facts; mod ir; mod ir_text; mod ir_binary; mod reuse; mod entry_grants; mod child_image; mod json; mod check;
 mod unit_authority_contracts;
 pub use std::sha256;
 use check::units::{self, Import, Interface};

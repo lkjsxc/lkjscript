@@ -6,6 +6,9 @@ mod ir;
 mod ir_text;
 mod ir_binary;
 mod reuse;
+mod entry_grants;
+mod child_image;
+mod json;
 mod check;
 pub use std::sha256;
 

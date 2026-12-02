@@ -1,5 +1,5 @@
 //! Independent raw-IR contracts, encodings, and authenticated unit boundaries.
-mod diagnostic; mod facts; mod ir; mod ir_text; mod ir_binary; mod reuse;
+mod diagnostic; mod facts; mod ir; mod ir_text; mod ir_binary; mod reuse; mod entry_grants; mod child_image; mod json;
 mod check; mod interpreter; mod runtime_memory;
 pub use std::sha256;
 use ir::{Op, Place, Projection, TypeKind};
