@@ -1,9 +1,27 @@
 name: check
 on: [push, pull_request, workflow_dispatch]
 jobs:
-  gate:
+  gate-plan:
     if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.partition.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify exact suite partition
+        id: partition
+        run: |
+          matrix=$(bash tools/check.sh --matrix)
+          printf 'matrix=%s\n' "$matrix" >> "$GITHUB_OUTPUT"
+          bash tools/check.sh --list-suites
+          bash tools/gate-plan-test.sh
+  gate-shard:
+    if: github.event_name != 'workflow_dispatch'
+    needs: gate-plan
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.gate-plan.outputs.matrix) }}
     container: debian:bookworm-slim
     steps:
       - name: Gate dependencies
@@ -23,6 +41,7 @@ jobs:
           sh tools/bootstrap.sh
       - name: Native gate
         env:
+          LKJSCRIPT_GATE_SHARD: ${{ matrix.shard }}
           LKJSCRIPT_GATE_JOBS: '4'
           # Hosted runners exhausted the shorter suite watchdogs during passing work.
           LKJSCRIPT_GATE_WATCHDOG_SCALE: '4'
@@ -34,11 +53,24 @@ jobs:
             fi
             printf 'gate tool absent: %s\n' "$tool"
           done
-          bash tools/check.sh
+          bash tools/check.sh --shard "$LKJSCRIPT_GATE_SHARD"
       - name: Record compiler identities
         run: |
           printf '%s\n' "$GITHUB_SHA"
           sha256sum target/lkjscript seed/lkjscript.gz
+  # The release verifier and required checks keep the stable gate job name.
+  gate:
+    if: ${{ always() && github.event_name != 'workflow_dispatch' }}
+    needs: [gate-plan, gate-shard]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require the partition and every native shard
+        env:
+          PLAN_RESULT: ${{ needs.gate-plan.result }}
+          SHARDS_RESULT: ${{ needs.gate-shard.result }}
+        run: |
+          test "$PLAN_RESULT" = success
+          test "$SHARDS_RESULT" = success
   real-program-host-tools:
     if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-latest
