@@ -12,6 +12,20 @@ mod spec_contracts;
 pub fn proved_result_lower_bounds(checked: &CheckedProgram, function: usize) -> Vec<(usize, u64, u64)> {
     spec_contracts::proved_result_lower_bounds(checked, function)
 }
+/// One existing requires clause discharged only at this direct IR call.
+pub struct CallRequiresProof {
+    pub site: usize,
+    pub callee: usize,
+    pub clause: usize,
+    pub parameter: usize,
+    pub bound: u64,
+    pub minimum: u64,
+    pub producer_site: usize,
+    pub producer_clause: Option<usize>,
+}
+pub fn proved_call_requires(checked: &CheckedProgram, caller: usize) -> Vec<CallRequiresProof> {
+    spec_contracts::proved_call_requires(checked, caller)
+}
 pub(crate) mod refactor_equivalence;
 pub(crate) mod scoped;
 

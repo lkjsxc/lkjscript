@@ -187,5 +187,6 @@ grep -Fxq "constant-return proof: 3 positive, 12 forged or unsupported checker r
 
 bash tools/spec-contracts-units-test.sh "$compiler"
 bash tools/proved-bound-test.sh "$compiler"
+bash tools/proved-requires-test.sh "$compiler"
 elapsed=$(awk -v start="$started" -v end="$(date +%s%N)" 'BEGIN { printf "%.3f", (end-start)/1000000000 }')
 printf 'ok specification contracts: %s values, %s located traps, %s source refusals, raw IR and units (%ss)\n' "$values" "$traps" "$refusals" "$elapsed"

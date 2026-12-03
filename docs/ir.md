@@ -283,6 +283,20 @@ or guard elision; a graph unsupported by body evidence is still only a
 runtime guard. The authenticated query projects the derived proof for the
 selected concrete implementation instance.
 
+A direct checked call can additionally discharge one existing three-node
+`argP >= usize:N` requires clause at its own instruction ordinal. The parameter
+and actual slot must be canonical usize. The same full-body producer analysis
+requires an immutable nonparameter slot with exactly one writer, no Assign
+or address-taking, and a producer ordinal before the call. A nonnegative
+literal at least N is sufficient. Alternatively the producer is itself a
+direct Call whose concrete target has an existing exact ensures bound M >= N
+re-derived by the constant-return proof above. Only a normal returned value
+can initialize that destination. No copying, arithmetic, indirect call, dyn
+call, recursive application of the call-site proof, imported assertion or
+serialized evidence is admitted. This proves only that argument predicate
+when the particular call is reached; it does not remove either runtime guard,
+prove other clauses, or establish termination.
+
 Each dyn slot carries ordered `slot-requires` and `slot-ensures` directives
 with canonical identity coordinates `@0/1:1`. These are not runtime trap sites.
 The independently checked descriptor graph cannot observe the erased receiver.

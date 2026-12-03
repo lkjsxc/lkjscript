@@ -421,6 +421,17 @@ pub fn build_emitted(catalog: &semantic::Catalog, checked: &ir::CheckedProgram, 
             result.add("contracts", identity, proof.clone());
             if !source.is_empty() { result.add("contracts", source, proof); }
         }
+        for proof in crate::check::proved_call_requires(checked, index) {
+            let evidence = if let Some(clause) = proof.producer_clause {
+                let ir::Op::Call { function, .. } = &function.body[proof.producer_site].op else { unreachable!() };
+                format!("rule=proved-result-lower-bound evidence-callee={} evidence-clause={clause:016x}", semantic::quote(&catalog.instance_ids[*function]))
+            } else { "rule=constant-argument-lower-bound".to_string() };
+            let row = fact(identity, "checked-ir", "contract-proof",
+                &format!("kind=requires clause={:016x} scope=checked-call-site site={:016x} callee={} parameter={} bound={} minimum={} producer-site={:016x} {evidence} enforcement=runtime",
+                    proof.clause, proof.site, semantic::quote(&catalog.instance_ids[proof.callee]), proof.parameter, proof.bound, proof.minimum, proof.producer_site));
+            result.add("contracts", identity, row.clone());
+            if !source.is_empty() { result.add("contracts", source, row); }
+        }
         for (callee, cleanup) in &relations[index].calls {
             let target = &catalog.instance_ids[*callee];
             let detail = format!("caller={} cleanup={}", semantic::quote(identity), cleanup);
