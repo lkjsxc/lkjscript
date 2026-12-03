@@ -53,15 +53,16 @@ fn specification(clause: &ir::SpecClause) -> String {
     text.push_str(&format!("yield n{}", clause.nodes.len() - 1usize));
     text
 }
-fn specification_facts(identity: &str, kind: &str, clauses: &[ir::SpecClause]) -> Vec<String> {
+fn specification_facts(identity: &str, kind: &str, clauses: &[ir::SpecClause], proofs: &[(usize, u64, u64)]) -> Vec<String> {
     let mut result = Vec::new();
     for (index, clause) in clauses.iter().enumerate() {
         let text = specification(clause);
         let parts = chunks(&text);
         let total = parts.len();
+        let truth = if proofs.iter().any(|proof| proof.0 == index) { "statically-proven" } else { "not-statically-proven" };
         for (part, text) in parts.iter().enumerate() {
             result.push(fact(identity, "checked-ir", "contract",
-                &format!("kind={kind} clause={index:016x} nodes={} fragment=checked enforcement=runtime truth=not-statically-proven parameters=entry chunk={part:016x} chunks={total} text={} complete={}",
+                &format!("kind={kind} clause={index:016x} nodes={} fragment=checked enforcement=runtime truth={truth} parameters=entry chunk={part:016x} chunks={total} text={} complete={}",
                     clause.nodes.len(), semantic::quote(text), part + 1usize == total)));
         }
     }
@@ -392,18 +393,33 @@ pub fn build_emitted(catalog: &semantic::Catalog, checked: &ir::CheckedProgram, 
         let summary = fact(identity, "checked-ir", "authority", &crate::check::authority_fact(function, &effects[index]));
         result.add("authority", identity, summary.clone());
         if !source.is_empty() { result.add("authority", source, summary); }
+        // The catalog selects the display destination, never proof evidence.
+        // Do not project this fact onto a trait declaration or its adapters.
+        let concrete_method = if let Some(item) = catalog.by_identity.get(source) {
+            catalog.by_identity.get(&catalog.items[*item].parent).is_some_and(|parent|
+                catalog.items[*parent].kind == "implementation")
+        } else { false };
+        let proofs = if concrete_method { crate::check::proved_result_lower_bounds(checked, index) } else { Vec::new() };
+        let truth = if proofs.is_empty() { "not-statically-proven" } else { "see-clauses" };
         let summary = fact(identity, "checked-ir", "contracts",
-            &format!("requires={} ensures={} fragment=checked enforcement=runtime truth=not-statically-proven parameters=entry",
+            &format!("requires={} ensures={} fragment=checked enforcement=runtime truth={truth} parameters=entry",
                 function.requires.len(), function.ensures.len()));
         result.add("contracts", identity, summary.clone());
         if !source.is_empty() { result.add("contracts", source, summary); }
-        for clause in specification_facts(identity, "requires", &function.requires) {
+        let no_proofs: [(usize, u64, u64); 0] = [];
+        for clause in specification_facts(identity, "requires", &function.requires, &no_proofs) {
             result.add("contracts", identity, clause.clone());
             if !source.is_empty() { result.add("contracts", source, clause); }
         }
-        for clause in specification_facts(identity, "ensures", &function.ensures) {
+        for clause in specification_facts(identity, "ensures", &function.ensures, &proofs) {
             result.add("contracts", identity, clause.clone());
             if !source.is_empty() { result.add("contracts", source, clause); }
+        }
+        for (clause, bound, minimum) in proofs {
+            let proof = fact(identity, "checked-ir", "contract-proof",
+                &format!("kind=ensures clause={clause:016x} rule=constant-return-lower-bound scope=checked-instance bound={bound} minimum={minimum} enforcement=runtime"));
+            result.add("contracts", identity, proof.clone());
+            if !source.is_empty() { result.add("contracts", source, proof); }
         }
         for (callee, cleanup) in &relations[index].calls {
             let target = &catalog.instance_ids[*callee];

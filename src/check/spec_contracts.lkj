@@ -1,6 +1,6 @@
 //! Independent admission of the total, effect-free scalar and length specification graph.
 use crate::diagnostic::{Diagnostic, Span};
-use crate::ir::{BinaryOp, Function, Program, SpecClause, SpecOp, TypeKind};
+use crate::ir::{BinaryOp, Function, Op, Program, SpecClause, SpecOp, TypeKind};
 
 fn error(clause: &SpecClause, message: &str) -> Diagnostic {
     Diagnostic::new(Span { file: clause.file, line: clause.line, column: clause.column,
@@ -157,4 +157,89 @@ pub(super) fn check(program: &Program, function: &Function) -> Result<(), Diagno
     for value in &function.requires { clause(program, function, value, false)?; }
     for value in &function.ensures { clause(program, function, value, true)?; }
     Ok(())
+}
+
+// A deliberately incomplete body proof, independent of the producer's
+// postcondition graph. Check *all* syntactic returns, even unreachable ones.
+// Checked initialization ensures each reached return has a live value.
+// A candidate has exactly one static literal producer, no parameter value,
+// no other writer, no address-taking and no mutable declaration. Repeated
+// execution of the same literal instruction still produces the same value.
+fn constant_return_minimum(function: &Function) -> Option<u64> {
+    if function.result != crate::ir::U64 { return None; }
+    let mut eligible = Vec::new();
+    let mut literals: Vec<Option<u64>> = Vec::new();
+    for (index, local) in function.locals.iter().enumerate() {
+        eligible.push(index >= function.params && !local.mutable && local.ty == crate::ir::U64);
+        literals.push(None);
+    }
+    for instruction in &function.body {
+        // Exhaustive writer/address-taking classification: new IR operations
+        // must be explicitly classified before this proof can compile.
+        match &instruction.op {
+            Op::Int { dst, value } => {
+                if literals[*dst].is_some() || *value < 0i64 {
+                    eligible[*dst] = false;
+                } else {
+                    literals[*dst] = Some(*value as u64);
+                }
+            }
+            Op::Borrow { dst, place, .. }
+            | Op::SliceBorrow { dst, place, .. }
+            | Op::ViewRange { dst, place, .. } => {
+                eligible[*dst] = false;
+                eligible[place.local] = false;
+            }
+            Op::Assign { place, .. } => { eligible[place.local] = false; }
+            Op::Text { dst, .. } | Op::ImageRef { dst, .. }
+            | Op::Float { dst, .. } | Op::Unit { dst }
+            | Op::Read { dst, .. } | Op::Array { dst, .. }
+            | Op::Unary { dst, .. } | Op::Binary { dst, .. }
+            | Op::Call { dst, .. } | Op::Bind { dst, .. }
+            | Op::Invoke { dst, .. } | Op::DynBind { dst, .. }
+            | Op::DynCall { dst, .. } | Op::Struct { dst, .. }
+            | Op::Variant { dst, .. } | Op::Discriminant { dst, .. }
+            | Op::TagTest { dst, .. } | Op::Intrinsic { dst, .. } => {
+                eligible[*dst] = false;
+            }
+            Op::Drop { .. } | Op::DropIf { .. } | Op::If { .. }
+            | Op::Else | Op::End | Op::Loop | Op::Break | Op::Continue
+            | Op::BreakTo { .. } | Op::ContinueTo { .. }
+            | Op::Return { .. } | Op::Trap { .. } => {}
+        }
+    }
+    let mut minimum: Option<u64> = None;
+    for instruction in &function.body {
+        if let Op::Return { src } = &instruction.op {
+            if !eligible[*src] { return None; }
+            let value = literals[*src]?;
+            minimum = Some(match minimum { Some(previous) => previous.min(value), None => value });
+        }
+    }
+    minimum
+}
+
+// Only the exact three-node, unsigned result >= literal graph is in this
+// first proof fragment. The graph specifies the question, never evidence.
+fn lower_bound_clause(clause: &SpecClause) -> Option<u64> {
+    if clause.nodes.len() != 3usize { return None; }
+    let SpecOp::Binary { op: BinaryOp::Ge, left, right } = &clause.nodes[2] else { return None; };
+    if !matches!(&clause.nodes[*left], SpecOp::Result) { return None; }
+    match &clause.nodes[*right] { SpecOp::Usize(value) => Some(*value), _ => None }
+}
+
+/// (clause index, requested lower bound, independently derived minimum).
+/// Only the checked-program boundary can supply the body. No asserted proof,
+/// caller, trait slot, source mapping, or precondition is evidence.
+pub(super) fn proved_result_lower_bounds(checked: &crate::ir::CheckedProgram, index: usize) -> Vec<(usize, u64, u64)> {
+    let function = &checked.program().functions[index];
+    let mut proved = Vec::new();
+    if !function.ensures.iter().any(|clause| lower_bound_clause(clause).is_some()) { return proved; }
+    let Some(minimum) = constant_return_minimum(function) else { return proved; };
+    for (index, clause) in function.ensures.iter().enumerate() {
+        if let Some(bound) = lower_bound_clause(clause) {
+            if minimum >= bound { proved.push((index, bound, minimum)); }
+        }
+    }
+    proved
 }

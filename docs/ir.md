@@ -260,9 +260,28 @@ while signed/widened mixing and chained arithmetic are independently refused.
 Finite acyclic evaluation gives a predicate-local proof of termination, no host
 effects, no guest allocation and no language traps. Clause failure is a separate
 boundary guard, enforced by each engine at entry or normal return with R0009 or
-R0010. No body entailment or caller discharge is claimed. Metadata cannot be
+R0010. No caller discharge is claimed. Metadata cannot be
 bypassed by omitting ordinary assertion instructions. Unit signatures compare
 predicate structure, and authenticated restoration rechecks graph membership.
+
+The read-only constant-return proof is narrower than runtime evaluation:
+for a checked concrete body with the canonical `usize` result type, every
+syntactic return (including unreachable returns) must name a nonparameter,
+immutable `usize` local with exactly one static `int` producer, carrying a
+nonnegative signed-64 literal. Any other destination writer, assignment to
+that local or address-taking of it disqualifies it. Drops/consumption cannot
+create a value; checked initialization guarantees a reached return has a
+live operand. Repeated execution of the single literal producer gives the
+same value. The minimum of those literals proves only an existing exact
+three-node `result >= usize:N` graph with minimum at least N. No returns,
+imported/bodyless headers, negative literal encodings, copies, arithmetic,
+calls, parameter-dependent operands, mutable or borrowed locals, or
+unrecognized graph shapes supply evidence. This deliberately incomplete
+analysis scans the full body without path pruning or assuming a precondition.
+There is no producer proof directive, serialized proof, trait-wide promise,
+or guard elision; a graph unsupported by body evidence is still only a
+runtime guard. The authenticated query projects the derived proof for the
+selected concrete implementation instance.
 
 Each dyn slot carries ordered `slot-requires` and `slot-ensures` directives
 with canonical identity coordinates `@0/1:1`. These are not runtime trap sites.

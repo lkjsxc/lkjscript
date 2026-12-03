@@ -756,6 +756,19 @@ Facts distinguish `fragment=checked`, `enforcement=runtime` and
 `nN` an earlier scalar node. Shared nodes are printed once. Existing bounded
 query chunks and authenticated snapshots apply.
 
+For a concrete implementation method, an existing `result >= Nusize` clause
+can additionally report `truth=statically-proven` and a `contract-proof` fact
+with `rule=constant-return-lower-bound scope=checked-instance bound=N
+minimum=M enforcement=runtime`. The summary uses `truth=see-clauses` when a
+proof exists. This fact addresses the checked instance, even when selected
+through its concrete source declaration; the source association remains a
+producer claim. It is not projected to a trait declaration, dynamic slot or
+other implementation. The checker derives the minimum from the body, not
+from the declared predicate. Unknown and failing bounds remain
+`truth=not-statically-proven`; neither is a claim that the predicate is false.
+The runtime guard stays present in both engines. Historical queries retain
+the authenticated producer's facts, not a current proof.
+
 Source `inline-function` refuses a function with specification clauses because
 that refactor does not yet preserve entry snapshots and implicit boundary guards.
 Use `{"predicate":"contracts-unchanged","id":"FUNCTION"}` in an edit request's
