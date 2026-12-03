@@ -745,7 +745,44 @@ fn arithmetic_controls() {
     }
 }
 
+// The producer is permitted to assert a runtime-only postcondition, but it
+// cannot turn that graph into body evidence. Test the actual checker result
+// on independently authored and decoded IR, not a query string matcher.
+fn constant_return_controls() {
+    let mut provider = function("provider::bound", 0, vec![local("answer", ir::U64)],
+        vec![Op::Int { dst: 0, value: 1 }, Op::Return { src: 0 }]);
+    provider.result = ir::U64;
+    provider.ensures.push(clause(vec![SpecOp::Result, SpecOp::Usize(1),
+        SpecOp::Binary { op: BinaryOp::Ge, left: 0, right: 1 }], 11));
+    let original = ir::Program { sources: vec!["bound.lkj".to_string()], types: ir::primitives(),
+        functions: vec![provider], destructors: Vec::new(), dyn_witnesses: Vec::new() };
+    for route in 0usize..3usize {
+        let admitted = check::check(decoded(&original, route)).unwrap();
+        let proof = check::proved_result_lower_bounds(&admitted, 0);
+        assert_eq!(proof.len(), 1usize);
+        assert_eq!(proof[0].0, 0usize);
+        assert_eq!(proof[0].1, 1u64);
+        assert_eq!(proof[0].2, 1u64);
+        for mutant in 0usize..4usize {
+            let mut forged = original.clone();
+            match mutant {
+                0 => forged.functions[0].ensures[0].nodes[1] = SpecOp::Usize(2),
+                1 => forged.functions[0].body[0].op = Op::Int { dst: 0, value: 0 },
+                2 => forged.functions[0].locals[0].mutable = true,
+                _ => {
+                    forged.functions[0].params = 1;
+                    forged.functions[0].body.remove(0);
+                }
+            }
+            let admitted = check::check(decoded(&forged, route)).unwrap();
+            assert!(check::proved_result_lower_bounds(&admitted, 0).is_empty());
+        }
+    }
+}
+
 pub fn main(mut out: Stdout) {
+    constant_return_controls();
+    out.write(b"constant-return proof: 3 positive, 12 forged or unsupported checker routes passed\n");
     truthful_controls();
     malformed_controls();
     unit_controls();
