@@ -1,0 +1,19 @@
+// A pair of concrete calls with independent argument evidence.
+#[requires(input >= 2usize)]
+fn accept(input: usize) -> i64 { 42i64 }
+
+struct Provider;
+impl Provider {
+    #[ensures(result >= 3usize)]
+    fn provide(&self, input: usize) -> usize { 3usize }
+}
+
+trait Dynamic {
+    #[requires(input >= 2usize)]
+    fn accept(&self, input: usize) -> i64;
+}
+impl Dynamic for Provider {
+    fn accept(&self, input: usize) -> i64 { 42i64 }
+}
+
+fn main() -> i64 { accept(2usize) + accept(Provider.provide(1usize)) - 42i64 }

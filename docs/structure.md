@@ -769,6 +769,17 @@ from the declared predicate. Unknown and failing bounds remain
 The runtime guard stays present in both engines. Historical queries retain
 the authenticated producer's facts, not a current proof.
 
+A caller's contracts query can also include a `contract-proof` row for an
+existing callee requires clause, with `scope=checked-call-site`, the caller
+instance as identity, a zero-based original IR instruction ordinal `site`,
+the concrete `callee` instance, `clause`, `parameter`, `bound`, `minimum` and
+`producer-site`. The rule is `constant-argument-lower-bound` or
+`proved-result-lower-bound` (also names `evidence-callee` and
+`evidence-clause`). The latter minimum is the independently proved declared
+ensures bound, not merely a runtime assertion. These rows are not attached
+to the callee as a general precondition proof; its clause remains
+`truth=not-statically-proven`. Both guards remain runtime-enforced.
+
 Source `inline-function` refuses a function with specification clauses because
 that refactor does not yet preserve entry snapshots and implicit boundary guards.
 Use `{"predicate":"contracts-unchanged","id":"FUNCTION"}` in an edit request's

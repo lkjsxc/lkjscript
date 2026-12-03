@@ -159,30 +159,30 @@ pub(super) fn check(program: &Program, function: &Function) -> Result<(), Diagno
     Ok(())
 }
 
-// A deliberately incomplete body proof, independent of the producer's
-// postcondition graph. Check *all* syntactic returns, even unreachable ones.
-// Checked initialization ensures each reached return has a live value.
-// A candidate has exactly one static literal producer, no parameter value,
-// no other writer, no address-taking and no mutable declaration. Repeated
-// execution of the same literal instruction still produces the same value.
-fn constant_return_minimum(function: &Function) -> Option<u64> {
-    if function.result != crate::ir::U64 { return None; }
+// One static producer, with no alternate writer or address-taking. Both
+// proof fragments share this deliberately conservative classification.
+enum Producer { Literal { value: u64, site: usize }, Call { function: usize, site: usize } }
+fn local_producers(function: &Function) -> Vec<Option<Producer>> {
     let mut eligible = Vec::new();
-    let mut literals: Vec<Option<u64>> = Vec::new();
+    let mut producers: Vec<Option<Producer>> = Vec::new();
     for (index, local) in function.locals.iter().enumerate() {
         eligible.push(index >= function.params && !local.mutable && local.ty == crate::ir::U64);
-        literals.push(None);
+        producers.push(None);
     }
-    for instruction in &function.body {
+    for (site, instruction) in function.body.iter().enumerate() {
         // Exhaustive writer/address-taking classification: new IR operations
         // must be explicitly classified before this proof can compile.
         match &instruction.op {
             Op::Int { dst, value } => {
-                if literals[*dst].is_some() || *value < 0i64 {
+                if producers[*dst].is_some() || *value < 0i64 {
                     eligible[*dst] = false;
                 } else {
-                    literals[*dst] = Some(*value as u64);
+                    producers[*dst] = Some(Producer::Literal { value: *value as u64, site });
                 }
+            }
+            Op::Call { dst, function, .. } => {
+                if producers[*dst].is_some() { eligible[*dst] = false; }
+                else { producers[*dst] = Some(Producer::Call { function: *function, site }); }
             }
             Op::Borrow { dst, place, .. }
             | Op::SliceBorrow { dst, place, .. }
@@ -195,7 +195,7 @@ fn constant_return_minimum(function: &Function) -> Option<u64> {
             | Op::Float { dst, .. } | Op::Unit { dst }
             | Op::Read { dst, .. } | Op::Array { dst, .. }
             | Op::Unary { dst, .. } | Op::Binary { dst, .. }
-            | Op::Call { dst, .. } | Op::Bind { dst, .. }
+            | Op::Bind { dst, .. }
             | Op::Invoke { dst, .. } | Op::DynBind { dst, .. }
             | Op::DynCall { dst, .. } | Op::Struct { dst, .. }
             | Op::Variant { dst, .. } | Op::Discriminant { dst, .. }
@@ -208,11 +208,22 @@ fn constant_return_minimum(function: &Function) -> Option<u64> {
             | Op::Return { .. } | Op::Trap { .. } => {}
         }
     }
+    for (index, valid) in eligible.iter().enumerate() {
+        if !*valid { producers[index] = None; }
+    }
+    producers
+}
+
+// All syntactic returns, including unreachable ones, must have a literal
+// producer. Calls remain ineligible for the previous result proof.
+fn constant_return_minimum(function: &Function) -> Option<u64> {
+    if function.result != crate::ir::U64 { return None; }
+    let producers = local_producers(function);
     let mut minimum: Option<u64> = None;
     for instruction in &function.body {
         if let Op::Return { src } = &instruction.op {
-            if !eligible[*src] { return None; }
-            let value = literals[*src]?;
+            let Some(Producer::Literal { value, .. }) = &producers[*src] else { return None; };
+            let value = *value;
             minimum = Some(match minimum { Some(previous) => previous.min(value), None => value });
         }
     }
@@ -239,6 +250,55 @@ pub(super) fn proved_result_lower_bounds(checked: &crate::ir::CheckedProgram, in
     for (index, clause) in function.ensures.iter().enumerate() {
         if let Some(bound) = lower_bound_clause(clause) {
             if minimum >= bound { proved.push((index, bound, minimum)); }
+        }
+    }
+    proved
+}
+
+// The graph selects a question about an entry parameter, not a proof.
+fn parameter_lower_bound(clause: &SpecClause) -> Option<(usize, u64)> {
+    if clause.nodes.len() != 3usize { return None; }
+    let SpecOp::Binary { op: BinaryOp::Ge, left, right } = &clause.nodes[2] else { return None; };
+    let SpecOp::Param(parameter) = &clause.nodes[*left] else { return None; };
+    let SpecOp::Usize(bound) = &clause.nodes[*right] else { return None; };
+    Some((*parameter, *bound))
+}
+
+pub(super) fn proved_call_requires(checked: &crate::ir::CheckedProgram, index: usize) -> Vec<super::CallRequiresProof> {
+    let program = checked.program();
+    let caller = &program.functions[index];
+    let mut proved = Vec::new();
+    if !caller.body.iter().any(|instruction| {
+        if let Op::Call { function, .. } = &instruction.op {
+            program.functions[*function].requires.iter().any(|clause| parameter_lower_bound(clause).is_some())
+        } else { false }
+    }) { return proved; }
+    let producers = local_producers(caller);
+    for (site, instruction) in caller.body.iter().enumerate() {
+        let Op::Call { function, args, .. } = &instruction.op else { continue; };
+        let callee = &program.functions[*function];
+        for (clause, predicate) in callee.requires.iter().enumerate() {
+            let Some((parameter, bound)) = parameter_lower_bound(predicate) else { continue; };
+            if callee.locals[parameter].ty != crate::ir::U64 { continue; }
+            let Some(producer) = &producers[args[parameter]] else { continue; };
+            let (producer_site, minimum, producer_clause) = match producer {
+                Producer::Literal { value, site } => (*site, *value, None),
+                Producer::Call { function, site } => {
+                    // Re-derive a sufficient existing ensures bound, not a
+                    // stored query claim or the guard's runtime success.
+                    let mut evidence: Option<(usize, u64)> = None;
+                    for (clause, ensured, _) in proved_result_lower_bounds(checked, *function) {
+                        if ensured >= bound && !evidence.is_some_and(|previous| ensured <= previous.1) {
+                            evidence = Some((clause, ensured));
+                        }
+                    }
+                    let Some((clause, ensured)) = evidence else { continue; };
+                    (*site, ensured, Some(clause))
+                }
+            };
+            if producer_site >= site || minimum < bound { continue; }
+            proved.push(super::CallRequiresProof { site, callee: *function, clause,
+                parameter, bound, minimum, producer_site, producer_clause });
         }
     }
     proved
