@@ -105,17 +105,14 @@ jobs:
           RELEASE_COMMIT: ${{ steps.checks.outputs.commit }}
         run: |
           tag="$(date -u +%Y.%m.%d)-$(printf %s "$RELEASE_COMMIT" | cut -c1-9)"
-          mkdir release
-          cp target/lkjscript release/lkjscript-x86_64-linux
-          gzip -9 -c target/lkjscript > release/lkjscript-x86_64-linux.gz
-          (cd release && sha256sum lkjscript-x86_64-linux lkjscript-x86_64-linux.gz > SHA256SUMS)
+          sh tools/package-release.sh
           {
             printf 'The lkjscript toolchain as one static Linux x86-64 executable, built from commit %s after both checks passed.\n\n' "$RELEASE_COMMIT"
-            printf '```sh\ncurl -fL -o lkjscript https://github.com/%s/releases/latest/download/lkjscript-x86_64-linux\nchmod +x lkjscript\n./lkjscript run hello.lkj\n```\n\n' "$GITHUB_REPOSITORY"
+            printf '```sh\ncurl -fLO https://github.com/%s/releases/latest/download/lkjscript-x86_64-linux.tar.gz\ntar -xzf lkjscript-x86_64-linux.tar.gz\n./lkjscript run hello.lkj\n```\n\n' "$GITHUB_REPOSITORY"
             printf 'It needs no adjacent compiler or library files. Releases named v0.1.x are the earlier, incompatible generation.\n'
           } > notes.md
           gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$RELEASE_COMMIT" --title "lkjscript $tag" \
-            --notes-file notes.md --latest release/lkjscript-x86_64-linux release/lkjscript-x86_64-linux.gz release/SHA256SUMS
+            --notes-file notes.md --latest release/lkjscript-x86_64-linux.tar.gz release/SHA256SUMS
       - name: Keep the newest fourteen dated releases
         if: steps.due.outputs.due == 'yes'
         run: |

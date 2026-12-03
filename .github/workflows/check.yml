@@ -15,6 +15,7 @@ jobs:
           printf 'matrix=%s\n' "$matrix" >> "$GITHUB_OUTPUT"
           bash tools/check.sh --list-suites
           bash tools/gate-plan-test.sh
+          sh tools/package-release.sh /bin/true "$(mktemp -d)"
   gate-shard:
     if: github.event_name != 'workflow_dispatch'
     needs: gate-plan

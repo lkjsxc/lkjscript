@@ -16,8 +16,8 @@ A built toolchain for Linux x86-64 is published from `main` about once a day,
 after the gate passes:
 
 ```sh
-curl -fL -o lkjscript https://github.com/lkjsxc/lkjscript/releases/latest/download/lkjscript-x86_64-linux
-chmod +x lkjscript
+curl -fLO https://github.com/lkjsxc/lkjscript/releases/latest/download/lkjscript-x86_64-linux.tar.gz
+tar -xzf lkjscript-x86_64-linux.tar.gz
 ```
 
 Or build it, on Linux x86-64, from this checkout:
