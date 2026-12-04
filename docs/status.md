@@ -1,4 +1,4 @@
-# Status — 2026-12-02
+# Status — 2026-12-04
 
 ## Compiler
 
@@ -7,11 +7,12 @@
 - Scalar, view and owned Vec/String guards support entry snapshots and exact widened `usize` deltas.
   Generic, inherent and trait guards run on both engines and survive authenticated units.
   [Specifications](language.md#function-specifications)
+- Track D proves literal `usize` return bounds and direct-call preconditions from literals or proved returns.
+  Reinitialization blocks proof. [Proof rules](ir.md#function-specifications)
 - Authority ceilings cover functions, traits, dyn/shared callables and owned-dyn
   cleanup. Unit ceilings preserve callers after in-ceiling host edits.
   [Authority ceilings](language.md#declared-authority-ceilings)
-- World pipes and Unix listeners cover EOF, readiness and descriptor transfer on both engines.
-  [Contracts](language.md#world-and-capabilities)
+- World pipes and Unix listeners pass on both engines. [Contracts](language.md#world-and-capabilities)
 - Borrowed/owned dyn passes 5 IR refusals, 24 Rust drop-order comparisons and seed fixed point.
   [Borrowed objects](language.md#borrowed-trait-objects), [owned objects](language.md#owned-trait-objects), [document revision](../examples/README.md#document-revision)
 - Units recheck `revision`, reuse `app`. Method edits: one definition/body,
@@ -36,13 +37,11 @@
 
 ## Next
 
-Follow the owner-approved 2026-12-02 direction decision (crew council
-`lkjscript-direction-20261202`, sections 4 and 5). Slices A–C and the
-hybrid-arm result are prior work; use the authenticated-unit refusal-yield
-measurement above as a baseline for E. D (proved obligations) and E (compiler
-as checked units) wait for ChatGPT Pro. Section 5 stops query/help growth,
-predicate syntax growth, Rust-census chores and further monolithic warm
-checkpoint work; keep large-body edits deferred under the hybrid-arm decision.
+Track E awaits council review of the compiler unit partition and the checker's
+empty ceiling. Use authenticated-unit refusal yield as its baseline. The
+2026-12-02 direction decision keeps query/help growth, new predicate syntax,
+Rust-census chores and monolithic warm checkpoints on hold. Large-body edits
+remain deferred under the hybrid-arm decision.
 
 ## Programs
 

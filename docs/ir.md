@@ -260,7 +260,8 @@ while signed/widened mixing and chained arithmetic are independently refused.
 Finite acyclic evaluation gives a predicate-local proof of termination, no host
 effects, no guest allocation and no language traps. Clause failure is a separate
 boundary guard, enforced by each engine at entry or normal return with R0009 or
-R0010. No caller discharge is claimed. Metadata cannot be
+R0010. The engines enforce every clause, including those the checker can
+prove for a particular body or call as described below. Metadata cannot be
 bypassed by omitting ordinary assertion instructions. Unit signatures compare
 predicate structure, and authenticated restoration rechecks graph membership.
 

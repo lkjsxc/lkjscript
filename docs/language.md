@@ -1761,8 +1761,12 @@ divergence and process exit do not run postconditions. Enforcement is identical
 on both engines and always enabled, including with debug assertions off.
 Contracted callees cannot yet be inlined by optimization or source refactoring.
 
-These are runtime guarantees on normal return, not static proof that a caller
-satisfies a precondition or that a function always returns. A buffer API can state
+The checker can also prove an existing `result >= Nusize` on normal returns
+whose values all come from immutable literal slots. At a specific direct call,
+it can prove `input >= Nusize` from the argument's literal or from a sufficient
+proved postcondition on the call that supplied it. Each proof concerns one
+checked instance or call site. It assumes neither termination nor successful
+execution of a guard. A buffer API can state
 that a count fits its input, compare input lengths and bound its returned view,
 without arithmetic or reading memory contents. The checker admits a well-formed
 false clause; execution then traps. Checked interfaces retain the predicate, and

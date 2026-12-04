@@ -89,7 +89,7 @@ mkdir "$work/core"
 sh tools/harness-closure.sh tests/fixtures/proved_requires_core.lkj "$work/core"
 for engine in native interpreter; do
     "$compiler" run main.lkj --source-dir "$work/core" --library-dir "$library" --grant out --engine "$engine" --no-store > "$work/core.out" 2> "$work/core.err" || fail "raw checker $engine"
-    grep -Fxq "proved requires core: 6 positive, 30 unsupported checker routes and forged proof directive refused" "$work/core.out" || fail "raw checker $engine output"
+    grep -Fxq "proved requires core: 6 positive, 36 unsupported checker routes and forged proof directive refused" "$work/core.out" || fail "raw checker $engine output"
     [[ ! -s "$work/core.err" ]] || fail "raw checker $engine stderr"
 done
 cat "$work/core.out"
