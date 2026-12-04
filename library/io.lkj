@@ -532,6 +532,11 @@ pub fn directory_identity(directory: &mut Directory) -> CoreResult<[u8; 16], i64
 pub fn __lkjscript_unix_connect(world: &mut World, path: &str) -> CoreResult<File, i64> {
     let bytes = path_bytes(path)?; world.__lkjscript_unix_connect(&bytes)
 }
+
+pub fn __lkjscript_unix_listen(world: &mut World, path: &str) -> CoreResult<Listener, i64> {
+    let bytes = path_bytes(path)?;
+    world.__lkjscript_unix_listen(&bytes)
+}
 /// Resolve beneath the held Directory, retain the socket inode, then connect to that inode.
 pub fn __lkjscript_directory_unix_connect(directory: &mut Directory, path: &str) -> CoreResult<File, i64> {
     let bytes = path_bytes(path)?; directory.__lkjscript_unix_connect(&bytes)

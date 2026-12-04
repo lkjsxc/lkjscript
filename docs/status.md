@@ -10,6 +10,8 @@
 - Authority ceilings cover functions, traits, dyn/shared callables and owned-dyn
   cleanup. Unit ceilings preserve callers after in-ceiling host edits.
   [Authority ceilings](language.md#declared-authority-ceilings)
+- World pipes and Unix listeners cover EOF, readiness and descriptor transfer on both engines.
+  [Contracts](language.md#world-and-capabilities)
 - Borrowed/owned dyn passes 5 IR refusals, 24 Rust drop-order comparisons and seed fixed point.
   [Borrowed objects](language.md#borrowed-trait-objects), [owned objects](language.md#owned-trait-objects), [document revision](../examples/README.md#document-revision)
 - Units recheck `revision`, reuse `app`. Method edits: one definition/body,

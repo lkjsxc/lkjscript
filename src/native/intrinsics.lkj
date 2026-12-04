@@ -184,9 +184,33 @@ impl Body<'_> {
                 self.intrinsic_readiness_wait(dst, args);
                 return Ok(true);
             }
-            IntrinsicOp::WorldUnixConnect => {
+            IntrinsicOp::WorldPipe => {
+                self.a.call(self.platform.pipe);
+                let success = self.layout.field_offset(self.ty(dst), Some(0), 0);
+                let failure = self.layout.field_offset(self.ty(dst), Some(1), 0);
+                let error = self.a.label();
+                let done = self.a.label();
+                self.local_address(dst, R8);
+                self.a.test(A, true);
+                self.a.condition(8, error);
+                self.a.immediate(C, 0);
+                self.a.store(R8, 0, C);
+                self.a.store(R8, success as i64, A);
+                self.a.store(R8, success as i64 + 8, D);
+                self.a.jump(done);
+                self.a.bind(error);
+                self.a.negate(A);
+                self.a.immediate(C, 1);
+                self.a.store(R8, 0, C);
+                self.a.store(R8, failure as i64, A);
+                self.a.bind(done);
+                self.mark(dst);
+                return Ok(true);
+            }
+            IntrinsicOp::WorldUnixConnect | IntrinsicOp::WorldUnixListen => {
                 self.read_word(args[1], 0, DI); self.read_word(args[1], 1, SI);
-                self.a.call(self.platform.unix_connect); self.intrinsic_open_result(dst); return Ok(true);
+                self.a.call(if name == IntrinsicOp::WorldUnixListen { self.platform.unix_listen } else { self.platform.unix_connect });
+                self.intrinsic_open_result(dst); return Ok(true);
             }
             IntrinsicOp::DirectoryUnixConnect => {
                 self.read(args[0], DI); self.a.load(DI, DI, 0);

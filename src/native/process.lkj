@@ -140,7 +140,24 @@ fn files(a: &mut Assembler, p: Platform) {
     a.condition(4, duplicate_closed);
     // A descriptor is at most one machine word: twenty decimal digits plus
     // the sealed prefix and terminator fit in this stack buffer.
-    prologue(a, p, 64, Span::default());
+    prologue(a, p, 160, Span::default());
+    let readonly_done = a.label();
+    let readonly_open = a.label();
+    a.store(BP, -8, DI);
+    a.lea(SI, BP, -160);
+    syscall(a, 5); // fstat
+    a.test(A, true);
+    a.condition(8, readonly_done);
+    a.load_width(A, BP, -136, 4, false);
+    a.immediate(C, 0xf000);
+    a.rr(0x21, A, C, true);
+    a.immediate(C, 0x1000); // S_IFIFO
+    a.compare(A, C);
+    a.condition(5, readonly_open);
+    a.immediate(A, (-29i64) as u64); // Reopening can create a new read end or block.
+    a.jump(readonly_done);
+    a.bind(readonly_open);
+    a.load(DI, BP, -8);
     a.lea(R8, BP, -1);
     a.immediate(A, 0);
     a.store_width(R8, 0, A, 1);
@@ -171,6 +188,8 @@ fn files(a: &mut Assembler, p: Platform) {
     a.mov(SP, BP);
     a.pop(BP);
     a.jump(promote);
+    a.bind(readonly_done);
+    epilogue(a);
     a.bind(p.file_seal);
     a.immediate(SI, 1033); // F_ADD_SEALS; fixes this file and every writable alias.
     a.immediate(D, 15); // SEAL_SEAL | SHRINK | GROW | WRITE.

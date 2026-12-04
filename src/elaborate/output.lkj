@@ -114,6 +114,7 @@ impl Builder<'_, '_> {
             | Value::ResultPid
             | Value::ResultEvents
             | Value::ResultMessage
+            | Value::ResultPipe
             | Value::ResultPort
             | Value::ResultNames
             | Value::ResultStatus
@@ -137,6 +138,12 @@ impl Builder<'_, '_> {
                     Value::ResultPort => self.capability_type(Value::Port, span)?,
                     Value::ResultNames => self.capability_type(Value::Arguments, span)?,
                     Value::ResultStatus => ir::I64,
+                    Value::ResultPipe => {
+                        let file = self.capability_type(Value::File, span)?;
+                        self.compiler.intern(String::new(), ir::TypeKind::Struct {
+                            fields: vec![ir::Field { name: "0".to_string(), ty: file }, ir::Field { name: "1".to_string(), ty: file }], copy: false,
+                        })
+                    }
                     Value::ResultMessage => {
                         let files = self.capability_type(Value::Files, span)?;
                         self.compiler.intern(String::new(), ir::TypeKind::Struct {

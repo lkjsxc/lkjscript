@@ -151,6 +151,8 @@ pub struct Platform {
     pub(super) diagnostic_buffer: Label,
     pub(super) line_buffer: Label,
     open_how: Label,
+    pub pipe: Label,
+    pub unix_listen: Label,
 }
 impl Platform {
     pub fn new(a: &mut Assembler) -> Self {
@@ -274,6 +276,8 @@ impl Platform {
             diagnostic_buffer: a.label(),
             line_buffer: a.label(),
             open_how: a.label(),
+            pipe: a.label(),
+            unix_listen: a.label(),
         }
     }
 }

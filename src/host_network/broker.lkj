@@ -186,7 +186,7 @@ pub(super) fn image(local: &[u8], address: &[u8], nonce: &[u8]) -> Result<Vec<u8
     let connect_deadline = a.label();
     let beneath = a.label();
     let unix = UnixCode::new(&mut a, beneath);
-    let mut unix_operations = Vec::new(); for _ in 0usize..4usize { unix_operations.push(a.label()); }
+    let mut unix_operations = Vec::new(); for _ in 0usize..6usize { unix_operations.push(a.label()); }
     let mut operations = Vec::new();
     for _index in 0usize..16usize { operations.push(a.label()); }
     let mut storage = Vec::new();
@@ -524,6 +524,29 @@ fn emit_network(a: &mut Assembler, ops: &[Label], reply: Label, invalid: Label, 
     a.bind(ops[2]);
     a.load(DI, BP, REQUEST + 8);
     check_fd(a, DI, bad);
+    let accept = a.label();
+    a.load(A, BP, REQUEST + 16);
+    a.test(A, true);
+    a.condition(4, accept);
+    a.immediate(A, 4);
+    a.store_width(BP, SCRATCH + 4, A, 4);
+    a.immediate(SI, 1); // SOL_SOCKET
+    a.immediate(D, 39); // SO_DOMAIN
+    a.lea(R10, BP, SCRATCH);
+    a.lea(R8, BP, SCRATCH + 4);
+    syscall(a, 55);
+    let domain = a.label();
+    a.test(A, true);
+    a.condition(9, domain);
+    empty(a, reply);
+    a.bind(domain);
+    a.load_width(A, BP, SCRATCH, 4, false);
+    a.immediate(C, 2); // AF_INET
+    a.compare(A, C);
+    a.condition(4, accept);
+    a.immediate(A, (-95i64) as u64);
+    empty(a, reply);
+    a.bind(accept);
     a.immediate(SI, 0);
     a.immediate(D, 0);
     a.immediate(R10, 0x80000);
@@ -565,6 +588,16 @@ fn emit_network(a: &mut Assembler, ops: &[Label], reply: Label, invalid: Label, 
     a.condition(9, address_ok);
     empty(a, reply);
     a.bind(address_ok);
+    // The shared listener can also be AF_UNIX. Never return truncated or stale bytes.
+    a.load_width(A, BP, SCRATCH + 16, 4, false);
+    a.immediate(C, 16);
+    a.compare(A, C);
+    a.condition(5, invalid);
+    a.load_width(A, BP, SCRATCH, 2, false);
+    a.immediate(C, 2); // AF_INET
+    a.compare(A, C);
+    a.condition(5, invalid);
+    a.immediate(A, 0);
     a.lea(R8, BP, SCRATCH);
     a.immediate(R9, 16);
     a.jump(reply);
@@ -625,6 +658,24 @@ fn emit_files(a: &mut Assembler, ops: &[Label], reply: Label, bad: Label) {
     a.bind(ops[8]);
     a.load(DI, BP, REQUEST + 8);
     check_fd(a, DI, bad);
+    a.lea(SI, BP, SCRATCH);
+    syscall(a, 5); // fstat
+    let readonly_kind = a.label();
+    a.test(A, true);
+    a.condition(9, readonly_kind);
+    empty(a, reply);
+    a.bind(readonly_kind);
+    a.load_width(A, BP, SCRATCH + 24, 4, false);
+    a.immediate(C, 0xf000);
+    a.rr(0x21, A, C, true);
+    a.immediate(C, 0x1000); // S_IFIFO
+    a.compare(A, C);
+    let readonly_open = a.label();
+    a.condition(5, readonly_open);
+    a.immediate(A, (-29i64) as u64); // Reopening can create a new read end or block.
+    empty(a, reply);
+    a.bind(readonly_open);
+    a.load(DI, BP, REQUEST + 8);
     // A fresh open of /proc/self/fd/N preserves native readonly error behavior,
     // including ENXIO for sockets, rather than silently duplicating write access.
     a.mov(A, DI);

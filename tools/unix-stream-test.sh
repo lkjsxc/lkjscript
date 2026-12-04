@@ -110,3 +110,61 @@ for state in cold warm; do
 done
 cmp "$work/unit-cold" "$work/unit-warm"
 printf 'ok Unix cold/warm unit-linked native images; no ambient grant, integer forge, read-only connect or sent-owner reuse\n'
+
+pipe=tests/fixtures/unix/world_pipe.lkj
+listen=tests/fixtures/unix/world_listen.lkj
+for engine in native interpreter; do
+    timeout --kill-after=3s 60s "$compiler" run "$pipe" --library-dir library --no-store --engine "$engine" >"$work/pipe-$engine" 2>"$work/error"
+    grep -Fxq 'pipe ownership, readiness, EOF, EPIPE and subprocess I/O' "$work/pipe-$engine"
+    timeout --kill-after=3s 60s "$compiler" run "$listen" --library-dir library --no-store --engine "$engine" -- "$work/$engine.sock" >"$work/listen-$engine" 2>"$work/error"
+    grep -Fxq 'Unix accept and pipe writer transfer' "$work/listen-$engine"
+    [[ -S "$work/$engine.sock" ]]
+done
+cmp "$work/pipe-native" "$work/pipe-interpreter"
+cmp "$work/listen-native" "$work/listen-interpreter"
+printf 'ok World pipe and Unix listener with native/interpreter parity\n'
+
+cat >"$work/twice.lkj" <<'LKJ'
+pub fn main(mut world: World) {
+    let (_reader, writer) = world.pipe().unwrap();
+    drop(writer);
+    drop(writer);
+}
+LKJ
+if "$compiler" check "$work/twice.lkj" --library-dir library --no-store >"$work/output" 2>"$work/error"; then
+    printf 'accepted repeated close of a moved pipe owner\n' >&2; exit 1
+fi
+grep -Eq ':4:[0-9]+: E_(MOVE|OWNERSHIP|UNINITIALIZED)' "$work/error"
+
+for operation in world_pipe world_unix_listen; do
+    case "$operation" in
+        world_pipe) cleanup_effect=file_close; expr='world.pipe()' ;;
+        world_unix_listen) cleanup_effect=listener_close; expr='world.unix_listen("/tmp/policy.sock")' ;;
+    esac
+    printf '#[authority(%s)]\npub fn main(mut world: World) { drop(%s); }\n' "$cleanup_effect" "$expr" >"$work/ceiling.lkj"
+    if "$compiler" check "$work/ceiling.lkj" --library-dir library --no-store >"$work/output" 2>"$work/error"; then
+        printf 'accepted a ceiling omitting %s\n' "$operation" >&2; exit 1
+    fi
+    grep -E "E_AUTHORITY.*$operation" "$work/error"
+    sed -i "s/authority(/authority($operation, /" "$work/ceiling.lkj"
+    "$compiler" check "$work/ceiling.lkj" --library-dir library --no-store >"$work/output" 2>"$work/error"
+done
+
+raw=tests/fixtures/unix/raw_control.lkjir
+for substitution in 's/"writer" 7/"writer" 4/' 's/local "world" 11/local "world" 12/'; do
+    sed "$substitution" "$raw" >"$work/malformed.lkjir"
+    if "$compiler" check "$work/malformed.lkjir" --no-library --no-store >"$work/output" 2>"$work/error"; then
+        printf 'accepted a pipe or Unix listener IR signature mutant\n' >&2; exit 1
+    fi
+    grep -q 'E_TYPE' "$work/error"
+done
+printf 'ok World pipe and Unix listener checked ownership and authority refusals\n'
+
+cp "$listen" "$work/units/app.lkj"
+for state in cold warm; do
+    "$compiler" build-units manifest.lkj --source-dir "$work/units" --library-dir library --store "$work/store" --store-key "$work/store-key" -o "$work/unit-listen-$state" >"$work/output" 2>"$work/error"
+    timeout --kill-after=3s 60s "$work/unit-listen-$state" "$work/unit-$state.sock" >"$work/listen-unit"
+    cmp "$work/listen-native" "$work/listen-unit"
+done
+cmp "$work/unit-listen-cold" "$work/unit-listen-warm"
+printf 'ok cold/warm unit-linked World pipe and Unix listener\n'

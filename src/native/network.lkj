@@ -89,11 +89,13 @@ pub(super) fn emit(a: &mut Assembler, p: Platform) {
     let address_invalid = a.label();
     let address_done = a.label();
     a.bind(p.listener_address);
-    prologue(a, p, 16, Span::default());
+    prologue(a, p, 32, Span::default());
     a.immediate(A, 16);
     a.compare(D, A);
     a.condition(5, address_invalid);
     a.store_width(BP, -8, A, 4);
+    a.store(BP, -16, SI);
+    a.lea(SI, BP, -32);
     a.lea(D, BP, -8);
     syscall(a, 51); // getsockname
     a.test(A, true);
@@ -102,6 +104,15 @@ pub(super) fn emit(a: &mut Assembler, p: Platform) {
     a.immediate(C, 16);
     a.compare(A, C);
     a.condition(5, address_invalid);
+    a.load_width(A, BP, -32, 2, false);
+    a.immediate(C, 2); // AF_INET
+    a.compare(A, C);
+    a.condition(5, address_invalid);
+    a.load(SI, BP, -16);
+    a.load(A, BP, -32);
+    a.load(C, BP, -24);
+    a.store(SI, 0, A);
+    a.store(SI, 8, C);
     a.immediate(A, 0);
     a.jump(address_done);
     a.bind(address_invalid);
@@ -217,8 +228,27 @@ pub(super) fn emit_connector(a: &mut Assembler, p: Platform) {
 pub(super) fn emit_accept_nodelay(a: &mut Assembler, p: Platform) {
     let done = a.label();
     let failed = a.label();
+    let tcp = a.label();
     a.bind(p.listener_accept_nodelay);
     prologue(a, p, 32, Span::default());
+    a.store(BP, -8, DI);
+    a.immediate(A, 4);
+    a.store_width(BP, -24, A, 4);
+    a.immediate(SI, 1); // SOL_SOCKET
+    a.immediate(D, 39); // SO_DOMAIN
+    a.lea(R10, BP, -16);
+    a.lea(R8, BP, -24);
+    syscall(a, 55);
+    a.test(A, true);
+    a.condition(8, done);
+    a.load_width(A, BP, -16, 4, false);
+    a.immediate(C, 2); // AF_INET
+    a.compare(A, C);
+    a.condition(4, tcp);
+    a.immediate(A, (-95i64) as u64);
+    a.jump(done);
+    a.bind(tcp);
+    a.load(DI, BP, -8);
     a.call(p.listener_accept);
     a.test(A, true);
     a.condition(8, done);

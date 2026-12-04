@@ -425,6 +425,22 @@ impl interpreter::Host for Host<'_, '_> {
         self.last_operation = self.network.failure_operation();
         self.insert_handle(Handle::RemoteFile(descriptor?))
     }
+    fn listen_unix(&mut self, path: &[u8]) -> Result<u64, i64> {
+        let descriptor = self.network.listen_unix(self.world, path);
+        self.last_operation = self.network.failure_operation();
+        self.insert_handle(Handle::Listener(descriptor?))
+    }
+    fn pipe(&mut self) -> Result<(u64, u64), i64> {
+        let (read, write) = self.network.pipe(self.world)?;
+        let read = match self.insert_handle(Handle::RemoteFile(read)) {
+            Ok(handle) => handle,
+            Err(errno) => { self.network.close_remote(write); return Err(errno); }
+        };
+        match self.insert_handle(Handle::RemoteFile(write)) {
+            Ok(write) => Ok((read, write)),
+            Err(errno) => { self.close_handle(read); Err(errno) }
+        }
+    }
     fn directory_connect_unix(&mut self, directory: u64, path: &[u8]) -> Result<u64, i64> {
         let directory = self.directory_handle(directory)?;
         let descriptor = self.network.open_unix_beneath(directory, path);

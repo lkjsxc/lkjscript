@@ -29,8 +29,9 @@ fn promote(a: &mut Assembler) {
     a.mov(R9,A); a.mov(DI,A); a.immediate(SI,1030); a.immediate(D,3); syscall(a,72);
     a.mov(R10,A); a.mov(DI,R9); syscall(a,3); a.mov(A,R10); a.bind(done);
 }
-fn connect(a: &mut Assembler, p: Platform) {
-    a.bind(p.unix_connect); prologue(a,p,160,Span::default());
+fn open_socket(a: &mut Assembler, p: Platform, listening: bool) {
+    a.bind(if listening { p.unix_listen } else { p.unix_connect });
+    prologue(a,p,160,Span::default());
     a.store(BP,-8,DI); a.store(BP,-16,SI);
     let invalid=a.label(); let done=a.label(); let failed=a.label(); let success=a.label();
     a.immediate(A,2); a.compare(SI,A); a.condition(2,invalid);
@@ -47,15 +48,25 @@ fn connect(a: &mut Assembler, p: Platform) {
     a.immediate(DI,1); a.immediate(SI,0x80801); a.immediate(D,0); syscall(a,41);
     a.test(A,true); a.condition(8,done); promote(a); a.test(A,true); a.condition(8,done);
     a.store(BP,-24,A); a.mov(DI,A); a.lea(SI,BP,-144); a.load(D,BP,-16); a.lea(D,D,2);
-    syscall(a,42);
-    a.immediate(C,(-106i64) as u64); a.compare(A,C); a.condition(4,success);
+    if listening {
+        syscall(a,49); // bind fails if any pathname already occupies the address.
+        a.test(A,true); a.condition(8,failed);
+        a.load(DI,BP,-24);
+        a.immediate(SI,2147483647); // The kernel clamps the backlog.
+        syscall(a,50);
+    } else {
+        syscall(a,42);
+        a.immediate(C,(-106i64) as u64); a.compare(A,C); a.condition(4,success);
+    }
     a.test(A,true); a.condition(8,failed);
     a.bind(success); a.load(A,BP,-24); a.jump(done);
     a.bind(failed); a.store(BP,-32,A); a.load(C,CONTEXT,super::platform::HOST_OPERATION); a.store(BP,-40,C);
     close_slot(a,-24); a.load(C,BP,-40); a.store(CONTEXT,super::platform::HOST_OPERATION,C); a.load(A,BP,-32); a.jump(done);
     a.bind(invalid); a.immediate(A,(-22i64) as u64);
     a.bind(done); epilogue(a);
+}
 
+fn connect_beneath(a: &mut Assembler, p: Platform) {
     // The caller's Directory authorizes resolution, never a string's ambient root.
     a.bind(p.directory_unix_connect); prologue(a,p,384,Span::default());
     a.immediate(C,0x2a0000); a.immediate(R8,0); a.call(p.file_storage_open);
@@ -234,5 +245,48 @@ fn receive(a: &mut Assembler, p: Platform, ready: Label, valid: Label) {
     a.load(C,BP,-248); a.store(CONTEXT,super::platform::HOST_OPERATION,C); a.load(D,BP,-80); a.load(A,BP,-232); epilogue(a);
 }
 pub(super) fn emit(a: &mut Assembler, p: Platform) {
-    let ready=a.label(); let valid=a.label(); connect(a,p); wait(a,p,ready); socket_kind(a,p,valid); send(a,p,ready,valid); receive(a,p,ready,valid);
+    let ready=a.label(); let valid=a.label(); open_socket(a,p,false); connect_beneath(a,p);
+    wait(a,p,ready); socket_kind(a,p,valid); send(a,p,ready,valid); receive(a,p,ready,valid);
+}
+
+pub(super) fn emit_listen(a: &mut Assembler, p: Platform) {
+    open_socket(a, p, true);
+}
+
+pub(super) fn emit_pipe(a: &mut Assembler, p: Platform) {
+    // Return read in A and write in D, or negative errno in A.
+    a.bind(p.pipe);
+    prologue(a, p, 32, Span::default());
+    let read_failed = a.label();
+    let write_failed = a.label();
+    let close_other = a.label();
+    let done = a.label();
+    a.lea(DI, BP, -8);
+    a.immediate(SI, 0x80000); // O_CLOEXEC, with normal blocking pipe I/O.
+    syscall(a, 293); // pipe2
+    a.test(A, true);
+    a.condition(8, done);
+    a.load_width(A, BP, -8, 4, false);
+    promote(a);
+    a.test(A, true);
+    a.condition(8, read_failed);
+    a.store(BP, -16, A);
+    a.load_width(A, BP, -4, 4, false);
+    promote(a);
+    a.test(A, true);
+    a.condition(8, write_failed);
+    a.mov(D, A);
+    a.load(A, BP, -16);
+    a.jump(done);
+    a.bind(read_failed);
+    a.load_width(DI, BP, -4, 4, false); // Still raw, including a possible stdio number.
+    a.jump(close_other);
+    a.bind(write_failed);
+    a.load(DI, BP, -16);
+    a.bind(close_other);
+    a.store(BP, -24, A);
+    syscall(a, 3);
+    a.load(A, BP, -24);
+    a.bind(done);
+    epilogue(a);
 }

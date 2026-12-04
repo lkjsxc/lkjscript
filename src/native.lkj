@@ -1982,6 +1982,10 @@ fn prepare_program(
             | IntrinsicOp::FileSendMessage | IntrinsicOp::FileReceiveMessage, .. })))
         || grants.map_or(false, |provided| provided.iter().any(|grant| matches!(grant, ir::EntryGrant::UnixStream(_)
             | ir::EntryGrant::UnixStreamEnvironment(_) | ir::EntryGrant::UnixStreamEnvironmentValue(_, _))));
+    let pipe = program.functions.iter().any(|function| function.body.iter().any(|instruction|
+        matches!(instruction.op, Op::Intrinsic { name: IntrinsicOp::WorldPipe, .. })));
+    let unix_listen = program.functions.iter().any(|function| function.body.iter().any(|instruction|
+        matches!(instruction.op, Op::Intrinsic { name: IntrinsicOp::WorldUnixListen, .. })));
     let readiness = program.types.iter().any(|ty| matches!(ty.kind, TypeKind::Readiness));
     let stop_signals = program.types.iter().any(|ty| matches!(ty.kind, TypeKind::Stop));
     let entropy = program.functions.iter().any(|function| function.body.iter().any(|instruction|
@@ -2117,6 +2121,8 @@ fn prepare_program(
             symbols.push((p.file_send_message, "$platform::file_send_message".to_string()));
             symbols.push((p.file_receive_message, "$platform::file_receive_message".to_string()));
         }
+        if pipe { symbols.push((p.pipe, "$platform::pipe".to_string())); }
+        if unix_listen { symbols.push((p.unix_listen, "$platform::unix_listen".to_string())); }
         if connector {
             symbols.push((p.world_connector, "$platform::world_connector".to_string()));
             symbols.push((p.connector_connect, "$platform::connector_connect".to_string()));
@@ -2183,6 +2189,8 @@ fn prepare_program(
     if nonblocking { readiness::emit_nonblocking(&mut a, p); }
     if storage || unix { storage::emit(&mut a, p); }
     if unix { unix::emit(&mut a, p); }
+    if pipe { unix::emit_pipe(&mut a, p); }
+    if unix_listen { unix::emit_listen(&mut a, p); }
     if entropy { lifecycle::entropy(&mut a, p); }
     if wall_time { lifecycle::wall_time(&mut a, p); }
     if wall_nanoseconds { lifecycle::wall_nanoseconds(&mut a, p); }

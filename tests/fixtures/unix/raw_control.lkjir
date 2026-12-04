@@ -30,6 +30,16 @@ variant "Ok" "message" 19
 variant "Err" "error" 3
 endtype
 type "&Files" ref shared 16
+type "Pipe" struct move "reader" 7 "writer" 7
+type "OpenedPipe" enum move
+variant "Ok" "pipe" 22
+variant "Err" "error" 3
+endtype
+type "Listener" listener
+type "OpenedListener" enum move
+variant "Ok" "listener" 24
+variant "Err" "error" 3
+endtype
 fn "world" 2 17
 local "arg0" 11 let
 local "arg1" 14 let
@@ -61,4 +71,17 @@ local "arg3" 4 let
 local "result" 20 let
 @1 intrinsic 4 "file_receive_message" 0 1 2 3
 @2 return 4
+endfn
+fn "pipe" 1 23
+local "world" 11 let
+local "result" 23 let
+@1 intrinsic 1 "world_pipe" 0
+@2 return 1
+endfn
+fn "listen" 2 25
+local "world" 11 let
+local "path" 14 let
+local "result" 25 let
+@1 intrinsic 2 "world_unix_listen" 0 1
+@2 return 2
 endfn

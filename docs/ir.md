@@ -404,8 +404,10 @@ The intrinsic signatures are checked in `src/check.lkj` and `src/check/io.lkj`:
 | `foreign_start` | `(&mut foreign_command, &mut read_directory, &mut null_device, &[u8], usize duration_ns) -> Result<foreign_session,i64>`: attached confined session; explicit argv encoding and retained read-only root. |
 | `foreign_exchange foreign_finish` | `(&mut foreign_session, &[u8], &mut [u8], usize duration_ns) -> i64` exchanges exact framed bytes transactionally; `(&mut foreign_session, usize duration_ns) -> i64` sends input EOF and returns cached raw wait status. Negative results are errno; [full lifecycle](programs-foreign-session-contract.md). |
 | `world_file` | `(&mut world, u8 selector) -> Result<file,i64>`: 0 anonymous file, 1/2/3 owned stdin/stdout/stderr, 4 running executable; closed standard streams produce closed Files. The narrow one-operand form `(&mut temporary_files) -> Result<file,i64>` can only create an anonymous read/write file using existing selector 0. A selector-bearing narrow form, missing World selector, shared receiver or different authority type is invalid IR. |
+| `world_pipe` | `(&mut world) -> Result<(file,file),i64>` returns two distinct blocking, close-on-exec owners in read, write order. The runtime releases any partially acquired owner on failure. |
 | `world_listen` | `(&mut world, &[u8]) -> Result<listener, i64>`: bind and listen on an exact IPv4 socket address. |
-| `listener_accept listener_accept_nodelay` | `(&mut listener) -> Result<file, i64>`: accept an owned TCP byte stream; the second disables Nagle before returning it, closing on configuration failure. |
+| `world_unix_listen` | `(&mut world, &[u8]) -> Result<listener,i64>` binds and listens on a pathname beginning with `/`, at most 107 bytes followed by exactly one NUL. The listener is nonblocking and close-on-exec. |
+| `listener_accept listener_accept_nodelay` | `(&mut listener) -> Result<file, i64>` accepts a blocking, close-on-exec stream. The second requires TCP before accepting and disables Nagle before returning, closing the new stream on configuration failure. |
 | `world_connector` | `(&mut world, &[u8]) -> Result<connector, i64>`: authorize one exact numeric IPv4 TCP destination. |
 | `world_tcp_port` | `(&mut world, u16 port) -> Result<tcp_port,i64>`: nonzero outbound IPv4 TCP port authority, errno 22 for zero. No socket is opened. |
 | `tcp_port_connector` | `(&mut tcp_port, &[u8] host) -> Result<connector,i64>`: exactly four IPv4 octets, with the owned authority supplying the immutable port. Other lengths return 22; caller bytes cannot carry a different port. |
@@ -414,7 +416,7 @@ The intrinsic signatures are checked in `src/check.lkj` and `src/check/io.lkj`:
 | `world_unix_connect directory_unix_connect` | `(&mut world/directory, &[u8] path) -> Result<file,i64>`: exactly one trailing NUL; absolute World path or confined Directory descendant. Returns a nonblocking close-on-exec stream. |
 | `file_send_message` | `(&mut file, &[u8], Vec<file>, usize deadline) -> Result<usize,i64>`: consume all input owners on every result; raw bytes and SCM_RIGHTS, without framing. |
 | `file_receive_message` | `(&mut file, &mut [u8], usize descriptor_limit, usize deadline) -> Result<(usize,Vec<file>),i64>`: affine success aggregate and File vector; transactional byte output and close-on-truncation ownership. |
-| `listener_address` | `(&mut listener, &mut [u8]) -> i64`: write its local socket address; zero or negative errno. |
+| `listener_address` | `(&mut listener, &mut [u8]) -> i64` writes its exact sixteen-byte IPv4 local address and returns zero or negative errno. Invalid sizes and non-IPv4 listeners return -22 without writing the buffer. |
 | `world_readiness` | `(&mut world) -> Result<readiness, i64>`: own a kernel readiness set. |
 | `world_stop` | `(&mut world) -> Result<stop, i64>`: claim SIGTERM and own a nonblocking signal descriptor. |
 | `stop_requested` | `(&mut stop) -> Result<bool, i64>`: consume a pending SIGTERM or return false; true remains sticky for this Stop. |
@@ -432,7 +434,7 @@ The intrinsic signatures are checked in `src/check.lkj` and `src/check/io.lkj`:
 | `file_lock_wait` | `(&mut file) -> Result<(), i64>`: blocking advisory exclusive flock, retrying EINTR; held until the last duplicate closes. |
 | `file_set_private` | `(&mut file) -> Result<(), i64>`: fchmod to exactly 0600. |
 | `file_duplicate` | Duplicate an exclusively borrowed File, sharing its offset and preserving closed state. Return Result<File, i64>. |
-| `file_readonly` | Reopen an exclusively borrowed File read-only with a fresh offset at zero, preserving closed state. Return Result<File, i64>; no path authority is granted. |
+| `file_readonly` | Reopen an exclusively borrowed File read-only with a fresh offset at zero, preserving closed state. Return Result<File, i64>, with ESPIPE (29) for a pipe or FIFO. No path authority is granted. |
 | `file_seal` | `(&mut file) -> i64`: F_ADD_SEALS with SEAL/SHRINK/GROW/WRITE, zero or negative errno; never accepts ReadFile or manufactures image authority. |
 | `file_rewind file_executable directory_rewind` | Seek to byte zero or make a File executable; return zero or negative errno. |
 | `directory_read` | Exclusively borrow Directory/ReadDirectory and read Linux directory records into mutable bytes; return count or negative errno. |

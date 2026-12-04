@@ -421,6 +421,8 @@ pub enum IntrinsicOp {
     CellReplace,
     RefCellTryBorrow,
     RefCellTryBorrowMut,
+    WorldPipe,
+    WorldUnixListen,
 }
 impl IntrinsicOp {
     /// Capability-free operations. Unknown additions remain effectful.
@@ -561,6 +563,8 @@ impl IntrinsicOp {
             "cell_replace" => Some(IntrinsicOp::CellReplace),
             "refcell_try_borrow" => Some(IntrinsicOp::RefCellTryBorrow),
             "refcell_try_borrow_mut" => Some(IntrinsicOp::RefCellTryBorrowMut),
+            "world_pipe" => Some(IntrinsicOp::WorldPipe),
+            "world_unix_listen" => Some(IntrinsicOp::WorldUnixListen),
 
             _ => None,
         }
@@ -693,6 +697,8 @@ impl IntrinsicOp {
             IntrinsicOp::CellReplace => "cell_replace",
             IntrinsicOp::RefCellTryBorrow => "refcell_try_borrow",
             IntrinsicOp::RefCellTryBorrowMut => "refcell_try_borrow_mut",
+            IntrinsicOp::WorldPipe => "world_pipe",
+            IntrinsicOp::WorldUnixListen => "world_unix_listen",
 
         }
     }

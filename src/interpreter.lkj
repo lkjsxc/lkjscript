@@ -101,6 +101,8 @@ pub trait Host {
     fn connect_socket(&mut self, address: &[u8]) -> Result<u64, i64>;
     fn connect_socket_deadline(&mut self, _address: &[u8], _deadline: usize) -> Result<u64, i64> { Err(38) }
     fn connect_unix(&mut self, _path: &[u8]) -> Result<u64, i64> { Err(38) }
+    fn listen_unix(&mut self, _path: &[u8]) -> Result<u64, i64> { Err(38) }
+    fn pipe(&mut self) -> Result<(u64, u64), i64> { Err(38) }
     fn directory_connect_unix(&mut self, _directory: u64, _path: &[u8]) -> Result<u64, i64> { Err(38) }
     /// Consume every supplied File owner on success, partial success, and error.
     fn send_socket_message(&mut self, _socket: u64, _bytes: &[u8], files: Vec<u64>, _deadline: usize) -> Result<usize, i64> {

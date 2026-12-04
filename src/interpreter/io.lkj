@@ -260,6 +260,37 @@ impl<H: Host> Interpreter<'_, H> {
         if *self.kind(*inner)? != TypeKind::File { return Err(self.invalid("socket receive vector must own Files")); }
         Ok((pair, files, *inner, error))
     }
+    fn io_pipe_types(&self, result: usize) -> Result<(usize, usize, usize, usize), RunError> {
+        let (pair, error) = self.io_sum_types(result)?;
+        if !matches!(self.kind(result)?, TypeKind::Enum { copy: false, .. }) {
+            return Err(self.invalid("pipe result must be affine"));
+        }
+        let TypeKind::Struct { fields, copy: false } = self.kind(pair)? else {
+            return Err(self.invalid("pipe success must own two Files"));
+        };
+        if fields.len() != 2 || *self.kind(fields[0].ty)? != TypeKind::File || *self.kind(fields[1].ty)? != TypeKind::File {
+            return Err(self.invalid("pipe success must own two Files"));
+        }
+        Ok((pair, fields[0].ty, fields[1].ty, error))
+    }
+    fn io_pipe(&mut self, result: usize) -> Result<Value, RunError> {
+        let (pair, read_type, write_type, error) = self.io_pipe_types(result)?;
+        let (tag, child) = match self.host.pipe() {
+            Ok((read, write)) if read != 0 && write != 0 && read != write => {
+                let read = self.allocate(read_type, Some(Value::File(read)), false)?;
+                let write = self.allocate(write_type, Some(Value::File(write)), false)?;
+                (0usize, self.allocate(pair, Some(Value::Aggregate { variant: None, fields: vec![read, write] }), false)?)
+            }
+            Ok((read, write)) => {
+                if read != 0 { self.host.close_handle(read); }
+                if write != 0 && write != read { self.host.close_handle(write); }
+                return Err(self.error(super::InterpreterError::InvalidHost, "pipe returned invalid owners"));
+            }
+            Err(errno) if errno > 0 => (1usize, self.allocate(error, Some(Value::Bits(errno as u64)), false)?),
+            _ => return Err(self.error(super::InterpreterError::InvalidHost, "pipe returned invalid errno")),
+        };
+        Ok(Value::Aggregate { variant: Some(tag), fields: vec![child] })
+    }
     fn io_file(&self, values: &[(usize, Value)], index: usize) -> Result<u64, RunError> {
 
         let access = self.io_reference(values, index, false)?;
@@ -289,7 +320,8 @@ impl<H: Host> Interpreter<'_, H> {
             ir::IntrinsicOp::EntropyFill | ir::IntrinsicOp::ReadinessUnwatchStop => 2usize,
             ir::IntrinsicOp::ReadinessWatchStop => 3usize,
             ir::IntrinsicOp::FileSeek => 3usize,
-            ir::IntrinsicOp::WorldUnixConnect | ir::IntrinsicOp::DirectoryUnixConnect => 2usize,
+            ir::IntrinsicOp::WorldUnixConnect | ir::IntrinsicOp::DirectoryUnixConnect | ir::IntrinsicOp::WorldUnixListen => 2usize,
+            ir::IntrinsicOp::WorldPipe => 1usize,
             ir::IntrinsicOp::FileSendMessage | ir::IntrinsicOp::FileReceiveMessage => 4usize,
             ir::IntrinsicOp::FileModifiedNanoseconds => 1usize,
             _ => 0usize,
@@ -298,6 +330,18 @@ impl<H: Host> Interpreter<'_, H> {
             return Err(self.invalid("capability intrinsic argument count differs"));
         }
         let value = match name {
+            ir::IntrinsicOp::WorldPipe => {
+                self.io_authority(values, TypeKind::World)?;
+                self.io_pipe(result)?
+            }
+            ir::IntrinsicOp::WorldUnixListen => {
+                self.io_authority(values, TypeKind::World)?;
+                let types = self.io_open_types(result, TypeKind::Listener)?;
+                let buffer = self.io_buffer(values, 1, false)?;
+                let path = self.bytes(&buffer)?;
+                let opened = self.host.listen_unix(&path);
+                self.io_open_result(types, opened, TypeKind::Listener)?
+            }
             ir::IntrinsicOp::WorldUnixConnect | ir::IntrinsicOp::DirectoryUnixConnect => {
                 let world = name == ir::IntrinsicOp::WorldUnixConnect;
                 let authority = self.io_authority(values, if world { TypeKind::World } else { TypeKind::Directory })?;

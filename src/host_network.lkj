@@ -154,6 +154,20 @@ impl Network {
     pub fn open_unix(&mut self, world: &mut World, path: &[u8]) -> Result<u64, i64> {
         self.ensure(world)?; let (handle, _) = self.request(76, &[0u64; 0], path)?; Ok(handle as u64)
     }
+    pub fn listen_unix(&mut self, world: &mut World, path: &[u8]) -> Result<u64, i64> {
+        self.ensure(world)?;
+        let (handle, _) = self.request(80, &[0u64; 0], path)?;
+        Ok(handle as u64)
+    }
+    pub fn pipe(&mut self, world: &mut World) -> Result<(u64, u64), i64> {
+        self.ensure(world)?;
+        let (read, write) = self.request(81, &[0u64; 0], b"")?;
+        if write.len() != 8 {
+            self.close_remote(read as u64);
+            return Err(5);
+        }
+        Ok((read as u64, word(&write)))
+    }
     pub fn open_unix_beneath(&mut self, directory: u64, path: &[u8]) -> Result<u64, i64> {
         let (handle, _) = self.request(77, &[directory], path)?; Ok(handle as u64)
     }

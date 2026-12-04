@@ -4,11 +4,14 @@ use crate::x86::*;
 pub(super) struct UnixCode {
     pub unix_connect: Label, pub directory_unix_connect: Label,
     pub file_send_message: Label, pub file_receive_message: Label, pub open_beneath: Label,
+    pub unix_listen: Label,
+    pub pipe: Label,
 }
 impl UnixCode {
     pub fn new(a: &mut Assembler, beneath: Label) -> Self {
         Self { unix_connect: a.label(), directory_unix_connect: a.label(),
-            file_send_message: a.label(), file_receive_message: a.label(), open_beneath: beneath }
+            file_send_message: a.label(), file_receive_message: a.label(), open_beneath: beneath,
+            unix_listen: a.label(), pipe: a.label() }
     }
 }
 fn enter(a: &mut Assembler, bytes: u64) { a.push(BP); a.mov(BP,SP); a.lea(SP,SP,-(bytes as i64)); }
@@ -52,8 +55,9 @@ fn promote(a: &mut Assembler) {
     a.mov(R9,A); a.mov(DI,A); a.immediate(SI,1030); a.immediate(D,3); syscall(a,72);
     a.mov(R10,A); a.mov(DI,R9); syscall(a,3); a.mov(A,R10); a.bind(done);
 }
-fn connect(a: &mut Assembler, p: UnixCode) {
-    a.bind(p.unix_connect); enter(a,160);
+fn open_socket(a: &mut Assembler, p: UnixCode, listening: bool) {
+    a.bind(if listening { p.unix_listen } else { p.unix_connect });
+    enter(a,160);
     a.store(BP,-8,DI); a.store(BP,-16,SI);
     let invalid=a.label(); let done=a.label(); let failed=a.label(); let success=a.label();
     a.immediate(A,2); a.compare(SI,A); a.condition(2,invalid);
@@ -70,15 +74,25 @@ fn connect(a: &mut Assembler, p: UnixCode) {
     a.immediate(DI,1); a.immediate(SI,0x80801); a.immediate(D,0); syscall(a,41);
     a.test(A,true); a.condition(8,done); promote(a); a.test(A,true); a.condition(8,done);
     a.store(BP,-24,A); a.mov(DI,A); a.lea(SI,BP,-144); a.load(D,BP,-16); a.lea(D,D,2);
-    syscall(a,42);
-    a.immediate(C,(-106i64) as u64); a.compare(A,C); a.condition(4,success);
+    if listening {
+        syscall(a,49); // bind does not replace an occupied pathname.
+        a.test(A,true); a.condition(8,failed);
+        a.load(DI,BP,-24);
+        a.immediate(SI,2147483647);
+        syscall(a,50);
+    } else {
+        syscall(a,42);
+        a.immediate(C,(-106i64) as u64); a.compare(A,C); a.condition(4,success);
+    }
     a.test(A,true); a.condition(8,failed);
     a.bind(success); a.load(A,BP,-24); a.jump(done);
     a.bind(failed); a.store(BP,-32,A); a.load(C,R13,0); a.store(BP,-40,C);
     close_slot(a,-24); a.load(C,BP,-40); a.store(R13,0,C); a.load(A,BP,-32); a.jump(done);
     a.bind(invalid); a.immediate(A,(-22i64) as u64);
     a.bind(done); leave(a);
+}
 
+fn connect_beneath(a: &mut Assembler, p: UnixCode) {
     // The caller's Directory authorizes resolution, never a string's ambient root.
     a.bind(p.directory_unix_connect); enter(a,384);
     let dir_invalid=a.label(); path(a,dir_invalid);
@@ -103,6 +117,44 @@ fn connect(a: &mut Assembler, p: UnixCode) {
     a.bind(cleanup); a.store(BP,-16,A); a.load(C,R13,0); a.store(BP,-24,C);
     close_slot(a,-8); a.load(C,BP,-24); a.store(R13,0,C); a.load(A,BP,-16);
     a.jump(dir_done); a.bind(dir_invalid); a.immediate(A,(-22i64) as u64); a.bind(dir_done); leave(a);
+}
+
+fn pipe(a: &mut Assembler, p: UnixCode) {
+    // R13 points to the broker's last-operation cell during a leaf call.
+    a.bind(p.pipe);
+    enter(a, 32);
+    let release_writer = a.label();
+    let release_reader = a.label();
+    let release = a.label();
+    let done = a.label();
+    a.lea(DI, BP, -8);
+    a.immediate(SI, 0x80000);
+    syscall(a, 293);
+    a.test(A, true);
+    a.condition(8, done);
+    a.load_width(A, BP, -8, 4, false);
+    promote(a);
+    a.test(A, true);
+    a.condition(8, release_writer);
+    a.store(BP, -16, A);
+    a.load_width(A, BP, -4, 4, false);
+    promote(a);
+    a.test(A, true);
+    a.condition(8, release_reader);
+    a.mov(D, A);
+    a.load(A, BP, -16);
+    a.jump(done);
+    a.bind(release_writer);
+    a.load_width(DI, BP, -4, 4, false);
+    a.jump(release);
+    a.bind(release_reader);
+    a.load(DI, BP, -16);
+    a.bind(release);
+    a.store(BP, -24, A);
+    syscall(a, 3);
+    a.load(A, BP, -24);
+    a.bind(done);
+    leave(a);
 }
 fn wait(a: &mut Assembler, p: UnixCode, ready: Label) {
     // DI descriptor, SI poll mask, D absolute monotonic nanoseconds.
@@ -258,7 +310,8 @@ fn receive(a: &mut Assembler, p: UnixCode, ready: Label, valid: Label) {
     a.load(C,BP,-248); a.store(R13,0,C); a.load(D,BP,-80); a.load(A,BP,-232); leave(a);
 }
 pub(super) fn emit(a: &mut Assembler, p: UnixCode) {
-    let ready=a.label(); let valid=a.label(); connect(a,p); wait(a,p,ready); socket_kind(a,p,valid); send(a,p,ready,valid); receive(a,p,ready,valid);
+    let ready=a.label(); let valid=a.label(); open_socket(a,p,false); open_socket(a,p,true);
+    connect_beneath(a,p); wait(a,p,ready); socket_kind(a,p,valid); send(a,p,ready,valid); receive(a,p,ready,valid); pipe(a,p);
 }
 
 // RPC numbers are explicit protocol extensions; request bodies are private copies.
@@ -291,5 +344,11 @@ pub(super) fn dispatch(a: &mut Assembler, p: UnixCode, ops: &[Label], reply: Lab
     a.load(SI,BP,SCRATCH+8); a.mov(C,A); a.raw(&[0xfc,0xf3,0xa4]);
     a.mov(R8,R14); a.load(R9,BP,SCRATCH+64); a.load(A,BP,SCRATCH+48); a.rr(0x01,R9,A,true); a.jump(reply);
     a.bind(failed); empty(a,reply);
+    a.bind(ops[4]); a.mov(DI,R14); a.mov(SI,R15); dispatch_call(a,p.unix_listen); empty(a,reply);
+    a.bind(ops[5]);
+    dispatch_call(a,p.pipe);
+    let pipe_ok=a.label(); a.test(A,true); a.condition(9,pipe_ok); empty(a,reply);
+    a.bind(pipe_ok);
+    a.store(BP,SCRATCH,D); a.lea(R8,BP,SCRATCH); a.immediate(R9,8); a.jump(reply);
     a.bind(invalid); a.immediate(A,(-22i64) as u64); empty(a,reply);
 }
