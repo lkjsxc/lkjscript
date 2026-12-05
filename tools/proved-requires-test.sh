@@ -31,9 +31,12 @@ query() {
 }
 replace_main() { sed -i "/^fn main()/d" "$work/source/main.lkj"; printf "fn main() -> i64 { %s }\n" "$1" >> "$work/source/main.lkj"; }
 routes=0
-for variant in positive below mutable address computed unproved forged-provider forged-requires weak dyn-good dyn-bad; do
+for variant in positive below mutable address computed unproved forged-provider forged-requires weak dyn-good dyn-bad guard-true guard-false; do
     cp "$fixture" "$work/source/main.lkj"
     trap_code=R0009
+    query_id=main
+    guard_count=0
+    guard_minimum=4
     case "$variant" in
         positive) trap_code=none ;;
         below) replace_main 'accept(1usize)' ;;
@@ -54,9 +57,11 @@ for variant in positive below mutable address computed unproved forged-provider 
             replace_main 'accept(Provider.provide(1usize))'; trap_code=none ;;
         dyn-good) replace_main 'let item = Provider; let erased: &dyn Dynamic = &item; erased.accept(2usize)'; trap_code=none ;;
         dyn-bad) replace_main 'let item = Provider; let erased: &dyn Dynamic = &item; erased.accept(1usize)' ;;
+        guard-true) replace_main "guard_true(4usize)"; query_id=guard_true; guard_count=1; trap_code=none ;;
+        guard-false) replace_main "guard_false(4usize)"; query_id=guard_false; guard_count=1; trap_code=none ;;
     esac
     "$compiler" build main.lkj "${options[@]}" --index -o "$work/image" > "$work/build.out" 2> "$work/build.err" || fail "$variant index build"
-    query main
+    query "$query_id"
     if [[ $variant == positive ]]; then
         [[ $(grep -c 'scope=checked-call-site' "$work/query") == 2 ]] || fail 'expected two call-site proofs'
         grep -Eq 'kind=requires clause=0000000000000000 scope=checked-call-site site=[0-9a-f]{16} callee="ir:.*accept.*" parameter=0 bound=2 minimum=2 producer-site=[0-9a-f]{16} rule=constant-argument-lower-bound enforcement=runtime' "$work/query" || fail 'literal proof'
@@ -68,6 +73,9 @@ for variant in positive below mutable address computed unproved forged-provider 
         query accept
         grep -Fq 'kind=requires clause=0000000000000000' "$work/query" || fail 'callee precondition absent'
         if grep -Eq 'scope=checked-call-site|truth=statically-proven' "$work/query"; then fail 'callee-wide discharge'; fi
+    elif ((guard_count)); then
+        [[ $(grep -c "scope=checked-call-site" "$work/query") == "$guard_count" ]] || fail "$variant guard proof count"
+        grep -Eq "kind=requires clause=0000000000000000 scope=checked-call-site site=[0-9a-f]{16} callee=\"ir:.*accept_four.*\" parameter=0 bound=4 minimum=$guard_minimum rule=guard-refined-lower-bound enforcement=runtime" "$work/query" || fail "$variant guard proof"
     else
         if grep -Fq 'scope=checked-call-site' "$work/query"; then fail "spurious proof $variant"; fi
     fi
@@ -89,7 +97,7 @@ mkdir "$work/core"
 sh tools/harness-closure.sh tests/fixtures/proved_requires_core.lkj "$work/core"
 for engine in native interpreter; do
     "$compiler" run main.lkj --source-dir "$work/core" --library-dir "$library" --grant out --engine "$engine" --no-store > "$work/core.out" 2> "$work/core.err" || fail "raw checker $engine"
-    grep -Fxq "proved requires core: 6 positive, 36 unsupported checker routes and forged proof directive refused" "$work/core.out" || fail "raw checker $engine output"
+    grep -Fxq "proved requires core: 9 positive, 39 unsupported checker routes and forged proof directive refused" "$work/core.out" || fail "raw checker $engine output"
     [[ ! -s "$work/core.err" ]] || fail "raw checker $engine stderr"
 done
 cat "$work/core.out"

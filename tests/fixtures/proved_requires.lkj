@@ -16,4 +16,17 @@ impl Dynamic for Provider {
     fn accept(&self, input: usize) -> i64 { 42i64 }
 }
 
+#[requires(input >= 4usize)]
+fn accept_four(input: usize) -> i64 { 42i64 }
+
+fn guard_true(input: usize) -> i64 {
+    if input >= 4usize { return accept_four(input); }
+    42i64
+}
+
+fn guard_false(input: usize) -> i64 {
+    if input < 4usize { return 42i64; }
+    accept_four(input)
+}
+
 fn main() -> i64 { accept(2usize) + accept(Provider.provide(1usize)) - 42i64 }

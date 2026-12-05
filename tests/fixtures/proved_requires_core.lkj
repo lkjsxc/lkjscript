@@ -90,6 +90,25 @@ fn program(variant: usize) -> ir::Program {
     ir::Program { sources: vec!["requires.lkj".to_string()], types,
         functions: vec![source, accept, caller], destructors: Vec::new(), dyn_witnesses: Vec::new() }
 }
+// Comparison consumes temporary reads, not the scalar origin.
+fn guarded_program(inverted: bool) -> ir::Program {
+    let mut result = program(8);
+    let locals = vec![local("input", ir::U64), local("comparison-input", ir::U64),
+        local("bound", ir::U64), local("condition", ir::BOOL),
+        local("argument", ir::U64), local("answer", ir::I64)];
+    result.functions[2] = function("guarded", 1, locals, vec![
+        Op::Read { dst: 1, place: Place::local(0), moving: false },
+        Op::Int { dst: 2, value: 4 },
+        Op::Binary { dst: 3, op: if inverted { BinaryOp::Lt } else { BinaryOp::Ge }, left: 1, right: 2 },
+        Op::If { condition: 3 },
+        Op::Read { dst: 4, place: Place::local(0), moving: false },
+        Op::Call { dst: 5, function: 1, args: vec![4] },
+        Op::Drop { place: Place::local(0) }, Op::Return { src: 5 }, Op::End,
+        Op::Drop { place: Place::local(0) }, Op::Int { dst: 5, value: 42 }, Op::Return { src: 5 },
+    ]);
+    result
+}
+
 fn decoded(program: &ir::Program, route: usize) -> ir::Program {
     if route == 0 { program.clone() }
     else if route == 1 { ir_text::read(&ir_text::write(program)).unwrap() }
@@ -112,8 +131,11 @@ pub fn main(mut out: Stdout) {
                 assert_eq!(proof.parameter, 0usize);
                 assert_eq!(proof.bound, 2u64);
                 assert_eq!(proof.minimum, if variant == 0 { 2u64 } else { 3u64 });
-                assert_eq!(proof.producer_site, 0usize);
-                assert_eq!(proof.producer_clause, if variant == 0 { None } else { Some(0usize) });
+                if variant == 0 {
+                    assert!(matches!(proof.evidence, check::RequiresEvidence::Literal { producer_site: 0 }));
+                } else {
+                    assert!(matches!(proof.evidence, check::RequiresEvidence::ProvedResult { producer_site: 0, producer_clause: 0 }));
+                }
             } else { assert!(proofs.is_empty()); }
             let mut host: Vec<u8> = Vec::new();
             let arguments: Vec<u64> = Vec::new();
@@ -130,8 +152,36 @@ pub fn main(mut out: Stdout) {
             }
         }
     }
+    for inverted in vec![false, true] {
+        let original = guarded_program(inverted);
+        for route in 0usize..3usize {
+            let decoded = decoded(&original, route);
+            let checked = check::check(decoded.clone()).unwrap();
+            let proofs = check::proved_call_requires(&checked, 2);
+            if inverted { assert!(proofs.is_empty()); }
+            else {
+                assert_eq!(proofs.len(), 1usize);
+                assert_eq!(proofs[0].site, 5usize);
+                assert_eq!(proofs[0].minimum, 4u64);
+                assert!(matches!(proofs[0].evidence, check::RequiresEvidence::GuardRefinement));
+            }
+            let mut host: Vec<u8> = Vec::new();
+            let input = if inverted { 1u64 } else { 4u64 };
+            let answer = interpreter::run(&decoded, 2, &[input], &mut host);
+            assert!(host.is_empty());
+            if inverted {
+                let problem = match answer { Err(problem) => problem, Ok(_) => panic!("guard missing") };
+                assert_eq!(problem.code(), "R0009");
+            } else {
+                match answer.unwrap().value {
+                    interpreter::Scalar::Int { value, .. } => assert_eq!(value, 42u64),
+                    _ => panic!("guarded control did not return a scalar"),
+                }
+            }
+        }
+    }
     // The serialized format cannot carry an asserted discharge.
     let text = ir_text::write(&program(2));
     assert!(ir_text::read(&format!("{text}\ncontract-proof scope=checked-call-site site=1\n")).is_err());
-    out.write(b"proved requires core: 6 positive, 36 unsupported checker routes and forged proof directive refused\n");
+    out.write(b"proved requires core: 9 positive, 39 unsupported checker routes and forged proof directive refused\n");
 }
