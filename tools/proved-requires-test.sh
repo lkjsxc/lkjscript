@@ -11,7 +11,7 @@ work=$(mktemp -d "$PWD/target/proved-requires.XXXXXX")
 cleanup() {
     local status=$?
     if ((status)); then
-        for log in "$work"/{query,build.err,native.err,interpreter.err,native.out,interpreter.out,core.err,core.out}; do
+        for log in "$work"/{query,build.err,native.err,interpreter.err,native.out,interpreter.out,core.err,core.out,reuse-prime.err,reuse-cold.err,reuse-warm.err,unit-cold.err,unit-warm.err,unit-weakened.err}; do
             [[ ! -s $log ]] || tail -n 30 "$log" >&2
         done
     fi
@@ -128,3 +128,87 @@ for engine in native interpreter; do
 done
 cat "$work/core.out"
 echo "ok proved requires: $routes engine routes, two direct proofs, $guard_cases guard cases, $absent_cases proof-absence cases, no callee-wide/dyn proof, runtime guards retained"
+# Use separate authenticated stores so the first warm indexed build must
+# project fresh proof facts from reused checked admission, not a cached image.
+mkdir "$work/reuse-cold" "$work/reuse-warm"
+cp "$fixture" "$work/source/main.lkj"
+sed -i '/^fn main()/d' "$work/source/main.lkj"
+cat >> "$work/source/main.lkj" <<'SOURCE'
+pub fn main(mut out: Stdout) {
+    let answer = guard_false(4usize);
+    let _ = out.write(format!("{answer}\n").as_bytes());
+}
+SOURCE
+reuse_options=(--source-dir "$work/source" --library-dir "$library" --store-key "$work/key")
+"$compiler" check main.lkj "${reuse_options[@]}" --store "$work/reuse-warm" --stats > "$work/reuse-prime.out" 2> "$work/reuse-prime.err" || fail 'prime checked admission'
+for phase in cold warm; do
+    reuse_store=("${reuse_options[@]}" --store "$work/reuse-$phase")
+    "$compiler" build main.lkj "${reuse_store[@]}" --grant out --index --stats -o "$work/reuse-image-$phase" > "$work/reuse-$phase.out" 2> "$work/reuse-$phase.err" || fail "$phase fresh indexed build"
+    "$compiler" query main.lkj "${reuse_store[@]}" --kind contracts --id guard_false > "$work/reuse-$phase.query" 2> "$work/build.err" || fail "$phase guard query"
+    grep 'scope=checked-call-site' "$work/reuse-$phase.query" > "$work/reuse-$phase.proofs" || fail "$phase guard proof missing"
+    [[ $(wc -l < "$work/reuse-$phase.proofs") == 1 ]] || fail "$phase guard proof count"
+    grep -Eq 'bound=4 minimum=4 rule=guard-refined-lower-bound enforcement=runtime' "$work/reuse-$phase.proofs" || fail "$phase guard proof rule"
+    grep -Eq '"build_reused":0([,}])' "$work/reuse-$phase.out" "$work/reuse-$phase.err" || fail "$phase unexpectedly reused image"
+    if [[ $phase == cold ]]; then
+        grep -Eq '"checked_reused":0([,}])' "$work/reuse-$phase.out" "$work/reuse-$phase.err" || fail 'cold unexpectedly reused admission'
+    else
+        grep -Eq '"checked_reused":[1-9][0-9]*([,}])' "$work/reuse-$phase.out" "$work/reuse-$phase.err" || fail 'warm did not reuse checked admission'
+    fi
+    "$work/reuse-image-$phase" > "$work/reuse-$phase.value" 2> "$work/build.err" || fail "$phase image execution"
+    [[ $(< "$work/reuse-$phase.value") == 42 && ! -s "$work/build.err" ]] || fail "$phase image value"
+done
+cmp -s "$work/reuse-cold.proofs" "$work/reuse-warm.proofs" || fail 'warm guard proofs differ'
+cmp -s "$work/reuse-image-cold" "$work/reuse-image-warm" || fail 'warm whole-program image differs'
+
+# Checked-unit reuse is a separate boundary. No serialized or imported proof
+# summary is asserted here; check image identity and the ordinary runtime guard.
+mkdir "$work/unit-source" "$work/unit-store" "$work/unit-whole-store"
+cat > "$work/unit-source/units.lkj" <<'SOURCE'
+const UNITS: &[&str] = &["provider=provider.lkj", "app=app.lkj"];
+const DEPENDS: &[&str] = &["app=provider"];
+const ENTRY: &str = "app::main";
+SOURCE
+cat > "$work/unit-source/provider.lkj" <<'SOURCE'
+#[authority()]
+#[requires(input >= 4usize)]
+pub fn accept_four(input: usize) -> i64 { 42i64 }
+#[authority()]
+#[ensures(result >= 4usize)]
+pub fn provide() -> usize { 4usize }
+SOURCE
+cat > "$work/unit-source/app.lkj" <<'SOURCE'
+fn guarded(input: usize) -> i64 {
+    if input < 4usize { return 42i64; }
+    crate::provider::accept_four(input)
+}
+pub fn main(mut out: Stdout) {
+    let answer = guarded(crate::provider::provide());
+    let _ = out.write(format!("{answer}\n").as_bytes());
+}
+SOURCE
+cat > "$work/unit-source/whole.lkj" <<'SOURCE'
+mod provider;
+mod app;
+pub fn main(out: Stdout) { app::main(out); }
+SOURCE
+unit_common=(--source-dir "$work/unit-source" --library-dir "$library" --store-key "$work/key" --grant out)
+for phase in cold warm; do
+    "$compiler" build-units units.lkj "${unit_common[@]}" --store "$work/unit-store" --stats -o "$work/unit-$phase" > "$work/unit-$phase.out" 2> "$work/unit-$phase.err" || fail "$phase unit build"
+    "$work/unit-$phase" > "$work/unit-$phase.value" 2> "$work/build.err" || fail "$phase unit image execution"
+    [[ $(< "$work/unit-$phase.value") == 42 && ! -s "$work/build.err" ]] || fail "$phase unit image value"
+done
+grep -Fq 'checked=2 reused=0' "$work/unit-cold.out" || fail 'cold unit admission'
+grep -Fq 'checked=0 reused=2 emitted=0' "$work/unit-warm.out" || fail 'warm unit reuse'
+cmp -s "$work/unit-cold" "$work/unit-warm" || fail 'warm unit image differs'
+for engine in native interpreter; do
+    "$compiler" run whole.lkj "${unit_common[@]}" --store "$work/unit-whole-store" --engine "$engine" > "$work/$engine.out" 2> "$work/$engine.err" || fail "unit whole $engine"
+    cmp -s "$work/unit-cold.value" "$work/$engine.out" && [[ ! -s "$work/$engine.err" ]] || fail "unit whole $engine output"
+done
+# Weaken the provider's contract without editing the guarded caller. No stale
+# authenticated import is acceptable, even if this particular runtime is safe.
+sed -i 's/ensures(result >= 4usize)/ensures(result >= 2usize)/' "$work/unit-source/provider.lkj"
+"$compiler" build-units units.lkj "${unit_common[@]}" --store "$work/unit-store" --stats -o "$work/unit-weakened" > "$work/unit-weakened.out" 2> "$work/unit-weakened.err" || fail 'weakened unit interface build'
+grep -Fq 'checked=2 reused=0' "$work/unit-weakened.out" || fail 'weakened interface reused stale consumer'
+"$work/unit-weakened" > "$work/unit-weakened.value" 2> "$work/build.err" || fail 'weakened unit image execution'
+cmp -s "$work/unit-cold.value" "$work/unit-weakened.value" && [[ ! -s "$work/build.err" ]] || fail 'weakened unit image value'
+echo 'ok proved requires reuse: fresh cold/warm indexed proofs and image identical; authenticated units 2 checked -> 2 reused; weakened interface rechecked both; both whole engines agree'

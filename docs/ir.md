@@ -284,19 +284,45 @@ or guard elision; a graph unsupported by body evidence is still only a
 runtime guard. The authenticated query projects the derived proof for the
 selected concrete implementation instance.
 
-A direct checked call can additionally discharge one existing three-node
-`argP >= usize:N` requires clause at its own instruction ordinal. The parameter
-and actual slot must be canonical usize. The same full-body producer analysis
-requires an immutable nonparameter slot with exactly one writer, no Assign
-or address-taking, and a producer ordinal before the call. A nonnegative
-literal at least N is sufficient. Alternatively the producer is itself a
-direct Call whose concrete target has an existing exact ensures bound M >= N
-re-derived by the constant-return proof above. Only a normal returned value
-can initialize that destination. No copying, arithmetic, indirect call, dyn
-call, recursive application of the call-site proof, imported assertion or
-serialized evidence is admitted. This proves only that argument predicate
-when the particular call is reached; it does not remove either runtime guard,
-prove other clauses, or establish termination.
+A reachable direct checked call can additionally discharge one existing
+three-node `argP >= usize:N` requires clause at its own instruction ordinal.
+The parameter and actual slot must be canonical `usize` (`ir::U64`). Literal
+and proved-result evidence use the same full-body producer analysis: an
+immutable nonparameter slot with exactly one writer, no Assign or address-taking,
+and a producer ordinal before the call. A nonnegative literal at least N is
+sufficient. Alternatively the producer is a direct Call whose concrete target
+has an existing exact ensures bound M >= N re-derived by the constant-return
+proof above. Only a normal returned value can initialize that destination.
+
+Guard-refinement evidence is derived independently from checked structured
+control flow. Its eligible origins are immutable scalar parameters with no body
+writer and immutable scalar locals with at most one supported syntactic
+initialization, with no address-taking. Nonmoving whole-local reads preserve
+scalar identity through temporaries; a whole-local assignment is a fresh value,
+not an alias. Initialization, consumption, moving reads, drops (including
+conditional drops) and writes discard affected evidence, including aliases and
+comparison witnesses of a dead origin. Unsupported writers do not identify an
+eligible value. The condition of an If must carry a comparison witness from
+canonical unsigned operands, one origin and one nonnegative literal K. Only
+true `x >= K`, false `x < K`, true `K <= x`, and false `K > x` establish
+`x >= K`. A path takes the maximum of its bounds; a merge retains only agreed
+identities and the minimum bound across all reachable predecessors (absent
+means zero). Return and Trap have no normal successor. Every loop entry,
+backedge and exiting transfer resets scalar evidence; a guard may justify a
+call within the same iteration, not across iterations or after exit. Dead calls
+receive no proof. The pass is skipped without a candidate direct-call clause
+and uses sparse facts rather than an instruction-by-local state matrix.
+
+The query distinguishes `constant-argument-lower-bound`,
+`proved-result-lower-bound`, and `guard-refined-lower-bound`; all retain
+`enforcement=runtime`. Caller requires declarations are not assumptions. Signed
+or negative encoded constants, casts, narrowing, arithmetic (including wrapping
+and saturating forms), strict-bound increment transforms, projections, dereferences,
+aggregates, arbitrary call results, indirect and dyn calls, and imported proof
+assertions do not supply guard evidence. No proof is serialized. This proves only
+that argument predicate when the particular call is reached; it does not remove
+either runtime guard, prove other clauses, or establish termination. Runtime
+check elision needs a separately hardened admission authority.
 
 Each dyn slot carries ordered `slot-requires` and `slot-ensures` directives
 with canonical identity coordinates `@0/1:1`. These are not runtime trap sites.
