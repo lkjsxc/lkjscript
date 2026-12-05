@@ -136,14 +136,19 @@ wait_finished() {
 launch() {
     local weight=$1 label=$2
     shift 2
+    local watchdog=1200s
+    if [[ $1 == --watchdog ]]; then
+        watchdog=$2
+        shift 2
+    fi
     while ((active + weight > jobs)); do wait_finished; done
     local begin pid
     begin=$(date +%s%N)
     # setsid makes cancellation reach the whole suite; timeout is a generous
     # nontermination watchdog, not the measured ten-minute performance target.
-    # Keep it above the longest inner watchdog (900 s); configuration matrices
+    # The default stays above the longest inner watchdog (900 s). Matrices
     # also include parser, cache, edit and unit controls after their case runs.
-    setsid timeout --kill-after=10s 1200s bash -c '
+    setsid timeout --kill-after=10s "$watchdog" bash -c '
         timing=$1
         shift
         begin=$(date +%s%N)
@@ -176,6 +181,9 @@ compiler=$work/generation-2
 
 # Longest measured independent suites first. Every process pool is included in
 # its declared weight; the remaining shell suites use one worker each.
+# The combined specification suite took about 34 minutes on its own after D3a.
+# Start it first and leave headroom for overlap with the other suites.
+launch 1 specification-contracts --watchdog 3600s bash tools/spec-contracts-test.sh "$compiler"
 launch 1 attributes-cfg bash tools/attributes-cfg-test.sh "$compiler"
 launch 1 block-items timeout --kill-after=10s 270s bash tools/block-items-test.sh "$compiler"
 launch 1 inherent-locality bash tools/inherent-locality-test.sh "$compiler"
@@ -205,7 +213,6 @@ launch 1 join-order bash -euc 'handoff_join_order "$@"' -- "$compiler"
 launch 1 container-closure timeout --kill-after=10s 900s bash tools/container-closure-test.sh "$compiler"
 launch 1 structure-refactor bash tools/structure-refactor-test.sh "$compiler"
 launch 1 authority-ceiling timeout --kill-after=10s 600s bash tools/authority-ceiling-test.sh "$compiler"
-launch 1 specification-contracts timeout --kill-after=10s 1200s bash tools/spec-contracts-test.sh "$compiler"
 launch 1 trait-authority timeout --kill-after=10s 600s bash tools/trait-authority-test.sh "$compiler"
 launch 1 semantic-query bash tools/semantic-query-test.sh "$compiler"
 launch 1 qualified-paths bash tools/qualified-paths-test.sh "$compiler"

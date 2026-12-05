@@ -33,9 +33,10 @@ point, independent suites run within the total worker allowance. The default is
 four workers; two and three are also supported. Import precedence reserves two
 slots for its existing pool. Macro-pattern parity reserves two slots and the
 macro-import case runner uses one slot. Timings record wall-clock duration.
-The outer nontermination watchdog allows twenty minutes, including the parser,
-cache, edit and unit controls after a configuration matrix; individual inner
-suite limits remain intact.
+The outer nontermination watchdog allows twenty minutes by default, including
+the parser, cache, edit and unit controls after a configuration matrix. The
+combined specification-contracts suite starts first and gets sixty minutes so
+its source, IR, unit and proof checks can run alongside other suites.
 
 | Suite | Coverage |
 | --- | --- |
