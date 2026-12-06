@@ -42,3 +42,63 @@ The lending runner selects a real call by caller and instruction position. It ch
 The shared theorem covers normal origin transport; path construction assumes any executed index succeeds. It has no heap/bounds model, permission-tag allocator, branch joins or general destruction. The production checker also allows certain shared bound results from immutable static storage. Such producers are outside this fragment. See the [field-contract and owner-opacity design note](field-contracts.md).
 
 The limited mutable proof checks the move-only inner identity in the emitted `FnMut` adapter. `Exclusive.linear_prefix` preserves uniqueness of an existing exclusive descriptor through every executed linear prefix. `Exclusive.exclusive_result` transfers the descriptor, with a bounded deadline, to the destination. It checks path overlap against other live caller slots and the supplied list of all competing external references. It assumes an already valid exclusive input. Creation and reactivation of exclusive loans, writes through them and whole-program alias analysis remain open. The concrete mutable program runs on both engines, and a second borrow of the same storage fails in production.
+
+
+## Facts at program points
+
+Run the program-point witnesses with Lean 4.19.0 and the bootstrapped
+compiler:
+
+```sh
+sh tools/bootstrap.sh
+bash formal/check-points.sh
+```
+
+The command writes its six full IR inputs, Lean witnesses, production
+diagnostics and timing/size tables under the printed `target/point-run.*`
+directory. It runs the ordinary checker, interpreter and native engine. Lean
+quotes the canonical IR independently of the production proof query. The older
+`formal/check.sh` can run on the formal2 producer without this stack.
+
+`PointFacts.Holds` quantifies over every finite execution prefix ending
+immediately before a selected instruction. At a join, each reachable incoming
+edge must establish the claim. A backedge counts on every visit. In the
+inherited scalar semantics, `PointFrames.steps_cons` identifies a returning
+instruction transition with the head of the unfuelled evaluation. The frame
+rule keeps assertions over slots outside the destination and consumed operands.
+For a direct scalar call those operands are the actuals, and the result slot
+receives the return from the numeric target. This rule covers a scalar frame.
+A descriptor additionally requires a valid referent and the current extent.
+
+The D3a witness follows the unsigned word used at a real call to the clause
+on its numeric target. The D3b witness follows an observed length through an
+exact shared reborrow to a literal index of the same immutable descriptor.
+It checks a projected read and a shared element borrow. The suite exercises
+both operand orders and both continuing-edge polarities.
+The supported fragment has one parameter, one structured branch and one
+selected site. The symbolic state and the concrete state step through the
+same selected instructions. Early return cuts off a path, and all remaining
+paths to the site must establish the obligation. Each inverted guard has a
+concrete counterexample. Unknown instructions and unsupported graphs decline.
+
+For the bounded loop, the decoded entry guard establishes that the original
+count is at most the original descriptor's length. The taken path through
+the loop test compares the current index with that count. Slot transfer
+chains must identify the index used at the read, the guarded count, and the
+read's current descriptor. The proof checks initialization, the read prefix
+and the entire backedge for the observations they must preserve. It does
+not need an invariant for the sum or an arithmetic proof about the increment.
+Normal arithmetic results and consumed slots can be forgotten. Unsupported
+calls and projected writes decline. A separate finite evaluator follows
+the emitted zero-argument wrapper through the guard, loop and subview and
+computes the failing indices and lengths of the three edits.
+
+A second witness reaches the baseline read twice in the typed slot model, at
+indices zero and one with extent two. `PointRead.file_read_agreement` shows
+that the guarded read and a read omitting its length comparison agree on
+every such reachable state for every heap. Both still check shared access,
+lifetime and the backing element. This comparison uses formal2's allocation
+generation and reference path. The executable
+compiler, ordinary guard enforcement, source lowering, general runtime loan
+semantics and native code generation have no new refinement proof. Nothing in
+the producer or either execution engine consumes these certificates.
