@@ -66,7 +66,9 @@ Three intentionally admitted controls produce it:
 2. `c_race_wrong`: polling returns a winner while the losing state remains live.
 3. `p_delivery_wrong`: the required cancellation method exists but omits rollback.
 
-A passing experiment requires these violations to remain visible. It does not
+A passing experiment requires these specific violations to remain visible. Each
+counterexample must match its complete expected bad trace and exact diagnostic;
+an unrelated oracle failure cannot satisfy the check. It does not
 count them as programs satisfying the protocol. Existing `E_MOVE`, `E_BORROW`,
 `E_TRAIT` and `E_AUTHORITY` refusals test the narrower guarantees the prototype
 actually obtains from the language.

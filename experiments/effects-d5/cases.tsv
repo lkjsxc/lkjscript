@@ -8,12 +8,12 @@ c_callback_ceiling	E_AUTHORITY	-	-	-
 c_callback_forbidden	E_AUTHORITY	-	-	-
 c_delivery_cancel	accept	delivery	cancelled	pass
 c_delivery_join	accept	delivery	joined	pass
-c_delivery_wrong	accept	delivery	cancelled	fail
+c_delivery_wrong	accept	delivery	cancelled	missing-rollback
 c_generator	accept	generator	6	pass
 c_generator_twice	E_MOVE	-	-	-
 c_race_timeout	accept	race	timeout	pass
 c_race_work	accept	race	work	pass
-c_race_wrong	accept	race	timeout	fail
+c_race_wrong	accept	race	timeout	pending-loser
 c_suspend_disjoint_captures	E_BORROW	-	-	-
 p_abort	accept	abort	timeout	pass
 p_batch	accept	scalar	33	pass
@@ -26,7 +26,7 @@ p_capture_empty_twice	E_MOVE	-	-	-
 p_delivery_abandon	accept	delivery	cancelled	pass
 p_delivery_cancel	accept	delivery	cancelled	pass
 p_delivery_join	accept	delivery	joined	pass
-p_delivery_wrong	accept	delivery	cancelled	fail
+p_delivery_wrong	accept	delivery	cancelled	missing-rollback
 p_generator	accept	generator	6	pass
 p_generator_cancel	accept	generator	cancelled	pass
 p_race_timeout	accept	race	timeout	pass

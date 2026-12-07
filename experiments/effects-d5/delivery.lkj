@@ -1,5 +1,16 @@
 use crate::resource::Resource;
 
+pub enum Terminal { Joined(i64), Cancelled(i64) }
+pub fn observe_terminal(terminal: Terminal, request: i64, out: &mut Stdout) {
+    let (q, name) = match terminal {
+        Terminal::Joined(q) => (q, "joined"),
+        Terminal::Cancelled(q) => (q, "cancelled"),
+    };
+    assert_eq!(q, request);
+    let line = format!("terminal {} {}\n", q, name);
+    out.write(line.as_bytes());
+}
+
 pub struct Recipient { pub id: i64, handle: Option<Resource> }
 impl Recipient {
     pub fn new(id: i64) -> Self { Self { id, handle: None } }

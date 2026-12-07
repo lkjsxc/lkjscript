@@ -73,7 +73,9 @@ while IFS=$'\t' read -r name expected_check profile expected oracle_expectation;
         oracle_result=pass
     else
         [[ $oracle_status == 1 ]] || fail "$name known counterexample no longer violates the oracle"
-        grep -q '^E_D5_PROTOCOL ' "$output/$name.oracle.err" || fail "$name missing protocol diagnostic"
+        bash "$root/check-counterexample.sh" "$oracle_expectation" \
+            "$output/$name.native.out" "$output/$name.oracle.err" ||
+            fail "$name does not reproduce its specific counterexample"
         oracle_result=E_D5_PROTOCOL-expected
     fi
     printf '%s\taccept\texit0\texit0\tparity\t%s\n' "$name" "$oracle_result" | tee -a "$output/results.tsv"

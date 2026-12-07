@@ -165,4 +165,38 @@ awk 'NR==7 {$4=1} {print}' "$scratch/race" > "$scratch/mutant"
 invalid "$scratch/mutant" race timeout
 awk 'NR==3 {$3=3} {print}' "$scratch/generator" > "$scratch/mutant"
 invalid "$scratch/mutant" generator 6
+
+# A generic oracle failure must not masquerade as a specific measured defect.
+for kind in missing-rollback pending-loser; do
+    if [[ "$kind" == missing-rollback ]]; then profile=delivery; expected=cancelled
+    else profile=race; expected=timeout; fi
+    trace="$root/expected/$kind.trace"
+    set +e
+    awk -v profile="$profile" -v expected="$expected" -f "$root/oracle.awk" "$trace" 2>"$scratch/pinned.error"
+    status=$?
+    set -e
+    [[ $status == 1 ]] || { echo "counterexample did not fail its oracle" >&2; exit 1; }
+    bash "$root/check-counterexample.sh" "$kind" "$trace" "$scratch/pinned.error"
+    passed=$((passed + 1))
+    printf 'unknown\n' > "$scratch/unrelated"
+    set +e
+    awk -v profile="$profile" -v expected="$expected" -f "$root/oracle.awk" "$scratch/unrelated" 2>"$scratch/unrelated.error"
+    status=$?
+    set -e
+    [[ $status == 1 ]] || exit 1
+    if bash "$root/check-counterexample.sh" "$kind" "$scratch/unrelated" "$scratch/unrelated.error" 2>/dev/null; then
+        echo "unrelated oracle failure passed as $kind" >&2; exit 1
+    fi
+    passed=$((passed + 1))
+    sed '$d' "$trace" > "$scratch/incomplete-bad-trace"
+    if bash "$root/check-counterexample.sh" "$kind" "$scratch/incomplete-bad-trace" "$scratch/pinned.error" 2>/dev/null; then
+        echo "incomplete bad trace passed as $kind" >&2; exit 1
+    fi
+    passed=$((passed + 1))
+    if bash "$root/check-counterexample.sh" "$kind" "$trace" "$scratch/unrelated.error" 2>/dev/null; then
+        echo "wrong reason passed as $kind" >&2; exit 1
+    fi
+    passed=$((passed + 1))
+done
+
 printf 'ok effects-d5 oracle %s independent positive/mutation checks\n' "$passed"

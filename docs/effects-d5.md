@@ -30,6 +30,9 @@ Each resource owns an actual `Box<i64>` and a stdout capability. Acquisition
 moves the resource into a recipient's `Option<Resource>`; the observation reads
 that actual option. The sole cancellation point is the return from `begin`,
 after recipient 1 acquired `h1` and before recipient 2 acquired `h2`.
+Both drivers call a `resolve` function that returns an actual `Terminal` enum.
+The joint observer matches that returned enum and reads the two recipient slots;
+it does not reconstruct the result from the original cancellation flag.
 
 The joint condition is:
 
@@ -93,7 +96,7 @@ costs **24 code lines** once.
 
 | Workload body | Current code lines | Proposed code lines | Cost being measured |
 | --- | ---: | ---: | --- |
-| Delivery driver/state adapter | 25 | 45 | Explicit resume/cancel dispatch versus a captured state implementing both dispositions; both share 57 lines of recipient/transfer helpers. |
+| Delivery driver/state adapter | 26 | 49 | Explicit resume/cancel dispatch versus a captured state implementing both dispositions; both share 67 lines of recipient/transfer and terminal-observation helpers. |
 | Race | 44 | 37 | Handwritten polling state versus a consuming race over suspended jobs. |
 | Generator | 33 | 43 | Explicit yielded frame versus a frame whose abandonment invokes a cancellation method. |
 | Borrowed batch | 8 (refused Vec), 8 (fixed pair) | 8 caller + 13 adapter | The dynamic indexed adapter supports one borrowed owner, not arbitrary independently borrowed referents. |
@@ -168,8 +171,8 @@ capture-retention work above.
 
 ### Cancellation: a protocol obligation, not a generic effect-row guarantee
 
-The cancellation method's presence guarantees that an operation is invoked,
-not that its implementation compensates the correct recipient. The proposed
+On ordinary abandonment, the wrapper invokes the declared cancellation method.
+That invocation does not establish that its implementation compensates the correct recipient. The proposed
 surface's false handler reproduces the original violation on both engines.
 A method name, a consumed state value, and eventual destruction all remain
 insufficient.
@@ -198,7 +201,9 @@ There are **43 source programs plus one generated raw-IR control**. Twenty-seven
 sources are admitted and have identical output on source/native,
 source/interpreter, serialized-IR/native and serialized-IR/interpreter routes.
 Sixteen source refusals and the raw-IR refusal preserve their named diagnostic.
-Three admitted programs intentionally violate the protocol oracle.
+Three admitted programs intentionally violate the protocol oracle. Each is bound
+to its exact failure reason and full expected bad trace, so an unrelated protocol
+error cannot be counted as the intended counterexample.
 
 `E_D5_PROTOCOL-expected` means the independent history oracle rejected the
 known wrong behavior; it is not a compiler refusal. `refused:CODE` means the
@@ -271,9 +276,10 @@ The recorded qualification includes:
   current-emitter byte fixed point and `check-library`;
 - all 43 source programs and one raw-IR control, with all four routes compared
   for every admitted source;
-- **207** independent oracle checks, including legal event permutations,
+- **215** independent oracle checks, including legal event permutations,
   every event deletion/duplication and every truncated prefix of its hand-authored
-  valid histories, plus request/serial and ordering mutations;
+  valid histories, plus request/serial and ordering mutations and controls that
+  reject unrelated oracle failures as counterexamples;
 - nine existing drop/closure/view fixtures, **18 route checks**, zero pending;
 - `tools/check-independence.sh`: independent interpreter imports pass.
 
