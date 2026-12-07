@@ -3,16 +3,22 @@ import SealedEven
 
 namespace Lkj.Sealed.Invariant.EvenIR
 
-open Calls (CheckedExpr CheckedOp)
+open Calls (CheckedOp)
 
-def doubleExpr : CheckedExpr := .checked .add (.arg 0) (.arg 0)
+/-- Public Even observations erase the shared scalar outcome's diagnostic. -/
+def doubleExpr (x : Word) : Option Word := CheckedOp.add.eval x x
 
 theorem addSelf (x : Word) : CheckedOp.add.eval x x = (Even.contract api).make x := by
   have twice : x.toInt + x.toInt = 2 * x.toInt := by omega
-  simp only [CheckedOp.eval, CheckedOp.exact, BitVec.ofInt_add, BitVec.ofInt_toInt]
-  simp only [twice, Even.contract, Even.fits, Even.double]
+  simp only [CheckedOp.eval, CheckedOp.outcome, CheckedOp.failure, CheckedOp.division,
+    Bool.false_eq_true, if_false, CheckedOp.exact, Calls.Fits, twice, Even.contract, Even.fits, Even.double]
+  by_cases h : -(2^63 : Int) ≤ 2*x.toInt ∧ 2*x.toInt < 2^63
+  · rw [if_pos h, if_pos h]
+    simp only [Except.toOption, ← twice, BitVec.ofInt_add, BitVec.ofInt_toInt]
+  · rw [if_neg h, if_neg h]
+    rfl
 
-theorem doubleExpr_eval (x : Word) : doubleExpr.eval (fun _ => some x) = (Even.contract api).make x :=
+theorem doubleExpr_eval (x : Word) : doubleExpr x = (Even.contract api).make x :=
   addSelf x
 
 structure Pair where
@@ -42,8 +48,8 @@ def Factory.Physical : Factory → Type
   | .checkedPair _ | .literalPair _ => Pair
 
 def Factory.make : (f : Factory) → Word → Option f.Physical
-  | .value, x => doubleExpr.eval (fun _ => some x)
-  | .checkedPair first, x => (doubleExpr.eval (fun _ => some x)).map (fun w => ⟨first.eval x, w⟩)
+  | .value, x => doubleExpr x
+  | .checkedPair first, x => (doubleExpr x).map (fun w => ⟨first.eval x, w⟩)
   | .literalPair spare, x => some ⟨x, spare⟩
 
 def Pair.valid (s : Pair) : Prop := Even.fits s.half ∧ s.spare = Even.double s.half
@@ -61,12 +67,12 @@ inductive View
   | plus (i j : Nat)
   deriving DecidableEq, Repr
 
-def View.expression : View → CheckedExpr
-  | .field i => .arg i
-  | .plus i j => .checked .add (.arg i) (.arg j)
-
-def View.run (f : Factory) (s : f.Physical) (v : View) : Option Word :=
-  v.expression.eval (f.field s)
+def View.run (f : Factory) (s : f.Physical) : View → Option Word
+  | .field i => f.field s i
+  | .plus i j => do
+    let a ← f.field s i
+    let b ← f.field s j
+    CheckedOp.add.eval a b
 
 structure Owner where
   factory : Factory
@@ -106,7 +112,7 @@ theorem goodValid : Evidence good.provider (Even.contract surface) := by
   · intro x
     by_cases fits : Even.fits x
     · simp [good, cached, Owner.provider, Factory.make, Source.eval, doubleExpr_eval (api := surface),
-        Even.contract, fits, Factory.valid, Pair.valid, View.run, View.expression, CheckedExpr.eval, Factory.field]
+        Even.contract, fits, Factory.valid, Pair.valid, View.run, Factory.field]
     · simp [good, cached, Owner.provider, Factory.make, doubleExpr_eval (api := surface), Even.contract, fits]
   · intro s valid
     obtain ⟨fits, cachedValue⟩ := valid
@@ -120,7 +126,7 @@ theorem goodValid : Evidence good.provider (Even.contract surface) := by
 theorem cachedFactoryMeaning (first : Source) (x : Word) :
     ((cached first).provider.body.make x).bind (cached first).provider.model =
       (Even.contract surface).make x := by
-  change ((doubleExpr.eval (fun _ => some x)).map _).bind _ = _
+  change ((doubleExpr x).map _).bind _ = _
   rw [doubleExpr_eval (api := surface)]
   cases (Even.contract surface).make x <;> rfl
 

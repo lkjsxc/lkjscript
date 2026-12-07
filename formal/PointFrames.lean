@@ -37,7 +37,7 @@ def touched : Stmt n → List (Fin n)
   | .scalar (.transfer d a) | .scalar (.assign a d) => [a,d]
   | .scalar (.binary d _ a b) => [a,b,d]
   | .scalar (.drop a) => [a]
-  | .checked d _ a b => [a,b,d]
+  | .checked _ d _ a b => a.toList ++ [b,d]
   | .call d _ args => d :: args
 
 private theorem put_other {s t : Slots n α} {d j : Fin n} {v : α}

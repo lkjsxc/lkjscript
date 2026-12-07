@@ -408,7 +408,7 @@ impl DefinitionTypes {
                                 break;
                             }
                         }
-                        Some(compiler.intern(String::new(), ir::TypeKind::Struct { fields, copy }))
+                        Some(compiler.intern(String::new(), ir::TypeKind::Struct { sealed: false, must_consume: false, fields, copy }))
                     }
                 }
                 Shape::Nominal(declaration, _) => {

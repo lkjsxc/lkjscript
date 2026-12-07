@@ -342,7 +342,7 @@ fn raw_ir_detects_frame_escape_and_inactive_variant_without_checker() {
     let enumeration = ir::Type {
         name: "E".to_string(),
         kind: ir::TypeKind::Enum {
-            copy: false,
+            sealed: false, copy: false,
             variants: vec![
                 ir::Variant {
                     name: "A".to_string(),
@@ -672,6 +672,7 @@ fn conditional_projected_drop_clears_moves_while_strict_drop_rejects_repeated_de
         ir::Type {
             name: "Pair".to_string(),
             kind: ir::TypeKind::Struct {
+                sealed: false, must_consume: false,
                 fields: vec![ir::Field {
                     name: "left".to_string(),
                     ty: 7,
@@ -1167,7 +1168,7 @@ fn readiness_wait_rejects_forged_event_shapes_before_waiting() {
     };
     for mode in 0usize..3usize {
         let mut program = checked.program().clone();
-        if let ir::TypeKind::Struct { fields, copy } = &mut program.types[pair].kind {
+        if let ir::TypeKind::Struct { fields, copy, .. } = &mut program.types[pair].kind {
             if mode == 0 { fields[0].ty = ir::I64; }
             else if mode == 1 { fields[1].ty = ir::I64; }
             else { *copy = false; }

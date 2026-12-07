@@ -9,7 +9,7 @@ impl Compiler<'_> {
         if let Some(id) = self.type_keys.get(&key) { return *id; }
         let id = self.types.len();
         self.types.push(ir::Type { name: format!("$const-value:{count}"),
-            kind: ir::TypeKind::Struct { fields: Vec::new(), copy: true } });
+            kind: ir::TypeKind::Struct { sealed: false, must_consume: false, fields: Vec::new(), copy: true } });
         self.type_keys.insert(key, id);
         id
     }
@@ -17,7 +17,7 @@ impl Compiler<'_> {
     pub(super) fn rigid_constant(&mut self, name: &str) -> usize {
         let id = self.types.len();
         self.types.push(ir::Type { name: format!("$const-rigid:{name}:{id}"),
-            kind: ir::TypeKind::Struct { fields: Vec::new(), copy: true } });
+            kind: ir::TypeKind::Struct { sealed: false, must_consume: false, fields: Vec::new(), copy: true } });
         id
     }
 

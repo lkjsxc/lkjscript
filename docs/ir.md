@@ -82,6 +82,8 @@ The first seven types must match this primitive prefix exactly, including names.
 | `int BITS signed\|unsigned` | BITS is 8, 16, 32, 64 or 128. |
 | `struct copy\|move NAME TYPE ...` | Ordered named fields. A copy declaration requires every field to be Copy. |
 | `enum copy\|move` ... `endtype` | Ordered alternatives written `variant NAME FIELD TYPE ...`; Copy requires Copy payloads. Non-Copy affine enums use move; affine is rejected with a token edit to move. |
+| `struct sealed copy\|move ...`, `enum sealed copy\|move` | Construction and representation access belong to the declaring unit. The unit binder supplies the principal and declaration slot. |
+| `struct consume ...` | Sealed, affine, single-payload obligation. |
 | `ref shared\|mut TYPE` | Shared or exclusive reference to a sized value, slice or text; a function referent permits only shared references. |
 | `slice shared\|mut TYPE` | Unsized sequence shape; values require a reference type. |
 | `array TYPE LENGTH` | Fixed-length owned elements. |
@@ -692,6 +694,86 @@ Enum payload access requires a tag witness that still identifies the same
 storage. Replacing an enum or its witness invalidates that fact. Moves or writes
 to an index used by a witness also invalidate it. Joins retain only common facts.
 Instruction shapes and type indices are validated even on unreachable paths.
+
+### Sealed nominal declarations
+
+A nongeneric owner can choose `struct sealed move`, `struct sealed copy`,
+`enum sealed move` or `enum sealed copy`. The binary struct and enum tags are
+48 and 49. Tag 47 (`struct consume`) also denotes a sealed declaration.
+The unit binder assigns a local sealed declaration its manifest principal
+and original type-table slot. The authenticated `LKJUNIT2` interface carries
+this pair through export sorting, import remapping, reexport and restoration.
+A client cannot select its principal with an instruction, source map, symbol
+prefix or type name. A standalone IR input describes a single checking unit.
+
+A client can move, pass, return, and borrow an intact value and use the
+type's ordinary whole-value operations. Constructing a struct or variant,
+borrowing or reading through a field, destructuring, and inspecting a tag
+require the defining principal. Every field step in a place has its own
+enclosing type. The same rule applies inside image initializers and to
+intrinsics that synthesize records from data. An indirect call executes
+under the selected callee's principal. Returned-reference contracts that
+name hidden reference leaves can also require owner access.
+
+The checker reports `E_SEAL` even for unexecuted body rows. The interpreter
+checks accesses as they execute and reports `M_SEAL`. The following commands
+select a closed provider and a separate raw client. The caller selects the
+two input files. Bodyless client declarations request matching exports
+of the admitted provider. This raw-file convenience treats the provider's
+definitions as its exports. Source builds select exports through their
+manifest and checked interfaces.
+
+```sh
+fixtures=tests/fixtures/sealed-units
+target/lkjscript check "$fixtures/foreign_construct.lkjir" --unit-provider "$fixtures/even.lkjir"
+target/lkjscript run "$fixtures/honest.lkjir" --unit-provider "$fixtures/even.lkjir" --engine interpreter
+target/lkjscript run "$fixtures/foreign_construct.lkjir" --unit-provider "$fixtures/even.lkjir" --engine interpreter --unchecked-ir
+```
+
+The honest invocation prints 42. The other two invocations locate the same
+construction. Both execution routes share authenticated type and function
+bindings. Their access checks are implemented independently.
+See [unit boundary proofs](../formal/sealed-owners.md).
+
+### Standalone must-consume structs (D5 prototype)
+
+The text type shape `struct consume` is a non-Copy struct with exactly one
+non-Copy field. It carries an authenticated type flag (binary type tag 47);
+ordinary `struct move` and `struct copy` remain unchanged. No other type
+may refer to this marked type as an owned child, reference, collection element,
+or indirect callable/interface signature. Dyn witnesses cannot erase it.
+Direct function parameters and results can carry it. The checker refuses
+intrinsic operands/results of this type and payload replacement through its
+place. Mutable borrows, mutable slice borrows and mutable range views into a
+marked local are refused at acquisition because a callee holding only the
+projection could replace the attached payload. The checker follows the payload's declared type graph,
+including indirect and recursive edges. It rejects `cell` and `refcell` because
+a shared loan can replace their contents. It also rejects any reachable
+`dyn` type: a witness can hide such storage behind a shared receiver method.
+This restriction applies even when the current witness is cell-free.
+
+A marked token belongs to its declaring checking unit. A client can receive
+and forward it to an exported operation. The exact field move that discharges
+the token requires a body in the owner unit. Both unit admission and the
+independent interpreter enforce this rule on raw IR.
+
+Normal drop/drop-if of a live marked local requires the sole field to be
+definitely moved. Dropping its live projected field directly is also refused.
+A whole-value move transfers the obligation; a field move is an explicit
+discharge, and a conditionally absent token or already extracted shell may
+be cleaned up. The rule uses existing possible/definite ownership at branch
+joins and normal returns, without hidden continuation state. A join may
+conservatively refuse when existing facts cannot prove extraction on every
+live path. Trap edges are exempt, as with ordinary cleanup. The flag does not
+establish a protocol's behavioral law, trap freedom, liveness or cross-process
+rollback; those require separate evidence. Backends have no new execution
+operation.
+
+The [ownership proof and runner](../formal/check-obligation.sh) replay the
+token-bearing delivery rows and their controls with Lean 4.19.0. Set `LEAN`
+to the executable and run `bash formal/check-obligation.sh` after bootstrap.
+The [provider-law design](../formal/obligation-provider.md) gives the proposed
+authenticated-unit and compensation checks for this specimen.
 
 ## Interior mutation
 

@@ -176,7 +176,7 @@ impl Compiler<'_> {
             a::Expr::Tuple(values) => {
                 if ty == ir::UNIT && values.is_empty() { data.push(0u8); }
                 else {
-                    if self.image_nominal_declaration(ty).is_some() { return Err(self.image_type_mismatch(span)); }
+                    if self.nominal_declaration(ty).is_some() { return Err(self.image_type_mismatch(span)); }
                     self.image_fields(ty, &values, span, pending, data)?;
                 }
             }
@@ -259,7 +259,7 @@ impl Compiler<'_> {
         span: a::Span) -> Result<()> {
         let path = self.names.value_path(scope, path, span)?;
         let Some(a::Item::Struct(index)) = self.declaration_item(&path) else { return Err(expression_boundary(span)); };
-        let owner = self.image_nominal_declaration(ty);
+        let owner = self.nominal_declaration(ty);
         let definition = &self.source.structs[index];
         let actual = if definition.unit { a::VariantStyle::Unit }
             else if definition.tuple { a::VariantStyle::Tuple } else { a::VariantStyle::Named };
@@ -285,10 +285,6 @@ impl Compiler<'_> {
         err(span, "E_TYPE", "static initializer type differs from its declaration")
     }
 
-    fn image_nominal_declaration(&self, ty: usize) -> Option<a::DeclarationId> {
-        let (name, _) = self.applications.get(&ty)?;
-        self.declaration_names.get(name).copied()
-    }
 }
 
 impl Builder<'_, '_> {

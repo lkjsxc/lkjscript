@@ -26,7 +26,7 @@ fn children(kind: &ir::TypeKind) -> Vec<usize> {
 }
 pub(super) fn project(
     interface: Interface, function_exports: &[usize], type_exports: &[usize],
-) -> Result<(Interface, Vec<bool>, Vec<Layout>), Diagnostic> {
+) -> Result<(Interface, Vec<bool>, Vec<Layout>, Vec<Option<usize>>), Diagnostic> {
     let program = &interface.program;
     let mut selected_functions = vec![false; program.functions.len()];
     let mut selected_types = vec![false; program.types.len()];
@@ -93,9 +93,11 @@ pub(super) fn project(
     for (index, name) in source_names.iter().enumerate() { named_sources.insert(name.clone(), index); }
     let mut projected_types = Vec::new();
     let mut projected_layouts = Vec::new();
+    let mut seals = Vec::new();
     for source in &type_order {
         projected_types.push(super::mapped_type(&program.types[*source], &type_map)?);
         projected_layouts.push(interface.layouts[*source].clone());
+        seals.push(interface.seals[*source].clone());
     }
     let mut projected_functions = Vec::new();
     let mut defined = Vec::new();
@@ -137,8 +139,8 @@ pub(super) fn project(
         functions: projected_functions, destructors, dyn_witnesses: Vec::new() };
     let result = Interface {
         name: interface.name, input: interface.input, body: interface.body, identity: String::new(),
-        program: projected, defined, origins, dependencies: interface.dependencies,
+        program: projected, defined, seals, origins, dependencies: interface.dependencies,
         layouts: projected_layouts, effects,
     };
-    Ok((result, selected_functions, interface.layouts))
+    Ok((result, selected_functions, interface.layouts, type_map))
 }

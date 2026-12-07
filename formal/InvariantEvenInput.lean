@@ -73,8 +73,8 @@ def parse (rows : List String) : Option File := do
   let table ← Bundle.parse rows
   guard (table.types.length == 22 && table.types[21]? == some "type \"&t20\" ref shared 20")
   let arity ← match table.types[20]? with
-    | some "type \"Even\" struct move \"value\" 3" => some 1
-    | some "type \"Even\" struct move \"half\" 3 \"spare\" 3" => some 2
+    | some "type \"Even\" struct sealed move \"value\" 3" => some 1
+    | some "type \"Even\" struct sealed move \"half\" 3 \"spare\" 3" => some 2
     | _ => none
   let [mk, rd, mdl, app] := table.bodies | none
   return ⟨⟨← factory arity mk, ← view arity "read" rd, ← view arity "model" mdl⟩, ← probe app⟩

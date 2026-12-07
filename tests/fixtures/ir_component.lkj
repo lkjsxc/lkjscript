@@ -205,10 +205,10 @@ fn kind_value(kind: &ir::TypeKind) -> i64 {
         ir::TypeKind::Char => 5,
         ir::TypeKind::Int { bits, signed } => *bits as i64 * 2 + flag(signed),
         ir::TypeKind::F64 => 3,
-        ir::TypeKind::Struct { fields, copy } => {
+        ir::TypeKind::Struct { fields, copy, .. } => {
             fields.len() as i64 + fields[0].name.len() as i64 + fields[0].ty as i64 + flag(copy)
         }
-        ir::TypeKind::Enum { variants, copy } => {
+        ir::TypeKind::Enum { variants, copy, .. } => {
             variants.len() as i64
                 + variants[0].name.len() as i64
                 + variants[1].fields[0].ty as i64
@@ -236,7 +236,7 @@ fn model() -> ir::Program {
     let mut types = ir::primitives();
     types.push(ir::Type {
         name: "record".to_string(),
-        kind: ir::TypeKind::Struct {
+        kind: ir::TypeKind::Struct { sealed: false, must_consume: false,
             fields: vec![ir::Field {
                 name: "field\0水".to_string(),
                 ty: ir::I64,
@@ -247,7 +247,7 @@ fn model() -> ir::Program {
     types.push(ir::Type {
         name: "choice".to_string(),
         kind: ir::TypeKind::Enum {
-            variants: vec![
+            sealed: false, variants: vec![
                 ir::Variant {
                     name: "Empty".to_string(),
                     fields: Vec::new(),

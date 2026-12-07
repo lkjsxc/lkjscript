@@ -349,6 +349,11 @@ admission and execution, and retain refusal controls for diagnostic changes.
 
 ## Authenticated reuse and units
 
+- Qualify representation rules on the real compiler partition and a client
+  instantiating a provider template. A whole-compiler fixed point uses one
+  principal. Keep evidence of structural access separate from the body and
+  layout assumptions used to reuse code (unit checker owner).
+
 - Grant `--store` a disposable Directory and `--store-key` a private 32-byte secret outside
  every source/library/program read grant. Trust key readers and compiler replacers equally.
 - HMAC binds exact producer bytes, target, dependencies and results. Historical snapshot

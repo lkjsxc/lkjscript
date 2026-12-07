@@ -135,6 +135,7 @@ impl Contracts {
 
 #[derive(Default)]
 pub(super) struct DefinitionEvidence {
+    pub(super) template_calls: Vec<super::UnitTemplateCall>,
     pub(super) methods: MethodSelections,
     pub(super) types: BTreeMap<usize, super::definition_types::DefinitionTypes>,
     pub(super) closures: super::closures::Evidence,
@@ -145,10 +146,11 @@ pub(super) fn validate_report<'source>(
     definitions: BTreeMap<usize, super::definition_types::DefinitionTypes>,
     capture_references: bool,
     paths: &[String],
+    unit_prefix: Option<&str>,
 ) -> Result<(Compiler<'source>, DefinitionEvidence, Vec<a::Diagnostic>)> {
     let mut compiler = Compiler::new_with_capture(source, capture_references)?;
     compiler.file_paths = paths.to_vec();
-    let (evidence, problems) = validate_selected(source, &mut compiler, definitions, true)?;
+    let (evidence, problems) = validate_selected(source, &mut compiler, definitions, true, unit_prefix)?;
     Ok((compiler, evidence, problems))
 }
 
@@ -157,7 +159,7 @@ pub(super) fn validate_demand(
     compiler: &mut Compiler<'_>,
     definitions: BTreeMap<usize, super::definition_types::DefinitionTypes>,
 ) -> Result<(DefinitionEvidence, Vec<a::Diagnostic>)> {
-    validate_selected(source, compiler, definitions, false)
+    validate_selected(source, compiler, definitions, false, None)
 }
 
 fn validate_selected(
@@ -165,6 +167,7 @@ fn validate_selected(
     compiler: &mut Compiler<'_>,
     definitions: BTreeMap<usize, super::definition_types::DefinitionTypes>,
     validate_derives: bool,
+    unit_prefix: Option<&str>,
 ) -> Result<(DefinitionEvidence, Vec<a::Diagnostic>)> {
     let mut roots = Vec::new();
     for index in definitions.keys() {
@@ -189,6 +192,7 @@ fn validate_selected(
     if roots.is_empty() && !validate_derives {
         return Ok((
             DefinitionEvidence {
+                template_calls: Vec::new(),
                 methods: MethodSelections::default(),
                 closures: super::closures::Evidence::default(),
                 types: definitions,
@@ -207,6 +211,7 @@ fn validate_selected(
     if roots.is_empty() {
         return Ok((
             DefinitionEvidence {
+                template_calls: Vec::new(),
                 methods: MethodSelections::default(),
                 closures: super::closures::Evidence::default(),
                 types: std::mem::replace(&mut compiler.definition_types, BTreeMap::new()),
@@ -215,6 +220,7 @@ fn validate_selected(
         ));
     }
     let mut checked_roots = BTreeSet::<usize>::new();
+    let mut templates = Vec::new();
     let mut problems: Vec<a::Diagnostic> = Vec::new();
     for index in roots {
         let substitutions = compiler.definition_parameters(index)?;
@@ -230,6 +236,23 @@ fn validate_selected(
         match checked {
             Ok(body) => {
                 compiler.functions[function] = body;
+                if let Some(prefix) = unit_prefix {
+                    let item = &source.functions[index];
+                    let owner = source.function_owner(a::FunctionId { index });
+                    let (visible, generic_impl) = match owner {
+                        a::FunctionOwner::Implementation(id) => {
+                            let imp = &source.impls[id.index];
+                            (item.public != a::Visibility::Private || imp.trait_ty.is_some(),
+                                imp.generics.iter().any(|param| !param.lifetime))
+                        }
+                        a::FunctionOwner::Trait(_) => (true, true),
+                        a::FunctionOwner::Free => (item.public != a::Visibility::Private, false),
+                    };
+                    if visible && source.files[item.span.file].path.starts_with(prefix)
+                        && (generic_impl || item.generics.iter().any(|param| !param.lifetime)) {
+                        templates.push((function, super::qualified(&item.module, &item.name)));
+                    }
+                }
                 checked_roots.insert(function);
                 let promise = compiler.trait_authority_adapter(index, function)?;
                 checked_roots.insert(promise);
@@ -380,13 +403,37 @@ fn validate_selected(
     for problem in crate::check::scoped::check_definitions(&program, &scopes) {
         problems.push(problem);
     }
-    if let Some(errors) = crate::check::check_all(program).err() {
-        for problem in errors {
-            problems.push(problem);
+    let mut template_calls = Vec::new();
+    match crate::check::check_all(program) {
+        std::result::Result::Ok(checked) => {
+            if !templates.is_empty() && checked.program().types.iter().any(|ty| ty.sealed()) {
+                let mut sources = vec![None; checked.program().functions.len()];
+                for (function, pending) in &compiler.pending_functions {
+                    if let super::PendingFunction::Source(instance) = pending { sources[*function] = Some(instance.source); }
+                }
+                for (function, template) in &templates {
+                    let caller = &checked.program().functions[*function];
+                    for inst in &caller.body {
+                        if let ir::Op::Call { function: target, .. } | ir::Op::Bind { function: target, .. } = &inst.op {
+                            if let Some(target) = sources[*target] {
+                                let file = inst.file.unwrap_or(caller.file);
+                                template_calls.push(super::UnitTemplateCall { template: template.clone(), target,
+                                    path: compiler.file_paths[file].clone(), line: inst.line, column: inst.column });
+                            }
+                        }
+                    }
+                }
+            }
+            for mut problem in crate::check::units::template_seal_diagnostics(&checked, &templates) {
+                if let Some(path) = compiler.file_paths.get(problem.file) { problem.path = path.clone(); }
+                problems.push(problem);
+            }
         }
+        std::result::Result::Err(errors) => { for problem in errors { problems.push(problem); } }
     }
     Ok((
         DefinitionEvidence {
+            template_calls,
             methods: std::mem::replace(&mut compiler.method_selections, BTreeMap::new()),
             closures: std::mem::replace(
                 &mut compiler.closures.evidence,
@@ -522,6 +569,7 @@ impl Compiler<'_> {
         self.types.push(ir::Type {
             name: format!("$rigid:{name}:{id}"),
             kind: ir::TypeKind::Struct {
+                sealed: false, must_consume: false,
                 fields: Vec::new(),
                 copy: false,
             },
@@ -735,6 +783,7 @@ impl Compiler<'_> {
         }
         if name == "Copy" {
             self.types[ty].kind = ir::TypeKind::Struct {
+                sealed: false, must_consume: false,
                 fields: Vec::new(),
                 copy: true,
             };

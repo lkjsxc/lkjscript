@@ -702,6 +702,7 @@ impl Builder<'_, '_> {
                 for (index, pattern) in
                     positional_fields(self.compiler.source, &fields, declared.len(), node.span)?
                 {
+                    self.compiler.field_access(ty, &declared[index].name, self.scope, node.span)?;
                     children.push((
                         ir::Projection::Field(index),
                         self.prepare_pattern_inner(plan, pattern, declared[index].ty, borrow)?,
@@ -777,6 +778,9 @@ impl Builder<'_, '_> {
                 for (index, pattern) in
                     positional_fields(self.compiler.source, &fields, declared.len(), node.span)?
                 {
+                    if tag.is_none() {
+                        self.compiler.field_access(ty, &declared[index].name, self.scope, node.span)?;
+                    }
                     let projection = match tag {
                         Some(tag) => ir::Projection::VariantField(tag, index),
                         None => ir::Projection::Field(index),

@@ -123,7 +123,7 @@ impl<H: Host> Interpreter<'_, H> {
         }
     }
     fn acquisition_guard(&self, ty: usize) -> Result<usize, RunError> {
-        let TypeKind::Enum { variants, copy: false } = self.kind(ty)? else {
+        let TypeKind::Enum { variants, copy: false, .. } = self.kind(ty)? else {
             return Err(self.invalid("acquisition requires an affine optional guard"));
         };
         if variants.len() != 2

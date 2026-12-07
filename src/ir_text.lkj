@@ -150,7 +150,7 @@ fn flag(words: &[String], at: usize, yes: &str, no: &str, line: usize) -> Result
 // Error-path spelling help does not change which IR the parser accepts.
 // Recover the fourth token's UTF-8 byte extent after normal lexing succeeded;
 // search neither quoted names nor comments for the spelling being corrected.
-fn affine_enum_edit(text: &str, row: &str, line: usize) -> Option<Edit> {
+fn affine_enum_edit(text: &str, row: &str, line: usize, at_token: usize) -> Option<Edit> {
     let mut line_start = 0usize;
     let mut current = 1usize;
     for (at, byte) in text.as_bytes().iter().enumerate() {
@@ -186,7 +186,7 @@ fn affine_enum_edit(text: &str, row: &str, line: usize) -> Option<Edit> {
                 at += 1usize;
             }
         }
-        if token == 3usize {
+        if token == at_token {
             return Some(Edit {
                 start: line_start + offsets[start],
                 end: line_start + offsets[at],
@@ -198,15 +198,15 @@ fn affine_enum_edit(text: &str, row: &str, line: usize) -> Option<Edit> {
     None
 }
 
-fn enum_flag(text: &str, row: &str, words: &[String], line: usize) -> Result<bool> {
-    match flag(words, 3usize, "copy", "move", line) {
+fn enum_flag(text: &str, row: &str, words: &[String], line: usize, at: usize) -> Result<bool> {
+    match flag(words, at, "copy", "move", line) {
         Ok(copy) => Ok(copy),
         Err(mut problem) => {
-            let value = word(words, 3usize, line)?;
+            let value = word(words, at, line)?;
             problem.message = format!("invalid enum flag {}; expected `copy` or `move` (docs/ir.md, Types)", quoted(value));
             if value == "affine" {
                 problem.message.push_str("; help: use `move` for a non-Copy affine enum");
-                if let Some(edit) = affine_enum_edit(text, row, line) { problem.edits.push(edit); }
+                if let Some(edit) = affine_enum_edit(text, row, line, at) { problem.edits.push(edit); }
             }
             Err(problem)
         }
@@ -867,14 +867,25 @@ pub fn read(text: &str) -> Result<Program> {
                             reference: number(&words, 4, line)?,
                         }
                     }
-                    "struct" => TypeKind::Struct {
-                        copy: flag(&words, 3, "copy", "move", line)?,
-                        fields: fields(&words, 4, line)?,
-                    },
+                    "struct" => {
+                        let mode = word(&words, 3, line)?;
+                        let sealed = mode == "sealed";
+                        let must_consume = mode == "consume";
+                        let at = if sealed { 4usize } else { 3usize };
+                        TypeKind::Struct {
+                            sealed,
+                            copy: !must_consume && flag(&words, at, "copy", "move", line)?,
+                            must_consume,
+                            fields: fields(&words, at + 1usize, line)?,
+                        }
+                    }
                     "enum" => {
-                        exact(&words, 4, line)?;
+                        let sealed = word(&words, 3, line)? == "sealed";
+                        let at = if sealed { 4usize } else { 3usize };
+                        exact(&words, at + 1usize, line)?;
                         TypeKind::Enum {
-                            copy: enum_flag(text, line_text, &words, line)?,
+                            sealed,
+                            copy: enum_flag(text, line_text, &words, line, at)?,
                             variants: Vec::new(),
                         }
                     }
@@ -1306,12 +1317,14 @@ pub fn write(program: &Program) -> String {
                 "guard {} {reference}",
                 if *mutable { "mut" } else { "shared" }
             )),
-            TypeKind::Struct { fields, copy } => {
-                text.push_str(if *copy { "struct copy" } else { "struct move" });
+            TypeKind::Struct { fields, copy, must_consume, sealed } => {
+                text.push_str(if *sealed { "struct sealed " } else { "struct " });
+                text.push_str(if *must_consume { "consume" } else if *copy { "copy" } else { "move" });
                 write_fields(&mut text, fields);
             }
-            TypeKind::Enum { variants, copy } => {
-                text.push_str(if *copy { "enum copy\n" } else { "enum move\n" });
+            TypeKind::Enum { variants, copy, sealed } => {
+                text.push_str(if *sealed { "enum sealed " } else { "enum " });
+                text.push_str(if *copy { "copy\n" } else { "move\n" });
                 for variant in variants {
                     text.push_str(&format!("variant {}", quoted(&variant.name)));
                     write_fields(&mut text, &variant.fields);

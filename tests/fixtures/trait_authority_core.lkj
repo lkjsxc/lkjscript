@@ -92,7 +92,7 @@ fn encoded(program: &ir::Program, out: &mut Stdout) {
 }
 fn callable(invoke: bool, authority: Vec<String>, declared: Option<Vec<String>>) -> ir::Program {
     let mut program = base();
-    let payload = add_type(&mut program, "Payload", TypeKind::Struct {
+    let payload = add_type(&mut program, "Payload", TypeKind::Struct { sealed: false, must_consume: false,
         fields: vec![ir::Field { name: "value".to_string(), ty: ir::I64 }], copy: true,
     });
     let receiver = add_type(&mut program, "PayloadRef", TypeKind::Ref { inner: payload, mutable: false });
@@ -242,7 +242,7 @@ fn payload_program(nested: bool, owned: bool, allowed: Vec<String>, custom: Vec<
         });
         add_type(&mut program, "InnerBox", TypeKind::Box { inner: interface })
     } else { add_type(&mut program, "File", TypeKind::File) };
-    let payload = add_type(&mut program, "Payload", TypeKind::Struct {
+    let payload = add_type(&mut program, "Payload", TypeKind::Struct { sealed: false, must_consume: false,
         fields: vec![ir::Field { name: "number".to_string(), ty: ir::I64 },
             ir::Field { name: "resource".to_string(), ty: resource }], copy: false,
     });

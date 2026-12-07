@@ -28,7 +28,7 @@ impl<H: Host> Interpreter<'_, H> {
         // ownership and returned-origin validation govern their access.
         self.dyn_sized(first)
     }
-    fn dyn_leaves(&self, first: usize) -> Result<Vec<(Vec<Projection>, bool)>, RunError> {
+    pub(super) fn dyn_leaves(&self, first: usize) -> Result<Vec<(Vec<Projection>, bool)>, RunError> {
         let mut result: Vec<(Vec<Projection>, bool)> = Vec::new();
         let mut pending: Vec<(usize, Vec<Projection>, Vec<usize>)> = vec![(first, Vec::new(), Vec::new())];
         while let Some((ty, path, mut ancestors)) = pending.pop() {

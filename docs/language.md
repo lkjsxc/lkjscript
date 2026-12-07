@@ -532,6 +532,73 @@ outputs may shorten static literals. Explicit static input/local/field/alias/bou
 constraints or mixed static/dynamic source output annotations remain unsupported; own a text label as String instead of a &'static str field, take the constructor input as &str, and construct the owned field with label.to_string().
 Direct IR can express mixed per-leaf maps. [Static view](../tests/reference/static_view.lkj).
 
+### Sealed structs and enums
+
+Use `#[sealed]` on a nongeneric struct or enum whose representation belongs
+to its defining checking unit. Only that unit may construct it, inspect
+fields or variants, or borrow into its representation. Other units can hold
+the value, pass it through their own functions and call exported owner
+operations. For example, an owner can export a constructor that checks an
+integer is even and a reader that takes `&Even`. A client may forward the
+`Even` it receives. The IR checker rejects a client constructor even if
+the producer writes raw IR. A `#[must_consume]` declaration receives the
+same owner binding automatically.
+
+Field visibility continues to govern source modules. Ordinary generic
+functions, methods and derives can generate bodies in a dependent unit.
+An explicit seal makes the stronger unit boundary a declaration choice.
+A consumer-generated body that needs private fields must call an exported
+nongeneric owner operation. The defining and consuming functions of a
+standalone source program share one checking unit.
+
+### Standalone must-consume obligations (D5 prototype)
+
+```rust
+#[must_consume]
+struct Pending { request: Box<i64> }
+fn settle(pending: Pending) -> i64 {
+    let request = pending.request;
+    *request
+}
+```
+
+A marked struct is an affine obligation, not a destructor. Move it to another
+local, return it, or transfer it to a direct call. On every normal exit the
+owner must either have transferred the complete token or explicitly moved its
+sole non-Copy payload out. An implicit or explicit drop of a live token is
+`E_OBLIGATION`; an already extracted shell may be destroyed. This small
+calculus excludes nesting (including containers), references to the token,
+dynamic erasure and custom Drop; it rejects replacing the payload through the
+token's place. It is not a general linear container or continuation type.
+
+The payload must be private to the defining module. `pub(self)` and a
+visibility path resolving to that module are allowed. Sibling and descendant
+modules may pass the whole token to a provider function, but only the defining
+module may access its field. This also applies to tuple patterns. Move the
+payload out before taking a mutable loan into it. The payload type cannot
+contain `Cell` or `RefCell` at any depth in its declared type graph because
+a shared reference to that storage can replace its contents. The same graph
+may not contain a trait object such as `Box<dyn Store>`: the concrete type
+behind a shared method could hold a cell. Other types in the program may
+use cells and trait objects.
+
+At a branch join, extracting the payload on one arm leaves an empty shell,
+while passing the token to another function on the other arm leaves no local.
+The current ownership facts can lose that distinction and refuse the final
+cleanup. Transfer the whole token to a settlement function in **each** arm,
+for example `if cancel { compensate(pending) } else { complete(pending) }`.
+Both arms now reach the join with the local moved. See the
+[branch settlement fixture](../tests/fixtures/cancel-delivery/branch_settlement.lkj).
+
+Cancellation is still ordinary authored control flow. The type prevents silently
+discarding the token, not a dishonest settlement that extracts it without
+compensating the recipient. Pin such a law to the exact provider separately.
+Traps, including panic, retain the language's existing no-unwind behavior and
+are outside this normal-exit obligation. No scheduler or suspension guarantee
+is added. See the two-recipient pipe specimen in
+[tests/fixtures/cancel-delivery](../tests/fixtures/cancel-delivery) and run
+`bash tools/cancel-delivery-test.sh` after bootstrap.
+
 ## Inference, generics and traits
 
 **Default type arguments.** Named structs, enums, and type aliases may give

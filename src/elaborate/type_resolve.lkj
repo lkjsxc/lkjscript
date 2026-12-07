@@ -428,7 +428,7 @@ impl Compiler<'_> {
                         });
                     }
                     let copy = fields.iter().all(|field| is_copy(&self.types, field.ty));
-                    let id = self.intern(String::new(), ir::TypeKind::Struct { fields, copy });
+                    let id = self.intern(String::new(), ir::TypeKind::Struct { sealed: false, must_consume: false, fields, copy });
                     work.values.push(id);
                 }
                 Work::Function { params, authority, span } => {
@@ -444,6 +444,15 @@ impl Compiler<'_> {
                     span,
                 } => {
                     let definition = &self.source.structs[source];
+                    let mut must_consume = false;
+                    for attr in &definition.attrs {
+                        if attr.name == "must_consume" {
+                            if must_consume || !attr.args.is_empty() {
+                                return Err(err(attr.span, "E_OBLIGATION", "expected one #[must_consume] without arguments"));
+                            }
+                            must_consume = true;
+                        }
+                    }
                     let values = work.take_values(definition.fields.len());
                     let mut fields = Vec::new();
                     for (field, ty) in definition.fields.iter().zip(values) {
@@ -478,7 +487,8 @@ impl Compiler<'_> {
                         let kind = self.cell_kind(storage, &fields, span)?;
                         self.types[id].kind = kind;
                     } else {
-                        self.types[id].kind = ir::TypeKind::Struct { fields, copy: requested_copy && fields_copy };
+                        let sealed = !must_consume && definition.attrs.iter().any(|attr| attr.name == "sealed");
+                        self.types[id].kind = ir::TypeKind::Struct { sealed, must_consume, fields, copy: requested_copy && fields_copy };
                     }
                     self.applications.insert(
                         id,
@@ -493,6 +503,9 @@ impl Compiler<'_> {
                     span,
                 } => {
                     let definition = &self.source.enums[source];
+                    if definition.attrs.iter().any(|attr| attr.name == "must_consume") {
+                        return Err(err(span, "E_OBLIGATION", "must-consume requires a standalone struct"));
+                    }
                     let mut count = 0;
                     for variant in &definition.variants {
                         count += variant.fields.len();
@@ -534,6 +547,7 @@ impl Compiler<'_> {
                         return Err(err(span, "E_TYPE", "Copy requires Copy fields"));
                     }
                     self.types[id].kind = ir::TypeKind::Enum {
+                        sealed: definition.attrs.iter().any(|attr| attr.name == "sealed"),
                         variants,
                         copy: requested_copy && fields_copy,
                     };

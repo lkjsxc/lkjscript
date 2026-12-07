@@ -2075,6 +2075,46 @@ impl Resolver<'_> {
         }
         false
     }
+    /// Declarations reachable by ordinary paths from this unit's siblings.
+    /// Walk resolved bindings so aliases and public globs can expose an item
+    /// even when its defining module is private.
+    pub(crate) fn unit_exports(&self, start: ModuleId) -> BTreeSet<Item> {
+        let from = self.program.scopes[start].crate_root;
+        let mut members: Vec<Vec<DeclarationId>> = vec![Vec::new(); self.program.scopes.len()];
+        for (key, binding) in &self.names {
+            if key.0 < members.len() && !binding.ambiguous
+                && visible(self.program, binding.scope, binding.public, from) {
+                members[key.0].push(binding.declaration);
+            }
+        }
+        let mut items: BTreeSet<Item> = BTreeSet::new();
+        let mut modules: BTreeSet<ModuleId> = BTreeSet::new();
+        let mut pending = vec![start];
+        while let Some(scope) = pending.pop() {
+            if !modules.insert(scope) { continue; }
+            for id in &members[scope] {
+                let declaration = &self.declarations[*id];
+                items.insert(declaration.item);
+                if matches!(declaration.item, Item::Module(_)) {
+                    if let Some(nested) = self.modules.get(&declaration.name) { pending.push(*nested); }
+                }
+            }
+        }
+        // A public type alias provides a name for its target, including for
+        // an associated function reached through an alias chain.
+        let mut aliases = Vec::new();
+        for item in &items { if let Item::Alias(index) = item { aliases.push(*index); } }
+        while let Some(index) = aliases.pop() {
+            let ty = self.program.aliases[index].ty;
+            if let Type::Path(path) = &self.program.types[ty].kind {
+                if let Some(id) = path.declaration {
+                    let item = self.program.declarations[id].item;
+                    if items.insert(item) { if let Item::Alias(nested) = item { aliases.push(nested); } }
+                }
+            }
+        }
+        items
+    }
     pub fn declaration_visible(&self, scope: ModuleId, declaration: DeclarationId) -> bool {
         let item = &self.declarations[declaration];
         visible(self.program, item.scope, item.public, scope)

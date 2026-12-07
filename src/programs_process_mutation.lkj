@@ -121,10 +121,10 @@ fn opaque(counts:&mut Counts,output:&mut Stdout) {
         reject(program(base.clone(),vec![local(kind),local(kind),local(kind)],1usize,kind,None,vec![Op::Read{dst:1usize,place:place(0usize),moving:true},Op::Read{dst:2usize,place:place(0usize),moving:true},Op::Drop{place:place(1usize)},Op::Return{src:2usize}]),&format!("opaque/{kind}/second-move"),counts,output);
         let mut borrowed=base.clone();let shared=add(&mut borrowed,TypeKind::Ref{inner:kind,mutable:false});property(&borrowed,shared,true,counts);
         reject(program(borrowed,vec![local(shared),local(kind)],1usize,kind,None,vec![Op::Intrinsic{dst:1usize,name:IntrinsicOp::Clone,args:vec![0usize]},Op::Return{src:1usize}]),&format!("opaque/{kind}/clone"),counts,output);
-        let mut copied=base.clone();add(&mut copied,TypeKind::Struct{copy:true,fields:vec![Field{name:"owner".to_string(),ty:kind}]});
+        let mut copied=base.clone();add(&mut copied,TypeKind::Struct{must_consume:false,copy:true,fields:vec![Field{name:"owner".to_string(),ty:kind}]});
         reject(program(copied,vec![local(UNIT)],0usize,UNIT,None,vec![Op::Unit{dst:0usize},Op::Return{src:0usize}]),&format!("opaque/{kind}/copy-wrapper"),counts,output);
         let mut containers=base;
-        for wrapper in vec![TypeKind::Struct{copy:false,fields:vec![Field{name:"owner".to_string(),ty:kind}]},TypeKind::Vec{inner:kind},TypeKind::Box{inner:kind},TypeKind::Array{inner:kind,len:1usize}] {
+        for wrapper in vec![TypeKind::Struct{must_consume:false,copy:false,fields:vec![Field{name:"owner".to_string(),ty:kind}]},TypeKind::Vec{inner:kind},TypeKind::Box{inner:kind},TypeKind::Array{inner:kind,len:1usize}] {
             let wrapped=add(&mut containers,wrapper);property(&containers,wrapped,false,counts);
         }
         accept(program(containers,vec![local(UNIT)],0usize,UNIT,None,vec![Op::Unit{dst:0usize},Op::Return{src:0usize}]),"owned opaque containers",counts,output);

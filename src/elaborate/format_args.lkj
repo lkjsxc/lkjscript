@@ -139,7 +139,7 @@ impl Builder<'_, '_> {
             for part in formatting::parse(&text, span)? { match part { Part::Text(text) => literal.push_str(&text), _ => return Err(err(span, "E_FORMAT", "format_args! has an absent argument")) } }
             (0usize, self.format_text(literal, span.line))
         } else {
-            let environment = self.compiler.intern(String::new(), ir::TypeKind::Struct { fields, copy: true });
+            let environment = self.compiler.intern(String::new(), ir::TypeKind::Struct { sealed: false, must_consume: false, fields, copy: true });
             let local = self.temp(environment); self.emit(ir::Op::Struct { dst: local, fields: values }, span.line);
             let path = self.compiler.names.library_type("fmt", "__FormatThunk", span)?;
             let signature = self.compiler.named_type(&path, &BTreeMap::new(), span)?;

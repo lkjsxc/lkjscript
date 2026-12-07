@@ -261,6 +261,14 @@ pub fn elaborate_resolved(source: &a::Program) -> Result<ir::Program> {
     }
 }
 
+/// A resolved direct call or function address in a public template's rigid body.
+pub(crate) struct UnitTemplateCall {
+    pub template: String,
+    pub target: usize,
+    pub path: String,
+    pub line: usize,
+    pub column: usize,
+}
 /// Recorded definition constraints and rigid generic evidence. Library definitions
 /// add the same evidence when concrete construction first demands their bodies.
 pub struct TypedDefinitions<'source> {
@@ -269,6 +277,12 @@ pub struct TypedDefinitions<'source> {
     evidence: generic_check::DefinitionEvidence,
     problems: Vec<a::Diagnostic>,
     all_library: bool,
+}
+
+impl<'source> TypedDefinitions<'source> {
+    pub(crate) fn take_template_calls(&mut self) -> Vec<UnitTemplateCall> {
+        std::mem::replace(&mut self.evidence.template_calls, Vec::new())
+    }
 }
 
 fn source_paths(source: &a::Program) -> Vec<String> {
@@ -329,7 +343,7 @@ fn infer_resolved_report_with_library(
     capture_references: bool,
 ) -> std::result::Result<TypedDefinitions<'_>, Vec<a::Diagnostic>> {
     let paths: Vec<String> = source.files.iter().map(|file| file.path.clone()).collect();
-    infer_resolved_report_with_source_paths(source, all_library, capture_references, &paths)
+    infer_resolved_report_with_source_paths(source, all_library, capture_references, &paths, None)
 }
 
 /// Source-unit mounts keep virtual provenance identities while the authenticated
@@ -340,6 +354,7 @@ pub(crate) fn infer_resolved_report_with_source_paths<'source>(
     all_library: bool,
     capture_references: bool,
     paths: &[String],
+    unit_prefix: Option<&str>,
 ) -> std::result::Result<TypedDefinitions<'source>, Vec<a::Diagnostic>> {
     if paths.len() != source.files.len() {
         return std::result::Result::Err(vec![err(a::Span::default(), "E_SOURCE_PATH", "selected file paths must cover every source file")]);
@@ -378,7 +393,7 @@ pub(crate) fn infer_resolved_report_with_source_paths<'source>(
         capture_references,
     );
     let (verifier, evidence, reported) =
-        match generic_check::validate_report(source, inferred.definitions, capture_references, paths) {
+        match generic_check::validate_report(source, inferred.definitions, capture_references, paths, unit_prefix) {
             std::result::Result::Ok(report) => report,
             std::result::Result::Err(error) => {
                 let mut errors = inferred.problems;
@@ -569,6 +584,22 @@ fn infer_demanded_definitions(
     }
 }
 
+fn validate_seal(attrs: &[a::Attribute], generic: bool) -> Result<()> {
+    let mut seen = false;
+    for attr in attrs {
+        if attr.name == "sealed" {
+            if seen || !attr.args.is_empty() || generic {
+                return Err(err(attr.span, "E_SEAL", "expected one #[sealed] without arguments on a nongeneric declaration"));
+            }
+            seen = true;
+        }
+        if generic && attr.name == "must_consume" {
+            return Err(err(attr.span, "E_OBLIGATION", "must-consume requires a nongeneric declaring owner"));
+        }
+    }
+    Ok(())
+}
+
 fn instantiate_type_headers(
     source: &a::Program,
     c: &mut Compiler<'_>,
@@ -576,6 +607,17 @@ fn instantiate_type_headers(
 ) -> Result<()> {
     let empty: BTreeMap<String, usize> = BTreeMap::new();
     for s in &source.structs {
+        validate_seal(&s.attrs, !s.generics.is_empty())?;
+        // Visibility belongs to the declaration, even for an unused generic.
+        if s.attrs.iter().any(|attr| attr.name == "must_consume") {
+            let owner = crate::resolve::module_scope(source, c.names.scope(&s.module));
+            for field in &s.fields {
+                if crate::resolve::region(source, owner, field.public) != Some(owner) {
+                    return Err(err(field.span, "E_OBLIGATION",
+                        &format!("must-consume payload {}.{} must be private to its defining module", s.name, field.name)));
+                }
+            }
+        }
         if s.generics.is_empty() && (all_library || !library_file(source, s.span.file)) {
             let declaration = c
                 .declaration_names
@@ -594,6 +636,7 @@ fn instantiate_type_headers(
         }
     }
     for e in &source.enums {
+        validate_seal(&e.attrs, !e.generics.is_empty())?;
         if e.generics.is_empty() && (all_library || !library_file(source, e.span.file)) {
             let declaration = c
                 .declaration_names
@@ -705,6 +748,14 @@ fn elaborate_definitions(
         }
     }
     c.check_phantom_types()?;
+    if let Some((owner, reason)) = crate::check::invalid_obligation_payload(&c.types) {
+        let field = c.nominal_declaration(owner).and_then(|id| match source.declarations[id].item {
+            a::Item::Struct(index) => source.structs[index].fields.first(),
+            _ => None,
+        });
+        let span = field.map(|field| field.span).unwrap_or(a::Span::default());
+        return Err(err(span, "E_OBLIGATION", reason));
+    }
     let mut refinement = c.closures.checked_functions.clone();
     for function in &c.return_inference {
         refinement.insert(*function);
@@ -878,6 +929,10 @@ impl Compiler<'_> {
 }
 
 impl Compiler<'_> {
+    fn nominal_declaration(&self, ty: usize) -> Option<a::DeclarationId> {
+        let (name, _) = self.applications.get(&ty)?;
+        self.declaration_names.get(name).copied()
+    }
     fn declaration_item(&self, path: &a::Path) -> Option<a::Item> {
         path.declaration
             .and_then(|id| self.source.declarations.get(id))
@@ -937,7 +992,13 @@ impl Compiler<'_> {
         scope: a::ModuleId,
         span: a::Span,
     ) -> Result<()> {
-        let owner = self.names.scope(&definition.module);
+        let owner = crate::resolve::module_scope(self.source, self.names.scope(&definition.module));
+        if owner != crate::resolve::module_scope(self.source, scope)
+            && definition.attrs.iter().any(|attr| attr.name == "must_consume")
+        {
+            return Err(err(span, "E_OBLIGATION",
+                &format!("only the defining module may access must-consume payload {}.{}", definition.name, field.name)));
+        }
         if !crate::resolve::visible(self.source, owner, field.public, scope) {
             return Err(err(
                 span,
@@ -3485,7 +3546,7 @@ impl Builder<'_, '_> {
                 let copy = fields.iter().all(|f| is_copy(&self.compiler.types, f.ty));
                 let ty = self
                     .compiler
-                    .intern(String::new(), ir::TypeKind::Struct { fields, copy });
+                    .intern(String::new(), ir::TypeKind::Struct { sealed: false, must_consume: false, fields, copy });
                 let dst = self.temp(ty);
                 self.emit(
                     ir::Op::Struct {

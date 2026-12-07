@@ -270,6 +270,54 @@ fn opaque_candidates(name: &str, program: &ast::Program) -> Vec<usize> {
     candidates
 }
 
+/// Source projections retain signatures for elaborating templates. Only a
+/// declaration visible outside this unit can be an ordinary client entry to an
+/// owner that exports sealed state. Trait method visibility belongs to its trait.
+pub(crate) fn private_functions(name: &str, program: &ast::Program, instances: &[Vec<String>]) -> Result<BTreeSet<String>, String> {
+    let resolver = crate::resolve::Resolver::new(program).map_err(|diagnostic| error(&diagnostic.message))?;
+    let reachable = resolver.unit_exports(resolver.scope(name));
+    let mut private = BTreeSet::new();
+    for index in opaque_candidates(name, program) {
+        let function = &program.functions[index];
+        let root = program.files[function.span.file].crate_root;
+        let scope = crate::resolve::module(program, &function.module);
+        let mut visible = crate::resolve::visible(program, scope, function.public, root);
+        let owner = program.function_owner(ast::FunctionId { index });
+        if owner == ast::FunctionOwner::Free { visible = reachable.contains(&ast::Item::Function(index)); }
+        if let ast::FunctionOwner::Implementation(owner) = owner {
+            let implementation = &program.impls[owner.index];
+            if let Some(ty) = implementation.trait_ty {
+                // Builtin impls with no source declaration provide their normal
+                // language role. A source trait resolves to its defining item.
+                visible = true;
+                if let ast::Type::Path(path) = &program.types[ty].kind {
+                    if let Some(declaration) = path.declaration {
+                        let item = &program.declarations[declaration];
+                        if program.files[item.span.file].path.starts_with(&virtual_prefix(name)) {
+                            visible = reachable.contains(&item.item);
+                        } else { visible = crate::resolve::visible(program, item.scope, item.public, root); }
+                    }
+                }
+            } else if visible && !function.params.first().is_some_and(|p| p.name == "self") {
+                // A receiver method also works on an inferred value supplied
+                // by the owner. An associated function needs a nameable type.
+                if let ast::Type::Path(path) = &program.types[implementation.target].kind {
+                    if let Some(declaration) = path.declaration {
+                        let item = &program.declarations[declaration];
+                        if program.files[item.span.file].path.starts_with(&virtual_prefix(name)) {
+                            visible = reachable.contains(&item.item);
+                        }
+                    }
+                }
+            }
+        }
+        if !visible {
+            for binding in &instances[index] { private.insert(binding.clone()); }
+        }
+    }
+    Ok(private)
+}
+
 pub(crate) fn method_roots(name: &str, program: &ast::Program) -> BTreeSet<usize> {
     let mut roots = BTreeSet::new();
     for index in opaque_candidates(name, program) {

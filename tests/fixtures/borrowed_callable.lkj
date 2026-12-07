@@ -199,7 +199,7 @@ fn custom_destructor_effect(transitive: bool, out: &mut Stdout) -> usize {
     let clock = program.types.len() - 1usize;
     program.types[clock] = ir::Type { name: "Clock".to_string(), kind: TypeKind::Clock };
     let owner = program.types.len();
-    program.types.push(ir::Type { name: "DropClock".to_string(), kind: TypeKind::Struct {
+    program.types.push(ir::Type { name: "DropClock".to_string(), kind: TypeKind::Struct { sealed: false, must_consume: false,
         fields: vec![ir::Field { name: "clock".to_string(), ty: clock }], copy: false,
     } });
     let owner_ref = program.types.len();
@@ -208,7 +208,7 @@ fn custom_destructor_effect(transitive: bool, out: &mut Stdout) -> usize {
     program.types.push(ir::Type { name: "ClockMut".to_string(), kind: TypeKind::Ref { inner: clock, mutable: true } });
     let clock_result = program.types.len();
     program.types.push(ir::Type { name: "ClockResult".to_string(), kind: TypeKind::Enum {
-        variants: vec![
+        sealed: false, variants: vec![
             ir::Variant { name: "Ok".to_string(), fields: vec![ir::Field { name: "value".to_string(), ty: ir::U64 }] },
             ir::Variant { name: "Err".to_string(), fields: vec![ir::Field { name: "error".to_string(), ty: ir::I64 }] },
         ], copy: true,

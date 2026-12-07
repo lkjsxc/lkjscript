@@ -141,17 +141,20 @@ impl Builder<'_, '_> {
                     Value::ResultPipe => {
                         let file = self.capability_type(Value::File, span)?;
                         self.compiler.intern(String::new(), ir::TypeKind::Struct {
+                            sealed: false, must_consume: false,
                             fields: vec![ir::Field { name: "0".to_string(), ty: file }, ir::Field { name: "1".to_string(), ty: file }], copy: false,
                         })
                     }
                     Value::ResultMessage => {
                         let files = self.capability_type(Value::Files, span)?;
                         self.compiler.intern(String::new(), ir::TypeKind::Struct {
+                            sealed: false, must_consume: false,
                             fields: vec![ir::Field { name: "0".to_string(), ty: ir::U64 }, ir::Field { name: "1".to_string(), ty: files }], copy: false,
                         })
                     }
                     Value::ResultEvents => {
                         let pair = self.compiler.intern(String::new(), ir::TypeKind::Struct {
+                            sealed: false, must_consume: false,
                             fields: vec![ir::Field { name: "0".to_string(), ty: ir::U64 }, ir::Field { name: "1".to_string(), ty: ir::U8 }],
                             copy: true,
                         });

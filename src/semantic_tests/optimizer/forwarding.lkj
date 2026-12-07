@@ -27,7 +27,7 @@ fn record_program() -> ir::Program {
         fields.push(ir::Field { name: format!("field{index}"), ty: ir::I64 });
     }
     types.push(ir::Type {
-        name: "Record".to_string(), kind: ir::TypeKind::Struct { fields, copy: false },
+        name: "Record".to_string(), kind: ir::TypeKind::Struct { sealed: false, must_consume: false, fields, copy: false },
     });
     let callee = ir::Function { requires: Vec::new(), ensures: Vec::new(), authority: None,
         file: 1, name: "set".to_string(), params: 1, result: record,

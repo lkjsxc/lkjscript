@@ -10,12 +10,19 @@ use std::collections::{BTreeMap, BTreeSet};
 pub use layout::Layout;
 
 pub const TARGET_ABI: &str = "linux-x86_64-lkjscript-layout-1";
-pub const STORE_NAMESPACE: &str = "lkjscript-unit-interface-1";
+pub const STORE_NAMESPACE: &str = "lkjscript-unit-interface-2";
 
 #[derive(Clone, PartialEq, Eq)]
 pub struct Dependency {
     pub name: String,
     pub identity: String,
+}
+/// Declaring manifest principal and original IR declaration slot. Projection can
+/// renumber local type IDs without changing this nominal identity.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Seal {
+    pub unit: String,
+    pub slot: usize,
 }
 #[derive(Clone, PartialEq, Eq)]
 pub struct Binding {
@@ -42,6 +49,7 @@ pub struct Interface {
     identity: String,
     program: ir::Program,
     defined: Vec<bool>,
+    seals: Vec<Option<Seal>>,
     origins: Vec<Binding>,
     dependencies: Vec<Dependency>,
     layouts: Vec<Layout>,
@@ -77,6 +85,7 @@ impl Interface {
     pub fn body_identity(&self) -> &str { &self.body }
     pub fn target_abi(&self) -> &str { TARGET_ABI }
     pub fn program(&self) -> &ir::Program { &self.program }
+    pub fn type_seal(&self, ty: usize) -> Option<&Seal> { self.seals.get(ty)?.as_ref() }
     pub fn defined(&self, function: usize) -> bool { self.defined[function] }
     pub fn dependencies(&self) -> &[Dependency] { &self.dependencies }
     pub fn layouts(&self) -> &[Layout] { &self.layouts }
@@ -129,7 +138,7 @@ impl Interface {
         }
         // Re-sort the review clone by role, remapping checked destructor IDs.
         // Exact store headers retain their original order and names.
-        let (mut value, _, _) = projection::project(value, &functions, &types)?;
+        let (mut value, _, _, _) = projection::project(value, &functions, &types)?;
         bindings.sort();
         value.program.sources.clear();
         for index in 0usize..value.program.functions.len() {
@@ -194,7 +203,22 @@ pub struct Import {
     pub types: Vec<(usize, usize)>,
     pub functions: Vec<(usize, usize)>,
 }
+/// Authenticated headers and import maps for one candidate. This conveys no
+/// body admission and can therefore be used by the independent interpreter.
+pub struct UnitBindings {
+    seals: Vec<Option<Seal>>,
+    imported: Vec<bool>,
+    origins: Vec<Binding>,
+    known_effects: Vec<Vec<String>>,
+    dependencies: BTreeMap<String, String>,
+}
+impl UnitBindings {
+    pub fn imported(&self, function: usize) -> bool { self.imported[function] }
+    pub fn type_seal(&self, ty: usize) -> Option<&Seal> { self.seals.get(ty)?.as_ref() }
+}
 pub struct CheckedUnit {
+    seals: Vec<Option<Seal>>,
+    interface_types: Vec<Option<usize>>,
     program: ir::Program,
     imported: Vec<bool>,
     exported: Vec<bool>,
@@ -204,6 +228,8 @@ pub struct CheckedUnit {
     interface: Interface,
 }
 impl CheckedUnit {
+    pub fn type_seal(&self, ty: usize) -> Option<&Seal> { self.seals.get(ty)?.as_ref() }
+    pub fn interface_type_index(&self, ty: usize) -> Option<usize> { *self.interface_types.get(ty)? }
     pub fn program(&self) -> &ir::Program { &self.program }
     pub fn interface(&self) -> &Interface { &self.interface }
     pub fn imported(&self, function: usize) -> bool { self.imported[function] }
@@ -237,7 +263,7 @@ fn mapping(
     }
     Ok(result)
 }
-fn mapped_type(value: &ir::Type, types: &[Option<usize>]) -> Result<ir::Type, Diagnostic> {
+pub(crate) fn mapped_type(value: &ir::Type, types: &[Option<usize>]) -> Result<ir::Type, Diagnostic> {
     let mut result = value.clone();
     match &mut result.kind {
         ir::TypeKind::Dyn { slots, .. } => {
@@ -348,7 +374,69 @@ fn check_unit_inner(
     if name.is_empty() || input.is_empty() {
         return Err(problem("unit name and exact input identity must be nonempty"));
     }
-    super::check_structure(&program)?;
+    let bindings = unit_bindings(name, &program, imports)?;
+    let UnitBindings { seals, imported, origins, known_effects, dependencies } = bindings;
+    let mut denied = Vec::new();
+    for seal in &seals { denied.push(seal.as_ref().is_some_and(|owner| owner.unit.as_str() != name)); }
+    let restrict = denied.iter().any(|value| *value);
+    let facts = super::TypeFacts::new(&program);
+    for index in 0usize..program.functions.len() {
+        if !imported[index] {
+            if restrict {
+                if let Err(mut error) = super::check_sealed_function(&program, &program.functions[index], &denied) {
+                    if error.code == "E_SEAL" {
+                        error.message.push_str(&format!(" (function {} emitted in unit {name})", program.functions[index].name));
+                        // The template row may be located in the owner's source.
+                        // Also show a real local call/bind site when one exists.
+                        for caller in &program.functions {
+                            if let Some(site) = caller.body.iter().find(|row| matches!(row.op,
+                                ir::Op::Call { function, .. } | ir::Op::Bind { function, .. } if function == index)) {
+                                if let Some(path) = program.sources.get(site.file.unwrap_or(caller.file)) {
+                                    error.message.push_str(&format!(", referenced by {} at {path}:{}:{}", caller.name, site.line, site.column));
+                                }
+                                break;
+                            }
+                        }
+                        error.message.push_str(". Move the representation operation into a nongeneric owner function.");
+                    }
+                    return Err(error);
+                }
+            }
+            super::check_function(&program, &program.functions[index], &facts)?;
+        }
+    }
+    let layouts = layout::derive(&program)?;
+    for import in imports {
+        for (source, target) in &import.types {
+            if import.interface.layouts[*source] != layouts[*target] {
+                return Err(problem("imported native layout differs from its authenticated claim"));
+            }
+        }
+    }
+    let operations = effects::derive(&program, &imported, known_effects);
+    super::check_bind_effects(&program, &operations)?;
+    effects::check(&program, &imported, &operations)?;
+    let mut dependency_list = Vec::new();
+    for (name, identity) in dependencies { dependency_list.push(Dependency { name, identity }); }
+    let mut defined = Vec::new();
+    for value in &imported { defined.push(!*value); }
+    let mut interface = Interface {
+        name: name.to_string(), input: input.to_string(),
+        body: sha256::hex_digest(&ir_binary::write(&program)), identity: String::new(),
+        program: header(&program), defined, seals: seals.clone(), origins: origins.clone(), dependencies: dependency_list, layouts,
+        effects: effects::contracts(&program, operations.clone()),
+    };
+    let (projected, exported, layouts, interface_types) = projection::project(interface, function_exports, type_exports)?;
+    interface = projected;
+    interface.identity = sha256::hex_digest(&encoding::encode(&interface, true));
+    Ok(CheckedUnit { seals, interface_types, program, imported, exported, layouts, origins, operations, interface })
+}
+
+/// Check imported definitions and signature maps before inspecting local bodies.
+pub fn unit_bindings(name: &str, program: &ir::Program, imports: &[Import]) -> Result<UnitBindings, Diagnostic> {
+    if name.is_empty() { return Err(problem("unit principal must be nonempty")); }
+    super::check_structure(program)?;
+    let mut seals: Vec<Option<Seal>> = vec![None; program.types.len()];
     let mut imported = vec![false; program.functions.len()];
     let mut origins = Vec::new();
     let mut known_effects = Vec::new();
@@ -382,6 +470,12 @@ fn check_unit_inner(
         for (source, target) in &import.types {
             if mapped_type(&interface.program.types[*source], &types)? != program.types[*target] {
                 return Err(problem("imported type differs from its authenticated definition"));
+            }
+            if let Some(seal) = interface.type_seal(*source) {
+                if seals[*target].as_ref().is_some_and(|previous| previous != seal) {
+                    return Err(problem("imported type has conflicting declaring unit or declaration slot"));
+                }
+                seals[*target] = Some(seal.clone());
             }
             let mut expected = None;
             for (ty, function) in &interface.program.destructors {
@@ -421,33 +515,34 @@ fn check_unit_inner(
             return Err(problem("imported destructor was omitted, replaced or newly introduced"));
         }
     }
-    let facts = super::TypeFacts::new(&program);
-    for index in 0usize..program.functions.len() {
-        if !imported[index] { super::check_function(&program, &program.functions[index], &facts)?; }
+    let mut identities: BTreeSet<(String, usize)> = BTreeSet::new();
+    for index in 0usize..program.types.len() {
+        if !program.types[index].sealed() { continue; }
+        if seals[index].is_none() { seals[index] = Some(Seal { unit: name.to_string(), slot: index }); }
+        let seal = seals[index].as_ref().unwrap();
+        if !identities.insert((seal.unit.clone(), seal.slot)) {
+            return Err(problem("one sealed declaration maps to two local type slots"));
+        }
     }
-    let layouts = layout::derive(&program)?;
-    for import in imports {
-        for (source, target) in &import.types {
-            if import.interface.layouts[*source] != layouts[*target] {
-                return Err(problem("imported native layout differs from its authenticated claim"));
+    Ok(UnitBindings { seals, imported, origins, known_effects, dependencies })
+}
+
+
+/// Producer diagnostic for a declared public template which may be emitted by
+/// a dependent. Ordinary unit admission checks the actual specialized body.
+pub(crate) fn template_seal_diagnostics(checked: &super::CheckedProgram,
+    templates: &[(usize, String)]) -> Vec<Diagnostic> {
+    let mut diagnostics = Vec::new();
+    let program = checked.program();
+    if templates.is_empty() || !program.types.iter().any(|ty| ty.sealed()) { return diagnostics; }
+    let denied: Vec<bool> = program.types.iter().map(|ty| ty.sealed()).collect();
+    for (index, name) in templates {
+        if let Err(mut problem) = super::check_sealed_function(program, &program.functions[*index], &denied) {
+            if problem.code == "E_SEAL" {
+                problem.message.push_str(&format!(" in generic function {name}, which can be emitted in a dependent unit. Move the representation operation into a nongeneric owner function."));
+                diagnostics.push(problem);
             }
         }
     }
-    let operations = effects::derive(&program, &imported, known_effects);
-    super::check_bind_effects(&program, &operations)?;
-    effects::check(&program, &imported, &operations)?;
-    let mut dependency_list = Vec::new();
-    for (name, identity) in dependencies { dependency_list.push(Dependency { name, identity }); }
-    let mut defined = Vec::new();
-    for value in &imported { defined.push(!*value); }
-    let mut interface = Interface {
-        name: name.to_string(), input: input.to_string(),
-        body: sha256::hex_digest(&ir_binary::write(&program)), identity: String::new(),
-        program: header(&program), defined, origins: origins.clone(), dependencies: dependency_list, layouts,
-        effects: effects::contracts(&program, operations.clone()),
-    };
-    let (projected, exported, layouts) = projection::project(interface, function_exports, type_exports)?;
-    interface = projected;
-    interface.identity = sha256::hex_digest(&encoding::encode(&interface, true));
-    Ok(CheckedUnit { program, imported, exported, layouts, origins, operations, interface })
+    diagnostics
 }

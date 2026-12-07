@@ -252,6 +252,54 @@ fn type_children(value: &ir::Type, pending: &mut Vec<usize>) {
         _ => {}
     }
 }
+// An opaque source placeholder is not an executable fallback for an owner
+// binding withheld from its authenticated interface. Check all address-taking
+// edges as well as direct calls, including unused dynamic witnesses.
+fn check_private_targets(program: &ir::Program, denied: &BTreeSet<usize>) -> Result<(), String> {
+    if denied.is_empty() { return Ok(()); }
+    for function in &program.functions {
+        for inst in &function.body {
+            if let ir::Op::Call { function: target, .. } | ir::Op::Bind { function: target, .. } = &inst.op {
+                if denied.contains(target) {
+                    return Err(format!("E_SEAL {}:{} {} is private to its defining unit",
+                        inst.line, inst.column, program.functions[*target].name));
+                }
+            }
+        }
+    }
+    for witness in &program.dyn_witnesses {
+        for method in &witness.methods {
+            if denied.contains(method) { return Err(format!("E_SEAL dynamic method {} is private to its defining unit", program.functions[*method].name)); }
+        }
+    }
+    Ok(())
+}
+
+// Include seals reachable through a public wrapper or through a signature.
+// Import slots retain their authenticated origins even through a reexport.
+fn exports_local_seal(program: &ir::Program, imports: &[Import], functions: &[usize], types: &[usize]) -> bool {
+    let mut imported: BTreeSet<usize> = BTreeSet::new();
+    for import in imports {
+        for (source, target) in &import.types {
+            if import.interface.type_seal(*source).is_some() { imported.insert(*target); }
+        }
+    }
+    let mut pending = types.to_vec();
+    for index in functions {
+        let function = &program.functions[*index];
+        pending.push(function.result);
+        for parameter in &function.locals[..function.params] { pending.push(parameter.ty); }
+    }
+    let mut seen = BTreeSet::new();
+    while let Some(ty) = pending.pop() {
+        if !seen.insert(ty) { continue; }
+        let declared = &program.types[ty];
+        if declared.sealed() && !imported.contains(&ty) { return true; }
+        type_children(declared, &mut pending);
+    }
+    false
+}
+
 fn imports(
     program: &mut ir::Program, interfaces: Vec<Interface>, projections: &[Projection],
 ) -> Result<Vec<Import>, String> {
@@ -262,10 +310,18 @@ fn imports(
     }
     for (index, value) in program.functions.iter().enumerate() { functions.insert(value.name.clone(), index); }
     let mut result = Vec::new();
+    let mut private_targets: BTreeSet<usize> = BTreeSet::new();
     for interface in interfaces {
         let header = interface.program();
         let projection = projections.iter().find(|value| value.name.as_str() == interface.name())
             .ok_or_else(|| problem("missing authenticated declaration projection"))?;
+        let mut exported_names: BTreeSet<String> = BTreeSet::new();
+        for function in &header.functions { exported_names.insert(function.name.clone()); }
+        for name in &projection.opaque {
+            if !exported_names.contains(name) {
+                if let Some(target) = functions.get(name) { private_targets.insert(*target); }
+            }
+        }
         let mut pending = Vec::new();
         let mut wanted_functions: BTreeSet<usize> = BTreeSet::new();
         for (index, function) in header.functions.iter().enumerate() {
@@ -310,6 +366,7 @@ fn imports(
         }
         result.push(Import { interface, types: type_pairs, functions: function_pairs });
     }
+    check_private_targets(program, &private_targets)?;
     Ok(result)
 }
 fn exported_types(source: &ast::Program, program: &ir::Program, name: &str) -> Vec<usize> {
@@ -411,9 +468,11 @@ fn admit(
         };
         selected_paths.push(selected);
     }
-    let definitions = elaborate::infer_resolved_report_with_source_paths(&source, false, false, &selected_paths)
+    let mut definitions = elaborate::infer_resolved_report_with_source_paths(&source, false, false, &selected_paths,
+        Some(&crate::units::virtual_prefix(&unit.name)))
         .map_err(|problems: Vec<ast::Diagnostic>| -> String { ir_failure(manifest, problems) })?;
     drop(selected_paths);
+    let template_calls = definitions.take_template_calls();
     let methods = crate::units::method_roots(&unit.name, &source);
     let mut program = elaborate::lower_unit_definitions(definitions, &methods)
         .map_err(|problems: Vec<ast::Diagnostic>| -> String { ir_failure(manifest, problems) })?;
@@ -429,7 +488,6 @@ fn admit(
         Ok(source) => Some(source), Err(error) if review_selected => return Err(error), Err(_) => None,
     };
     drop(files);
-    drop(instances);
     let projection_bytes = projected.encode();
     let projection_key = sha256::hex_digest(&projection_bytes);
     let input_bytes = store::encode_inputs(&inputs);
@@ -452,9 +510,25 @@ fn admit(
         if projected.opaque.contains(&function.name) { exports.push(index); }
     }
     let types = exported_types(&source, &program, &unit.name);
-    drop(source);
     let imported = imports(&mut program, interfaces, &projections)?;
     drop(projections);
+    if exports_local_seal(&program, &imported, &exports, &types) {
+        let private = crate::units::private_functions(&unit.name, &source, &instances)?;
+        for call in &template_calls {
+            for binding in &instances[call.target] {
+                if binding.as_str() != plan.entry() && private.contains(binding) {
+                    return Err(format!("{}:{}:{}: E_SEAL generic function {} selects {binding}, which is private to its defining unit. Call an exported nongeneric owner operation.",
+                        call.path, call.line, call.column, call.template));
+                }
+            }
+        }
+        exports.retain(|index| {
+            let name = &program.functions[*index].name;
+            name.as_str() == plan.entry() || !private.contains(name)
+        });
+    }
+    drop(instances);
+    drop(source);
     for index in 0usize..program.sources.len() {
         let display = display_path(plan, unit, &mut display_sources, root, &program.sources[index], manifest)?;
         if let Some(path) = display { program.sources[index] = path; }

@@ -17,7 +17,7 @@ pub mod check {
         authority_summaries, authority_fact, check_all, recheck_all, check_all_cached,
         recheck_all_cached, check};
     pub(crate) use self::kernel::{refactor_equivalence, scoped, reference_paths, shared_view,
-        place_writable, borrowed_projection, refine_return_contracts};
+        place_writable, borrowed_projection, refine_return_contracts, invalid_obligation_payload};
     pub mod driver;
 }
 pub use check::driver;
@@ -32,6 +32,7 @@ pub mod frontend;
 pub mod partial_check;
 pub mod generics;
 pub mod interpreter;
+mod unit_interpreter;
 pub mod ir;
 pub mod ir_text;
 pub mod ir_binary;

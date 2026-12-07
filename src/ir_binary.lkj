@@ -50,9 +50,9 @@ fn ty(out: &mut Vec<u8>, value: &ir::Type) {
         ir::TypeKind::Int { bits, signed } => { out.push(3); out.push(*bits); boolean(out, *signed); }
         ir::TypeKind::F32 => out.push(42),
         ir::TypeKind::F64 => out.push(4),
-        ir::TypeKind::Struct { fields: members, copy } => { out.push(5); boolean(out, *copy); fields(out, members); }
-        ir::TypeKind::Enum { variants, copy } => {
-            out.push(6); boolean(out, *copy); word(out, variants.len());
+        ir::TypeKind::Struct { fields: members, copy, must_consume, sealed } => { out.push(if *must_consume { 47 } else if *sealed { 48 } else { 5 }); boolean(out, *copy); fields(out, members); }
+        ir::TypeKind::Enum { variants, copy, sealed } => {
+            out.push(if *sealed { 49 } else { 6 }); boolean(out, *copy); word(out, variants.len());
             for variant in variants { text(out, &variant.name); fields(out, &variant.fields); }
         }
         ir::TypeKind::Ref { inner, mutable } => { out.push(7); word(out, *inner); boolean(out, *mutable); }
@@ -314,18 +314,20 @@ impl<'a> Reader<'a> {
     }
     fn ty(&mut self) -> Option<ir::Type> {
         let name = self.text()?;
-        let kind = match self.byte()? {
+        let tag = self.byte()?;
+        let kind = match tag {
             0 => ir::TypeKind::Unit,
             1 => ir::TypeKind::Bool,
             2 => ir::TypeKind::Char,
             3 => ir::TypeKind::Int { bits: self.byte()?, signed: self.boolean()? },
             4 => ir::TypeKind::F64,
             42 => ir::TypeKind::F32,
-            5 => ir::TypeKind::Struct { copy: self.boolean()?, fields: self.fields()? },
-            6 => {
+            5 | 48 => ir::TypeKind::Struct { sealed: tag == 48, must_consume: false, copy: self.boolean()?, fields: self.fields()? },
+            47 => ir::TypeKind::Struct { sealed: false, must_consume: true, copy: self.boolean()?, fields: self.fields()? },
+            6 | 49 => {
                 let copy = self.boolean()?; let count = self.count(2)?; let mut variants = Vec::new();
                 for _ in 0..count { variants.push(ir::Variant { name: self.text()?, fields: self.fields()? }); }
-                ir::TypeKind::Enum { copy, variants }
+                ir::TypeKind::Enum { sealed: tag == 49, copy, variants }
             }
             7 => ir::TypeKind::Ref { inner: self.word()?, mutable: self.boolean()? },
             8 => ir::TypeKind::Slice { inner: self.word()?, mutable: self.boolean()? },

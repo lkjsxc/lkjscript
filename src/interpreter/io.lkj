@@ -95,6 +95,7 @@ impl<H: Host> Interpreter<'_, H> {
         let TypeKind::Enum {
             variants,
             copy: false,
+            ..
         } = self.kind(result)?
         else {
             return Err(self.invalid("open result must be an affine Result enum"));
@@ -226,7 +227,7 @@ impl<H: Host> Interpreter<'_, H> {
         let types = self.io_sum_types(result)?;
         if !matches!(self.kind(result)?, TypeKind::Enum { copy: false, .. }) { return Err(self.invalid("readiness result must be affine")); }
         let TypeKind::Vec { inner } = self.kind(types.0)? else { return Err(self.invalid("readiness events must be a vector")); };
-        if !matches!(self.kind(*inner)?, TypeKind::Struct { fields, copy: true }
+        if !matches!(self.kind(*inner)?, TypeKind::Struct { fields, copy: true, .. }
             if fields.len() == 2 && fields[0].ty == ir::U64 && fields[1].ty == ir::U8) {
             return Err(self.invalid("readiness events must contain (usize, u8) pairs"));
         }
@@ -253,7 +254,7 @@ impl<H: Host> Interpreter<'_, H> {
     fn io_message_types(&self, result: usize) -> Result<(usize, usize, usize, usize), RunError> {
         let (pair, error) = self.io_sum_types(result)?;
         if !matches!(self.kind(result)?, TypeKind::Enum { copy: false, .. }) { return Err(self.invalid("socket receive result must be affine")); }
-        let TypeKind::Struct { fields, copy: false } = self.kind(pair)? else { return Err(self.invalid("socket receive success must be a count and owned File vector")); };
+        let TypeKind::Struct { fields, copy: false, .. } = self.kind(pair)? else { return Err(self.invalid("socket receive success must be a count and owned File vector")); };
         if fields.len() != 2 || fields[0].ty != ir::U64 { return Err(self.invalid("socket receive count must be usize")); }
         let files = fields[1].ty;
         let TypeKind::Vec { inner } = self.kind(files)? else { return Err(self.invalid("socket receive files must be a vector")); };
@@ -265,7 +266,7 @@ impl<H: Host> Interpreter<'_, H> {
         if !matches!(self.kind(result)?, TypeKind::Enum { copy: false, .. }) {
             return Err(self.invalid("pipe result must be affine"));
         }
-        let TypeKind::Struct { fields, copy: false } = self.kind(pair)? else {
+        let TypeKind::Struct { fields, copy: false, .. } = self.kind(pair)? else {
             return Err(self.invalid("pipe success must own two Files"));
         };
         if fields.len() != 2 || *self.kind(fields[0].ty)? != TypeKind::File || *self.kind(fields[1].ty)? != TypeKind::File {

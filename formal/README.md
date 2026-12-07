@@ -127,5 +127,11 @@ private-field wrappers and exact scalar call targets, and runs the XOR probe
 on both engines. The file witnesses include the original and changed encodings,
 the split readers, a stale model and a changed public initial value. The
 [sealed-owner rule](sealed-owners.md) specifies unit origins, link evidence and
-native layout invalidation. Seal admission and dependent reuse currently run in
-the optional Lean model.
+native layout invalidation. Run `bash formal/check-unit-seal.sh` for the production
+access rule over authenticated unit views. It quotes the same raw IR and case
+manifest used by the unit checker and independent interpreter. The joint-reader
+law and its behavioural reuse theorem run in the optional Lean model.
+
+The [emitted counter binding](sealed-binding.md) connects the mutation and
+located-trap rules to all four bodies of the mutable counter. Run
+`sh formal/check-sealed-binding.sh` with the same pinned tools.

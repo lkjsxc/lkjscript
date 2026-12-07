@@ -117,7 +117,7 @@ sed -i 's/assert_eq!(original, "unit include");/assert!(original.contains("value
 "$unit_compiler" build-units "${unit_options[@]}" --grant out -o "$unit_root/include" > "$unit_root/include.out" 2> "$unit_root/include.err"
 [[ $("$unit_root/include") == 45 ]]
 # Corrupt every retained interface, including the currently selected versions.
-unit_interfaces=("$unit_root/store"/lkjscript-unit-interface-1-*)
+unit_interfaces=("$unit_root/store"/lkjscript-unit-interface-2-*)
 [[ -f ${unit_interfaces[0]} ]] || { echo 'no retained interfaces to corrupt' >&2; exit 1; }
 for unit_interface in "${unit_interfaces[@]}"; do
     fixture_flip_last_byte "$unit_interface"

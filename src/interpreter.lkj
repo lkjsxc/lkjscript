@@ -336,6 +336,7 @@ impl Host for Vec<u8> {
 
 #[derive(Clone, PartialEq, Eq)]
 pub enum InterpreterError {
+    SealedRepresentation,
     InvalidIr,
     InvalidHost,
     Unsupported,
@@ -369,6 +370,7 @@ impl RunError {
         match &self.kind {
             ErrorKind::Trap(code) => format!("R{code:04}"),
             ErrorKind::Interpreter(kind) => match kind {
+                InterpreterError::SealedRepresentation => "M_SEAL",
                 InterpreterError::InvalidIr => "M_INVALID_IR",
                 InterpreterError::InvalidHost => "M_INVALID_HOST",
                 InterpreterError::Unsupported => "M_UNSUPPORTED",
@@ -551,7 +553,13 @@ struct Flow {
 struct RuntimeState<'a> {
     memory: &'a mut crate::runtime_memory::Memory,
 }
+// Selected by the linker from unit membership and admitted type-slot maps.
+struct UnitOrigins {
+    functions: Vec<usize>,
+    types: Vec<Option<usize>>,
+}
 struct Interpreter<'a, H: Host> {
+    origins: Option<UnitOrigins>,
     program: &'a Program,
     host: &'a mut H,
     runtime: Option<RuntimeState<'a>>,
@@ -586,6 +594,127 @@ impl<H: Host> Interpreter<'_, H> {
     }
     fn invalid(&self, message: &str) -> RunError {
         self.error(InterpreterError::InvalidIr, message)
+    }
+    fn require_representation(&self, function: usize, ty: usize) -> Result<(), RunError> {
+        if let Some(origins) = &self.origins {
+            let principal = origins.functions.get(function).ok_or_else(|| self.invalid("missing function principal"))?;
+            let owner = origins.types.get(ty).ok_or_else(|| self.invalid("missing type origin"))?;
+            if let Some(owner) = owner {
+                if owner != principal {
+                    return Err(self.error(InterpreterError::SealedRepresentation,
+                        "only the defining unit may access a sealed representation"));
+                }
+            }
+        }
+        Ok(())
+    }
+    // Image initializers and host-produced results can synthesize nested
+    // records, including elements of a Vec. Validate before host effects and
+    // before image interning, which can return an existing immutable object.
+    fn require_initializer(&self, function: usize, root: usize) -> Result<(), RunError> {
+        if self.origins.is_none() { return Ok(()); }
+        let mut seen = BTreeSet::new();
+        let mut pending = vec![root];
+        while let Some(ty) = pending.pop() {
+            if !seen.insert(ty) { continue; }
+            self.require_representation(function, ty)?;
+            match self.kind(ty)? {
+                TypeKind::Struct { fields, .. } => {
+                    for field in fields { pending.push(field.ty); }
+                }
+                TypeKind::Enum { variants, .. } => {
+                    for variant in variants { for field in &variant.fields { pending.push(field.ty); } }
+                }
+                TypeKind::Array { inner, .. } | TypeKind::Vec { inner } | TypeKind::Ref { inner, .. }
+                | TypeKind::Slice { inner, .. } | TypeKind::Box { inner } | TypeKind::Cell { inner }
+                | TypeKind::RefCell { inner } => pending.push(*inner),
+                TypeKind::Guard { reference, .. } => pending.push(*reference),
+                TypeKind::Function { params, result, .. } => {
+                    pending.extend_from_slice(params); pending.push(*result);
+                }
+                TypeKind::Dyn { slots, .. } => {
+                    for slot in slots { pending.extend_from_slice(&slot.params); pending.push(slot.result); }
+                }
+                _ => {}
+            }
+        }
+        Ok(())
+    }
+    fn check_origin_projection(&self, function: usize, mut ty: usize, path: &[Projection]) -> Result<(), RunError> {
+        for step in path {
+            if matches!(step, Projection::Field(_) | Projection::VariantField(_, _)) {
+                self.require_representation(function, ty)?;
+            }
+            ty = match (step, self.kind(ty)?) {
+                (Projection::Deref, TypeKind::Ref { inner, .. }) => *inner,
+                (Projection::Field(index), TypeKind::Struct { fields, .. }) =>
+                    fields.get(*index).ok_or_else(|| self.invalid("invalid origin field"))?.ty,
+                (Projection::Field(0), TypeKind::Guard { reference, .. }) => *reference,
+                (Projection::VariantField(tag, index), TypeKind::Enum { variants, .. }) =>
+                    variants.get(*tag).and_then(|v| v.fields.get(*index)).ok_or_else(|| self.invalid("invalid origin variant field"))?.ty,
+                _ => return Err(self.invalid("invalid origin projection")),
+            };
+        }
+        Ok(())
+    }
+    fn seal_return_origin(&self, id: usize, result: usize, params: &[usize],
+        source: &ir::ReturnSource) -> Result<(), RunError> {
+        match source {
+            ir::ReturnSource::Leaves(leaves) => {
+                for leaf in leaves {
+                    self.check_origin_projection(id, result, &leaf.projections)?;
+                    if let ir::LeafOrigin::Inputs { inputs, .. } = &leaf.origin {
+                        for input in inputs {
+                            let ty = params.get(input.index).ok_or_else(|| self.invalid("invalid origin parameter"))?;
+                            self.check_origin_projection(id, *ty, &input.projections)?;
+                        }
+                    }
+                }
+            }
+            ir::ReturnSource::Parameter { index, projections } => {
+                let mut ty = *params.get(*index).ok_or_else(|| self.invalid("invalid origin parameter"))?;
+                if projections.is_empty() && ty == result {
+                    if let Some(origins) = &self.origins {
+                        if let Some(Some(owner)) = origins.types.get(result) {
+                            if *owner != origins.functions[id] { return Ok(()); }
+                        }
+                    }
+                }
+                for step in projections {
+                    if *step != Projection::Deref { return Err(self.invalid("invalid parameter origin dereference")); }
+                    ty = self.reference_type(ty)?.0;
+                }
+                for (path, _) in self.dyn_leaves(ty)? { self.check_origin_projection(id, ty, &path)?; }
+                for (path, _) in self.dyn_leaves(result)? { self.check_origin_projection(id, result, &path)?; }
+            }
+            ir::ReturnSource::Static => {
+                for (path, _) in self.dyn_leaves(result)? { self.check_origin_projection(id, result, &path)?; }
+            }
+        }
+        Ok(())
+    }
+    fn validate_unit_origins(&mut self) -> Result<(), RunError> {
+        let Some(origins) = &self.origins else { return Ok(()); };
+        if origins.functions.len() != self.program.functions.len() || origins.types.len() != self.program.types.len() {
+            return Err(self.invalid("unit origin table has the wrong length"));
+        }
+        for (ty, declared) in self.program.types.iter().enumerate() {
+            if declared.sealed() != origins.types[ty].is_some() {
+                return Err(self.invalid("type seal and selected origin disagree"));
+            }
+        }
+        let entry = self.site;
+        for (id, function) in self.program.functions.iter().enumerate() {
+            if let Some(source) = &function.return_source {
+                self.site = Site { function: id, file: function.file, line: 1 };
+                let mut params = Vec::new();
+                if function.params > function.locals.len() { return Err(self.invalid("missing origin parameters")); }
+                for local in &function.locals[..function.params] { params.push(local.ty); }
+                self.seal_return_origin(id, function.result, &params, source)?;
+            }
+        }
+        self.site = entry;
+        Ok(())
     }
     fn trap(&self, code: u64, message: &str) -> RunError {
         RunError {
@@ -987,6 +1116,9 @@ impl<H: Host> Interpreter<'_, H> {
     fn resolve(&self, frame: &Frame, place: &Place) -> Result<Access, RunError> {
         let mut access = self.local(frame, place.local)?;
         for projection in &place.projections {
+            if matches!(projection, Projection::Field(_) | Projection::VariantField(_, _)) {
+                self.require_representation(frame.function, access.ty)?;
+            }
             let value = self.value(access.cell)?;
             match projection {
                 Projection::Deref => match (self.kind(access.ty)?, value) {
@@ -1266,7 +1398,7 @@ impl<H: Host> Interpreter<'_, H> {
                 | TypeKind::F32 | TypeKind::F64 => {}
                 TypeKind::Ref { mutable: false, .. } => {}
                 TypeKind::Array { inner, .. } => pending.push(*inner),
-                TypeKind::Struct { fields, copy: true } => {
+                TypeKind::Struct { fields, copy: true, .. } => {
                     for field in fields {
                         pending.push(field.ty);
                     }
@@ -1274,6 +1406,7 @@ impl<H: Host> Interpreter<'_, H> {
                 TypeKind::Enum {
                     variants,
                     copy: true,
+                    ..
                 } => {
                     for variant in variants {
                         for field in &variant.fields {
@@ -1920,6 +2053,15 @@ impl<H: Host> Interpreter<'_, H> {
             return self.array_repeat(frame, dst, args);
         }
         let destination = self.local(frame, dst)?;
+        match name {
+            ir::IntrinsicOp::VecPop | ir::IntrinsicOp::RefCellTryBorrow | ir::IntrinsicOp::RefCellTryBorrowMut =>
+                self.require_representation(frame.function, destination.ty)?,
+            ir::IntrinsicOp::Replace | ir::IntrinsicOp::Clone | ir::IntrinsicOp::BoxNew
+            | ir::IntrinsicOp::VecNew | ir::IntrinsicOp::VecLen | ir::IntrinsicOp::VecPush
+            | ir::IntrinsicOp::CellNew | ir::IntrinsicOp::CellIntoInner | ir::IntrinsicOp::CellGet
+            | ir::IntrinsicOp::CellReplace => {}
+            _ => self.require_initializer(frame.function, destination.ty)?,
+        }
         let mut values = Vec::new();
         for arg in args {
             values.push(self.take_local(frame, *arg)?);
@@ -2330,6 +2472,7 @@ impl<H: Host> Interpreter<'_, H> {
                 if mutable || name.is_empty() {
                     return Err(self.invalid("image data requires a named shared reference"));
                 }
+                self.require_initializer(frame.function, inner)?;
                 let cell = self.image_object(inner, name, bytes)?;
                 let reference = self.borrow(&image_data::image_access(cell, inner), inner, false)?;
                 self.put_local(&frame, dst, reference)?;
@@ -2562,6 +2705,17 @@ impl<H: Host> Interpreter<'_, H> {
                     return Err(self.invalid("dynamic invocation target is not a reference"));
                 };
                 self.reference_access(&reference)?;
+                if self.origins.is_some() {
+                    let TypeKind::Dyn { slots, .. } = self.kind(reference.referent)? else {
+                        return Err(self.invalid("dynamic call receiver lacks slots"));
+                    };
+                    let formal = slots.get(slot).ok_or_else(|| self.invalid("missing dynamic slot"))?;
+                    if let Some(source) = &formal.return_source {
+                        let mut params = vec![self.local(&frame, callee)?.ty];
+                        params.extend_from_slice(&formal.params);
+                        self.seal_return_origin(frame.function, formal.result, &params, source)?;
+                    }
+                }
                 let function = self.dyn_target(&reference, slot)?;
                 let declaration = &self.program.functions[function];
                 if declaration.result != self.local(&frame, dst)?.ty || declaration.params != args.len() + 1usize {
@@ -2664,6 +2818,7 @@ impl<H: Host> Interpreter<'_, H> {
                     Op::Variant { variant, .. } => Some(variant),
                     _ => None,
                 };
+                self.require_representation(frame.function, ty)?;
                 let expected = self.constructor_types(ty, variant)?;
                 let fields = self.fields(&frame, fields, &expected)?;
                 self.put_local(&frame, dst, Value::Aggregate { variant, fields })?;
@@ -2691,6 +2846,7 @@ impl<H: Host> Interpreter<'_, H> {
                     place.projections.push(Projection::Deref);
                 }
                 let access = self.resolve(&frame, &place)?;
+                self.require_representation(frame.function, access.ty)?;
                 self.access(&access, false, true)?;
                 let variant = match self.value(access.cell)? {
                     Value::Aggregate {
@@ -2769,7 +2925,26 @@ pub fn run<H: Host>(
     args: &[u64],
     host: &mut H,
 ) -> Result<RunResult, RunError> {
-    run_inner(program, entry, args, host, None, None)
+    run_inner(program, entry, args, host, None, None, None)
+}
+
+/// Execute a selected multi-unit image. The caller supplies the membership of
+/// the selected definitions and the sealed declaration owners after remapping
+/// to this image's IDs. This interpreter independently guards each access.
+pub fn run_with_unit_origins<H: Host>(
+    program: &Program, entry: usize, args: &[u64], host: &mut H,
+    function_units: &[usize], type_units: &[Option<usize>],
+) -> Result<RunResult, RunError> {
+    let origins = UnitOrigins { functions: function_units.to_vec(), types: type_units.to_vec() };
+    run_inner(program, entry, args, host, None, None, Some(origins))
+}
+
+pub fn run_with_origins_and_grants<H: Host>(
+    program: &Program, entry: usize, functions: &[usize], types: &[Option<usize>],
+    grants: &[ir::EntryGrant], host: &mut H,
+) -> Result<RunResult, RunError> {
+    let origins = UnitOrigins { functions: functions.to_vec(), types: types.to_vec() };
+    run_inner(program, entry, &[0u64; 0], host, None, Some(grants), Some(origins))
 }
 
 /// Run with explicit host-provisioned capabilities. The model validates the
@@ -2781,7 +2956,7 @@ pub fn run_granted<H: Host>(
     host: &mut H,
 ) -> Result<RunResult, RunError> {
     let arguments: Vec<u64> = Vec::new();
-    run_inner(program, entry, &arguments, host, None, Some(grants))
+    run_inner(program, entry, &arguments, host, None, Some(grants), None)
 }
 
 /// Exercise the sealed source runtime against independent disjoint mappings.
@@ -2794,7 +2969,7 @@ pub fn run_runtime<H: Host>(
     memory: &mut crate::runtime_memory::Memory,
     host: &mut H,
 ) -> Result<RunResult, RunError> {
-    run_inner(program, entry, args, host, Some(RuntimeState { memory }), None)
+    run_inner(program, entry, args, host, Some(RuntimeState { memory }), None, None)
 }
 fn run_inner<'a, H: Host>(
     program: &'a Program,
@@ -2803,6 +2978,7 @@ fn run_inner<'a, H: Host>(
     host: &'a mut H,
     runtime: Option<RuntimeState<'a>>,
     grants: Option<&[ir::EntryGrant]>,
+    origins: Option<UnitOrigins>,
 ) -> Result<RunResult, RunError> {
     let site = Site {
         function: entry,
@@ -2817,6 +2993,7 @@ fn run_inner<'a, H: Host>(
         flow.push(None);
     }
     let mut interpreter = Interpreter {
+        origins,
         program,
         host,
         runtime,
@@ -2837,6 +3014,7 @@ fn run_inner<'a, H: Host>(
         site,
         result: None,
     };
+    interpreter.validate_unit_origins()?;
     interpreter.validate_specifications()?;
     interpreter.validate_dyn_objects()?;
     let function = program
@@ -3115,6 +3293,7 @@ pub(crate) fn assert_reference_reuse() {
     };
     let mut host: Vec<u8> = Vec::new();
     let mut interpreter = Interpreter {
+        origins: None,
         program: &program,
         host: &mut host,
         runtime: None,

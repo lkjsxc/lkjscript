@@ -284,7 +284,7 @@ fn length_malformed_controls() {
             }
             5 => {
                 program.types.push(ir::Type { name: "Pair".to_string(),
-                    kind: ir::TypeKind::Struct { fields: vec![
+                    kind: ir::TypeKind::Struct { sealed: false, must_consume: false, fields: vec![
                         ir::Field { name: "a".to_string(), ty: ir::U64 },
                         ir::Field { name: "b".to_string(), ty: ir::U64 }], copy: true } });
                 program.functions[0].locals[0].ty = 10;
@@ -400,7 +400,7 @@ fn owned_length_original(text: bool) -> ir::Program {
     let owned = if text {
         let name = types.len();
         types.push(ir::Type { name: "$std::string::String".to_string(),
-            kind: ir::TypeKind::Struct { copy: false,
+            kind: ir::TypeKind::Struct { sealed: false, must_consume: false, copy: false,
                 fields: vec![ir::Field { name: "bytes".to_string(), ty: vector }] } });
         name
     } else { vector };
@@ -548,7 +548,7 @@ fn dyn_control() -> ir::Program {
     let mut program = original();
     let payload = program.types.len();
     program.types.push(ir::Type { name: "Payload".to_string(),
-        kind: ir::TypeKind::Struct { fields: Vec::new(), copy: true } });
+        kind: ir::TypeKind::Struct { sealed: false, must_consume: false, fields: Vec::new(), copy: true } });
     let receiver = program.types.len();
     program.types.push(ir::Type { name: "PayloadRef".to_string(),
         kind: ir::TypeKind::Ref { inner: payload, mutable: false } });

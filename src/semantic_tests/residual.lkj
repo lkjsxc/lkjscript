@@ -7,7 +7,7 @@ fn local(ty: usize, mutable: bool) -> Local {
 fn fixture(twin: usize) -> Program {
     let mut types = ir::primitives();
     types.push(Type { name: "UnaryOp".to_string(), kind: TypeKind::Enum {
-        variants: vec![Variant { name: "Neg".to_string(), fields: Vec::new() },
+        sealed: false, variants: vec![Variant { name: "Neg".to_string(), fields: Vec::new() },
             Variant { name: "Not".to_string(), fields: Vec::new() }], copy: true,
     }});
     types.push(Type { name: "str".to_string(), kind: TypeKind::Str });

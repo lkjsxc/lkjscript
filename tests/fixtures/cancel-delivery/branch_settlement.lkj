@@ -1,0 +1,18 @@
+#[must_consume]
+struct Pending { request: Box<i64> }
+
+fn complete(p: Pending) -> i64 { let request = p.request; *request }
+fn compensate(p: Pending) -> i64 { let request = p.request; -*request }
+
+fn choose(pending: Pending, cancel: bool) -> i64 {
+    if cancel {
+        compensate(pending)
+    } else {
+        complete(pending)
+    }
+}
+
+fn main() -> i64 {
+    choose(Pending { request: Box::new(10i64) }, true) +
+        choose(Pending { request: Box::new(41i64) }, false)
+}

@@ -60,4 +60,4 @@ from its owning topic.
 
 Bind witnesses to emitted IR, callees and native bytes. Resolve return origins before mapping
 aliased actuals. Bind live operands on all incoming edges. State file, lifetime, entry and ISA
-assumptions. Separate client and ABI reuse. Owners prove invariants at publication.
+assumptions. Separate client and ABI reuse. Owners prove exit invariants and trap state.

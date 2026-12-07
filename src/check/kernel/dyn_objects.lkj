@@ -32,7 +32,7 @@ pub(super) fn signature(slot: &DynSlot, receiver: usize) -> Function {
         return_source: slot.return_source.clone(), locals, body: Vec::new(), test: false }
 }
 
-fn contract(types: &[Type], function: &Function, erase_self: bool) -> Option<Vec<ReturnLeaf>> {
+pub(super) fn contract(types: &[Type], function: &Function, erase_self: bool) -> Option<Vec<ReturnLeaf>> {
     let paths = reference_paths(types, function.result);
     let mut leaves = match &function.return_source {
         None => { if !paths.is_empty() { return None; } Vec::new() }
@@ -206,13 +206,17 @@ pub(super) fn binding(program: &Program, function: &Function, dst: usize, witnes
     Ok(())
 }
 
-pub(super) fn call_signature(program: &Program, function: &Function, callee: usize, slot: usize, line: usize) -> Result<Function, Diagnostic> {
+pub(super) fn declared_call_signature(program: &Program, function: &Function, callee: usize, slot: usize, line: usize) -> Result<Function, Diagnostic> {
     let receiver = function.locals.get(callee).ok_or_else(|| error(line, "E_IR", "unknown local"))?.ty;
     let TypeKind::Ref { inner, mutable } = program.types[receiver].kind else { return Err(error(line, "E_DYN", "dynamic call requires a borrowed descriptor")); };
     let TypeKind::Dyn { slots, .. } = &program.types[inner].kind else { return Err(error(line, "E_DYN", "dynamic call receiver is not a descriptor")); };
     let slot = slots.get(slot).ok_or_else(|| error(line, "E_DYN", "dynamic call slot is not declared"))?;
     if mutable != slot.mutable { return Err(error(line, "E_DYN", "dynamic call receiver mode differs from slot")); }
-    let mut formal = signature(slot, receiver);
+    Ok(signature(slot, receiver))
+}
+
+pub(super) fn call_signature(program: &Program, function: &Function, callee: usize, slot: usize, line: usize) -> Result<Function, Diagnostic> {
+    let mut formal = declared_call_signature(program, function, callee, slot, line)?;
     let leaves = contract(&program.types, &formal, false).ok_or_else(|| error(line, "E_DYN", "dynamic slot has no complete returned-loan contract"))?;
     if !leaves.is_empty() { formal.return_source = Some(ReturnSource::Leaves(leaves)); }
     Ok(formal)

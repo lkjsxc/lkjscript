@@ -393,7 +393,7 @@ impl Compiler<'_> {
                         let ty = values[*argument]; copy = copy && super::is_copy(&self.types, ty);
                         fields.push(ir::Field { name: format!("{index}"), ty });
                     }
-                    if fields.is_empty() { ir::UNIT } else { self.intern(String::new(), ir::TypeKind::Struct { fields, copy }) }
+                    if fields.is_empty() { ir::UNIT } else { self.intern(String::new(), ir::TypeKind::Struct { sealed: false, must_consume: false, fields, copy }) }
                 }
                 Argument::Projection(receiver, owner, arguments, member) => {
                     let arguments: Vec<usize> = arguments.iter().map(|argument| values[*argument]).collect();

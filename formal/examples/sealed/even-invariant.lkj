@@ -1,4 +1,4 @@
-pub struct Even { half: i64, spare: i64 }
+#[sealed] pub struct Even { half: i64, spare: i64 }
 
 pub fn make(half: i64) -> Even {
     Even { half, spare: half + half }

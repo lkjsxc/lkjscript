@@ -88,6 +88,24 @@ declaration is never fabricated into a whole-program proof. The independent
 unit checker verifies every local body and every imported contract before it
 can construct `CheckedUnit`.
 
+Each sealed struct or enum in the interface carries its defining unit and
+original declaration slot. Sorting exports or reexporting the type through
+another unit preserves this pair. Two units may declare the same name and
+layout. An import that maps their two seals to the same local slot is
+refused. The manifest selects distinct principals and the authenticated
+interface identifies the body and layouts that may be linked.
+
+A consumer of `#[sealed]` data can call owner exports or transport intact
+values. Each access to the representation requires the defining principal.
+An owner-private nongeneric helper can remain available to owner bodies
+without becoming an import that a client can call or bind. A consumer
+instantiating an owner template has that consumer's principal. For the
+current calling convention, a layout change can affect the client's stack
+frame and code even if the client only forwards the value. Checked
+interfaces and emitted objects continue to depend on that layout.
+See [raw unit semantics](ir.md#sealed-nominal-declarations) and the
+[formal rule and reuse measurements](../formal/sealed-owners.md).
+
 The stored interface contains exact normalized types, native layouts, Copy
 and ownership structure, destructor bindings, function parameter/result
 types, mutability, returned-view origin contracts and exported authority.

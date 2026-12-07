@@ -286,7 +286,7 @@ impl Compiler<'_> {
             copy = fields.iter().all(|field| is_copy(&self.types, field.ty));
             kind = proved_kind;
         }
-        let layout = ir::TypeKind::Struct { fields, copy };
+        let layout = ir::TypeKind::Struct { sealed: false, must_consume: false, fields, copy };
         let ty = match previous {
             // A restored key binds the exact source site and concrete inputs.
             // Reconstruct the capture entry from fresh inference and evidence.
@@ -1429,7 +1429,7 @@ impl Builder<'_, '_> {
                 break;
             }
         }
-        self.compiler.types[ty].kind = ir::TypeKind::Struct { fields, copy };
+        self.compiler.types[ty].kind = ir::TypeKind::Struct { sealed: false, must_consume: false, fields, copy };
         function.locals[0].ty = match kind {
             Kind::Shared => self.compiler.reference(ty, false),
             Kind::Mutable => self.compiler.reference(ty, true),

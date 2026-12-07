@@ -12,10 +12,14 @@ pub enum TypeKind {
     F32,
     F64,
     Struct {
+        sealed: bool,
         fields: Vec<Field>,
         copy: bool,
+        /// Standalone affine obligation; only extracting its sole owned field discharges it.
+        must_consume: bool,
     },
     Enum {
+        sealed: bool,
         variants: Vec<Variant>,
         copy: bool,
     },
@@ -166,6 +170,12 @@ pub struct Variant {
 pub struct Type {
     pub name: String,
     pub kind: TypeKind,
+}
+impl Type {
+    pub fn sealed(&self) -> bool {
+        matches!(self.kind, TypeKind::Struct { sealed: true, .. }
+            | TypeKind::Struct { must_consume: true, .. } | TypeKind::Enum { sealed: true, .. })
+    }
 }
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Projection {

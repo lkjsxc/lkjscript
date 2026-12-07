@@ -38,13 +38,12 @@ private theorem code_sound (fs : List Function) (invoke : Nat → List Word → 
       cases ht : step id Bin.eval s inst with
       | none => simp [runCode, runCodeWith, total, ht] at ok
       | some t => exact .scalar ht (ih t (by simpa [runCode, runCodeWith, total, ht] using ok))
-    | checked d op a b =>
-      cases ht : takeArgs s [a,b] with
+    | checked site d op a b =>
+      cases ht : takeChecked id s a b with
       | none => simp [runCode, runCodeWith, total, ht] at ok
       | some p =>
-        obtain ⟨xs, rest⟩ := p
+        obtain ⟨⟨x,y⟩, rest⟩ := p
         simp [runCode, runCodeWith, total, ht] at ok
-        split at ok <;> contradiction
     | call d g args =>
       cases ha : takeArgs s args with
       | none => simp [runCode, runCodeWith, total, ha] at ok
@@ -146,17 +145,27 @@ theorem certified_return (lines : List String) (idx : Nat) (xs : List Expr) (exp
     exact derives_return _ _ _ _ _ (hv ρ)
 
 /-- On an admitted checked certificate, the strict execution returns exactly
-    the expression result, including the overflow outcome. Structural refusal
+    the expression result, including the located trap outcome. Structural refusal
     is impossible; a failed checked operation stops before destination write. -/
-theorem certified_checked_result (lines : List String) (idx : Nat) (xs : List Expr)
+theorem certified_located_result (lines : List String) (idx : Nat) (xs : List Expr)
     (expected : CheckedExpr) (cert : certifiesChecked lines idx xs expected = true) :
     ∃ fs, parseProgram lines = some fs ∧ ∀ ρ : Nat → Word,
       runStrict fs fs.length idx (xs.map (Expr.eval ρ)) =
-        some (expected.eval (fun i => some (ρ i))) := by
-  obtain ⟨fs, hp, eval⟩ := file_checked_result _ _ _ _ cert
+        some (expected.eval (fun i => .ok (ρ i))) := by
+  obtain ⟨fs, hp, eval⟩ := file_located_result _ _ _ _ cert
   refine ⟨fs, hp, fun ρ => strict_result_agreement _ _ _ _ _ ?_⟩
   simpa [List.map_map, Function.comp_def] using eval ρ
 
+/-- Erasing only the trap label recovers the previous checked result contract. -/
+theorem certified_checked_result (lines : List String) (idx : Nat) (xs : List Expr)
+    (expected : CheckedExpr) (cert : certifiesChecked lines idx xs expected = true) :
+    ∃ fs, parseProgram lines = some fs ∧ ∀ ρ : Nat → Word,
+      (runStrict fs fs.length idx (xs.map (Expr.eval ρ))).map Except.toOption =
+        some ((expected.eval (fun i => .ok (ρ i))).toOption) := by
+  obtain ⟨fs, hp, result⟩ := certified_located_result lines idx xs expected cert
+  exact ⟨fs, hp, fun ρ => by rw [result ρ]; rfl⟩
+
+#print axioms certified_located_result
 #print axioms certified_checked_result
 #print axioms certified_return
 end Lkj.Calls

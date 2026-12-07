@@ -101,6 +101,7 @@ impl Compiler<'_> {
             // can observe it; the ordinary checker still sees every live loan.
             let copy = super::is_copy(&self.types, value);
             self.types[value].kind = ir::TypeKind::Struct {
+                sealed: false, must_consume: false,
                 fields: vec![ir::Field { name: "$opaque".to_string(), ty: hidden }], copy,
             };
         }

@@ -1,6 +1,6 @@
 //! Canonical interface framing. Only a domain-checked authenticated snapshot
 //! reaches decode; decoding ordinary IR bytes cannot mint unit authority.
-use super::{Binding, Dependency, Interface, Layout, TARGET_ABI};
+use super::{Binding, Dependency, Interface, Layout, Seal, TARGET_ABI};
 use crate::{ir_binary, sha256};
 
 fn word(out: &mut Vec<u8>, value: usize) {
@@ -28,11 +28,14 @@ pub(super) fn store_key(name: &str, input: &str, values: &[Dependency]) -> Strin
     sha256::hex_digest(&out)
 }
 pub(super) fn encode(interface: &Interface, semantic: bool) -> Vec<u8> {
-    let mut out = b"LKJUNIT1"[..].to_vec();
+    let mut out = b"LKJUNIT2"[..].to_vec();
     text(&mut out, TARGET_ABI); text(&mut out, &interface.name);
     if semantic { text(&mut out, ""); text(&mut out, ""); }
     else { text(&mut out, &interface.input); text(&mut out, &interface.body); }
     bytes(&mut out, &ir_binary::write(&interface.program));
+    for seal in &interface.seals {
+        if let Some(owner) = seal { text(&mut out, &owner.unit); word(&mut out, owner.slot); }
+    }
     word(&mut out, interface.defined.len());
     for index in 0usize..interface.defined.len() {
         word(&mut out, interface.defined[index] as usize);
@@ -106,7 +109,7 @@ fn digest(text: &str) -> bool {
 pub(super) fn decode(
     data: &[u8], expected_name: &str, expected_input: &str, expected_dependencies: &[Dependency],
 ) -> Option<Interface> {
-    if data.len() < 8usize || &data[..8usize] != b"LKJUNIT1" { return None; }
+    if data.len() < 8usize || &data[..8usize] != b"LKJUNIT2" { return None; }
     let mut reader = Reader { data, at: 8usize };
     if reader.text()? != TARGET_ABI { return None; }
     let name = reader.text()?;
@@ -122,6 +125,16 @@ pub(super) fn decode(
     if super::super::check_structure(&program).is_err() { return None; }
     for function in &program.functions {
         if function.locals.len() != function.params || !function.body.is_empty() { return None; }
+    }
+    let mut seals = Vec::new();
+    let mut identities: std::collections::BTreeSet<(String, usize)> = std::collections::BTreeSet::new();
+    for ty in &program.types {
+        if ty.sealed() {
+            let seal = Seal { unit: reader.text()?, slot: reader.word()? };
+            if seal.unit != name && !expected_dependencies.iter().any(|dependency| dependency.name == seal.unit) { return None; }
+            if !identities.insert((seal.unit.clone(), seal.slot)) { return None; }
+            seals.push(Some(seal));
+        } else { seals.push(None); }
     }
     if reader.word()? != program.functions.len() { return None; }
     let mut defined = Vec::new();
@@ -194,7 +207,7 @@ pub(super) fn decode(
     }
     if reader.at != data.len() { return None; }
     let mut result = Interface { name, input, body, identity: String::new(), program,
-        defined, origins, dependencies, layouts, effects };
+        defined, seals, origins, dependencies, layouts, effects };
     // Reject alternate framings and trailing bytes before hashing semantic spans.
     if encode(&result, false).as_slice() != data { return None; }
     // The canonical semantic encoding replaces the two provenance texts and

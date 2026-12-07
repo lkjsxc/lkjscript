@@ -214,7 +214,7 @@ fn main() -> io::Result<()> {
     }
     for (file, module) in [("lib.rs", "language"), ("embedded.rs", "embedded"),
         ("semantic_store.rs", "semantic_store"), ("semantic_query.rs", "semantic_query"), ("units.rs", "units"),
-        ("residual.rs", "residual")] {
+        ("residual.rs", "residual"), ("unit_interpreter.rs", "unit_interpreter")] {
         let path = source.join("src").join(file);
         fs::write(
             output.join(format!("{module}-module.rs")),

@@ -47,7 +47,7 @@ private def view (block : List String) (name : String) : Option Nat := do
 
 def parse (rows : List String) : Option File := do
   let table ← Bundle.parse rows
-  guard (table.types[20]? == some "type \"Snapshot\" struct move \"word\" 3" &&
+  guard (table.types[20]? == some "type \"Snapshot\" struct sealed move \"word\" 3" &&
     table.types[21]? == some "type \"&t20\" ref shared 20")
   let [l,r,d,o,lv,rv,mv,probe] := table.bodies | none
   guard (l.head? == some "fn \"left\" 1 3" && r.head? == some "fn \"right\" 1 3" &&

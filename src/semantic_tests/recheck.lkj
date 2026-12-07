@@ -205,6 +205,7 @@ fn shared_types_destructors_and_return_contracts_invalidate_bodies() {
     let owner = copying.types.len();
     copying.types.push(ir::Type {
         name: "CopyOwner".to_string(), kind: ir::TypeKind::Struct {
+            sealed: false, must_consume: false,
             fields: vec![ir::Field { name: "value".to_string(), ty: ir::I64 }], copy: true,
         },
     });
@@ -220,7 +221,7 @@ fn shared_types_destructors_and_return_contracts_invalidate_bodies() {
     let mut dropping = ir::Program { sources: Vec::new(), types: ir::primitives(), functions: Vec::new(), dyn_witnesses: Vec::new(), destructors: Vec::new() };
     let owner = dropping.types.len();
     dropping.types.push(ir::Type {
-        name: "Owner".to_string(), kind: ir::TypeKind::Struct { fields: Vec::new(), copy: false },
+        name: "Owner".to_string(), kind: ir::TypeKind::Struct { sealed: false, must_consume: false, fields: Vec::new(), copy: false },
     });
     let reference = dropping.types.len();
     dropping.types.push(ir::Type {
