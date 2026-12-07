@@ -60,6 +60,22 @@ directory. It runs the ordinary checker, interpreter and native engine. Lean
 quotes the canonical IR independently of the production proof query. The older
 `formal/check.sh` can run on the formal2 producer without this stack.
 
+The transfer audit is part of the same gate. It compiles a small oracle from
+the checkout's actual `src/ir_text.lkj` reader and
+`src/check/kernel/spec_flow.lkj` fact transfer (no compiler rebuild). On admitted
+producer IR, sentinel bounds reveal each directly invalidated slot. Lean
+checks that every decoded copy/move has the documented operand direction
+and every decoded effect covers these slots, including the guard, selected
+read and backedge. A separate source fixture supplies the whole-local
+move; the base, shorter descriptor and non-strict branch supply the other
+shapes. Symbolic equality also checks all nine standalone transfer patterns
+and the refusal arm for arbitrary rows. The gate compiles four decoder mutations
+and requires the independent row comparison to reject each one. Shared
+borrows conservatively forget the base slot, although they do not write
+it at runtime. This is a regression cross-check of the covered grammar,
+not a full simulation of the production checker or an authority to remove
+a runtime check.
+
 `PointFacts.Holds` quantifies over every finite execution prefix ending
 immediately before a selected instruction. At a join, each reachable incoming
 edge must establish the claim. A backedge counts on every visit. In the

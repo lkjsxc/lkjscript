@@ -120,5 +120,6 @@ EOF
         "$(wc -c < "$proof")" "$(wc -c < "$LEAN_PATH/$label.olean")" >> "$out/sizes.tsv"
 done
 measure controls edits bash formal/check-point-edits.sh "$out/ir" "$LEAN_PATH"
+measure controls transfer bash formal/check-transfer.sh "$out/ir" "$LEAN_PATH"
 printf 'ok program-point certificates, concrete controls and production comparisons\n'
 cat "$out/cost.tsv" "$out/sizes.tsv"

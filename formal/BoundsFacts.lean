@@ -13,7 +13,7 @@ inductive Transfer where
   | copy (dst src : Nat)
   | move (dst src : Nat)
   | forget (writes : List Nat)
-  deriving Repr
+  deriving Repr, DecidableEq
 
 /-- An independent forward transition. Arbitrary payloads overapproximate
 produced/consumed words. Only unprojected whole-slot copies preserve a value. -/
@@ -183,16 +183,18 @@ private def commensurateSlice (t : Table) (ty : Nat) : Option Unit := do
   let ["ref", "shared", inner] ← typeWords (← t.types[ty]?) | none
   let ["slice", "shared", "3"] ← typeWords (← t.types[← natToken inner]?) | none
 
-private def transfer : List String → Option Transfer
+def transfer : List String → Option Transfer
   | ["read", d, "copy", a] => return .copy (← natToken d) (← natToken a)
   | ["read", d, "move", a] => return .move (← natToken d) (← natToken a)
   | ["assign", a, d] => return .move (← natToken d) (← natToken a)
   | ["int", d, _] | ["unit", d] | ["drop", d] => return .forget [← natToken d]
   | ["binary", d, "\"+\"", a, b] =>
       return .forget [← natToken d, ← natToken a, ← natToken b]
-  | ["borrow", d, "shared", _, "deref"] => return .forget [← natToken d]
-  | ["view-range", d, "shared", "exclusive", a, b, _, "deref"] =>
-      return .forget [← natToken d, ← natToken a, ← natToken b]
+  -- The checker-private fact transfer invalidates the base as well.
+  -- Shared borrows do not write that slot at runtime; forgetting it is conservative.
+  | ["borrow", d, "shared", a, "deref"] => return .forget [← natToken d, ← natToken a]
+  | ["view-range", d, "shared", "exclusive", a, b, s, "deref"] =>
+      return .forget [← natToken d, ← natToken a, ← natToken b, ← natToken s]
   | _ => none
 
 private def isCmp : List String → Bool
@@ -253,13 +255,18 @@ private def readOperands (tys : List Nat) (row : List String) : Option (Nat × N
   guard (tys[d]? == some 3 && tys[s]? == tys[0]? && tys[i]? == some 4)
   return (d, s, i)
 
+def exitTransfer (tys : List Nat) (row : List String) : Option Transfer := do
+  let ["return", result] := row | none
+  let r ← natToken result
+  guard (tys[r]? == some 3)
+  return .forget [r]
+
 private def backedge (tys : List Nat) (ops : Rows) : Option (List Transfer) := do
   let (after, rest) := ops.span (· != ["continue"])
   let cont :: close :: exitRows := rest | none
   guard (cont == ["continue"] && close == ["end"])
   let ret :: epilogue := exitRows.reverse | none
-  let ["return", result] := ret | none
-  guard (tys[← natToken result]? == some 3)
+  let _ ← exitTransfer tys ret
   let _ ← epilogue.mapM transfer
   after.mapM transfer
 
