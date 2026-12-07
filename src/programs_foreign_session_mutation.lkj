@@ -29,7 +29,7 @@ fn start() -> Program {
     let sink_ref=add(&mut types,TypeKind::Ref{inner:sink,mutable:true});
     let bytes=add(&mut types,TypeKind::Slice{inner:U8,mutable:false});
     let input=add(&mut types,TypeKind::Ref{inner:bytes,mutable:false});
-    let outcome=add(&mut types,TypeKind::Enum{copy:false,variants:vec![
+    let outcome=add(&mut types,TypeKind::Enum{sealed:false,copy:false,variants:vec![
         Variant{name:"Ok".to_string(),fields:vec![Field{name:"0".to_string(),ty:session}]},
         Variant{name:"Err".to_string(),fields:vec![Field{name:"0".to_string(),ty:I64}]}]});
     make(types,vec![local(command_ref),local(root_ref),local(sink_ref),local(input),local(U64),local(outcome)],5usize,outcome,
