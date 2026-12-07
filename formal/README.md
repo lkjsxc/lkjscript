@@ -143,6 +143,21 @@ the three actual positive executions and two allocation refusals. Run
 interpreter/native correspondence to this concrete semantics, ABI, host
 allocation and general calls remain outside the proof. No guard omission.
 
+## Native bytes for closed scalar entries
+
+The [native byte validator](lower-refine/README.md) adds an independent x86-64
+register/flag semantics and checks the complete actual emitted region of closed,
+unprofiled scalar terminal entries. The accepted caller/frame contract is
+explicit. Checked signed/unsigned arithmetic and traps, branches, back/leave
+jumps and returns have terminal observable refinement into a concrete IR Reach
+for every incoming register assignment and every finite machine prefix.
+The three existing point/vector/loan-refresh proofs retain their previous
+boundaries. Run `bash formal/lower-refine/check.sh` with pinned Lean.
+
+Formal-foundations lesson: a native certificate must preserve the frame and
+runtime registers required by its own entry/exit contract. The validator refuses
+an emitted RBP-clobber mutant even when RAX would still contain the expected word.
+
 ## Sealed owners at unit boundaries
 
 `sh formal/check-sealed.sh` uses the pinned Lean and `LKJSCRIPT_COMPILER` (default
