@@ -243,6 +243,10 @@ admission and execution, and retain refusal controls for diagnostic changes.
  through reexport, bind exact move/cleanup rows, and retain client principals
  for callbacks and destructors. Erase certified bodies only from semantic
  receipts, never native keys (unit checker owner; [package rule](../formal/package-rule.md)).
+- Keep cancellation disposition separate from the joint protocol law. Observe the caller
+  result and every recipient-owned handle at the same terminal cut; destruction totals
+  alone miss an omitted rollback (effects/checker integration owner; measured in the
+  [D5 corpus](../experiments/effects-d5/README.md)).
 
 - Prove specification fragment membership independently of source lowering and
  host-authority ceilings. Preserve observable contract guards through optimization,

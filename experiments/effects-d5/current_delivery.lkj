@@ -1,0 +1,25 @@
+use crate::delivery::{begin, resume, cancel, cancel_without_rollback, Recipient};
+use crate::resource::Resource;
+pub fn run(mut world: World, cancelled: bool, compensate: bool) {
+    let request = 701i64;
+    let mut out = world.stdout();
+    let mut left = Recipient::new(1i64);
+    let mut right = Recipient::new(2i64);
+    let a = Resource::new(request, 1i64, 11i64, world.stdout());
+    let b = Resource::new(request, 2i64, 22i64, world.stdout());
+    let pending = begin(a, b, &mut left);
+    out.write(b"cut 701\n");
+    let result = if cancelled {
+        if compensate { cancel(pending, &mut left) }
+        else { cancel_without_rollback(pending) }
+    } else { resume(pending, &mut right) };
+    assert_eq!(result, request);
+    let name = if cancelled { "cancelled" } else { "joined" };
+    let line = format!("terminal {} {}\n", request, name);
+    out.write(line.as_bytes());
+    left.observe(request, &mut out);
+    right.observe(request, &mut out);
+    left.consume(request);
+    right.consume(request);
+    out.write(b"end 701\n");
+}
