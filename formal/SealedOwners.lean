@@ -107,7 +107,7 @@ structure Linked (req actual : Edge) (p : Package S) (laws : Surface → Meaning
 /-- A failed client retains the public words it emitted before the failure. -/
 abbrev Observation := List Word × Option Word
 
-private def nextValue (x : Option α) (k : α → Observation) : Observation :=
+def nextValue (x : Option α) (k : α → Observation) : Observation :=
   match x with | some v => k v | none => ([], none)
 
 /-- With auditing enabled a law use actually calls both readers. Normal
