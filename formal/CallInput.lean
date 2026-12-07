@@ -1,0 +1,50 @@
+import Bundle
+import Calls
+
+namespace Lkj.Calls
+open Input
+
+private def stmt (n : Nat) (line : String) : Option (Stmt n) := do
+  match ← Bundle.opWords line with
+  | "call" :: dst :: callee :: args =>
+    guard (args.length ≤ 2)
+    return .call (← slot n dst) (← decimal callee.toList) (← args.mapM (slot n))
+  | _ => return .scalar (← instruction n line)
+
+private def function (block : List String) : Option Function := do
+  let header :: body := block | none
+  let ["fn", name, params, "3"] := words header | none
+  let arity ← decimal params.toList
+  let (locals, rows) := body.span (fun s => (Bundle.localType s).isSome)
+  guard (arity ≤ 2 && arity ≤ locals.length && locals.all (fun l => Bundle.localType l == some 3))
+  let ret :: earlier := rows.reverse | none
+  let ["return", r] ← Bundle.opWords ret | none
+  return ⟨name, arity, locals.length, ← earlier.reverse.mapM (stmt locals.length), ← slot locals.length r⟩
+
+def parseFunctions (lines : List String) : Option (List Function) := do
+  (← Bundle.parse lines).bodies.mapM function
+
+def parseProgram (lines : List String) : Option (List Function) := do
+  let fs ← parseFunctions lines
+  if closedGraph fs then some fs else none
+
+/-- Check the asserted symbolic result on the whole parsed file and selected
+    function. Failing to parse or execute never validates a contract. -/
+def certifies (lines : List String) (idx : Nat) (args : List Expr) (wanted : Expr) : Bool :=
+  match parseProgram lines with
+  | none => false
+  | some fs => run Expr.lit Expr.bin fs fs.length idx args == some wanted
+
+theorem file_result (lines : List String) (idx : Nat) (xs : List Expr) (expected : Expr)
+    (ok : certifies lines idx xs expected = true) :
+    ∃ fs, parseProgram lines = some fs ∧ ∀ ρ : Nat → Word,
+      run id Bin.eval fs fs.length idx (xs.map (Expr.eval ρ)) = some (expected.eval ρ) := by
+  unfold certifies at ok
+  cases h : parseProgram lines with
+  | none => simp [h] at ok
+  | some fs =>
+    simp only [h, beq_iff_eq] at ok
+    exact ⟨fs, rfl, fun ρ => by rw [← result_agreement, ok]; rfl⟩
+
+#print axioms file_result
+end Lkj.Calls

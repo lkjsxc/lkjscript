@@ -1,0 +1,18 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+
+compiler=${1:-target/lkjscript}
+output=${2:-release}
+mkdir -p "$output"
+stage=$(mktemp -d)
+trap 'rm -rf "$stage"' EXIT
+cp "$compiler" "$stage/lkjscript"
+chmod 0755 "$stage/lkjscript"
+cp LICENSE NOTICE "$stage/"
+name=lkjscript-x86_64-linux.tar.gz
+tar -C "$stage" -czf "$output/$name" lkjscript LICENSE NOTICE
+for file in LICENSE NOTICE; do
+    tar -xOzf "$output/$name" "$file" | cmp - "$file"
+done
+(cd "$output" && sha256sum "$name" > SHA256SUMS)

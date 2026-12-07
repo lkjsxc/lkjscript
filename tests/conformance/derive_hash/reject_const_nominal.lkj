@@ -1,0 +1,6 @@
+// expect: reject E_UNSUPPORTED
+// witness: {"rustAccept":true}
+#[derive(Hash)] struct Key<const N: usize> { value: [u8; N] }
+pub fn probe() -> i64 { 42 }
+// exact: $SOURCE:3:28: E_UNSUPPORTED const parameters on nominal types, aliases, or trait declarations require an additional source contract
+// diagnostics: 2

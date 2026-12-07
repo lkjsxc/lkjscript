@@ -1,0 +1,3 @@
+#[requires(value < 9223372036854775808usize)]
+fn low_half(value: usize) -> usize { value }
+fn main() -> usize { low_half(18446744073709551615usize) }

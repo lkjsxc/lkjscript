@@ -1,0 +1,8 @@
+const UNITS: &[&str] = &["core=core.lkj", "model=model.lkj", "parser=parser.lkj", "validate=validate.lkj", "planner=planner.lkj", "metrics=metrics.lkj", "report=report.lkj", "app=app.lkj"];
+const DEPENDS: &[&str] = &[
+    "model=core", "parser=core", "parser=model", "validate=core", "validate=model",
+    "planner=core", "planner=model", "planner=validate", "metrics=core", "metrics=model",
+    "metrics=planner", "report=core", "report=model", "report=planner", "report=metrics",
+    "app=core", "app=model", "app=parser", "app=validate", "app=planner", "app=metrics", "app=report"
+];
+const ENTRY: &str = "app::main";

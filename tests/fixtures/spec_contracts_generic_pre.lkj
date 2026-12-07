@@ -1,0 +1,9 @@
+#[requires(count <= input.len())]
+#[ensures(result.len() == count)]
+fn prefix<T>(input: &[T], count: usize) -> &[T] { &input[..count] }
+fn main() -> i64 {
+    let bytes = [1u8, 2u8];
+    let units = [(), (), ()];
+    assert_eq!(prefix::<u8>(&bytes, 1usize).len(), 1usize);
+    prefix::<()>(&units, 4usize).len() as i64
+}

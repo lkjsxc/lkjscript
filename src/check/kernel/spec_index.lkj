@@ -1,0 +1,348 @@
+//! Checker-private immutable slice descriptor and observed-length must facts.
+//! No fact crosses a changed extent, descriptor lifetime or loop reset.
+use crate::ir::{self, BinaryOp, Function, IntrinsicOp, Op, Place, Program, Projection, TypeKind};
+use std::collections::BTreeMap;
+use super::spec_flow::{self, Edge, writer};
+
+fn slice(program: &Program, function: &Function, slot: usize) -> bool {
+    match program.types[function.locals[slot].ty].kind {
+        TypeKind::Ref { inner, mutable: false } =>
+            matches!(program.types[inner].kind, TypeKind::Slice { mutable: false, .. }),
+        _ => false,
+    }
+}
+
+fn deref(place: &Place) -> bool {
+    place.projections.len() == 1usize && place.projections[0] == Projection::Deref
+}
+
+// Only the ordinary single-index slice place is in scope. No evidence
+// about a field, nested index, or arbitrary dereference is transferred.
+fn index_place(op: &Op) -> Option<&Place> {
+    match op {
+        Op::Read { place, moving: false, .. } | Op::Borrow { place, mutable: false, .. }
+            if place.projections.len() == 2usize && place.projections[0] == Projection::Deref
+                && matches!(place.projections[1], Projection::Index(_)) => Some(place),
+        _ => None,
+    }
+}
+
+fn dependency(dependents: &mut BTreeMap<usize, Vec<usize>>, src: usize, dst: usize) {
+    if dependents.contains_key(&src) { dependents.get_mut(&src).unwrap().push(dst); }
+    else { dependents.insert(src, vec![dst]); }
+}
+
+// A descriptor slot can name only its own current extent, never the extent
+// of another slot. Restrict its producers to parameters, fresh shared slice
+// borrows, and whole descriptor transfers / exact shared reborrows. Propagate
+// disqualification through those producer dependencies. Storage address-taking
+// and any second syntactic writer disqualify even immutable locals.
+fn eligible_slots(program: &Program, function: &Function) -> Vec<bool> {
+    let mut eligible = Vec::new();
+    let mut written = Vec::new();
+    let mut dependents = BTreeMap::new();
+    for (slot, local) in function.locals.iter().enumerate() {
+        eligible.push(!local.mutable && (local.ty == ir::U64 || local.ty == ir::BOOL || slice(program, function, slot)));
+        written.push(false);
+    }
+    for instruction in &function.body {
+        match &instruction.op {
+            Op::Int { dst, value } => writer(function, &mut eligible, &mut written, *dst, *value >= 0i64),
+            Op::Read { dst, place, moving } => {
+                let supported = !*moving && place.projections.is_empty();
+                writer(function, &mut eligible, &mut written, *dst, supported);
+                if supported && slice(program, function, *dst) {
+                    dependency(&mut dependents, place.local, *dst);
+                }
+            }
+            Op::Binary { dst, .. } =>
+                writer(function, &mut eligible, &mut written, *dst, function.locals[*dst].ty == ir::BOOL),
+            Op::Assign { place, src } => {
+                let supported = place.projections.is_empty();
+                writer(function, &mut eligible, &mut written, place.local, supported);
+                if supported && slice(program, function, place.local) {
+                    dependency(&mut dependents, *src, place.local);
+                }
+            }
+            Op::Borrow { dst, place, mutable } => {
+                if *mutable || place.projections.is_empty() { eligible[place.local] = false; }
+                let supported = !*mutable && deref(place) && slice(program, function, place.local)
+                    && slice(program, function, *dst);
+                writer(function, &mut eligible, &mut written, *dst, supported);
+                if supported { dependency(&mut dependents, place.local, *dst); }
+            }
+            Op::SliceBorrow { dst, place, mutable } => {
+                if *mutable || place.projections.is_empty() { eligible[place.local] = false; }
+                writer(function, &mut eligible, &mut written, *dst, !*mutable && slice(program, function, *dst));
+            }
+            Op::ViewRange { dst, place, mutable, .. } => {
+                if *mutable || place.projections.is_empty() { eligible[place.local] = false; }
+                writer(function, &mut eligible, &mut written, *dst, false);
+            }
+            Op::Intrinsic { dst, name, .. } =>
+                writer(function, &mut eligible, &mut written, *dst, *name == IntrinsicOp::VecLen),
+            Op::Text { dst, .. } | Op::ImageRef { dst, .. } | Op::Float { dst, .. }
+            | Op::Unit { dst } | Op::Array { dst, .. } | Op::Unary { dst, .. }
+            | Op::Call { dst, .. } | Op::Bind { dst, .. } | Op::Invoke { dst, .. }
+            | Op::DynBind { dst, .. } | Op::DynCall { dst, .. } | Op::Struct { dst, .. }
+            | Op::Variant { dst, .. } | Op::Discriminant { dst, .. } | Op::TagTest { dst, .. } =>
+                writer(function, &mut eligible, &mut written, *dst, false),
+            Op::Drop { .. } | Op::DropIf { .. } | Op::If { .. } | Op::Else | Op::End
+            | Op::Loop | Op::Break | Op::Continue | Op::BreakTo { .. } | Op::ContinueTo { .. }
+            | Op::Return { .. } | Op::Trap { .. } => {}
+        }
+    }
+    let mut bad = Vec::new();
+    for slot in 0..eligible.len() {
+        if !slice(program, function, slot) { continue; }
+        if !eligible[slot] || (slot >= function.params && !written[slot]) {
+            eligible[slot] = false;
+            bad.push(slot);
+        }
+    }
+    while let Some(src) = bad.pop() {
+        if let Some(slots) = dependents.remove(&src) {
+            for dst in slots {
+                if eligible[dst] {
+                    eligible[dst] = false;
+                    bad.push(dst);
+                }
+            }
+        }
+    }
+    eligible
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum LengthValue { Literal(u64), Observed(usize) }
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Guard { descriptor: usize, minimum: u64, when_true: bool }
+
+#[derive(Clone)]
+struct State {
+    // A temporary shared reborrow or copy used by VecLen observes the
+    // exact source descriptor, not an arbitrary reference or pointer.
+    observations: BTreeMap<usize, usize>,
+    values: BTreeMap<usize, LengthValue>,
+    guards: BTreeMap<usize, Guard>,
+    minima: BTreeMap<usize, u64>,
+}
+impl State {
+    fn new() -> State {
+        State { observations: BTreeMap::new(), values: BTreeMap::new(),
+            guards: BTreeMap::new(), minima: BTreeMap::new() }
+    }
+
+    fn kill(&mut self, eligible: &[bool], slot: usize) {
+        if !eligible[slot] { return; }
+        self.observations.retain(|key: &usize, origin: &mut usize| *key != slot && *origin != slot);
+        self.values.retain(|key: &usize, value: &mut LengthValue|
+            *key != slot && *value != LengthValue::Observed(slot));
+        self.guards.retain(|key: &usize, guard: &mut Guard| *key != slot && guard.descriptor != slot);
+        self.minima.remove(&slot);
+    }
+
+    fn consume(&mut self, eligible: &[bool], slots: &[usize]) {
+        for slot in slots { self.kill(eligible, *slot); }
+    }
+
+    fn refine(&mut self, guard: Option<Guard>, edge: bool) {
+        if let Some(guard) = guard {
+            if guard.when_true == edge {
+                let old = self.minima.get(&guard.descriptor).copied().unwrap_or(0u64);
+                self.minima.insert(guard.descriptor, old.max(guard.minimum));
+            }
+        }
+    }
+
+    fn join(&mut self, other: &State) {
+        self.observations.retain(|slot: &usize, origin: &mut usize| other.observations.get(slot) == Some(&*origin));
+        self.values.retain(|slot: &usize, value: &mut LengthValue| other.values.get(slot) == Some(&*value));
+        self.guards.retain(|slot: &usize, guard: &mut Guard| other.guards.get(slot) == Some(&*guard));
+        self.minima.retain(|slot: &usize, minimum: &mut u64| {
+            if let Some(incoming) = other.minima.get(slot) {
+                *minimum = (*minimum).min(*incoming);
+                true
+            } else { false }
+        });
+    }
+}
+
+fn comparison(op: BinaryOp, left: Option<LengthValue>, right: Option<LengthValue>) -> Option<Guard> {
+    match (left, right) {
+        (Some(LengthValue::Observed(descriptor)), Some(LengthValue::Literal(minimum))) => match op {
+            BinaryOp::Ge => Some(Guard { descriptor, minimum, when_true: true }),
+            BinaryOp::Lt => Some(Guard { descriptor, minimum, when_true: false }),
+            _ => None,
+        },
+        (Some(LengthValue::Literal(minimum)), Some(LengthValue::Observed(descriptor))) => match op {
+            BinaryOp::Le => Some(Guard { descriptor, minimum, when_true: true }),
+            BinaryOp::Gt => Some(Guard { descriptor, minimum, when_true: false }),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+fn transfer(state: &mut State, program: &Program, function: &Function, eligible: &[bool], op: &Op) {
+    match op {
+        Op::Int { dst, value } => {
+            state.kill(eligible, *dst);
+            if eligible[*dst] && function.locals[*dst].ty == ir::U64 && *value >= 0i64 {
+                state.values.insert(*dst, LengthValue::Literal(*value as u64));
+            }
+        }
+        Op::Read { dst, place, moving } => {
+            state.kill(eligible, *dst);
+            if *moving { state.kill(eligible, place.local); }
+            else if eligible[*dst] && eligible[place.local] && place.projections.is_empty() {
+                let value = state.values.get(&place.local).copied();
+                let guard = state.guards.get(&place.local).copied();
+                if slice(program, function, *dst) {
+                    state.observations.insert(*dst, place.local);
+                } else if let Some(value) = value {
+                    state.values.insert(*dst, value);
+                } else if let Some(guard) = guard {
+                    state.guards.insert(*dst, guard);
+                }
+            }
+        }
+        Op::Borrow { dst, place, mutable } => {
+            state.kill(eligible, *dst);
+            if *mutable || place.projections.is_empty() { state.kill(eligible, place.local); }
+            else if eligible[*dst] && eligible[place.local] && deref(place)
+                && slice(program, function, *dst) && slice(program, function, place.local) {
+                state.observations.insert(*dst, place.local);
+            }
+        }
+        Op::Intrinsic { dst, name, args } => {
+            let observed = if *name == IntrinsicOp::VecLen && args.len() == 1usize
+                && slice(program, function, args[0]) { state.observations.get(&args[0]).copied() }
+                else { None };
+            state.consume(eligible, args);
+            state.kill(eligible, *dst);
+            if eligible[*dst] && function.locals[*dst].ty == ir::U64 {
+                if let Some(descriptor) = observed {
+                    if descriptor != args[0] && descriptor != *dst {
+                        state.values.insert(*dst, LengthValue::Observed(descriptor));
+                    }
+                }
+            }
+        }
+        Op::Binary { dst, op, left, right } => {
+            let guard = comparison(*op, state.values.get(left).copied(), state.values.get(right).copied());
+            state.kill(eligible, *left);
+            state.kill(eligible, *right);
+            state.kill(eligible, *dst);
+            if eligible[*dst] && function.locals[*dst].ty == ir::BOOL {
+                if let Some(guard) = guard { state.guards.insert(*dst, guard); }
+            }
+        }
+        Op::Assign { place, src } => {
+            let value = state.values.get(src).copied();
+            let guard = state.guards.get(src).copied();
+            state.kill(eligible, *src);
+            state.kill(eligible, place.local);
+            // Scalar temporaries preserve the observed value; a consumed
+            // descriptor is a new identity at its destination, with no bound.
+            if eligible[place.local] && place.projections.is_empty() {
+                if let Some(value) = value { state.values.insert(place.local, value); }
+                if let Some(guard) = guard { state.guards.insert(place.local, guard); }
+            }
+        }
+        Op::Drop { place } | Op::DropIf { place } => state.kill(eligible, place.local),
+        Op::SliceBorrow { dst, place, .. } => {
+            state.kill(eligible, place.local);
+            state.kill(eligible, *dst);
+        }
+        Op::ViewRange { dst, place, start, end, .. } => {
+            state.kill(eligible, place.local);
+            state.kill(eligible, *start);
+            state.kill(eligible, *end);
+            state.kill(eligible, *dst);
+        }
+        Op::Unary { dst, src, .. } | Op::Bind { dst, environment: src, .. }
+        | Op::DynBind { dst, source: src, .. } => {
+            state.kill(eligible, *src);
+            state.kill(eligible, *dst);
+        }
+        Op::Invoke { dst, callee, args } | Op::DynCall { dst, callee, args, .. } => {
+            state.kill(eligible, *callee);
+            state.consume(eligible, args);
+            state.kill(eligible, *dst);
+        }
+        Op::Call { dst, args, .. } | Op::Struct { dst, fields: args } | Op::Variant { dst, fields: args, .. }
+        | Op::Array { dst, elements: args } => {
+            state.consume(eligible, args);
+            state.kill(eligible, *dst);
+        }
+        Op::Text { dst, .. } | Op::ImageRef { dst, .. } | Op::Float { dst, .. }
+        | Op::Unit { dst } | Op::TagTest { dst, .. } | Op::Discriminant { dst, .. } =>
+            state.kill(eligible, *dst),
+        Op::If { condition } => state.kill(eligible, *condition),
+        Op::Return { src } => state.kill(eligible, *src),
+        Op::Else | Op::End | Op::Loop | Op::Break | Op::Continue
+        | Op::BreakTo { .. } | Op::ContinueTo { .. } | Op::Trap { .. } => {}
+    }
+}
+
+fn forward(pending: &mut BTreeMap<usize, State>, site: usize, target: usize, state: State) {
+    if target <= site { return; }
+    if pending.contains_key(&target) { pending.get_mut(&target).unwrap().join(&state); }
+    else { pending.insert(target, state); }
+}
+
+pub(super) fn proofs(checked: &crate::check::CheckedProgram, index: usize) -> Vec<super::IndexBoundsProof> {
+    let program = checked.program();
+    let function = &program.functions[index];
+    let mut proved = Vec::new();
+    // Avoid all CFG and per-local allocation unless this function contains
+    // both a possible immutable-slice index and an actual length observation.
+    if !function.body.iter().any(|instruction| {
+        index_place(&instruction.op).is_some_and(|place| slice(program, function, place.local))
+    }) || !function.body.iter().any(|instruction| {
+        matches!(&instruction.op, Op::Intrinsic { name: IntrinsicOp::VecLen, args, .. }
+            if args.len() == 1usize && slice(program, function, args[0]))
+    }) { return proved; }
+    let eligible = eligible_slots(program, function);
+    let edges = spec_flow::edges(function);
+    let mut pending = BTreeMap::new();
+    pending.insert(0usize, State::new());
+    for (site, instruction) in function.body.iter().enumerate() {
+        let Some(mut state) = pending.remove(&site) else { continue; };
+        if let Some(place) = index_place(&instruction.op) {
+            if eligible[place.local] && slice(program, function, place.local) {
+                let Projection::Index(slot) = place.projections[1] else { unreachable!() };
+                if let Some(LengthValue::Literal(k)) = state.values.get(&slot).copied() {
+                    let minimum = state.minima.get(&place.local).copied().unwrap_or(0u64);
+                    if k < minimum {
+                        proved.push(super::IndexBoundsProof { site, descriptor: place.local,
+                            projection: 1usize, index: k, minimum,
+                            evidence: super::IndexBoundsEvidence::GuardRefinedSliceLength });
+                    }
+                }
+            }
+        }
+        match edges[site] {
+            Edge::Branch(alternative) => {
+                let Op::If { condition } = &instruction.op else { unreachable!() };
+                let guard = state.guards.get(condition).copied();
+                transfer(&mut state, program, function, &eligible, &instruction.op);
+                let mut otherwise = state.clone();
+                state.refine(guard, true);
+                otherwise.refine(guard, false);
+                forward(&mut pending, site, site + 1usize, state);
+                forward(&mut pending, site, alternative, otherwise);
+            }
+            Edge::Next => {
+                transfer(&mut state, program, function, &eligible, &instruction.op);
+                forward(&mut pending, site, site + 1usize, state);
+            }
+            Edge::Jump(target) => forward(&mut pending, site, target, state),
+            Edge::Reset(target) => forward(&mut pending, site, target, State::new()),
+            Edge::Stop => {}
+        }
+    }
+    proved
+}
