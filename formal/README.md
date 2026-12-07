@@ -118,3 +118,14 @@ generation and reference path. The executable
 compiler, ordinary guard enforcement, source lowering, general runtime loan
 semantics and native code generation have no new refinement proof. Nothing in
 the producer or either execution engine consumes these certificates.
+
+## Sealed owners at unit boundaries
+
+`sh formal/check-sealed.sh` uses the pinned Lean and `LKJSCRIPT_COMPILER` (default
+`target/lkjscript`). It regenerates the Snapshot provider, checks its constructor,
+private-field wrappers and exact scalar call targets, and runs the XOR probe
+on both engines. The file witnesses include the original and changed encodings,
+the split readers, a stale model and a changed public initial value. The
+[sealed-owner rule](sealed-owners.md) specifies unit origins, link evidence and
+native layout invalidation. Seal admission and dependent reuse currently run in
+the optional Lean model.

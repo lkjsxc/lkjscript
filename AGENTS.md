@@ -58,6 +58,6 @@ actions in status, and contracts in docs/ir.md and docs/language.md. Keep
 optimization results in docs/optimization-ledger.md and link detailed evidence
 from its owning topic.
 
-Bind optional witnesses to emitted IR, call targets and claimed native bytes.
-Derive return origins before substituting aliased actuals. Bind point facts to
-live operands on every incoming edge. State file, lifetime, entry and ISA assumptions.
+Bind witnesses to emitted IR, call targets and native bytes. Derive return origins
+before substituting aliased actuals. Bind facts to live operands on every incoming
+edge. State file, lifetime, entry and ISA assumptions. Separate client proofs from ABI-sensitive reuse.
