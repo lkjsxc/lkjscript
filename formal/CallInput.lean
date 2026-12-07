@@ -4,11 +4,21 @@ import Calls
 namespace Lkj.Calls
 open Input
 
+def checkedOperator : String → Option CheckedOp
+  | "\"+\"" => some .add
+  | "\"-\"" => some .sub
+  | "\"*\"" => some .mul
+  | _ => none
+
 private def stmt (n : Nat) (line : String) : Option (Stmt n) := do
   match ← Bundle.opWords line with
   | "call" :: dst :: callee :: args =>
     guard (args.length ≤ 2)
     return .call (← slot n dst) (← decimal callee.toList) (← args.mapM (slot n))
+  | ["binary", dst, op, a, b] =>
+    match checkedOperator op with
+    | some checked => return .checked (← slot n dst) checked (← slot n a) (← slot n b)
+    | none => return .scalar (← instruction n line)
   | _ => return .scalar (← instruction n line)
 
 private def function (block : List String) : Option Function := do
@@ -46,5 +56,40 @@ theorem file_result (lines : List String) (idx : Nat) (xs : List Expr) (expected
     simp only [h, beq_iff_eq] at ok
     exact ⟨fs, rfl, fun ρ => by rw [← result_agreement, ok]; rfl⟩
 
+def Expr.toChecked : Expr → CheckedExpr
+  | .arg i => .arg i
+  | .lit v => .lit v
+  | .bin op a b => .bin op a.toChecked b.toChecked
+
+theorem Expr.eval_toChecked (ρ : Nat → Word) (e : Expr) :
+    e.toChecked.eval (fun i => some (ρ i)) = some (e.eval ρ) := by
+  induction e with
+  | arg i => rfl
+  | lit v => rfl
+  | bin op a b ha hb => simp [toChecked, CheckedExpr.eval, Expr.eval, ha, hb, liftBinary]
+
+/-- Entry arguments are total words. The checked result certificate also
+    accounts for every possibly trapping row in the admitted call tree. -/
+def certifiesChecked (lines : List String) (idx : Nat) (args : List Expr) (wanted : CheckedExpr) : Bool :=
+  match parseProgram lines with
+  | none => false
+  | some fs => runWith symbolicChecked fs fs.length idx (args.map Expr.toChecked) == some wanted
+
+theorem file_checked_result (lines : List String) (idx : Nat) (xs : List Expr) (expected : CheckedExpr)
+    (ok : certifiesChecked lines idx xs expected = true) :
+    ∃ fs, parseProgram lines = some fs ∧ ∀ ρ : Nat → Word,
+      runWith concreteChecked fs fs.length idx (xs.map fun e => some (e.eval ρ)) =
+        some (expected.eval (fun i => some (ρ i))) := by
+  unfold certifiesChecked at ok
+  cases h : parseProgram lines with
+  | none => simp [h] at ok
+  | some fs =>
+    simp only [h, beq_iff_eq] at ok
+    refine ⟨fs, rfl, fun ρ => ?_⟩
+    have eq := checked_result_agreement (fun i => some (ρ i)) fs fs.length idx (xs.map Expr.toChecked)
+    rw [ok] at eq
+    simpa [List.map_map, Function.comp_def, Expr.eval_toChecked] using eq.symm
+
+#print axioms file_checked_result
 #print axioms file_result
 end Lkj.Calls

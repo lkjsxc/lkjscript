@@ -14,9 +14,8 @@ private def block (rows : List String) (header : String) : Option (List Nat × O
   return (← ls.mapM Bundle.localType, ← ops.mapM Bundle.opWords)
 
 private def word (s : String) : Option Word := do
-  let n ← Input.decimal s.toList
-  guard (n < 2^63)
-  return BitVec.ofNat 64 n
+  let .lit _ w ← Input.instruction 1 ("@1:1 int 0 " ++ s) | none
+  return w
 
 private def field (s : String) (arity : Nat) : Option Nat := do
   let i ← Input.decimal s.toList
@@ -31,10 +30,12 @@ private def first : List String → Option Source
 private def factory (arity : Nat) (rows : List String) : Option Factory := do
   match arity, ← block rows "fn \"make\" 1 20" with
   | 1, ([3,3,3,3,20], [["read","1","copy","0"], ["read","2","copy","0"],
-      ["binary","3","\"+\"","1","2"], ["struct","4","3"], ["drop","0"], ["return","4"]]) =>
+      ["binary","3",op,"1","2"], ["struct","4","3"], ["drop","0"], ["return","4"]]) =>
+    guard (Calls.checkedOperator op == some .add)
     return .value
   | 2, ([3,3,3,3,3,20], [src, ["read","2","copy","0"], ["read","3","copy","0"],
-      ["binary","4","\"+\"","2","3"], ["struct","5","1","4"], ["drop","0"], ["return","5"]]) =>
+      ["binary","4",op,"2","3"], ["struct","5","1","4"], ["drop","0"], ["return","5"]]) =>
+    guard (Calls.checkedOperator op == some .add)
     return .checkedPair (← first src)
   | 2, ([3,3,3,20], [["read","1","copy","0"], ["int","2",n],
       ["struct","3","1","2"], ["drop","0"], ["return","3"]]) =>
@@ -46,8 +47,9 @@ private def view (arity : Nat) (name : String) (rows : List String) : Option Vie
   | ([21,3], [["read","1","copy","0","deref","field",i], ["drop","0"], ["return","1"]]) =>
     return .field (← field i arity)
   | ([21,3,3,3], [["read","1","copy","0","deref","field",i],
-      ["read","2","copy","0","deref","field",j], ["binary","3","\"+\"","1","2"],
+      ["read","2","copy","0","deref","field",j], ["binary","3",op,"1","2"],
       ["drop","0"], ["return","3"]]) =>
+    guard (Calls.checkedOperator op == some .add)
     return .plus (← field i arity) (← field j arity)
   | _ => none
 

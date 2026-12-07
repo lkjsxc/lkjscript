@@ -28,7 +28,7 @@ private theorem code_sound (fs : List Function) (invoke : Nat → List Word → 
     (ok : runCode id Bin.eval invoke r s code = some w) : Steps fs r s code w := by
   induction code generalizing s with
   | nil =>
-    simp only [runCode, finish] at ok
+    simp only [runCode, runCodeWith, total, finish] at ok
     split at ok
     next h => exact .ret h ok
     next => contradiction
@@ -36,50 +36,61 @@ private theorem code_sound (fs : List Function) (invoke : Nat → List Word → 
     cases i with
     | scalar inst =>
       cases ht : step id Bin.eval s inst with
-      | none => simp [runCode, ht] at ok
-      | some t => exact .scalar ht (ih t (by simpa [runCode, ht] using ok))
+      | none => simp [runCode, runCodeWith, total, ht] at ok
+      | some t => exact .scalar ht (ih t (by simpa [runCode, runCodeWith, total, ht] using ok))
+    | checked d op a b =>
+      cases ht : takeArgs s [a,b] with
+      | none => simp [runCode, runCodeWith, total, ht] at ok
+      | some p =>
+        obtain ⟨xs, rest⟩ := p
+        simp [runCode, runCodeWith, total, ht] at ok
+        split at ok <;> contradiction
     | call d g args =>
       cases ha : takeArgs s args with
-      | none => simp [runCode, ha] at ok
+      | none => simp [runCode, runCodeWith, total, ha] at ok
       | some p =>
         obtain ⟨xs, retained⟩ := p
         cases hv : invoke g xs with
-        | none => simp [runCode, ha, hv] at ok
+        | none => simp [runCode, runCodeWith, total, ha, hv] at ok
         | some v =>
           cases ht : put retained d v with
-          | none => simp [runCode, ha, hv, ht] at ok
-          | some t => exact .call ha (sound g xs v hv) ht (ih t (by simpa [runCode, ha, hv, ht] using ok))
+          | none => simp [runCode, runCodeWith, total, ha, hv, ht] at ok
+          | some t => exact .call ha (sound g xs v hv) ht (ih t (by simpa [runCode, runCodeWith, total, ha, hv, ht] using ok))
 
 theorem derives_return (fs : List Function) (depth idx : Nat) (xs : List Word) (w : Word)
     (ok : run id Bin.eval fs depth idx xs = some w) : Returns fs idx xs w := by
   induction depth generalizing idx xs w with
-  | zero => simp [run] at ok
+  | zero => simp [run, runWith] at ok
   | succ k ih =>
     cases hl : fs[idx]? with
-    | none => simp [run, hl] at ok
+    | none => simp [run, runWith, hl] at ok
     | some fn =>
       by_cases h : xs.length = fn.arity ∧ fn.arity ≤ fn.size
       · obtain ⟨len, bound⟩ := h
-        exact .frame hl len bound (code_sound fs _ ih _ _ _ _ (by simpa [run, hl, len, bound, guard] using ok))
-      · simp [run, hl, guard, h, failure] at ok
+        exact .frame hl len bound (code_sound fs _ ih _ _ _ _ (by simpa [run, runWith, hl, len, bound, guard] using ok))
+      · simp [run, runWith, hl, guard, h, failure] at ok
 
 /-- Conversely, any derivation whose call graph fits the structural depth
     is reproduced by evaluation. Scalar steps do not consume call depth. -/
 private theorem code_complete (fs : List Function) (invoke : Nat → List Word → Option Word)
     (okTarget : Nat → Bool) (complete : ∀ g xs w, okTarget g = true → Returns fs g xs w → invoke g xs = some w)
     (r : Fin n) (s : Slots n Word) (code : List (Stmt n)) (v : Word)
-    (edges : code.all (fun | .scalar _ => true | .call _ g _ => okTarget g) = true)
+    (edges : code.all (fun | .scalar _ | .checked .. => true | .call _ g _ => okTarget g) = true)
     (proof : Steps fs r s code v) : runCode id Bin.eval invoke r s code = some v := by
   induction code generalizing s with
   | nil =>
     cases proof with
-    | ret h hv => simp [runCode, finish, h, hv]
+    | ret h hv => simp [runCode, runCodeWith, total, finish, h, hv]
   | cons i is ih =>
     simp only [List.all_cons, Bool.and_eq_true] at edges
     obtain ⟨head, rest⟩ := edges
     cases proof with
-    | scalar h tail => simp [runCode, h, ih _ rest tail]
-    | call ha sub hp tail => simp [runCode, ha, complete _ _ _ head sub, hp, ih _ rest tail]
+    | scalar h tail =>
+      simp [runCode, runCodeWith, total, h]
+      exact ih _ rest tail
+    | call ha sub hp tail =>
+      simp [runCode, runCodeWith, total, ha, complete _ _ _ head sub, hp]
+      exact ih _ rest tail
 
 theorem reproduces_return (fs : List Function) (depth idx : Nat) (xs : List Word) (w : Word)
     (edges : reachable fs depth idx = true) (proof : Returns fs idx xs w) :
@@ -90,7 +101,7 @@ theorem reproduces_return (fs : List Function) (depth idx : Nat) (xs : List Word
     cases proof with
     | frame hl len bound body =>
       simp only [reachable, hl] at edges
-      simp [run, hl, len, bound, guard]
+      simp [run, runWith, hl, len, bound, guard]
       refine code_complete fs _ (reachable fs k) ih _ _ _ _ ?_ body
       refine Eq.trans ?_ edges
       congr 1
@@ -115,8 +126,8 @@ private theorem covered_target (lines : List String) (idx : Nat) (xs : List Expr
     · exact h
     · have absent : fs[idx]? = none := List.getElem?_eq_none (Nat.le_of_not_gt h)
       cases hd : fs.length with
-      | zero => simp [hd, run] at value
-      | succ k => simp [hd, run, absent] at value
+      | zero => simp [hd, run, runWith] at value
+      | succ k => simp [hd, run, runWith, absent] at value
   exact List.all_eq_true.mp hg idx (List.mem_range.mpr lt)
 
 
@@ -134,5 +145,18 @@ theorem certified_return (lines : List String) (idx : Nat) (xs : List Expr) (exp
   · rintro rfl
     exact derives_return _ _ _ _ _ (hv ρ)
 
+/-- On an admitted checked certificate, the strict execution returns exactly
+    the expression result, including the overflow outcome. Structural refusal
+    is impossible; a failed checked operation stops before destination write. -/
+theorem certified_checked_result (lines : List String) (idx : Nat) (xs : List Expr)
+    (expected : CheckedExpr) (cert : certifiesChecked lines idx xs expected = true) :
+    ∃ fs, parseProgram lines = some fs ∧ ∀ ρ : Nat → Word,
+      runStrict fs fs.length idx (xs.map (Expr.eval ρ)) =
+        some (expected.eval (fun i => some (ρ i))) := by
+  obtain ⟨fs, hp, eval⟩ := file_checked_result _ _ _ _ cert
+  refine ⟨fs, hp, fun ρ => strict_result_agreement _ _ _ _ _ ?_⟩
+  simpa [List.map_map, Function.comp_def] using eval ρ
+
+#print axioms certified_checked_result
 #print axioms certified_return
 end Lkj.Calls

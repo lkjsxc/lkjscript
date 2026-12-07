@@ -3,15 +3,17 @@ import SealedEven
 
 namespace Lkj.Sealed.Invariant.EvenIR
 
-/-- Semantics of the signed i64 addition row in the recognized bodies. Check
-    the mathematical sum before publishing its machine-word result. -/
-def add (a b : Word) : Option Word :=
-  let n := a.toInt + b.toInt
-  if -(2^63 : Int) ≤ n ∧ n < 2^63 then some (a + b) else none
+open Calls (CheckedExpr CheckedOp)
 
-theorem addSelf (x : Word) : add x x = (Even.contract api).make x := by
+def doubleExpr : CheckedExpr := .checked .add (.arg 0) (.arg 0)
+
+theorem addSelf (x : Word) : CheckedOp.add.eval x x = (Even.contract api).make x := by
   have twice : x.toInt + x.toInt = 2 * x.toInt := by omega
-  simp only [add, twice, Even.contract, Even.fits, Even.double]
+  simp only [CheckedOp.eval, CheckedOp.exact, BitVec.ofInt_add, BitVec.ofInt_toInt]
+  simp only [twice, Even.contract, Even.fits, Even.double]
+
+theorem doubleExpr_eval (x : Word) : doubleExpr.eval (fun _ => some x) = (Even.contract api).make x :=
+  addSelf x
 
 structure Pair where
   half : Word
@@ -40,8 +42,8 @@ def Factory.Physical : Factory → Type
   | .checkedPair _ | .literalPair _ => Pair
 
 def Factory.make : (f : Factory) → Word → Option f.Physical
-  | .value, x => add x x
-  | .checkedPair first, x => (add x x).map (fun w => ⟨first.eval x, w⟩)
+  | .value, x => doubleExpr.eval (fun _ => some x)
+  | .checkedPair first, x => (doubleExpr.eval (fun _ => some x)).map (fun w => ⟨first.eval x, w⟩)
   | .literalPair spare, x => some ⟨x, spare⟩
 
 def Pair.valid (s : Pair) : Prop := Even.fits s.half ∧ s.spare = Even.double s.half
@@ -59,9 +61,12 @@ inductive View
   | plus (i j : Nat)
   deriving DecidableEq, Repr
 
-def View.run (f : Factory) (s : f.Physical) : View → Option Word
-  | .field i => f.field s i
-  | .plus i j => do add (← f.field s i) (← f.field s j)
+def View.expression : View → CheckedExpr
+  | .field i => .arg i
+  | .plus i j => .checked .add (.arg i) (.arg j)
+
+def View.run (f : Factory) (s : f.Physical) (v : View) : Option Word :=
+  v.expression.eval (f.field s)
 
 structure Owner where
   factory : Factory
@@ -89,7 +94,7 @@ theorem oldValid : Evidence old.provider (Even.contract surface) := by
   constructor
   · intro x
     simp only [old, Owner.provider, Factory.make]
-    rw [addSelf (api := surface)]
+    rw [doubleExpr_eval (api := surface)]
     cases h : (Even.contract surface).make x with
     | none => rfl
     | some w => exact ⟨trivial, w, rfl, rfl⟩
@@ -100,13 +105,13 @@ theorem goodValid : Evidence good.provider (Even.contract surface) := by
   constructor
   · intro x
     by_cases fits : Even.fits x
-    · simp [good, cached, Owner.provider, Factory.make, Source.eval, addSelf (api := surface),
-        Even.contract, fits, Factory.valid, Pair.valid, View.run, Factory.field]
-    · simp [good, cached, Owner.provider, Factory.make, addSelf (api := surface), Even.contract, fits]
+    · simp [good, cached, Owner.provider, Factory.make, Source.eval, doubleExpr_eval (api := surface),
+        Even.contract, fits, Factory.valid, Pair.valid, View.run, View.expression, CheckedExpr.eval, Factory.field]
+    · simp [good, cached, Owner.provider, Factory.make, doubleExpr_eval (api := surface), Even.contract, fits]
   · intro s valid
     obtain ⟨fits, cachedValue⟩ := valid
     exact ⟨s.spare, rfl, fun _ => by
-      change add s.half s.half = some s.spare
+      change CheckedOp.add.eval s.half s.half = some s.spare
       rw [addSelf (api := surface), cachedValue]
       simp [Even.contract, fits]⟩
 
@@ -115,8 +120,8 @@ theorem goodValid : Evidence good.provider (Even.contract surface) := by
 theorem cachedFactoryMeaning (first : Source) (x : Word) :
     ((cached first).provider.body.make x).bind (cached first).provider.model =
       (Even.contract surface).make x := by
-  change ((add x x).map _).bind _ = _
-  rw [addSelf (api := surface)]
+  change ((doubleExpr.eval (fun _ => some x)).map _).bind _ = _
+  rw [doubleExpr_eval (api := surface)]
   cases (Even.contract surface).make x <;> rfl
 
 theorem brokenRefused : ¬ Evidence broken.provider m := by
@@ -195,6 +200,7 @@ theorem failurePrefix : run good.provider.body false [] []
     (.emit (.literal 7) (.make (.literal maxSigned) (.ret (.literal 1)))) = ([7], none) := by decide
 
 #print axioms addSelf
+#print axioms doubleExpr_eval
 #print axioms oldValid
 #print axioms goodValid
 #print axioms allClients
