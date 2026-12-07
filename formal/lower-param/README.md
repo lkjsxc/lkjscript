@@ -2,8 +2,10 @@
 
 This optional Lean experiment extends the [closed scalar validator](../lower-refine/README.md)
 to ordinary, unprofiled callable functions with one to six word-scalar
-parameters (`i64` or `usize`), an `i64` result and a linear transfer-only IR
-body. It checks literal, copy, move, assignment, drop and return rows and
+parameters (`i64` or `usize`), an `i64` result and a straight-line IR path of
+transfer rows from entry to its first `return`. The decoder reads rows after
+that return. Validation covers the reached path. It checks literal, copy,
+move, assignment, drop and return rows and
 independently decodes full-word register transfers, aligned RBP-relative
 loads/stores, immediates, NOPs, forward jumps and the exact return epilogue.
 Arithmetic (including checked cold arms), conditional control, loops, calls
@@ -38,7 +40,9 @@ nor either execution engine depends on this suite.
   contain the arbitrary incoming ABI words in RDI, RSI, RDX, RCX, R8 and R9,
   in that order; remaining slots are empty. The proof-carrying symbolic walk
   implements the admitted rows using `IRStepConcrete.Executes`, not an
-  independent sample evaluator. `every_cut_reachable` constructs concrete
+  independent sample evaluator. The selected function uses a vector-mode
+  `Program` with its own parameter `Start` and uses only scalar transfer edges.
+  `every_cut_reachable` constructs concrete
   Reach at every enumerated point for every input assignment. Successful
   validation requires the walk to reach return.
 - `LowerParamStorage.track_sound` and `LowerParamDecode.track_sound` commute
