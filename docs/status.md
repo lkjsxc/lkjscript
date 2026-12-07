@@ -36,7 +36,7 @@
 - Isolated copied harnesses derive their module closure; explicit roots refuse missing
   compiler dependencies in the fast landing preflight.
 - Native gate, real-program host tools and advisory Rust witness passed on
-  main at `368f1e7fc`. [Hosted check](https://github.com/lkjsxc/lkjscript/actions/runs/47630258842/attempts/1)
+  main at `368f1e7fc`. [Hosted check](https://github.com/lkjsxc/lkjscript-archive/actions/runs/47630258842/attempts/1)
 
 ## Next
 

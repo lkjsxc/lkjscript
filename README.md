@@ -10,6 +10,19 @@ The Rust-shaped source language uses `.lkj` files and is one IR producer.
 Programs accepted by both lkjscript and Rust behave the same; support for every
 Rust form is not a goal. Modules use `child.lkj` or `child/mod.lkj`.
 
+## Repository history
+
+The [initial commit `5a8a6f5158d923380c83af13797e454e825006aa`](https://github.com/lkjsxc/lkjscript/commit/5a8a6f5158d923380c83af13797e454e825006aa)
+has the same tracked tree (`e6de19e11097f43fef29e2b42e62d674d6a6ca33`) as the
+[verified Formal2 checkpoint `ea4ecd92ef2f6451a8dd422471a6d31fde2860e5`](https://github.com/lkjsxc/lkjscript-archive/commit/ea4ecd92ef2f6451a8dd422471a6d31fde2860e5).
+The [archive](https://github.com/lkjsxc/lkjscript-archive) preserves earlier
+commits, tags, releases and proof records, including the
+[checkpoint check](https://github.com/lkjsxc/lkjscript-archive/actions/runs/47750906432/attempts/1),
+[checkpoint release](https://github.com/lkjsxc/lkjscript-archive/releases/tag/2026.12.07-ea4ecd92e)
+and [historical evidence tag](https://github.com/lkjsxc/lkjscript-archive/tree/evidence-archive-20261120).
+See the [initial successor check](https://github.com/lkjsxc/lkjscript/actions/runs/47792808087/attempts/1)
+and the [first successor release](https://github.com/lkjsxc/lkjscript/releases/tag/2026.12.07-5a8a6f515). Browse [current releases](https://github.com/lkjsxc/lkjscript/releases).
+
 ## Bootstrap and use
 
 A built toolchain for Linux x86-64 is published from `main` about once a day,

@@ -113,7 +113,7 @@ It reuses 4,551 authenticated case results, runs 912 fresh requests and all host
 suites, and finishes 128 IR mutants with zero findings. Bootstrap takes 80.303 s,
 load 5.09→4.66, and preserves the 32,594,327-byte fixed point. The seed is unchanged.
 The initial failed gate is not counted as a complete pass. Publication
-[CI 43990653851](https://github.com/lkjsxc/lkjscript/actions/runs/43990653851)
+[CI 43990653851](https://github.com/lkjsxc/lkjscript-archive/actions/runs/43990653851)
 passes both the required gate and optional Rust witness. The completed first-route
 build outputs and gate logs have been removed; the exact cleanup and CI result are
 retained in the [operation receipt](../tests/fixtures/real_programs_levenshtein.operation.json).
@@ -1274,11 +1274,11 @@ Twelve unchanged-source observations across six projected roots give nom 45 -> 4
 | sozu | 33 | shared_heap_ownership | 1 |
 | sozu | 34 | Tuple destructuring in a function parameter | 1 |
 
-The [numeric proof](../bench/numeric-traits.md) records actual gate and standalone outcomes. Exact reviewed identities are retained for [nom](https://github.com/lkjsxc/lkjscript/blob/evidence-archive-20261120/docs/real-programs-numeric-traits-nom-review.json), [DOM](https://github.com/lkjsxc/lkjscript/blob/evidence-archive-20261120/docs/real-programs-numeric-traits-dom-review.json), and [Sozu](https://github.com/lkjsxc/lkjscript/blob/evidence-archive-20261120/docs/real-programs-numeric-traits-sozu-review.json). The [previous frontier](https://github.com/lkjsxc/lkjscript/blob/evidence-archive-20261120/bench/numeric-traits-data/previous-frontier.json) and its published core proof remain immutable history. Disappearing diagnostics alone do not establish source admission.
+The [numeric proof](../bench/numeric-traits.md) records actual gate and standalone outcomes. Exact reviewed identities are retained for [nom](https://github.com/lkjsxc/lkjscript-archive/blob/evidence-archive-20261120/docs/real-programs-numeric-traits-nom-review.json), [DOM](https://github.com/lkjsxc/lkjscript-archive/blob/evidence-archive-20261120/docs/real-programs-numeric-traits-dom-review.json), and [Sozu](https://github.com/lkjsxc/lkjscript-archive/blob/evidence-archive-20261120/docs/real-programs-numeric-traits-sozu-review.json). The [previous frontier](https://github.com/lkjsxc/lkjscript-archive/blob/evidence-archive-20261120/bench/numeric-traits-data/previous-frontier.json) and its published core proof remain immutable history. Disappearing diagnostics alone do not establish source admission.
 
 #### Earlier lifetime-where frontier
 
-The [preceding lifetime-where implementation](https://github.com/lkjsxc/lkjscript/blob/evidence-archive-20261120/bench/positional-traits-data/previous-frontier.json), producer
+The [preceding lifetime-where implementation](https://github.com/lkjsxc/lkjscript-archive/blob/evidence-archive-20261120/bench/positional-traits-data/previous-frontier.json), producer
 `59c7df4c…749a0836a`, adds named lifetime-outlives where predicates on free
 functions and inherent methods to the earlier forms, within the
 [language limits](language.md). A predicate such as `where 'long: 'short`
@@ -1337,9 +1337,9 @@ as documented.
 
 The summary pins durable raw receipts, exact re-ranking payloads and reviewed
 original-source hashes. Reproduce the results with the
-[nom review](https://github.com/lkjsxc/lkjscript/blob/evidence-archive-20261120/docs/real-programs-lifetime-where-nom-review.json),
-[DOM review](https://github.com/lkjsxc/lkjscript/blob/evidence-archive-20261120/docs/real-programs-lifetime-where-dom-review.json), and
-[Sōzu review](https://github.com/lkjsxc/lkjscript/blob/evidence-archive-20261120/docs/real-programs-lifetime-where-sozu-review.json) passed to
+[nom review](https://github.com/lkjsxc/lkjscript-archive/blob/evidence-archive-20261120/docs/real-programs-lifetime-where-nom-review.json),
+[DOM review](https://github.com/lkjsxc/lkjscript-archive/blob/evidence-archive-20261120/docs/real-programs-lifetime-where-dom-review.json), and
+[Sōzu review](https://github.com/lkjsxc/lkjscript-archive/blob/evidence-archive-20261120/docs/real-programs-lifetime-where-sozu-review.json) passed to
 `bash tools/real-programs/rerank.sh --review`. Ten complete exit/status/stdout/stderr identities are
 byte-identical to published Sized; only the nom and DOM projections change.
 Original-suffix observations, source/projection hashes and the literal library
@@ -1379,7 +1379,7 @@ logs, source patch and Rust-hosted repair proof remain in the validation record;
 the canonical proof above is fresh on final native `59c7df4c…`.
 The full four-worker gate passes in 721.195 seconds with 6175 fresh case
 requests and 128 IR mutants, zero findings. The standalone real-programs
-validation also passes. Publication CI is recorded with the landing report. [Historical proof records](https://github.com/lkjsxc/lkjscript/blob/evidence-archive-20261120/bench/positional-traits-data/previous-frontier.json)
+validation also passes. Publication CI is recorded with the landing report. [Historical proof records](https://github.com/lkjsxc/lkjscript-archive/blob/evidence-archive-20261120/bench/positional-traits-data/previous-frontier.json)
 pin completed checks and root-owned validation paths.
 
 The original fifteen foreign reductions retain **six checking and nine
