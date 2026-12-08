@@ -2099,6 +2099,21 @@ divergence and process exit do not run postconditions. Enforcement is identical
 on both engines and always enabled, including with debug assertions off.
 Contracted callees cannot yet be inlined by optimization or source refactoring.
 
+Source admission checks unconditional direct calls in the entry block of each
+concrete function. For a precondition consisting of one `==`, `<`, `<=`, `>` or
+`>=` comparison of `usize` values and immutable view lengths, the caller must
+establish the comparison. The same rule applies at an entry-block return from
+an implementation that inherits a trait postcondition. A failed proof reports
+`E_CONTRACT` at the call or return and identifies the declaration and comparison.
+
+The proof uses literals, fixed array lengths, copies, exclusive-end subview
+lengths, entry preconditions and postconditions of normally returning direct
+calls. Checked unsigned addition, subtraction and division supply order bounds.
+A mutable loan of a local discards its earlier value. Proof stops at the first
+branch or loop. Path-dependent calls and returns, indirect calls, owned-container
+observations and compound predicates retain their runtime guards. Source
+admission also preserves every guard it has proved.
+
 The checker can also prove an existing `result >= Nusize` on normal returns
 whose values all come from immutable literal slots. At a specific direct call,
 it can prove `input >= Nusize` from the argument's literal or from a sufficient

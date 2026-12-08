@@ -876,31 +876,56 @@ printf 'pub fn price(a: u16, b: u16) -> u16 { a * b }\n' > "$source_directory/de
 cached_build range-product
 [[ $("$compiler" run main.lkj --source-dir "$source_directory" --no-store) == 40000 ]]
 
-reject_range_edit() {
-    local label=$1 route
-    cp "$test_directory/result" "$test_directory/range-published"
-    if cached_build "range-$label-warm"; then fail "$label edit was admitted from the checkpoint"; fi
-    local warm_log="$test_directory/range-$label-warm.log"
+reject_source_edit() {
+    local label=$1 diagnostic=$2 route
+    cp "$test_directory/result" "$test_directory/prior-image"
+    if cached_build "$label-warm"; then fail "$label edit was admitted from the checkpoint"; fi
+    local warm_log="$test_directory/$label-warm.log"
     (( $(field "$warm_log" front_reused) > 0 )) || fail "$label edit did not resume the authenticated checkpoint"
     (( $(field "$warm_log" front_definitions) == 1 )) || fail "$label edit did not isolate one definition"
-    cmp "$test_directory/result" "$test_directory/range-published"
+    cmp "$test_directory/result" "$test_directory/prior-image"
     if "$compiler" build main.lkj --source-dir "$source_directory" --no-store \
-        -o "$test_directory/result" > "$test_directory/range-$label-cold.out" \
-        2> "$test_directory/range-$label-cold.log"; then
+        -o "$test_directory/result" > "$test_directory/$label-cold.out" \
+        2> "$test_directory/$label-cold.log"; then
         fail "$label edit was admitted in cold elaboration"
     fi
-    cmp "$test_directory/result" "$test_directory/range-published"
+    cmp "$test_directory/result" "$test_directory/prior-image"
     for route in warm cold; do
-        grep -E '^.*main\.lkj:2:.*: E_OVERFLOW .*dependency\.lkj:1:.*: 300 \* 300 does not fit u16$' \
-            "$test_directory/range-$label-$route.log" > "$test_directory/range-$route-diagnostic"
+        grep -E "$diagnostic" \
+            "$test_directory/$label-$route.log" > "$test_directory/$route-diagnostic"
     done
-    cmp "$test_directory/range-warm-diagnostic" "$test_directory/range-cold-diagnostic"
+    cmp "$test_directory/warm-diagnostic" "$test_directory/cold-diagnostic"
 }
+overflow='^.*main\.lkj:2:.*: E_OVERFLOW .*dependency\.lkj:1:.*: 300 \* 300 does not fit u16$'
 sed -i 's/200/300/g' "$source_file"
-reject_range_edit caller
+reject_source_edit range-caller "$overflow"
 sed -i 's/\*/+/' "$source_directory/dependency.lkj"
 cached_build range-sum
 [[ $("$compiler" run main.lkj --source-dir "$source_directory" --no-store) == 600 ]]
 sed -i 's/+/\*/' "$source_directory/dependency.lkj"
-reject_range_edit callee
+reject_source_edit range-callee "$overflow"
+
+cat > "$source_file" <<'SOURCE'
+mod dependency;
+use dependency::{Codec, Plain};
+pub fn probe() -> usize { dependency::need(4usize) + Plain.width(8usize) }
+SOURCE
+cat > "$source_directory/dependency.lkj" <<'SOURCE'
+#[requires(n >= 4usize)]
+pub fn need(n: usize) -> usize { n }
+pub trait Codec {
+    #[ensures(result <= n)]
+    fn width(&self, n: usize) -> usize;
+}
+pub struct Plain;
+impl Codec for Plain {
+    fn width(&self, n: usize) -> usize { n / 2usize }
+}
+SOURCE
+cached_build spec-valid
+sed -i 's/need(4usize)/need(3usize)/' "$source_file"
+reject_source_edit spec-caller 'main\.lkj:3:[0-9]+: E_CONTRACT cannot prove precondition .*arg0 >= 4usize .*dependency\.lkj:1:1'
+sed -i 's/need(3usize)/need(4usize)/' "$source_file"
+sed -i 's,n / 2usize,n + 2usize,' "$source_directory/dependency.lkj"
+reject_source_edit spec-inherited 'dependency\.lkj:9:[0-9]+: E_CONTRACT cannot prove inherited postcondition .*result <= arg1 .*dependency\.lkj:4:5'
 printf 'ok authenticated store (identity, byte reproduction, rejection, hostile entries, unavailable storage, concurrent publication)\n'

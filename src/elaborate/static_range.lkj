@@ -134,7 +134,7 @@ fn step(program: &ir::Program, function: &ir::Function, op: &Op, facts: &mut Fac
     Step::Continue
 }
 
-fn location(function: &ir::Function, instruction: &ir::Instruction) -> a::Span {
+pub(super) fn location(function: &ir::Function, instruction: &ir::Instruction) -> a::Span {
     a::Span { file: instruction.file.unwrap_or(function.file), line: instruction.line,
         column: instruction.column, ..a::Span::default() }
 }

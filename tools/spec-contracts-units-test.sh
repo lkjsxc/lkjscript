@@ -143,6 +143,22 @@ grep 'fact=contract' "$work/query" > "$work/contracts.changed"
 ! cmp -s "$work/contracts.before" "$work/contracts.changed" || fail 'predicate edit preserved old query facts'
 grep 'kind=ensures' "$work/query" | grep -Fq ' >= ' || fail 'query did not print changed predicate'
 
+assert_discharge_refusal() {
+    local reason=$1 phase=$2 route
+    local -a command
+    for route in unit whole; do
+        if [[ $route == unit ]]; then
+            command=(build-units units.lkj "${unit_options[@]}")
+        else
+            command=(build whole.lkj "${source_options[@]}")
+        fi
+        if "$compiler" "${command[@]}" --grant out -o "$work/$phase-refused" > "$work/output" 2> "$work/error"; then
+            fail "$phase/$route published"
+        fi
+        grep -Eq ":[0-9]+:[0-9]+: E_CONTRACT cannot prove $reason" "$work/error" || fail "$phase/$route refusal"
+        [[ ! -e $work/$phase-refused ]] || fail "$phase/$route wrote image"
+    done
+}
 # False predicates are well-formed contracts, not static proofs. Both engines
 # and the separately linked callee enforce the same contract at runtime.
 assert_trap() {
@@ -277,6 +293,15 @@ grep -Fq '= arg1.len();' "$work/query" || fail 'query omitted changed input obse
 sed -i 's/ensures(result.len() == n)/ensures(result.len() < n)/' "$work/source/provider.lkj"
 assert_trap length-ensure R0010 4 'postcondition failed'
 sed -i 's/ensures(result.len() < n)/ensures(result.len() == n)/; s/input.len() <= 3usize/input.len() <= 2usize/' "$work/source/provider.lkj"
+assert_discharge_refusal precondition length-require
+# Empty requests bypass the provider. Nonempty requests reach its guard.
+sed -i 's/crate::provider::prefix/send_prefix/g' "$work/source/app.lkj"
+cat >> "$work/source/app.lkj" <<'SOURCE'
+fn send_prefix(input: &[u8], n: usize) -> &[u8] {
+    if n == 0usize { return &input[..0usize]; }
+    crate::provider::prefix(input, n)
+}
+SOURCE
 assert_trap length-require R0009 3 'precondition failed'
 
 cat > "$work/old/main.lkj" <<'SOURCE'
@@ -384,6 +409,15 @@ mv "$work/generic-app.saved" "$work/source/app.lkj"
 # False, well-typed clauses trap at the authored template location, including
 # in the separately linked consumer object.
 sed -i 's/input.len() <= 3usize/input.len() <= 2usize/' "$work/source/provider.lkj"
+assert_discharge_refusal precondition generic-require
+# Empty requests bypass the provider. Nonempty requests reach its guard.
+sed -i 's/crate::provider::prefix/send_prefix/g' "$work/source/app.lkj"
+cat >> "$work/source/app.lkj" <<'SOURCE'
+fn send_prefix<T>(input: &[T], n: usize) -> &[T] {
+    if n == 0usize { return &input[..0usize]; }
+    crate::provider::prefix::<T>(input, n)
+}
+SOURCE
 assert_trap generic-require R0009 3 'precondition failed'
 sed -i 's/input.len() <= 2usize/input.len() <= 3usize/; s/result.len() == n/result.len() < n/' "$work/source/provider.lkj"
 assert_trap generic-ensure R0010 4 'postcondition failed'
@@ -517,6 +551,9 @@ grep -Fq 'implementation preconditions must exactly match the trait declaration'
 image_value "$work/trait-warm" '2:3:1'
 mv "$work/trait-provider.saved" "$work/source/provider.lkj"
 sed -i 's/ensures(result == n)/ensures(result < n)/' "$work/source/provider.lkj"
+assert_discharge_refusal 'inherited postcondition' trait-ensure
+# The empty-input alternative makes the return depend on the input shape.
+sed -i 's/{ values\[\.\.count\].len() }/{ if values.len() == 0usize { return 0usize; } values[..count].len() }/' "$work/source/provider.lkj"
 assert_trap trait-ensure R0010 4 'postcondition failed'
 grep -Fq 'checked=2 reused=0' "$work/trait-ensure.stats" || fail 'trait predicate reused stale consumer'
 

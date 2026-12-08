@@ -451,6 +451,7 @@ fn same_skeleton(left: &ir::Function, right: &ir::Function) -> bool {
 
 pub struct Resumed {
     pub program: ir::Program,
+    pub inherited_returns: BTreeSet<usize>,
     pub catalog: Vec<u8>,
     pub definitions: usize,
     pub functions: usize,
@@ -556,9 +557,10 @@ pub fn resume<F: FnMut(&str)>(source: &a::Program, fingerprint: &Fingerprint, da
     for id in c.scoped_bodies.keys() { roots.insert(*id); }
     let (scopes, problems) = c.scoped_definitions(&roots);
     if !problems.is_empty() { return None; }
+    let inherited_returns = if count == 0 { BTreeSet::new() } else { super::spec_discharge::inherited_returns(&c) };
     let program = ir::Program { sources: super::source_paths(source), types: c.types, functions: c.functions, destructors: c.destructors, dyn_witnesses: c.dyns.witnesses };
     if !super::closures::check_callable_returns(&program, &c.closures).is_empty() { return None; }
     if !crate::check::scoped::check_definitions(&program, &scopes).is_empty() { return None; }
     mark("build_ir");
-    Some(Resumed { program, catalog: saved, definitions: changed.len(), functions: count })
+    Some(Resumed { program, inherited_returns, catalog: saved, definitions: changed.len(), functions: count })
 }

@@ -6,8 +6,8 @@ id	axis	baseline	queue
 05-provider-upgrade	provider-upgrade-authority	beyond	-
 06-read-only-index	attenuated-capabilities	beyond	-
 07-include-confinement	build-time-confinement	beyond	-
-08-contract-substitution	contract-substitution	gap	new:static-spec-discharge
-09-static-preconditions	static-preconditions	gap	new:static-spec-discharge
+08-contract-substitution	contract-substitution	beyond	-
+09-static-preconditions	static-preconditions	beyond	-
 10-must-consume-ticket	must-consume	beyond	-
 11-sealed-invariant	sealed-owner	gap	#11(step3)
 12-ticket-conservation	linear-conservation	beyond	#12

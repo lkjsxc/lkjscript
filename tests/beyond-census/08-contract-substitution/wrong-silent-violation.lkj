@@ -1,9 +1,8 @@
 // expect: reject E_CONTRACT
+// reason: result <= arg1 (declared at
 // rust: accept
 // run: --grant out
-// An implementation inherits the contract and silently breaks it in its body.
-// lkjscript enforces the inherited postcondition (R0010 at run time); refusing
-// it before publication needs a static proof of the body.
+// The implementation adds padding although its trait promises a width at most len.
 trait Codec {
     #[requires(len <= 64usize)]
     #[ensures(result <= len)]

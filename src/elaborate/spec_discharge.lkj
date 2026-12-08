@@ -1,0 +1,264 @@
+//! Source admission at unconditional calls and concrete inherited returns.
+//! Facts describe captured values, never addresses. No proof crosses into IR.
+use super::{a, err, ir, Compiler, Result};
+use super::static_range::location;
+use crate::interpreter::{const_scalar_binary, const_scalar_cast};
+use ir::{BinaryOp, Op, SpecOp, TypeKind};
+use std::collections::BTreeSet;
+
+pub(super) fn inherited_returns(c: &Compiler<'_>) -> BTreeSet<usize> {
+    let mut inherited = BTreeSet::new();
+    if c.functions.iter().any(|f| !f.ensures.is_empty()) {
+        for ((source, _), id) in &c.instance_names {
+            if !c.functions[*id].ensures.is_empty()
+                && c.trait_authority_source(*source).is_some_and(|declaration| declaration != *source) {
+                inherited.insert(*id);
+            }
+        }
+    }
+    inherited
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Value {
+    Literal(u64),
+    Symbol(usize),
+}
+
+fn word(kind: &TypeKind) -> bool {
+    matches!(kind, TypeKind::Int { bits: 64, signed: false })
+}
+
+fn length(types: &[ir::Type], ty: usize) -> bool {
+    matches!(types[ty].kind, TypeKind::Ref { inner, mutable: false }
+        if matches!(types[inner].kind, TypeKind::Slice { .. } | TypeKind::Str))
+}
+
+struct Order {
+    next: usize,
+    // Each edge states that its left value is <= (or strictly <) its right.
+    edges: Vec<(Value, Value, bool)>,
+}
+
+impl Order {
+    fn fresh(&mut self, types: &[ir::Type], mut ty: usize) -> Value {
+        if let TypeKind::Ref { inner, .. } = types[ty].kind { ty = inner; }
+        if let TypeKind::Array { len, .. } = types[ty].kind { return Value::Literal(len as u64); }
+        let id = self.next;
+        self.next += 1;
+        Value::Symbol(id)
+    }
+
+    fn natural(left: Value, right: Value, strict: bool) -> bool {
+        if let (Value::Literal(a), Value::Literal(b)) = (left, right) {
+            return a < b || (!strict && a == b);
+        }
+        !strict && (left == right || left == Value::Literal(0) || right == Value::Literal(u64::MAX))
+    }
+
+    fn proves(&self, left: Value, right: Value, strict: bool) -> bool {
+        if Self::natural(left, right, strict) { return true; }
+        let mut pending = vec![(left, false)];
+        // Track both strengths at each edge. A later strict path can improve a weak one.
+        let mut reached = vec![0u8; self.edges.len()];
+        while let Some((current, path_strict)) = pending.pop() {
+            if Self::natural(current, right, strict && !path_strict) { return true; }
+            for (i, (from, to, edge_strict)) in self.edges.iter().enumerate() {
+                if Self::natural(current, *from, false) {
+                    let stronger = path_strict || *edge_strict || Self::natural(current, *from, true);
+                    let strength = if stronger { 2u8 } else { 1u8 };
+                    if reached[i] < strength {
+                        reached[i] = strength;
+                        pending.push((*to, stronger));
+                    }
+                }
+            }
+        }
+        false
+    }
+
+    fn bound(&mut self, left: Value, right: Value, strict: bool, assume: bool) -> bool {
+        if assume {
+            self.edges.push((left, right, strict));
+            true
+        } else { self.proves(left, right, strict) }
+    }
+}
+
+struct Boundary<'a> {
+    function: &'a ir::Function,
+    args: &'a [Value],
+    result: Option<Value>,
+}
+
+impl Boundary<'_> {
+    fn term(&self, types: &[ir::Type], node: &SpecOp) -> Option<Value> {
+        let f = self.function;
+        match node {
+            SpecOp::Usize(value) => Some(Value::Literal(*value)),
+            SpecOp::Param(i) if word(&types[f.locals[*i].ty].kind) => Some(self.args[*i]),
+            SpecOp::ParamLen(i) if length(types, f.locals[*i].ty) => Some(self.args[*i]),
+            SpecOp::Result if word(&types[f.result].kind) => self.result,
+            SpecOp::ResultLen if length(types, f.result) => self.result,
+            _ => None,
+        }
+    }
+
+    fn clauses(&self, program: &ir::Program, order: &mut Order, clauses: &[ir::SpecClause],
+        obligation: Option<(a::Span, &str)>) -> Result<()> {
+        for clause in clauses {
+            let nodes = &clause.nodes;
+            if nodes.len() != 3 { continue; }
+            let SpecOp::Binary { op, left: 0, right: 1 } = nodes[2] else { continue; };
+            let Some(x) = self.term(&program.types, &nodes[0]) else { continue; };
+            let Some(y) = self.term(&program.types, &nodes[1]) else { continue; };
+            let assume = obligation.is_none();
+            let ok = match op {
+                BinaryOp::Eq => order.bound(x, y, false, assume) && order.bound(y, x, false, assume),
+                BinaryOp::Lt | BinaryOp::Le => order.bound(x, y, op == BinaryOp::Lt, assume),
+                BinaryOp::Gt | BinaryOp::Ge => order.bound(y, x, op == BinaryOp::Gt, assume),
+                _ => continue,
+            };
+            if !ok {
+                let (span, label) = obligation.unwrap();
+                return Err(err(span, "E_CONTRACT", &format!(
+                    "cannot prove {label} of `{}`: {} {} {} (declared at {}:{}:{})",
+                    self.function.name, operand_name(&nodes[0]), op.as_str(), operand_name(&nodes[1]),
+                    program.sources[clause.file], clause.line, clause.column)));
+            }
+        }
+        Ok(())
+    }
+}
+
+fn operand_name(node: &SpecOp) -> String {
+    match node {
+        SpecOp::Usize(n) => format!("{n}usize"),
+        SpecOp::Param(i) => format!("arg{i}"),
+        SpecOp::ParamLen(i) => format!("arg{i}.len()"),
+        SpecOp::Result => "result".to_string(),
+        SpecOp::ResultLen => "result.len()".to_string(),
+        _ => unreachable!(),
+    }
+}
+
+fn entry_end(op: &Op) -> bool {
+    matches!(op, Op::If { .. } | Op::Loop | Op::Trap { .. } | Op::Return { .. })
+}
+
+fn check_body(program: &ir::Program, caller: &ir::Function, inherited: bool) -> Result<()> {
+    let types = &program.types;
+    let mut order = Order { next: 0, edges: Vec::new() };
+    let mut slots: Vec<Value> = caller.locals.iter().map(|local| order.fresh(types, local.ty)).collect();
+    let entry = slots[..caller.params].to_vec();
+    Boundary { function: caller, args: &entry, result: None }.clauses(program, &mut order, &caller.requires, None)?;
+    for instruction in &caller.body {
+        let op = &instruction.op;
+        match op {
+            Op::Return { src } => {
+                if inherited {
+                    Boundary { function: caller, args: &entry, result: Some(slots[*src]) }
+                        .clauses(program, &mut order, &caller.ensures,
+                            Some((location(caller, instruction), "inherited postcondition")))?;
+                }
+                break;
+            }
+            Op::If { .. } | Op::Loop | Op::Trap { .. } | Op::Else | Op::End | Op::Break
+                | Op::BreakTo { .. } | Op::Continue | Op::ContinueTo { .. } => break,
+            Op::Call { dst, function, args } => {
+                let callee = &program.functions[*function];
+                let actuals: Vec<Value> = args.iter().map(|arg| slots[*arg]).collect();
+                let result = order.fresh(types, callee.result);
+                let boundary = Boundary { function: callee, args: &actuals, result: Some(result) };
+                boundary.clauses(program, &mut order, &callee.requires,
+                    Some((location(caller, instruction), "precondition")))?;
+                // Reaching the next instruction implies normal completion of all exit guards.
+                boundary.clauses(program, &mut order, &callee.ensures, None)?;
+                slots[*dst] = result;
+            }
+            Op::Int { dst, value } => slots[*dst] = Value::Literal(*value as u64),
+            Op::Text { dst, bytes } => slots[*dst] = Value::Literal(bytes.len() as u64),
+            Op::Read { dst, place, .. } if place.projections.is_empty() => slots[*dst] = slots[place.local],
+            Op::Assign { place, src } if place.projections.is_empty() => slots[place.local] = slots[*src],
+            Op::Drop { place } | Op::DropIf { place } if place.projections.is_empty() => {
+                slots[place.local] = order.fresh(types, caller.locals[place.local].ty);
+            }
+            Op::Assign { .. } | Op::Drop { .. } | Op::DropIf { .. } => {}
+            Op::Borrow { dst, place, mutable } | Op::SliceBorrow { dst, place, mutable } => {
+                let ty = caller.locals[place.local].ty;
+                if *mutable && place.projections.is_empty() { slots[place.local] = order.fresh(types, ty); }
+                let reborrow = place.projections.len() == 1 && place.projections[0] == ir::Projection::Deref;
+                let fixed = matches!(types[ty].kind, TypeKind::Array { .. })
+                    || matches!(types[ty].kind, TypeKind::Ref { inner, .. } if matches!(types[inner].kind, TypeKind::Array { .. }));
+                slots[*dst] = if !*mutable && length(types, caller.locals[*dst].ty)
+                    && ((reborrow && (length(types, ty) || fixed)) || (place.projections.is_empty() && fixed)) {
+                    slots[place.local]
+                } else { order.fresh(types, caller.locals[*dst].ty) };
+            }
+            Op::ViewRange { dst, start, end, inclusive: false, .. } => {
+                slots[*dst] = match (slots[*start], slots[*end]) {
+                    (Value::Literal(0), end) => end,
+                    (Value::Literal(a), Value::Literal(b)) if b >= a => Value::Literal(b - a),
+                    _ => order.fresh(types, caller.locals[*dst].ty),
+                };
+            }
+            Op::Intrinsic { dst, name: ir::IntrinsicOp::VecLen | ir::IntrinsicOp::StrLen, args }
+                if length(types, caller.locals[args[0]].ty) => slots[*dst] = slots[args[0]],
+            Op::Intrinsic { dst, name: ir::IntrinsicOp::Cast, args } => {
+                let from = &types[caller.locals[args[0]].ty].kind;
+                let to = &types[caller.locals[*dst].ty].kind;
+                let mut result = order.fresh(types, caller.locals[*dst].ty);
+                if let Value::Literal(n) = slots[args[0]] {
+                    if matches!(from, TypeKind::Int { bits: 8 | 16 | 32 | 64, .. })
+                        && matches!(to, TypeKind::Int { bits: 8 | 16 | 32 | 64, .. }) {
+                        if let Some(value) = const_scalar_cast(from, to, n) { result = Value::Literal(value); }
+                    }
+                }
+                slots[*dst] = result;
+            }
+            Op::Binary { dst, op, left, right } if word(&types[caller.locals[*dst].ty].kind)
+                && word(&types[caller.locals[*left].ty].kind) => {
+                let x = slots[*left];
+                let y = slots[*right];
+                let z = order.fresh(types, caller.locals[*dst].ty);
+                slots[*dst] = z;
+                if let (Value::Literal(a), Value::Literal(b)) = (x, y) {
+                    if let Some((n, _)) = const_scalar_binary(&types[caller.locals[*left].ty].kind, *op,
+                        (a, None), (b, None)) { slots[*dst] = Value::Literal(n); }
+                    else { break; }
+                } else if *op == BinaryOp::Add {
+                    let x_positive = order.proves(Value::Literal(0), x, true);
+                    let y_positive = order.proves(Value::Literal(0), y, true);
+                    order.edges.push((x, z, y_positive));
+                    order.edges.push((y, z, x_positive));
+                } else if *op == BinaryOp::Div || *op == BinaryOp::Sub {
+                    let strict = *op == BinaryOp::Sub && order.proves(Value::Literal(0), y, true);
+                    order.edges.push((z, x, strict));
+                }
+            }
+            Op::Read { dst, .. } | Op::ViewRange { dst, .. } | Op::Float { dst, .. } | Op::Unit { dst }
+                | Op::ImageRef { dst, .. } | Op::Array { dst, .. } | Op::Struct { dst, .. }
+                | Op::Variant { dst, .. } | Op::Discriminant { dst, .. } | Op::TagTest { dst, .. }
+                | Op::Unary { dst, .. } | Op::Binary { dst, .. } | Op::Intrinsic { dst, .. }
+                | Op::Bind { dst, .. } | Op::DynBind { dst, .. } | Op::Invoke { dst, .. }
+                | Op::DynCall { dst, .. } => slots[*dst] = order.fresh(types, caller.locals[*dst].ty),
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn check(program: &ir::Program, inherited: &BTreeSet<usize>) -> Result<()> {
+    if inherited.is_empty() && program.functions.iter().all(|f| f.requires.is_empty()) { return Ok(()); }
+    for (id, caller) in program.functions.iter().enumerate() {
+        let post = inherited.contains(&id);
+        let mut needed = post;
+        for instruction in &caller.body {
+            if needed || entry_end(&instruction.op) { break; }
+            if let Op::Call { function, .. } = instruction.op {
+                if !program.functions[function].requires.is_empty() { needed = true; break; }
+            }
+        }
+        if needed { check_body(program, caller, post)?; }
+    }
+    Ok(())
+}

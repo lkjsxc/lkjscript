@@ -84,6 +84,18 @@ for variant in positive below mutable address computed unproved forged-provider 
         guard-bounds) replace_main 'guard_bounds(4usize)'; query_id=guard_bounds; guard_count=1; trap_code=R0003 ;;
         guard-projected) replace_main 'let values = [4usize]; guard_projected(&values)'; query_id=guard_projected; trap_code=none ;;
     esac
+    case "$variant" in
+        below|mutable|address|computed|unproved|forged-requires|weak)
+            if "$compiler" check main.lkj "${options[@]}" > "$work/build.out" 2> "$work/build.err"; then
+                fail "$variant unconditional call accepted"
+            fi
+            grep -Eq ':[0-9]+:[0-9]+: E_CONTRACT cannot prove precondition' "$work/build.err" || fail "$variant refusal"
+            # Exercise both paths of a conditional consumer. The enabled path
+            # still runs the original call and its checked proof-absence query.
+            sed -i 's/^fn main() -> i64 {/fn attempt(enabled: bool) -> i64 { if !enabled { return 42i64; }/' "$work/source/main.lkj"
+            echo 'fn main() -> i64 { attempt(false) + attempt(true) - 42i64 }' >> "$work/source/main.lkj"
+            query_id=attempt ;;
+    esac
     "$compiler" build main.lkj "${options[@]}" --index -o "$work/image" > "$work/build.out" 2> "$work/build.err" || fail "$variant index build"
     query "$query_id"
     if [[ $variant == positive ]]; then

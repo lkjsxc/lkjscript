@@ -14,7 +14,8 @@
 
 [Refusal yield](refusal-yield.md) · [Authenticated unit refusal yield](refusal-yield-units.md)
 
-- Both engines run scalar, view and owned Vec/String guards across authenticated units.
+- Both engines enforce scalar, view and owned Vec/String guards across units.
+  Source checks unconditional calls and inherited returns.
   [Specifications](language.md#function-specifications)
 - Authority ceilings preserve callers after in-ceiling host edits.
   [Contracts](language.md#declared-authority-ceilings)

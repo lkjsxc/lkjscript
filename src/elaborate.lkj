@@ -45,7 +45,8 @@ mod scoped_locals;
 mod sequences;
 pub mod semantic;
 mod static_lifetimes;
-pub(crate) mod static_range;
+mod static_range;
+mod spec_discharge;
 mod type_outlives;
 mod phantom;
 mod sugars;
@@ -513,9 +514,6 @@ fn lower_definitions_with_evidence(
         }
     };
     if problems.is_empty() {
-        if let Err(problem) = static_range::check_direct_calls(&meaning) {
-            return std::result::Result::Err(vec![problem]);
-        }
         return std::result::Result::Ok(meaning);
     }
     if let std::result::Result::Err(errors) = crate::check::check_all(meaning) {
@@ -710,6 +708,11 @@ fn instantiate_type_headers(
     Ok(())
 }
 
+pub(crate) fn check_source_calls(program: &ir::Program, inherited: &BTreeSet<usize>) -> Result<()> {
+    static_range::check_direct_calls(program)?;
+    spec_discharge::check(program, inherited)
+}
+
 fn elaborate_definitions(
     source: &a::Program,
     mut c: Compiler<'_>,
@@ -824,6 +827,7 @@ fn elaborate_definitions(
     if catalog.is_some() { *catalog = Some(incremental::catalog(&c)); }
     *footprint = container_replay::finish(&mut c);
     *structural = semantic::finish(&mut c);
+    let inherited = spec_discharge::inherited_returns(&c);
     let mut program = ir::Program {
         sources: source_paths(source), types: c.types,
         functions: c.functions,
@@ -837,6 +841,7 @@ fn elaborate_definitions(
     for problem in crate::check::scoped::check_definitions(&program, &scopes) {
         problems.push(problem);
     }
+    if problems.is_empty() { check_source_calls(&program, &inherited)?; }
     Ok(program)
 }
 

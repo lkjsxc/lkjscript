@@ -1,8 +1,8 @@
 // expect: reject E_CONTRACT
+// reason: cannot prove precondition of `magic`: arg0.len() >= 4usize
 // rust: accept (a debug_assert!/slice bound fails only when the short frame arrives)
 // run: --grant out
-// A caller passes a literal frame that is visibly too short. Here the
-// precondition is enforced on every route (R0009), but only when executed.
+// The literal frame is shorter than the requested prefix.
 #[requires(count <= input.len())]
 #[ensures(result.len() == count)]
 fn prefix(input: &[u8], count: usize) -> &[u8] { &input[..count] }
