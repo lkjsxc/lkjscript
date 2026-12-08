@@ -1,0 +1,4 @@
+// expect: output 63656c6c733d320a
+// units: units.lkj
+// run: --grant out
+// The right program is the unit graph in units/ built with build-units.

@@ -90,6 +90,8 @@ jobs:
           done
           sh tools/bootstrap.sh
           bash tools/real-programs/project-test.sh target/lkjscript
+      - name: Beyond-Rust census verdicts
+        run: tools/real-programs/beyond-census.sh --check
   witness:
     if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-latest

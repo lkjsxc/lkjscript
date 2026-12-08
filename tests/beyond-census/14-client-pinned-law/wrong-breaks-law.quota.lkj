@@ -1,0 +1,10 @@
+// expect: reject E_CONTRACT
+// replaces: quota.lkj
+// rust: accept
+// Provider v3 keeps the stated law and violates it; enforcement is a run-time
+// R0010 on the violating call, after publication.
+#[ensures(result >= 0)]
+#[ensures(result <= 100)]
+pub fn clamp(requested: i64) -> i64 {
+    if requested < 0 { 0 } else if requested > 200 { 200 } else { requested }
+}

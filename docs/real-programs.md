@@ -6,6 +6,10 @@ to fit lkjscript. Upstream bytes and licences are retained once in the shared
 lkjscript projections, exact origins and hashes, checked edit receipts, and the
 fixtures that the gate actually reads. No deployed service is changed.
 
+The [beyond-Rust census](../tests/beyond-census/README.md) measures the other
+direction: real programs whose wrong twins Rust accepts and lkjscript must refuse
+before publication, scored by `tools/real-programs/beyond-census.sh`.
+
 ## First route: levenshtein 1.0.5
 
 Origin: [wooorm/levenshtein-rs](https://github.com/wooorm/levenshtein-rs/tree/9c4730b1973d4e61e187f8fe6d5f299ad5c991fc),

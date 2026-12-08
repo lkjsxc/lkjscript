@@ -1,0 +1,8 @@
+// expect: reject E_CONTRACT
+// replaces: quota.lkj
+// proposed: the client cannot yet pin the law it relies on; the provider may drop it
+// rust: accept (a crate update may change any behaviour behind an unchanged signature)
+// Provider v2 deletes its postconditions and stops clamping above 100.
+pub fn clamp(requested: i64) -> i64 {
+    if requested < 0 { 0 } else { requested }
+}

@@ -1,0 +1,3 @@
+const UNITS: &[&str] = &["archive=archive.lkj", "app=app.lkj"];
+const DEPENDS: &[&str] = &["app=archive"];
+const ENTRY: &str = "app::main";
