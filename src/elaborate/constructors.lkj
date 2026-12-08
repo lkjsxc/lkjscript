@@ -163,7 +163,9 @@ impl Builder<'_, '_> {
         for index in 0..parameters.len() {
             let parameter = &parameters[index];
             let value = if index < arguments.len() {
-                self.compiler.resolve_if_known(arguments[index], environment)?
+                if parameter.constant && !matches!(self.compiler.source.types[arguments[index]].kind, a::Type::Infer) {
+                    Some(self.compiler.generic_argument(arguments[index], true, environment)?)
+                } else { self.compiler.resolve_if_known(arguments[index], environment)? }
             } else {
                 self.compiler.resolve_if_known(parameter.default.unwrap(), &bindings)?
             };

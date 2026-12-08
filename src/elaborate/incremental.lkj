@@ -298,6 +298,7 @@ fn key(out: &mut Vec<u8>, value: &TypeKey) {
         TypeKey::Slice(inner, flag) => { word(out, 1); word(out, *inner); word(out, *flag as usize); }
         TypeKey::Array(inner, size) => { word(out, 2); word(out, *inner); word(out, *size); }
         TypeKey::Constant(value) => { word(out, 34); word(out, *value); }
+        TypeKey::ConstantProduct(values) => { word(out, 39); words(out, values); }
         TypeKey::ConstantArray(inner, value) => { word(out, 35); word(out, *inner); word(out, *value); }
         TypeKey::Function(params, result, authority) => {
             word(out, 38); words(out, params); word(out, *result); word(out, authority.len());
@@ -329,6 +330,7 @@ fn take_key(input: &mut Reader<'_>) -> Option<TypeKey> {
         1 => TypeKey::Slice(input.word()?, input.word()? != 0),
         2 => TypeKey::Array(input.word()?, input.word()?),
         34 => TypeKey::Constant(input.word()?),
+        39 => TypeKey::ConstantProduct(take_words(input)?),
         35 => TypeKey::ConstantArray(input.word()?, input.word()?),
         3 => TypeKey::Tuple(take_words(input)?), 4 => TypeKey::Vec(input.word()?),
         5 => TypeKey::Box(input.word()?), 6 => TypeKey::Nominal(input.word()?, take_words(input)?),

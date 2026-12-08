@@ -1760,7 +1760,8 @@ fn resolve_nodes(result: &mut Program, resolver: &Resolver<'_>) -> Result<()> {
             let node = &result.types[*id];
             let Type::Array { len, .. } = &node.kind else { continue; };
             let name = crate::ast::macros::source_name(len);
-            if name.as_bytes().first().is_some_and(|byte| byte.is_ascii_digit())
+            if name.contains('*') || name.contains('(')
+                || name.as_bytes().first().is_some_and(|byte| byte.is_ascii_digit())
                 || (resolver.generic_value(node.span, name)
                     && !resolver.block_value_imported(node.scope, name, node.span)) { continue; }
             (node.scope, len.clone())

@@ -1001,11 +1001,21 @@ fn catalog_mode(program: &a::Program, inputs: &[(String, Vec<u8>)], checked: &cr
                 }
             }
             if let a::Type::Array { len, .. } = &node.kind {
-                if has_constant_parameters && crate::generics::const_arguments::literal(len).is_none()
-                    && crate::generics::const_arguments::declared(program, node.span, len) {
+                if has_constant_parameters && crate::generics::const_arguments::literal(len).is_none() {
                     if let Some(span) = program.array_length_spans.get(&type_index) {
                         if let Some(owner) = owners.get(&files[span.file].path, span.start, span.end) {
-                            constant_reference(&mut result, &files, &owner, len, *span);
+                            let parts = match crate::generics::dimensions::factors(len) { Some(parts) => parts, None => Vec::new() };
+                            let file = &files[span.file];
+                            let mut at = token_at(&file.tokens, span.start);
+                            while at < file.tokens.len() && file.tokens[at].span.end <= span.end {
+                                let token = &file.tokens[at];
+                                let name = syntax::identifier_name(&token.text);
+                                if token.kind == 0u8 && parts.iter().any(|part| part == name)
+                                    && crate::generics::const_arguments::declared(program, node.span, name) {
+                                    constant_reference(&mut result, &files, &owner, name, a::Span { file: span.file, ..token.span });
+                                }
+                                at += 1usize;
+                            }
                         }
                     }
                 }

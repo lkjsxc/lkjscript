@@ -8,6 +8,7 @@ pub(crate) mod defaults;
 mod const_functions;
 pub(crate) use const_functions::const_data_constructor;
 pub(crate) mod const_arguments;
+pub(crate) mod dimensions;
 mod sized_bounds;
 pub(crate) mod dyn_traits;
 pub(crate) use sized_bounds::{parameter_requires_sized, associated_requires_sized};
@@ -180,9 +181,7 @@ fn type_term(
             Type::Dyn(_) => Term::Named("$dyn".to_string(), values),
             Type::Slice(_) => Term::Named("[]".to_string(), values),
             Type::Array { len, .. } => {
-                let length = if let Some(value) = crate::generics::const_arguments::literal(len) {
-                    push(terms, Term::Constant(value))
-                } else { env.get(len).copied().unwrap_or_else(|| push(terms, Term::Unknown)) };
+                let length = dimensions::term(len, env, terms);
                 values.push(length);
                 Term::Named("$array".to_string(), values)
             }
@@ -938,10 +937,11 @@ fn infer(
         if let Type::Array { inner, len } = &source.types[p].kind {
             if let Term::Named(name, values) = &terms[a] {
                 if name == "$array" && values.len() == 2usize {
-                    if parameters.iter().any(|parameter| parameter.constant && parameter.name == *len) {
-                        env.insert(len.clone(), values[1]);
+                    let parameter = dimensions::parameter(len);
+                    if parameters.iter().any(|item| item.constant && parameter.as_ref() == Some(&item.name)) {
+                        env.insert(parameter.unwrap(), values[1]);
                         stack.push((*inner, values[0]));
-                    } else if crate::generics::const_arguments::literal(len).is_some_and(|length|
+                    } else if dimensions::known(len).is_some_and(|length|
                         matches!(terms[values[1]], Term::Constant(value) if value == length)) {
                         stack.push((*inner, values[0]));
                     }
@@ -1618,6 +1618,10 @@ fn impl_arguments(
     let mut aliases = BTreeMap::new();
     while let Some((pattern, actual)) = work.pop() {
         let actual_type = types.get(actual)?;
+        if let Some(text) = source.constant_arguments.get(&pattern) {
+            if const_arguments::value(types, actual) != Some(const_arguments::Value::Known(const_arguments::literal(text)?)) { return None; }
+            continue;
+        }
         match &source.types[pattern].kind {
             Type::Path(path) => {
                 if path.qualification.is_some() { return None; }
@@ -1629,6 +1633,7 @@ fn impl_arguments(
                         && param.name == path.name
                         && path.args.is_empty()
                     {
+                        if param.constant != const_arguments::value(types, actual).is_some() { return None; }
                         generic = true;
                     }
                 }
@@ -1733,12 +1738,13 @@ fn impl_arguments(
                 if applications.contains_key(&actual) { return None; }
                 let TypeKind::Array { inner: actual_inner, .. } = actual_type.kind else { return None; };
                 let actual_length = crate::generics::const_arguments::array_length(types, actual)?;
-                if implementation.generics.iter().any(|parameter| parameter.constant && parameter.name == *len) {
+                let parameter = dimensions::parameter(len);
+                if implementation.generics.iter().any(|item| item.constant && parameter.as_ref() == Some(&item.name)) {
                     let argument = crate::generics::const_arguments::handle(types, actual_length)?;
-                    if let Some(previous) = env.insert(len.clone(), argument) {
+                    if let Some(previous) = env.insert(parameter.unwrap(), argument) {
                         if previous != argument { return None; }
                     }
-                } else if Some(actual_length) != crate::generics::const_arguments::literal(len).map(|value| crate::generics::const_arguments::Value::Known(value)) {
+                } else if Some(actual_length) != dimensions::known(len).map(|value| crate::generics::const_arguments::Value::Known(value)) {
                     return None;
                 }
                 work.push((*inner, actual_inner));

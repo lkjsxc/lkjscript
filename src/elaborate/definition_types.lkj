@@ -28,6 +28,7 @@ enum Shape {
     Rigid(String),
     Constant(usize),
     ConstantRigid(String),
+    ConstantProduct(Vec<Variable>),
     Projected(a::DeclarationId, String),
     Projection(a::DeclarationId, String, Variable, Vec<Variable>),
     Source(a::TypeId),
@@ -57,7 +58,7 @@ impl Shape {
             Self::Projection(_, _, receiver, arguments) => {
                 let mut children = vec![*receiver]; children.extend_from_slice(arguments); children
             }
-            Self::Tuple(v) | Self::Nominal(_, v) | Self::Closure(_, v) | Self::Opaque(_, _, v) => v.clone(),
+            Self::ConstantProduct(v) | Self::Tuple(v) | Self::Nominal(_, v) | Self::Closure(_, v) | Self::Opaque(_, _, v) => v.clone(),
             _ => Vec::new(),
         }
     }
@@ -168,6 +169,7 @@ pub(super) struct DefinitionTypes {
     closures: BTreeMap<a::ExprId, closures::Closure>,
     local_paths: Vec<(a::ExprId, super::semantic::LocalTarget)>,
     semantic_bindings: Vec<(a::PatternId, Variable)>,
+    dimension_equations: Vec<(Variable, Variable, a::Span)>,
 }
 #[derive(Clone)]
 pub(super) struct MethodApplication {
@@ -210,6 +212,15 @@ impl DefinitionTypes {
         substitutions: &BTreeMap<String, usize>,
     ) -> Result<Types> {
         let mut known = BTreeMap::new();
+        for (left, right, span) in &self.dimension_equations {
+            let left = self.materialize(*left, compiler, substitutions, &mut known, *span)?;
+            let right = self.materialize(*right, compiler, substitutions, &mut known, *span)?;
+            match (left, right) {
+                (Some(left), Some(right)) if left == right => {}
+                (Some(_), Some(_)) => return Err(err(*span, "E_TYPE", "dimension products differ")),
+                _ => return Err(err(*span, "E_TYPE", "dimension product factors need explicit const arguments")),
+            }
+        }
         let mut result = Types::default();
         result.defaulted_indices = self.defaulted_indices.clone();
         for (expression, v) in &self.expressions {
@@ -340,6 +351,7 @@ impl DefinitionTypes {
                 }
                 Shape::Rigid(name) | Shape::ConstantRigid(name) => substitutions.get(&name).copied(),
                 Shape::Constant(value) => Some(compiler.constant(value)),
+                Shape::ConstantProduct(_) => Some(compiler.constant_product(&values, span)?),
                 Shape::Projected(_, name) => {
                     if let Some(value) = substitutions.get(&name) { Some(*value) }
                     else {
@@ -624,6 +636,35 @@ impl Infer<'_, '_> {
     fn shape(&self, v: Variable) -> Option<Shape> {
         self.definition.shape(v)
     }
+    fn dimension_product(&mut self, factors: &[Variable], span: a::Span) -> Result<Variable> {
+        let mut pending = factors.to_vec();
+        let mut coefficient = 1usize;
+        let mut zero = false;
+        let mut variables = BTreeMap::<Variable, usize>::new();
+        while let Some(value) = pending.pop() {
+            match self.shape(value) {
+                Some(Shape::Constant(0usize)) => zero = true,
+                Some(Shape::Constant(value)) => {
+                    coefficient = crate::generics::dimensions::multiply(coefficient, value).ok_or_else(||
+                        err(span, "E_CONST_OVERFLOW", "dimension product exceeds usize"))?;
+                }
+                Some(Shape::ConstantProduct(children)) => pending.extend_from_slice(&children),
+                None | Some(Shape::ConstantRigid(_)) => {
+                    let value = self.root(value);
+                    let count = variables.get(&value).copied().unwrap_or(0usize);
+                    variables.insert(value, count + 1usize);
+                }
+                _ => return Err(err(span, "E_TYPE", "dimension factors require const usize arguments")),
+            }
+        }
+        if variables.is_empty() { return Ok(self.shaped(Shape::Constant(if zero { 0usize } else { coefficient }))); }
+        let mut values = Vec::new();
+        if zero { values.push(self.shaped(Shape::Constant(0usize))); }
+        if coefficient != 1usize { values.push(self.shaped(Shape::Constant(coefficient))); }
+        for (value, count) in variables { for _ in 0usize..count { values.push(value); } }
+        if values.len() == 1usize { Ok(values[0]) } else { Ok(self.shaped(Shape::ConstantProduct(values))) }
+    }
+
     fn display_variables(&self, variables: &[Variable]) -> String {
         let mut result = String::new();
         let mut first = true;
@@ -641,6 +682,7 @@ impl Infer<'_, '_> {
             None => "_".to_string(),
             Some(Shape::Atom(name) | Shape::Rigid(name) | Shape::ConstantRigid(name)) => name,
             Some(Shape::Constant(value)) => format!("{value}"),
+            Some(Shape::ConstantProduct(values)) => format!("product({})", self.display_variables(&values)),
             Some(Shape::Dyn(owner)) => {
                 let declaration = &self.source.traits[owner];
                 format!("dyn {}", crate::names::qualified(&declaration.module, &declaration.name))
@@ -753,13 +795,22 @@ impl Infer<'_, '_> {
     fn unify(&mut self, left: Variable, right: Variable, span: a::Span) -> Result<()> {
         let mut pending = vec![(left, right)];
         while let Some((left, right)) = pending.pop() {
-            let a = self.root(left);
-            let b = self.root(right);
+            let mut a = self.root(left);
+            let mut b = self.root(right);
+            if let Some(Shape::ConstantProduct(values)) = self.shape(a) { a = self.dimension_product(&values, span)?; }
+            if let Some(Shape::ConstantProduct(values)) = self.shape(b) { b = self.dimension_product(&values, span)?; }
             if a == b {
                 continue;
             }
             let sa = self.shape(a);
             let sb = self.shape(b);
+            if sa.is_some() && sb.is_some()
+                && (matches!(sa, Some(Shape::ConstantProduct(_))) || matches!(sb, Some(Shape::ConstantProduct(_)))) {
+                // A product cannot determine its individual factors. Preserve the
+                // equation and discharge it using exact substituted identities.
+                self.definition.dimension_equations.push((a, b, span));
+                continue;
+            }
             if sa == Some(Shape::Never) || sb == Some(Shape::Never) {
                 continue;
             }
@@ -2993,7 +3044,7 @@ pub(super) fn infer(
             method_applications: BTreeMap::new(),
             call_applications: BTreeMap::new(),
             defaulted_indices: BTreeSet::new(),
-            closures: BTreeMap::new(), local_paths: Vec::new(), semantic_bindings: Vec::new(),
+            closures: BTreeMap::new(), local_paths: Vec::new(), semantic_bindings: Vec::new(), dimension_equations: Vec::new(),
         },
         bindings: semantic::SourceBindings::default(),
         environment: BTreeMap::new(),
@@ -3156,7 +3207,7 @@ pub(super) fn assert_reference_capture_deferred(source: &a::Program, index: usiz
                 defaulted_indices: BTreeSet::new(),
                 closures: BTreeMap::new(),
                 local_paths: Vec::new(),
-                semantic_bindings: Vec::new(),
+                semantic_bindings: Vec::new(), dimension_equations: Vec::new(),
             },
             bindings: semantic::SourceBindings::default(),
             environment: BTreeMap::new(),

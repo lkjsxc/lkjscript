@@ -56,8 +56,9 @@ impl Compiler<'_> {
                 }
                 a::Type::Ref { inner, .. } | a::Type::Slice(inner) => pending.push(*inner),
                 a::Type::Array { inner, len } => {
-                    if crate::generics::const_arguments::literal(len).is_none() && !substitutions.contains_key(len) {
-                        return Ok(None);
+                    let parts = crate::generics::dimensions::factors(len).ok_or_else(|| err(node.span, "E_TYPE", "invalid dimension product"))?;
+                    for part in parts {
+                        if crate::generics::const_arguments::literal(&part).is_none() && !substitutions.contains_key(&part) { return Ok(None); }
                     }
                     pending.push(*inner);
                 }
@@ -201,6 +202,11 @@ impl Compiler<'_> {
                     mode,
                 } => {
                     let node = self.source.types[pattern].clone();
+                    if let Some(text) = self.source.constant_arguments.get(&pattern) {
+                        if crate::generics::const_arguments::value(&self.types, actual) !=
+                            crate::generics::const_arguments::literal(text).map(|value| crate::generics::const_arguments::Value::Known(value)) { return Ok(false); }
+                        continue;
+                    }
                     match node.kind {
                         a::Type::Dyn(_) => {
                             let owner = crate::generics::dyn_traits::owner(self.source, pattern)?;
@@ -376,6 +382,21 @@ impl Compiler<'_> {
                                 let length = crate::generics::const_arguments::array_length(&self.types, actual).unwrap();
                                 if let Some(literal) = crate::generics::const_arguments::literal(&len) {
                                     if length != crate::generics::const_arguments::Value::Known(literal) { return Ok(false); }
+                                } else if len.contains('*') || len.contains('(') {
+                                    let parts = match crate::generics::dimensions::factors(&len) {
+                                        Some(parts) => parts, None => return Err(err(node.span, "E_TYPE", "invalid dimension product")),
+                                    };
+                                    let mut known = true;
+                                    for part in &parts {
+                                        if crate::generics::const_arguments::literal(part).is_none() && !environments[environment].contains_key(part) { known = false; }
+                                    }
+                                    // Other arguments may determine the factors later. Do not
+                                    // solve them from a product; the fully substituted signature
+                                    // and ordinary IR checking still require the exact length.
+                                    if known {
+                                        let expected = self.constant_length(&len, &environments[environment], node.scope, node.span)?;
+                                        if crate::generics::const_arguments::value(&self.types, expected) != Some(length) { return Ok(false); }
+                                    }
                                 } else {
                                     let constant = match length {
                                         crate::generics::const_arguments::Value::Known(count) => self.constant(count),

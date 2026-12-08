@@ -35,5 +35,6 @@ pub mod structure_write;
 pub mod semantic;
 pub mod semantic_facts;
 pub mod source;
+pub(crate) mod dimension_syntax;
 pub mod syntax;
 pub mod x86;

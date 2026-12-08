@@ -1,6 +1,4 @@
-// expect: reject E_UNSUPPORTED
-// cause: expected Rust form/support gap.
-// pending: Resolve the independently authored program barrier recorded in docs/real-programs.md.
+// expect: check
 // Reduced from nom 8.0.0 src/traits.rs:646.
-// This handwritten invalid input is uncredited; it does not add a whole-root site.
+// This handwritten acceptance control is uncredited; it does not admit a whole root.
 pub struct Bytes<const N: usize> { data: [u8; N] }

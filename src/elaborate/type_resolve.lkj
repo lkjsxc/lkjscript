@@ -11,6 +11,7 @@ enum Work {
         id: a::TypeId,
         environment: usize,
     },
+    Constant { id: a::TypeId, environment: usize },
     Remember {
         id: a::TypeId,
         environment: usize,
@@ -260,6 +261,10 @@ impl Compiler<'_> {
                         a::Type::Never => work.values.push(ir::UNIT),
                     }
                 }
+                Work::Constant { id, environment } => {
+                    let value = self.generic_argument(id, true, &work.environments[environment])?;
+                    work.values.push(value);
+                }
                 Work::Remember { id, environment } => {
                     let value = *work.values.last().expect("completed source type");
                     work.resolved.insert((id, environment), value);
@@ -341,6 +346,10 @@ impl Compiler<'_> {
                             arguments.push(*arg);
                         }
                     }
+                    let declaration = match path.declaration { Some(id) => Some(id), None => self.declaration_names.get(&path.name).copied() };
+                    let parameters = if let Some(id) = declaration { crate::generics::defaults::parameters(self.source, id) } else { Vec::new() };
+                    let kinds: Vec<bool> = parameters.iter().filter(|parameter| !parameter.lifetime)
+                        .map(|parameter| parameter.constant).collect();
                     work.pending.push(Work::Apply {
                         path,
                         environment,
@@ -348,10 +357,9 @@ impl Compiler<'_> {
                         arguments: arguments.len(),
                     });
                     while let Some(argument) = arguments.pop() {
-                        work.pending.push(Work::Source {
-                            id: argument,
-                            environment,
-                        });
+                        if kinds.get(arguments.len()).copied().unwrap_or(false) {
+                            work.pending.push(Work::Constant { id: argument, environment });
+                        } else { work.pending.push(Work::Source { id: argument, environment }); }
                     }
                 }
                 Work::Qualified { qualification, name, args, span, environment } => {
@@ -705,6 +713,9 @@ impl Compiler<'_> {
                     return Ok(());
                 }
                 break;
+            }
+            if parameter.constant != crate::generics::const_arguments::value(&self.types, args[position]).is_some() {
+                return Err(err(span, "E_TYPE", "generic type and const argument kinds differ"));
             }
             declared.insert(parameter.name.clone(), args[position]);
             position += 1;

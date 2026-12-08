@@ -5,6 +5,7 @@ pub mod diagnostics;
 pub mod source;
 pub mod resolve;
 pub mod names;
+pub(crate) mod dimension_syntax;
 pub mod syntax;
 pub mod json;
 pub mod ir;

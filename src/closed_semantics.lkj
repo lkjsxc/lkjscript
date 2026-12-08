@@ -11,6 +11,7 @@ pub mod names;
 pub mod ir_text;
 pub mod ir_binary;
 pub mod runtime_memory;
+pub(crate) mod dimension_syntax;
 pub mod syntax;
 pub mod test_runner;
 pub mod x86;

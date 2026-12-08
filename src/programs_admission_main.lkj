@@ -58,6 +58,7 @@ pub mod semantic_query;
 pub mod source;
 pub mod units;
 pub mod store;
+pub(crate) mod dimension_syntax;
 pub mod syntax;
 pub mod test_runner;
 pub mod test_generators;

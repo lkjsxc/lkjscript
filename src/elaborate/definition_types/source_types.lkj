@@ -213,7 +213,23 @@ impl Infer<'_, '_> {
                     let inner = values.pop().expect("array inference child");
                     let scope = self.source.types[id].scope;
                     let span = self.source.types[id].span;
-                    let count = if let Some(len) = crate::generics::const_arguments::literal(&len) {
+                    let count = if len.contains('*') || len.contains('(') {
+                        let parts = crate::generics::dimensions::factors(&len).ok_or_else(||
+                            a::Diagnostic::new(span, "E_TYPE", "invalid dimension product"))?;
+                        let mut factors = Vec::new();
+                        for part in parts {
+                            let value = if let Some(value) = crate::generics::const_arguments::literal(&part) {
+                                self.shaped(Shape::Constant(value))
+                            } else if self.names.block_value_imported(scope, &part, span) {
+                                return Err(a::Diagnostic::new(span, "E_TYPE", "dimension factor is hidden by a value import"));
+                            } else {
+                                let bindings = if environment == 0 { base_environment } else { &environments[environment - 1usize] };
+                                bindings.get(&part).copied().ok_or_else(|| a::Diagnostic::new(span, "E_TYPE", "dimension factor requires a const usize parameter"))?
+                            };
+                            factors.push(value);
+                        }
+                        self.dimension_product(&factors, span)?
+                    } else if let Some(len) = crate::generics::const_arguments::literal(&len) {
                         self.shaped(Shape::Constant(len))
                     } else if self.names.block_value_imported(scope, &len, span) {
                         self.blocked()

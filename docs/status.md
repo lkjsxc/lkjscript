@@ -18,6 +18,8 @@
   frame isolation. Lean covers decoded straight-line make/take and one
   transferred payload on normal return.
   [Package rule and proof scope](../formal/package-rule.md) · [D1 limits](../formal/generic-owners.md)
+- Const nominal types and checked array dimension products lower to monomorphic IR.
+  [Contract](language.md#inference-generics-and-traits)
 - The checker partition rechecks after a private body edit and reuses both
   neighbors. Persistent body claims cannot establish admission.
   [Checker partition](units.md#real-compiler-checker-partition)
@@ -31,7 +33,7 @@
 - Stranger recorded 51 submissions on 49 inputs. Five repeated commands passed.
   [Benchmark](../bench/compiler-stranger.md#full-luna-commands-repeat)
 - Copied harnesses derive closure. Explicit roots check dependencies.
-- Checkpoint ea4ecd92e passed all 13 hosted jobs. [Archive check](https://github.com/lkjsxc/lkjscript-archive/actions/runs/47750906432/attempts/1)
+- Repair fc41b8a1 passed all 13 hosted jobs. [Archive check](https://github.com/lkjsxc/lkjscript-archive/actions/runs/47727461559/attempts/1)
 
 ## Next
 

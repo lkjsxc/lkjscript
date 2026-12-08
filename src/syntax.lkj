@@ -2568,10 +2568,13 @@ impl Parser {
                     }),
                     span,
                 ));
-            } else if self.token().kind == TokenKind::Number {
+            } else if self.token().kind == TokenKind::Number || self.is("-") {
                 let span = self.token().span;
-                let text = self.token().text.clone();
+                let negative = self.take("-");
+                if self.token().kind != TokenKind::Number { return Err(Diagnostic::new(span, "E_TYPE", "const argument requires a usize literal")); }
+                let text = if negative { format!("-{}", self.token().text) } else { self.token().text.clone() };
                 self.at += 1;
+                let span = self.finish_span(span);
                 let argument = self.add_type(Type::Path(Path { qualification: None,
                     declaration: None, name: text.clone(), args: Vec::new(), bindings: Vec::new() }), span);
                 self.program.constant_arguments.insert(argument, text);
@@ -3035,19 +3038,22 @@ impl Parser {
                 }
                 TypeFrame::Array { span } => {
                     if self.take(";") {
-                        if self.token().kind != TokenKind::Number && self.token().kind != TokenKind::Ident {
-                            return Err(self.unsupported("array lengths other than literals or names"));
-                        }
-                        let named = self.token().kind == TokenKind::Ident;
-                        let mut len = identifier_name(&self.token().text).to_string();
                         let length_span = self.token().span;
-                        self.at += 1;
-                        while named && self.is("::") && self.tokens[self.at + 1usize].kind == TokenKind::Ident {
-                            self.at += 1;
-                            len.push_str("::");
-                            len.push_str(&self.ident()?);
+                        let mut len = String::new();
+                        while !self.is("]") {
+                            if self.token().kind != TokenKind::Number && self.token().kind != TokenKind::Ident
+                                && !matches!(self.token().text.as_str(), "*" | "(" | ")" | "::") {
+                                return Err(self.unsupported("dimension expressions other than usize products"));
+                            }
+                            if !len.is_empty() { len.push(' '); }
+                            len.push_str(identifier_name(&self.token().text));
+                            self.at += 1usize;
                         }
-                        if !self.is("]") { return Err(self.unsupported("generic constant arithmetic in array lengths")); }
+                        len = len.replace(" :: ", "::");
+                        let parts = crate::dimension_syntax::factors(&len).ok_or_else(|| Diagnostic::new(length_span, "E_TYPE", "invalid dimension product"))?;
+                        if parts.len() == 1usize { len = parts[0].clone(); }
+                        // Preserve the existing single-name projection for lookup and queries.
+                        if !len.contains('*') && !len.contains('(') { len = len.replace(' ', ""); }
                         let length_span = self.finish_span(length_span);
                         self.expect("]")?;
                         value = self.add_finished_type(Type::Array { inner: value, len }, span);

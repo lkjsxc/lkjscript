@@ -7,7 +7,7 @@ pub mod host;
 include!(concat!(env!("OUT_DIR"), "/source-json-module.rs"));
 include!(concat!(env!("OUT_DIR"), "/language-module.rs"));
 
-pub(crate) use language::facts;
+pub(crate) use language::{dimension_syntax, facts};
 pub use language::{
     ast, authority, child_image, entry_grants, backend, check, diagnostic, diagnostics, elaborate, frontend, partial_check, generics, ir, ir_text, ir_binary, json,
     names, native, optimizer, resolve, reuse, runtime_memory, runtime_diagnostics, sha256, source, syntax,

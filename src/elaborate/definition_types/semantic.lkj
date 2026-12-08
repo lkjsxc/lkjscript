@@ -47,6 +47,11 @@ impl DefinitionTypes {
         let result = match shape {
             Shape::Atom(name) | Shape::ConstantRigid(name) => name,
             Shape::Constant(value) => format!("{value}"),
+            Shape::ConstantProduct(_) => {
+                let mut product = String::new();
+                for value in values { if !product.is_empty() { product.push('*'); } product.push_str(&value); }
+                product
+            }
             Shape::Dyn(owner) => {
                 let declaration = source.declarations.iter().position(|item|
                     matches!(item.item, a::Item::Trait(index) if index == owner))?;

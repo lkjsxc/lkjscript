@@ -114,3 +114,28 @@ query uses value@widths::COLUMNS > "$fixture/module-length-renamed-references"
 grep -Fq 'kind=alias-array-length' "$fixture/module-length-renamed-references"
 execute 42
 printf 'ok module constant array length: lexical value identity, exact references, checked rename and both engines\n'
+
+cat > "$fixture/source/main.lkj" <<'SOURCE'
+fn first<const R: usize, const C: usize>(data: &[u8; R * C]) -> i64 {
+    let same: &[u8; C * R] = data;
+    same[0usize] as i64
+}
+fn main() -> i64 { first::<2, 3>(&[42u8, 0, 0, 0, 0, 0]) }
+SOURCE
+publish product
+query uses 'first::generic:R' > "$fixture/product-references"
+[[ $(grep -c 'kind=const-parameter' "$fixture/product-references") == 2 ]]
+printf '%s\n' '{"version":1,"operations":[{"op":"rename","id":"first::generic:R","name":"ROWS"}]}' > "$fixture/request"
+"$compiler" edit "${common[@]}" --request "$fixture/request" > "$fixture/product-rename.log"
+grep -Fq 'data: &[u8; ROWS * C]' "$fixture/source/main.lkj"
+grep -Fq 'same: &[u8; C * ROWS]' "$fixture/source/main.lkj"
+publish product-renamed
+execute 42
+before=$(sha256sum "$fixture/source/main.lkj")
+printf '%s\n' '{"version":1,"operations":[{"op":"replace-body","id":"main","source":"{ first::<2, 4>(&[42u8, 0, 0, 0, 0, 0]) }"}]}' > "$fixture/request"
+if "$compiler" edit "${common[@]}" --request "$fixture/request" > "$fixture/product-invalid.log" 2>&1; then
+    echo 'checked edit accepted mismatched product dimensions' >&2; exit 1
+fi
+[[ $(sha256sum "$fixture/source/main.lkj") == "$before" ]]
+grep -Fq 'E_TYPE' "$fixture/product-invalid.log"
+printf 'ok const products: exact operand references, checked rename, dimension rollback and both engines\n'

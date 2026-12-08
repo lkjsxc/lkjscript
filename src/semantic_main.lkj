@@ -29,6 +29,7 @@ pub mod runtime_diagnostics;
 pub use std::sha256;
 mod semantic_tests;
 pub mod source;
+pub(crate) mod dimension_syntax;
 pub mod syntax;
 pub mod x86;
 

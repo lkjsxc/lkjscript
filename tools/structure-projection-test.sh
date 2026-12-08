@@ -9,7 +9,7 @@ trap 'rm -rf "$fixture"' EXIT HUP INT TERM
 cp -a src "$fixture/src"
 cat > "$fixture/src/compiler_projection_cases.lkj" <<'LKJSCRIPT_CASES'
 //! Pure external-module provenance and projection planner cases.
-mod ast; mod check; mod diagnostic; mod diagnostics; mod elaborate; mod facts;
+mod ast; mod check; mod diagnostic; mod diagnostics; mod dimension_syntax; mod elaborate; mod facts;
 mod frontend; mod generics; mod interpreter; mod ir; mod ir_binary; mod ir_text;
 mod json; mod names; mod optimizer; mod resolve; mod reuse; mod runtime_memory;
 mod native; mod x86; mod child_image; mod entry_grants; mod runtime;

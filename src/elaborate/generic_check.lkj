@@ -1301,7 +1301,10 @@ impl Compiler<'_> {
             if !seen.insert(ty) {
                 continue;
             }
+            if let Some((_, arguments)) = self.applications.get(&ty) { pending.extend_from_slice(arguments); }
             if contracts.rigid.contains_key(&ty)
+                || matches!(crate::generics::const_arguments::value(&self.types, ty),
+                    Some(crate::generics::const_arguments::Value::Rigid(_)))
                 || matches!(crate::generics::const_arguments::array_length(&self.types, ty),
                     Some(crate::generics::const_arguments::Value::Rigid(_))) {
                 return true;
