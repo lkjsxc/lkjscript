@@ -2,7 +2,7 @@
 //! later validation phase so declaration order cannot change validation order.
 use super::*;
 
-const ITEMS: &str = "manifest accepts only UNITS, DEPENDS and ENTRY literal constants";
+const ITEMS: &str = "manifest accepts only UNITS, DEPENDS, ENTRY and TRANSITION_LAW literal constants";
 const LIST_TYPE: &str = "UNITS and DEPENDS must have type &[&str]";
 const LIST_VALUE: &str = "UNITS and DEPENDS must be arrays of string literals";
 const ENTRY_TYPE: &str = "ENTRY must occur once with type &str";
@@ -13,6 +13,7 @@ pub(super) struct Parsed {
     pub(super) units: usize,
     pub(super) dependencies: usize,
     pub(super) entry: String,
+    pub(super) transition_law: Option<String>,
 }
 struct Parser {
     cursor: tokens::Cursor,
@@ -125,6 +126,7 @@ impl Parser {
 pub(super) fn parse(data: &mut records::Store, tape: tokens::Tape) -> Result<Parsed, String> {
     let mut parser = Parser::new(tape);
     let mut units = None; let mut dependencies = None; let mut entry = None;
+    let mut transition_law = None;
     loop {
         parser.fill(data)?; if parser.ended { break; }
         if parser.accept(data, 6u8, ";")? { continue; }
@@ -143,6 +145,14 @@ pub(super) fn parse(data: &mut records::Store, tape: tokens::Tape) -> Result<Par
                 if duplicate { return Err(issue(if unit { "duplicate UNITS" } else { "duplicate DEPENDS" })); }
                 if unit { units = Some(count); } else { dependencies = Some(count); }
             }
+            "TRANSITION_LAW" => {
+                if transition_law.is_some() { return Err(issue("duplicate TRANSITION_LAW")); }
+                let message = "TRANSITION_LAW must be a literal &str";
+                parser.require(data, 6u8, ":", message)?; parser.string_type(data, message)?;
+                parser.require(data, 6u8, "=", message)?;
+                transition_law = Some(parser.literal(data, message)?);
+                parser.require(data, 6u8, ";", ITEMS)?;
+            }
             "ENTRY" => {
                 if entry.is_some() { return Err(issue(ENTRY_TYPE)); }
                 parser.require(data, 6u8, ":", ENTRY_TYPE)?; parser.string_type(data, ENTRY_TYPE)?;
@@ -156,5 +166,5 @@ pub(super) fn parse(data: &mut records::Store, tape: tokens::Tape) -> Result<Par
     let units = units.ok_or_else(|| issue("missing UNITS: &[&str]"))?;
     let dependencies = dependencies.ok_or_else(|| issue("missing DEPENDS: &[&str]"))?;
     let entry = entry.ok_or_else(|| issue("missing ENTRY: &str"))?;
-    Ok(Parsed { units, dependencies, entry })
+    Ok(Parsed { units, dependencies, entry, transition_law })
 }

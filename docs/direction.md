@@ -32,17 +32,17 @@ Specify ownership, effects, failures, execution refinement and trust boundaries.
 
 ## Interface-sufficient checking
 
-Use the edited body and its dependencies' checked interfaces for checking and
-invalidation. Interfaces bind type, ownership, returned views, destruction,
-authority, target, producer and linkage. Check authenticated units independently
-and keep the active frontier in memory. Prove authority ceilings from bodies and
-replay client-pinned laws on selected unit bodies before publication. Keep
-whole-program checking and graph packs. Measure unit sizes and range facts.
-A checked-IR seed and second target follow demonstrated need.
+Check edits against dependency interfaces binding type, ownership, returned views,
+destruction, authority, target, producer and linkage. Check units independently,
+retaining the active frontier. Prove authority ceilings from bodies and replay
+client-pinned laws before publication. For finite owners, require a total
+abstraction over physical states and check exported operations against the client
+model. Clients can require write exclusion on failure. Keep whole-program checks
+and graph packs. Measure unit size and range facts. Add an IR seed or second
+target on demand.
 
-Keep source claims and checked instances labelled. Queries are bounded, edits are
-checked transactions and meaning comparisons use checked identities. Publish
-changes through checked operations where they fit. An authenticated historical
+Label source claims and checked instances. Bound queries, check edit transactions
+and compare meaning by checked identity. Publish through checked operations. An authenticated historical
 snapshot supports inspection, and current admission requires current proof.
 Statement insertion binds a unique complete authored statement to its function
 and checks the full candidate in the ordinary transaction.

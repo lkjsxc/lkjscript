@@ -1,10 +1,10 @@
-# Status — 2026-12-07
+# Status — 2026-12-08
 
 ## Compiler
 
 - One opcode table generates scalar-fact invalidation and the Lean transfer decoder.
-- `build-units` replays pinned scalar laws before publication.
-  [Import contract](units.md#required-scalar-import-laws)
+- Units replay pinned scalar and [finite transition laws](units.md#finite-transition-laws) before publication.
+- Nongeneric free functions are callable values.
 - Trait type defaults and heterogeneous operators lower to checked calls.
   [Operator cases](../tests/conformance/operator_traits/)
 
@@ -45,14 +45,13 @@
   [Pinned census](real-programs.md#checked-cells-in-the-pinned-census)
 - Stranger ran 51 submissions on 49 inputs. Five repeated commands passed.
   [Benchmark](../bench/compiler-stranger.md#full-luna-commands-repeat)
-- fc41b8a1 passed all 13 jobs. [Archive check](https://github.com/lkjsxc/lkjscript-archive/actions/runs/47727461559/attempts/1)
 
 ## Next
 
 Bind constrained callees and witnesses before library-scale packages. Measure
 definition-only replay and unspecialized bodies.
 
-Nongeneric free functions are callable values. Generic items follow.
+Model the reader’s short-read cursor law. Generic callable items follow.
 Lending `Fn` and `FnMut` use checked argument origins on both engines.
 [Declared regions and closures](language.md#declared-regions-and-closures)
 

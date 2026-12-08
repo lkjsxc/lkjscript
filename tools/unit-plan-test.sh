@@ -105,3 +105,4 @@ if compgen -G "$plan_root/.lkjscript-unit-*.tmp" > /dev/null; then
     echo 'manifest refusal left an unpublished output' >&2; exit 1
 fi
 printf 'ok streaming manifest commands: literal grammar, warm reuse, early cycle refusal, key exclusion and atomic publication\n'
+sh tools/transition-law-test.sh "$plan_compiler"

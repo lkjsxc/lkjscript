@@ -3,6 +3,8 @@ use crate::{ir, ir_binary, ir_text, sha256, store};
 use crate::check::units::Binding;
 use std::collections::{BTreeMap, BTreeSet};
 
+pub(super) mod transition;
+
 const NAMESPACE: &str = "lkjscript-unit-law-body-1";
 
 fn error(detail: &str) -> String { format!("E_UNIT_LAW {detail}") }

@@ -8,6 +8,7 @@ mod cells;
 mod scalar;
 mod spec_contracts;
 mod image_data;
+pub(crate) mod finite;
 use crate::ir::{self, Op, Place, Program, Projection, TypeKind};
 use std::collections::{BTreeMap, BTreeSet};
 

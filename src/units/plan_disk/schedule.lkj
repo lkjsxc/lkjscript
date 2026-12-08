@@ -261,7 +261,7 @@ pub(super) fn construct(mut data: records::Store, captured: input::Captured, tap
     let inventory = total(&[captured.chunks, tape.chunks, parsed.units, parsed.dependencies,
         parsed.units, parsed.units, parsed.units, parsed.dependencies, parsed.dependencies, initial_count, heap.slots, parsed.units])?;
     if data.len() != inventory { return Err(issue("retained manifest record inventory changed")); }
-    Ok(Plan { data, entry: parsed.entry, count: parsed.units, next: 0usize,
+    Ok(Plan { data, entry: parsed.entry, transition_law: parsed.transition_law, count: parsed.units, next: 0usize,
         fingerprint: captured.fingerprint, inventory, failed: false })
 }
 

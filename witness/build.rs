@@ -161,6 +161,10 @@ fn rust_bindings(input: &Path, text: String) -> String {
         out = out.replace("\npub(crate) mod certificate_names;\n",
             "\n#[path = \"meaning/certificate_names.rs\"]\npub(crate) mod certificate_names;\n");
     }
+    if input.ends_with("src/driver/units/law.lkj") {
+        out = out.replace("\npub(super) mod transition;\n",
+            "\n#[path = \"law/transition.rs\"]\npub(super) mod transition;\n");
+    }
     if input.ends_with("src/driver/units.lkj") {
         out = out.replace("\npub(super) mod certificate;\n",
             "\n#[path = \"units/certificate.rs\"]\npub(super) mod certificate;\n");

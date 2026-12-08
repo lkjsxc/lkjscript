@@ -66,6 +66,7 @@ pub(crate) fn fingerprint(file: File, path: &str, private: &Option<[u8; 32]>) ->
 pub(crate) struct Plan {
     data: records::Store,
     entry: String,
+    pub(crate) transition_law: Option<String>,
     count: usize,
     next: usize,
     fingerprint: Fingerprint,

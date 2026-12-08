@@ -23,6 +23,7 @@ fn consume(plan: &mut Plan) -> Result<(), String> {
 fn same(world: &mut World, text: &str) {
     let expected = crate::units::parse(text).unwrap(); let mut actual = opened(world, text);
     assert_eq!(actual.len(), expected.units.len()); assert_eq!(actual.entry(), expected.entry.as_str());
+    assert_eq!(actual.transition_law, expected.transition_law);
     assert_eq!(actual.fingerprint().bytes, text.len());
     assert_eq!(actual.fingerprint().digest, sha256::digest(text.as_bytes()));
     assert!(actual.get("absent").unwrap().is_none());

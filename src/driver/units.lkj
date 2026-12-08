@@ -672,6 +672,7 @@ fn run_selected(world: &mut World, options: &Options, stats: &mut Stats, memo: &
         Some(path) => Some(law::Requirement::read(world, path, plan.entry())?),
         None => None,
     };
+    let need_law_bodies = requirement.is_some() || plan.transition_law.is_some();
     let runtime: Option<runtime::Runtime> = if build { Some(load_runtime_configured(world, &options.runtime_source, options.configuration)?) } else { None };
     let context: Option<crate::native::units::Context<'_>> = match runtime.as_ref() {
         Some(runtime) => Some(crate::native::units::Context::new(runtime)), None => None,
@@ -739,6 +740,7 @@ fn run_selected(world: &mut World, options: &Options, stats: &mut Stats, memo: &
         }
         let source_base = match tables.as_ref() { Some(value) => value.source_count(), None => 0usize };
         let mut object: Option<crate::native::units::Object> = None;
+        let mut missing_law_body = false;
         if let Some((interface, record, _, _)) = &ready {
             if build {
                 let context = context.as_ref().unwrap();
@@ -747,8 +749,9 @@ fn run_selected(world: &mut World, options: &Options, stats: &mut Stats, memo: &
                     object = stored_object(store, interface, context, source_base, &record.sources);
                 }
             }
+            missing_law_body = need_law_bodies && !law::reusable(memo.store.as_mut().unwrap(), record, interface);
         }
-        if build && object.is_none() { ready = None; }
+        if missing_law_body || (build && object.is_none()) { ready = None; }
         let record = match ready {
             Some((interface, record, evidence, body)) => {
                 record_review(review, &interface, evidence)?;
@@ -785,8 +788,8 @@ fn run_selected(world: &mut World, options: &Options, stats: &mut Stats, memo: &
                         object = Some(generated);
                         emitted += 1usize;
                     }
-                    if requirement.is_some() { law::remember(store, &record, &unit); }
                 }
+                if need_law_bodies { law::remember(memo.store.as_mut().unwrap(), &record, &unit); }
                 if options.stats {
                     let mut checked_bodies = 0usize;
                     for index in 0usize..unit.program().functions.len() {
@@ -838,6 +841,12 @@ fn run_selected(world: &mut World, options: &Options, stats: &mut Stats, memo: &
     }
     if let Some(requirement) = &requirement {
         law::replay(world, options, requirement, memo.store.as_mut().unwrap(), &mut records)?;
+    }
+    if let Some(claim) = &plan.transition_law {
+        stats.mark("unit_before_transition")?;
+        let states = law::transition::replay(claim, plan.entry(), memo.store.as_mut().unwrap(), &mut records, options.configuration)?;
+        stats.count("unit_transition_valid_states", states);
+        stats.mark("unit_transition_replay")?;
     }
     // Publication is bound to one coherent source snapshot. No stored interface
     // can silently stand for a source file changed since its unit was visited.

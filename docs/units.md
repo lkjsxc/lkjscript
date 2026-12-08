@@ -7,7 +7,7 @@ The existing `check`/`build` routes retain their whole-program contract.
 
 ## Declaring the boundary
 
-A manifest contains exactly these literal declarations:
+Every manifest contains three literal declarations. It can also select a [finite transition law](#finite-transition-laws).
 
 ```rust
 const UNITS: &[&str] = &["math=math.lkj", "app=app.lkj"];
@@ -119,6 +119,62 @@ pinned Lean executable, `--stdin`, and `-DwarningAsError=true` as separate
 arguments. Compile `ImportLaw` and its imports into the module directory. A
 failed replay or a changed requirement refuses publication and preserves the
 previous executable. The proof covers the checked IR call closure.
+
+## Finite transition laws
+
+A manifest can require a transition law on check and build, including a fully
+reused build. The client selects the initial and transition model functions in
+its own unit. It names the provider's constructor, reader, mutator and private
+abstraction function. The entry's direct-call graph must reach the three
+authenticated import slots. The provider's abstraction function stays private.
+Version 1 limits the provider to one source module. Its callable exports are
+exactly the three named operations. The selected source projection may also
+contain private helpers, private imports and structs without derives.
+
+```rust
+const TRANSITION_LAW: &str = "v1 client::initial client::next 256 counter::make counter::read counter::increment counter::represent full";
+```
+
+After `v1`, the positions are the initial model, transition model, inclusive
+maximum abstract state, constructor, reader, mutator, abstraction and explicit
+trap message (a single word). Append `no-write-on-failure` to disallow any write
+to the receiver on the failing path, including a write of its existing value.
+
+The initial model maps every `u8` seed to a state in `0..=MAX`. On that domain
+the total source transition maps an `i64` to a pair `(bool, i64)`. The Boolean
+selects normal return or the named trap. The integer specifies the abstract
+post-state on either exit. The constructor must produce a related receiver for
+each seed. The private abstraction must map every physical representation into
+the declared domain, including values a client can produce through a writable
+field. An out-of-domain result refuses publication. The reader must observe
+that state, and the mutator takes one exclusive reference and returns unit on
+success. Its post-state must satisfy the abstraction even on a trap. The
+transition law describes calls to the mutator. A direct field write can change
+the receiver to another state in the domain.
+
+Replay interprets the authenticated selected bodies and their acyclic local
+callees. Every combination of the receiver's inline bool and u8 fields is
+visited, including combinations that construction never produces. The fragment
+supports scalar arithmetic, casts, branches, inline products, loans, assignment
+and replacement. It excludes loops, imported helper calls, resource-bearing
+values, custom destruction and interior mutation. The only externally supplied
+place accessible to the mutator is its exclusive receiver. Other owners are
+disjoint by ordinary IR admission. The default thus allows an unobservable
+private memo update on failure. The stronger policy observes executed receiver
+writes in the interpreter.
+
+The bounded counter has 256 constructor seeds and 512 physical states. At
+capacity, any of the 256 low-byte values represents 256. Construction and
+ordinary increments reach only one of those full encodings. A provider that
+returns normally at a different full encoding therefore fails replay. The
+client constructs two counters at 255, increments the first, checks the second
+still reads 255, and prints the first counter's change.
+[Counter models and providers](../formal/examples/import-law/transition/)
+
+The stats fields `unit_transition_valid_states` and `unit_transition_replay_ms`
+record the related physical states and replay interval. Run
+`sh tools/transition-law-test.sh target/lkjscript` to repeat the publication
+checks and both execution routes.
 
 ## What an interface proves
 

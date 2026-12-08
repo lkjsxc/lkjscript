@@ -14,6 +14,7 @@ pub struct Definition {
 pub struct Plan {
     pub units: Vec<Definition>,
     pub entry: String,
+    pub transition_law: Option<String>,
 }
 #[derive(Clone)]
 pub struct Projection {
@@ -61,8 +62,9 @@ pub fn parse(text: &str) -> Result<Plan, String> {
     let mut units: Option<Vec<String>> = None;
     let mut dependencies: Option<Vec<String>> = None;
     let mut entry: Option<String> = None;
+    let mut transition_law = None;
     for item in &program.items {
-        let ast::Item::Constant(index) = item else { return Err(error("manifest accepts only UNITS, DEPENDS and ENTRY literal constants")); };
+        let ast::Item::Constant(index) = item else { return Err(error("manifest accepts only UNITS, DEPENDS, ENTRY and TRANSITION_LAW literal constants")); };
         let constant = &program.constants[*index];
         match constant.name.as_str() {
             "UNITS" | "DEPENDS" => {
@@ -75,6 +77,12 @@ pub fn parse(text: &str) -> Result<Plan, String> {
                     if dependencies.is_some() { return Err(error("duplicate DEPENDS")); }
                     dependencies = Some(values);
                 }
+            }
+            "TRANSITION_LAW" => {
+                if transition_law.is_some() { return Err(error("duplicate TRANSITION_LAW")); }
+                let message = "TRANSITION_LAW must be a literal &str";
+                if !string_type(&program, constant.ty, false) { return Err(error(message)); }
+                transition_law = Some(literal(&program, constant.value).ok_or_else(|| error(message))?);
             }
             "ENTRY" => {
                 if entry.is_some() || !string_type(&program, constant.ty, false) { return Err(error("ENTRY must occur once with type &str")); }
@@ -122,7 +130,7 @@ pub fn parse(text: &str) -> Result<Plan, String> {
     if !completed.contains(&root.to_string()) || !entry.contains("::") || entry.as_str().bytes().any(|byte| byte <= 32u8 || byte == 127u8) {
         return Err(error("ENTRY must name unit::function"));
     }
-    Ok(Plan { units: ordered, entry })
+    Ok(Plan { units: ordered, entry, transition_law })
 }
 pub fn virtual_prefix(name: &str) -> String { format!("$units/{name}/") }
 pub fn virtual_root(name: &str) -> String { format!("$units/{name}/mod.lkj") }
