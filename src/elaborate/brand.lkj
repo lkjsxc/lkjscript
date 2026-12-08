@@ -21,6 +21,7 @@ enum Prim {
     Use,
     Lookup,
     Recognize,
+    // Without a modeled brand relation, any handle result stays unconstrained.
     Plain,
 }
 
@@ -630,9 +631,16 @@ pub(crate) fn check_brands(program: &ir::Program) -> super::Result<()> {
     let mut budget = relevant.len() * 64 + 64;
     while let Some(index) = worklist.pop() {
         queued[index] = false;
-        if budget == 0 { return Ok(()); }
+        let function = &program.functions[index];
+        if budget == 0 {
+            let at = match function.body.iter().find(|instruction| instruction.line != 0 && instruction.column != 0) {
+                Some(instruction) => location(function, instruction),
+                None => a::Span { file: function.file, line: 1, column: 1, ..a::Span::default() },
+            };
+            return Err(err(at, "E_BRAND_LIMIT", "arena brand inference exhausted its fixed-point budget"));
+        }
         budget -= 1;
-        let (summary, _) = analysis.summarize(&program.functions[index]);
+        let (summary, _) = analysis.summarize(function);
         let changed = match &analysis.summaries[index] { Some(old) => *old != summary, None => true };
         if changed {
             analysis.summaries[index] = Some(summary);

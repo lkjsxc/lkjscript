@@ -2018,7 +2018,8 @@ such as `Tree::new`, mints a brand. Data flow merges brands and never fails by
 itself, so arenas of one Kind can live side by side, in one `Vec`, in one tuple
 or behind one reassigned variable. Each function gets an inferred summary of
 which result and written positions share a brand with its inputs and which
-input pairs it uses together; recursion reaches a fixpoint. To move a handle
+input pairs it uses together. If summary inference exhausts its fixpoint budget,
+source checking reports `E_BRAND_LIMIT`. To move a handle
 between arenas on purpose, write `arena.recognize(handle)`, which returns the
 handle under `arena`'s brand when `arena` issued it and `None` otherwise.
 
