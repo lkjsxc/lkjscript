@@ -37,8 +37,8 @@ umask 077
 head -c 32 /dev/urandom > "$work/key"
 mkdir "$work/store"
 
-# header FILE NAME: the value of the first "// NAME: value" line.
-header() { sed -n "s|^// $2: ||p" "$1" | head -n 1; }
+# header FILE NAME: the first annotated value in source or a sed edit.
+header() { sed -nE "s|^(//|#) $2: ||p" "$1" | head -n 1; }
 # Diagnostic code of the first located refusal, skipping E_BLOCKED follow-ups.
 first_code() { grep -oE ': E_[A-Z_]+' "$1" | grep -v E_BLOCKED | head -n 1 | cut -c3- || true; }
 # A standalone image without a Stderr grant reports its trap on Stdout.
@@ -135,7 +135,11 @@ score_right_units() {
     local expected tree=$work/$id.tree
     mkdir -p "$work/$id.fixture"
     setup "$corpus/$id/right.units" "$work/$id.fixture"
-    cp -R "$corpus/$id/units" "$tree"
+    case $(header "$corpus/$id/right.units" stage) in
+        '') cp -R "$corpus/$id/units" "$tree" ;;
+        compiler-check-units) sh "$repo/tools/stage-compiler-check-units.sh" "$tree" ;;
+        *) printf 'beyond-census: unknown unit staging for %s\n' "$id" >&2; exit 2 ;;
+    esac
     if ! build_units "$tree" "$work/$id.bin" "$work/$id.right.build"; then
         right=refused; right_detail=$(first_code "$work/$id.right.build"); return
     fi
@@ -149,11 +153,20 @@ score_right_units() {
     right=ok; right_detail=build-units
 }
 score_twin_units() {
-    local file=$1 name tree expected code before
-    name=$(basename -- "$file" .lkj)
+    local file=$1 name tree expected code before replace
+    name=$(basename -- "${file%.*}")
     tree=$work/$id.$name.tree
-    cp -R "$corpus/$id/units" "$tree"
-    cp "$file" "$tree/$(header "$file" replaces)"
+    cp -R "$work/$id.tree" "$tree"
+    replace="$tree/$(header "$file" replaces)"
+    if [[ $file == *.sed ]]; then
+        sed -f "$file" "$replace" > "$work/$id.$name.edit"
+        if cmp -s "$replace" "$work/$id.$name.edit"; then
+            printf 'other unapplied-edit\n'; return
+        fi
+        mv "$work/$id.$name.edit" "$replace"
+    else
+        cp "$file" "$replace"
+    fi
     expected=$(header "$file" expect)
     before=$(sha256sum < "$work/$id.bin")
     if build_units "$tree" "$work/$id.bin" "$work/$id.$name.build"; then
@@ -208,14 +221,14 @@ for id in "${entries[@]}"; do
         exit 2
     fi
     refused=0; total=0; published=0; other=0; details=()
-    for file in "$corpus/$id"/wrong-*.lkj "$corpus/$id"/control-*.lkj; do
+    for file in "$corpus/$id"/wrong-*.lkj "$corpus/$id"/wrong-*.sed "$corpus/$id"/control-*.lkj; do
         [[ -f $file ]] || continue
-        if [[ $right == ok ]]; then
-            if [[ $kind == units ]]; then result=$(score_twin_units "$file"); else result=$(score_twin_source "$file"); fi
+        if [[ $kind == units ]]; then
+            if [[ $right == ok ]]; then result=$(score_twin_units "$file"); else result='other right-unavailable'; fi
         else
             result=$(score_twin_source "$file")
         fi
-        name=$(basename -- "$file" .lkj); status=${result%% *}
+        name=$(basename -- "${file%.*}"); status=${result%% *}
         details+=("$name=${result// /:}")
         case "$name" in control-*) [[ $status == accepted ]] || other=$((other+1)); continue ;; esac
         total=$((total+1))

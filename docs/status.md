@@ -6,7 +6,7 @@
   The gate checks 48 operand fields, loans and slots.
 - Source checks refuse provable overflow at direct calls.
 - Scalar, finite and [Reader laws](units.md#reader-cursor-laws) replay cold and warm.
-  Reader checks reached roles and bounded `while` reads.
+  Decoder models compare payload and cursor on every exit.
 - Generic function items are callable. Diagnostics point to the item argument or
   name the lending callee.
 - Trait defaults and mixed-type operators lower to checked calls.

@@ -204,6 +204,15 @@ both cold and fully reused builds. The state counter reports the number of
 compared symbolic read exits for the reached operations.
 [Reader law and replay limits](../formal/reader-cursor-law.md)
 
+The [production decoder manifest](../examples/compiler_check_units/cursor_units.lkj)
+names a constructor followed by method/model pairs. The entry calls the real
+`ir_binary::read`. Replay follows its authenticated call closure into the
+provider and requires the closure to reach every named method. Each client
+model takes the input slice and current offset and returns the expected
+`(Option<T>, usize)` with the result and next offset. This lets the decoder's
+boolean read return `None` after consuming a malformed byte. The method-model
+state counter includes the constructor exit.
+
 ## What an interface proves
 
 `CheckedUnit` and `Interface` are separate from `CheckedProgram`. A bodyless
