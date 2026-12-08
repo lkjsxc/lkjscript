@@ -1,4 +1,5 @@
-// expect: trap R0004 6
+// expect: reject E_UNSUPPORTED
+// witness: {"rustAccept":true}
 struct Mark { id: u8 }
 
 impl Drop for Mark {

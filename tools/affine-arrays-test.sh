@@ -34,6 +34,17 @@ phase() {
         failures=$((failures+1))
     fi
 }
+public_routes() {
+    local source=$1
+    phase check "$compiler" check "$source" --no-store
+    rm -f "$out/$name/image"
+    phase build "$compiler" build "$source" --no-store -o "$out/$name/image"
+    phase native "$compiler" run "$source" --no-store
+    phase interpreter "$compiler" run "$source" --engine interpreter --no-store
+    if [[ $kind == reject ]]; then
+        test ! -e "$out/$name/image" || { printf 'FAIL rejected image exists: %s\n' "$name" >&2; failures=$((failures+1)); }
+    elif [[ -x $out/$name/image ]]; then phase image "$out/$name/image"; fi
+}
 for source in tests/conformance/affine_arrays/*.lkj tests/conformance/affine_arrays/*.lkjir; do
     name=${source##*/}; name=${name%.lkj}; name=${name%.lkjir}
     read -r kind expected _ < <(sed -n -E 's@^(//|#) expect: @@p' "$source")
@@ -43,15 +54,22 @@ for source in tests/conformance/affine_arrays/*.lkj tests/conformance/affine_arr
     elif [[ $kind == output ]]; then
         for ((index=0; index<${#expected}; index+=2)); do printf '%b' "\\x${expected:index:2}" >> "$out/$name/expected"; done
     fi
-    phase check "$compiler" check "$source" --no-store
-    rm -f "$out/$name/image"
-    phase build "$compiler" build "$source" --no-store -o "$out/$name/image"
-    phase native "$compiler" run "$source" --no-store
-    phase interpreter "$compiler" run "$source" --engine interpreter --no-store
-    if [[ $kind == reject ]]; then
-        test ! -e "$out/$name/image" || { printf 'FAIL rejected image exists: %s\n' "$name" >&2; failures=$((failures+1)); }
-    elif [[ -x $out/$name/image ]]; then phase image "$out/$name/image"; fi
+    public_routes "$source"
 done
+# These source refusals must name the cleanup site and the mixed moves.
+while IFS='|' read -r variant site; do
+    name="affine_optional_whole_root_$variant"
+    source="tests/conformance/fail/$name.lkj"
+    mkdir -p "$out/$name"
+    kind=reject
+    expected="$source:$site: E_UNSUPPORTED fixed array cleanup after both whole and partial moves on different paths is unsupported"
+    public_routes "$source"
+done <<'CASES'
+closure|5:48
+drop_order|12:1
+loop_exit|4:1
+reverse|4:1
+CASES
 # Independent execution model: no unchecked native execution is used.
 while IFS='|' read -r name kind expected; do
     if [[ $kind == value ]]; then printf '%s\n' "$expected" > "$out/$name/expected"; fi

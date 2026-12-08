@@ -108,11 +108,14 @@ lkjscript traps without unwinding; the selected failing destructor agrees.
 The source lowering splits definite fixed-array owner drops into checked
 `drop-if` operations: process intact runs and potentially moved slots from
 right to left, preserve increasing index order within each intact run, recur
-into partially moved array children, then retire the owner shell. An optional
-whole-root `drop-if` is not split because it may also represent a completely
-absent owner and projected cleanup would violate the independent checker.
-Only moves reaching the cleanup within its owner generation count: whole-root
-replacement resets the candidate paths, and branch paths join conservatively.
+into partially moved array children, then retire the owner shell. A conditional
+whole-array cleanup can find an absent owner. Elaboration refuses it with
+`E_UNSUPPORTED` when whole and partial moves of that array reach it on
+different paths. Whole-array replacement starts a fresh owner generation.
+The refusal cases include the [original drop-order specimen](../conformance/fail/affine_optional_whole_root_drop_order.lkj),
+reversed branches, loop exits and a closure. The
+[accepted neighbours](../conformance/affine_arrays/whole_or_partial_neighbors.lkj)
+move the whole owner on both branches or move a slot on both branches.
 
 | Refusal | Checked diagnostic | Independent interpreter control |
 | --- | --- | --- |

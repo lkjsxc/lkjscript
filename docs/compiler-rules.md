@@ -109,6 +109,8 @@ records project decisions.
  Preserve applicable source receiver selection when extending the library. This precedence
  concerns method-name selection only; overlapping source and library trait implementations
  remain coherence errors.
+- Bind whole and partial array moves to the incoming edges of each conditional
+ cleanup. Whole-array replacement starts a fresh owner generation.
 
 ## Macros and tokens
 
