@@ -71,18 +71,42 @@ whose copy, move or forget set differs from the kernel's invalidation.
 
 The production ownership checker referees the table's roles independently of
 the generator. `tools/ir-effects-referee.awk` inserts a `drop` probe before and
-after each reachable instruction of checked IR (a source fixture in
-`tools/fixtures/ir-effects` and five checked conformance/semantics files),
-runs `lkjscript check`, and classifies each operand local as dead (E_MOVE at
-the probe), loaned (E_BORROW) or live. A def must be dead before and live
-after, a use dead after, an observed operand unchanged and alive, a loan base
-alive, a write not loaned. The `ir-effects-roles` gate suite requires
-agreement on every observation and refuses eleven role mutations. The whole-
-local probe cannot see partial moves (judged as writes), loans through
-`deref` (the reference stays droppable, so loans are judged only as alive),
-or immediates. The inputs contain no `tag`, `image-ref` or depth-targeted
-branches. The `invoke` and `dyn-call` specimens have empty argument lists,
-so their argument roles are still unobserved.
+after each reachable instruction of checked IR (a source fixture and a
+hand-written callable with an argument in `tools/fixtures/ir-effects`, and five
+checked conformance/semantics files), runs `lkjscript check`, and classifies
+each operand local as dead (E_MOVE at the probe), loaned (E_BORROW) or live; a
+first diagnostic of another class elsewhere fails closed. A def must be dead
+before and live after, a use dead after, an observed operand unchanged and
+alive, a whole-local loan base loaned, a drop dead after, an assign live after.
+The `ir-effects-roles` gate suite requires agreement on every observation and
+an observation at every one of 48 operand fields, and refuses seventeen role
+mutations, including invoke/dyn-call arguments and four strengthening ones
+(def or use judged as a write, observe as a loan, drop as observe). The
+whole-local probe cannot see partial moves (judged as writes) or immediates,
+and still accepts a read or tag-test place judged as a write; `tag`,
+`image-ref` and the depth-targeted branches have no producer instance in the
+inputs.
+
+Loans reached through `deref` are invisible to that probe (the reference stays
+droppable); `tools/ir-loan-model.awk` closes the gap with a small loan model,
+refereed the same way. On straight-line checked IR it tracks each loan's
+footprint (root local and path) and holders (moves, copies, projected leaves,
+aggregates, intrinsic and call results that can carry a reference, located by
+the table's operand roles). A loan lives until every holder is dropped or
+consumed, and while a loan reborrowed through one of its holders lives. Its
+probe inserts `borrow NEW shared|mut Q` for each earlier loan's place, its
+prefixes and sibling fields, so a loan reached only through a reference is
+seen at its owner; it also drops owned roots, and for owned arrays probes
+each slot, the whole array, a dynamic index, an out-of-bounds `field` and
+putting each moved-out value back into each slot. The `ir-effects-loans` suite
+requires agreement on every probe, refuses the model with any one rule removed
+(holder scope, deref chain, reference crossing, shared/shared, field split,
+dynamic index; pair carrying; slot moves, exact-slot refill, slot bounds), and
+checks source mutants (overlapping borrow, owner move, equal indices trapping
+R0003 on both engines, index-based or duplicate-leaf split, caller owner use,
+wrong declared input; reused, read or whole-borrowed moved slots). The suite
+runs the dynamic disjoint-loan, pair-transport and affine-array fixtures on
+both engines.
 
 The transfer audit is part of the same gate. It compiles a small oracle from
 the checkout's actual `src/ir_text.lkj` reader and

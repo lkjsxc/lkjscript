@@ -6,6 +6,8 @@ BEGIN {
     probe = work "/probe.lkjir"
     cache_file = work "/observations"
     check = "\"$LKJSCRIPT_REFEREE_COMPILER\" check \"$LKJSCRIPT_REFEREE_WORK/probe.lkjir\" --no-store 2>&1"
+    compiler_id = ENVIRON["LKJSCRIPT_REFEREE_COMPILER_ID"]
+    if (length(compiler_id) != 64 || compiler_id !~ /^[0-9a-f]+$/) fatal("missing compiler digest")
     required_count = split(required, required_ops, ",")
     read_table()
     while ((getline row < cache_file) > 0) {
@@ -45,7 +47,7 @@ function fatal(message) {
 }
 
 function state_at(point, slot,    key, i, row, location, diagnostic, first_error, state, status, result) {
-    key = input ":" point ":" slot
+    key = compiler_id ":" input ":" point ":" slot
     if (key in observations) return observations[key]
 
     for (i = 1; i <= line_count + 1; i++) {
@@ -66,6 +68,8 @@ function state_at(point, slot,    key, i, row, location, diagnostic, first_error
             if (diagnostic == "E_MOVE") state = "dead"
             else if (diagnostic == "E_BORROW") state = "loaned"
             else state = "refused-" diagnostic
+        } else if (location[3] != "E_MOVE" && location[3] != "E_BORROW") {
+            state = "unexpected-" location[3]
         }
     }
     result = close(check)
@@ -79,11 +83,18 @@ function consume_only(role, moving) {
     return role == "use" || role == "uses" || moving
 }
 
-function agrees(role, moving, before, after) {
+function agrees(role, moving, before, after, mnemonic, projected) {
+    if (before ~ /^(unexpected|refused)-/ || after ~ /^(unexpected|refused)-/) return 0
     if (role == "def") return before == "dead" && after == "live"
     if (consume_only(role, moving)) return after == "dead"
-    if (role == "place-loan") return after != "dead"
-    if (role == "place-write") return after != "loaned"
+    if (role == "place-loan") return after != "dead" && (projected || after == "loaned")
+    if (role == "place-write") {
+        if (projected) return after != "loaned"
+        if (mnemonic == "drop") return before != "dead" && after == "dead"
+        if (mnemonic == "drop-if") return after == "dead"
+        if (mnemonic == "assign") return after == "live"
+        return before != "dead" && after == "live"
+    }
     if (role == "observe" || role == "place-observe" || role ~ /^place-move-/)
         return before == after && after != "dead"
     fatal("unknown role " role)
@@ -129,11 +140,12 @@ function check_operands(index_in_file, mnemonic, words, words_count,
         }
         after = state_at(index_in_file + 1, slot)
         before = "-"
-        if (!consume_only(role, moving) && role != "place-loan" && role != "place-write")
+        if (!consume_only(role, moving) && role != "place-loan")
             before = state_at(index_in_file, slot)
         seen[mnemonic]++
+        seen[mnemonic ":" names[mnemonic, field]]++
         total++
-        if (!agrees(role, moving, before, after))
+        if (!agrees(role, moving, before, after, mnemonic, projected[i]))
             violation(sprintf("%s:%d: %s %s:%s local %s observed %s -> %s",
                 input, index_in_file, mnemonic, names[mnemonic, field], role, slot, before, after))
     }
@@ -202,7 +214,7 @@ END {
     if (fatal_error) exit 2
     if (line_count) check_input()
     for (i = 1; i <= required_count; i++)
-        if (!seen[required_ops[i]]) violation("required mnemonic " required_ops[i] " was not observed")
+        if (!seen[required_ops[i]]) violation("required field " required_ops[i] " was not observed")
     for (key in observations) print key "\t" observations[key] > cache_file
     if (close(cache_file) != 0 && checks) fatal("cannot write ownership observation cache")
 
@@ -210,6 +222,13 @@ END {
         violations ? "refused" : "ok", total, checks
     for (i = 1; i <= op_count; i++)
         if (seen[op_order[i]]) printf " %s:%d", op_order[i], seen[op_order[i]]
+    printf "\n"
+    printf "fields observed:"
+    for (i = 1; i <= op_count; i++)
+        for (field = 1; field <= arity[op_order[i]]; field++) {
+            name = op_order[i] ":" names[op_order[i], field]
+            if (seen[name]) printf " %s", name
+        }
     printf "\n"
     if (violations) exit 1
 }

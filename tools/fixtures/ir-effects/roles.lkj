@@ -15,6 +15,10 @@ fn measure(shape: &Shape) -> u64 {
 
 fn dynamic(value: &dyn Area) -> u64 { value.area() }
 
+trait Scale { fn scale(&self, k: u64) -> u64; }
+impl Scale for Square { fn scale(&self, k: u64) -> u64 { self.side * k } }
+fn scaled(value: &dyn Scale, k: u64) -> u64 { value.scale(k) }
+
 fn sum(values: &[u64]) -> u64 {
     let mut total = 0u64;
     for value in values { total = total + *value; }
@@ -41,7 +45,7 @@ pub fn main() -> u64 {
     let head = sum(&array[0..2]);
     let tail = sum(&array);
     let square = Square { side: 3 };
-    let erased = dynamic(&square);
+    let erased = dynamic(&square) + scaled(&square, 2);
     let shapes = vec![Shape::Dot, Shape::Line(5), Shape::Box(Square { side: 2 })];
     let mut shaped = 0u64;
     for shape in &shapes {
