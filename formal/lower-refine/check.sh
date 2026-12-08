@@ -28,7 +28,7 @@ compile() {
 }
 {
     for module in Scalar Native Input Bundle Calls CallInput CallRules PointFacts PointFrames \
-        BoundsFacts LendingFacts Lending PointRead IRStepDecode IRStep IRStepConcrete \
+        TransferTable BoundsFacts LendingFacts Lending PointRead IRStepDecode IRStep IRStepConcrete \
         IRStepRefine IRStepSafety IRStepConcreteRun LowerArith LowerMachine LowerDecode LowerValidate LowerGuard; do
         compile "$module"
     done

@@ -2,6 +2,7 @@
 
 ## Compiler
 
+- One opcode table generates scalar-fact invalidation and the Lean transfer decoder.
 - `build-units` replays pinned scalar laws before publication.
   [Import contract](units.md#required-scalar-import-laws)
 - Trait type defaults and heterogeneous operators lower to checked calls.

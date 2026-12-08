@@ -1,4 +1,5 @@
 import PointFrames
+import TransferTable
 
 /-! Checked-value lineage on the bounded-loop fragment. A frame observes a scalar
 as its word and a shared slice descriptor as its *current element count*. Dead
@@ -8,12 +9,6 @@ namespace Lkj.Bounds
 open Bundle Input PointFacts
 
 abbrev Frame := Nat → Word
-
-inductive Transfer where
-  | copy (dst src : Nat)
-  | move (dst src : Nat)
-  | forget (writes : List Nat)
-  deriving Repr, DecidableEq
 
 /-- An independent forward transition. Arbitrary payloads overapproximate
 produced/consumed words. Only unprojected whole-slot copies preserve a value. -/
@@ -187,20 +182,6 @@ private def natToken (s : String) := decimal s.toList
 private def commensurateSlice (t : Table) (ty : Nat) : Option Unit := do
   let ["ref", "shared", inner] ← typeWords (← t.types[ty]?) | none
   let ["slice", "shared", "3"] ← typeWords (← t.types[← natToken inner]?) | none
-
-def transfer : List String → Option Transfer
-  | ["read", d, "copy", a] => return .copy (← natToken d) (← natToken a)
-  | ["read", d, "move", a] => return .move (← natToken d) (← natToken a)
-  | ["assign", a, d] => return .move (← natToken d) (← natToken a)
-  | ["int", d, _] | ["unit", d] | ["drop", d] => return .forget [← natToken d]
-  | ["binary", d, "\"+\"", a, b] =>
-      return .forget [← natToken d, ← natToken a, ← natToken b]
-  -- The checker-private fact transfer invalidates the base as well.
-  -- Shared borrows do not write that slot at runtime; forgetting it is conservative.
-  | ["borrow", d, "shared", a, "deref"] => return .forget [← natToken d, ← natToken a]
-  | ["view-range", d, "shared", "exclusive", a, b, s, "deref"] =>
-      return .forget [← natToken d, ← natToken a, ← natToken b, ← natToken s]
-  | _ => none
 
 /-- Audit projection of the decoder's actual effects, including the structured
     special cases. Return has no successor, so its consumed result is observed

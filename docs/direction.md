@@ -14,6 +14,7 @@ Keep elaboration untrusted and the checker independent. The interpreter shares
 only the IR data module with the checker and backend. Native emission consumes
 checked IR and the sealed runtime interface. Direct IR mutation and independent
 interpretation test that boundary.
+Derive scalar-fact invalidation and the Lean decoder from one opcode table.
 Choose surface forms for the concepts they express. The optional Rust witness
 checks shared behavior. Prefer existing IR and library contracts. Evaluate new
 trusted semantics against an explicit model and real programs.

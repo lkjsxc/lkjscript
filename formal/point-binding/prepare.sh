@@ -10,15 +10,20 @@ lean=${LEAN:-lean}
 export LEAN_PATH="$out/lean"
 mkdir -p "$LEAN_PATH" "$out/cases"
 rm -f "$out/verified"
-for module in Scalar Native Input Bundle Calls CallInput CallRules PointFacts PointFrames BoundsFacts LendingFacts Lending PointRead IRStepDecode IRStep PointBinding; do
+for module in Scalar Native Input Bundle Calls CallInput CallRules PointFacts PointFrames TransferTable BoundsFacts LendingFacts Lending PointRead IRStepDecode IRStep PointBinding; do
     "$lean" -DwarningAsError=true -o "$LEAN_PATH/$module.olean" "formal/$module.lean"
 done
-node formal/point-binding/audit.mjs "$stack" formal/BoundsFacts.lean "$out/DecoderAudit.lean"
+node formal/point-binding/audit.mjs "$stack" formal/TransferTable.lean "$out/DecoderAudit.lean"
 "$lean" -DwarningAsError=true "$out/DecoderAudit.lean"
 mkdir -p "$out/mutant"
-sed 's/\["assign", a, d\] => return .move (← natToken d) (← natToken a)/["assign", a, d] => return .move (← natToken a) (← natToken d)/' formal/BoundsFacts.lean > "$out/mutant/BoundsFacts.lean"
-! cmp -s formal/BoundsFacts.lean "$out/mutant/BoundsFacts.lean"
-"$lean" -DwarningAsError=true -o "$out/mutant/BoundsFacts.olean" "$out/mutant/BoundsFacts.lean"
+sed '/^lean assign /s/move place src/move src place/' tools/ir-effects.table > "$out/mutant/effects.table"
+! cmp -s tools/ir-effects.table "$out/mutant/effects.table"
+sh tools/ir-effects.sh --only lean --table "$out/mutant/effects.table" --out "$out/mutant"
+(
+    export LEAN_PATH="$out/mutant:$LEAN_PATH"
+    "$lean" -DwarningAsError=true -o "$out/mutant/TransferTable.olean" "$out/mutant/formal/TransferTable.lean"
+    "$lean" -DwarningAsError=true -o "$out/mutant/BoundsFacts.olean" formal/BoundsFacts.lean
+)
 if LEAN_PATH="$out/mutant:$LEAN_PATH" "$lean" -DwarningAsError=true "$out/DecoderAudit.lean" > "$out/mutant.log" 2>&1; then
     echo 'decoder mutant accepted' >&2; exit 1
 fi

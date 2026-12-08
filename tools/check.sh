@@ -44,6 +44,7 @@ case $gate_mode in
     matrix) gate_matrix; exit ;;
     list) gate_list; exit ;;
 esac
+sh tools/ir-effects.sh --check
 read -r check_load_start _ < /proc/loadavg
 export LKJSCRIPT_STORE="${LKJSCRIPT_STORE:-target/store}"
 export LKJSCRIPT_STORE_KEY="${LKJSCRIPT_STORE_KEY:-$(sh tools/store-key.sh || true)}"

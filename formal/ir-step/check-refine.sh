@@ -39,7 +39,7 @@ fi
 
 {
     export LEAN_PATH=$out/lean
-    for module in Scalar Native Input Bundle Calls CallInput CallRules PointFacts PointFrames BoundsFacts LendingFacts Lending PointRead IRStepDecode IRStep PointBinding MovingVec MovingVecPerm AllocatorRefinement AllocatorPhysical AllocatorNative AllocatorSource AllocatorNativeSource VectorPoint VectorFlow VectorBinding IRStepTrace VectorControls IRStepConcrete IRStepRefine IRStepSafety IRStepRefineBindings IRStepRefineControls IRStepConcreteRun; do
+    for module in Scalar Native Input Bundle Calls CallInput CallRules PointFacts PointFrames TransferTable BoundsFacts LendingFacts Lending PointRead IRStepDecode IRStep PointBinding MovingVec MovingVecPerm AllocatorRefinement AllocatorPhysical AllocatorNative AllocatorSource AllocatorNativeSource VectorPoint VectorFlow VectorBinding IRStepTrace VectorControls IRStepConcrete IRStepRefine IRStepSafety IRStepRefineBindings IRStepRefineControls IRStepConcreteRun; do
         compile "$module" "formal/$module.lean" "$out/lean"
     done
 

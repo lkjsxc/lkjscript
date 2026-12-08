@@ -3,6 +3,7 @@
 //! contribute facts. Backedges are represented but need no fixed point.
 use crate::ir::{self, BinaryOp, Function, Op, Program};
 use std::collections::BTreeMap;
+mod effects;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum ScalarEvidence { Unknown, Constant(u64), Origin(usize) }
@@ -136,20 +137,23 @@ fn comparison(op: BinaryOp, left: ScalarEvidence, right: ScalarEvidence) -> Opti
 }
 
 fn transfer(state: &mut State, function: &Function, eligible: &[bool], op: &Op) {
-    // Exhaustively account for storage and consumption. Any operation not
+    // Invalidation comes from tools/ir-effects.table. Any operation not
     // explicitly deriving evidence leaves its destination without a fact.
+    // A comparison reads its operands before it consumes them.
+    let witness = match op {
+        Op::Binary { op, left, right, .. } => comparison(*op,
+            state.scalar(function, eligible, *left), state.scalar(function, eligible, *right)),
+        _ => None,
+    };
+    effects::invalidate(state, eligible, op);
     match op {
         Op::Int { dst, value } => {
-            state.kill(eligible, *dst);
             if eligible[*dst] && function.locals[*dst].ty == ir::U64 && *value >= 0i64 {
                 state.values.insert(*dst, ScalarEvidence::Constant(*value as u64));
             }
         }
         Op::Read { dst, place, moving } => {
-            state.kill(eligible, *dst);
-            if *moving {
-                state.kill(eligible, place.local);
-            } else if eligible[*dst] && place.projections.is_empty() {
+            if !*moving && eligible[*dst] && place.projections.is_empty() {
                 let value = state.scalar(function, eligible, place.local);
                 if function.locals[*dst].ty == ir::U64 {
                     if value != ScalarEvidence::Unknown { state.values.insert(*dst, value); }
@@ -158,12 +162,7 @@ fn transfer(state: &mut State, function: &Function, eligible: &[bool], op: &Op) 
                 }
             }
         }
-        Op::Binary { dst, op, left, right } => {
-            let witness = comparison(*op, state.scalar(function, eligible, *left),
-                state.scalar(function, eligible, *right));
-            state.kill(eligible, *left);
-            state.kill(eligible, *right);
-            state.kill(eligible, *dst);
+        Op::Binary { dst, left, right, .. } => {
             if eligible[*dst] && function.locals[*dst].ty == ir::BOOL {
                 if let Some(witness) = witness {
                     // The comparison consumes its two operands. Only a
@@ -174,44 +173,7 @@ fn transfer(state: &mut State, function: &Function, eligible: &[bool], op: &Op) 
                 }
             }
         }
-        Op::Assign { place, src } => {
-            state.kill(eligible, *src);
-            state.kill(eligible, place.local);
-        }
-        Op::Drop { place } | Op::DropIf { place } => state.kill(eligible, place.local),
-        Op::Borrow { dst, place, .. } | Op::SliceBorrow { dst, place, .. } => {
-            state.kill(eligible, place.local);
-            state.kill(eligible, *dst);
-        }
-        Op::ViewRange { dst, place, start, end, .. } => {
-            state.kill(eligible, place.local);
-            state.kill(eligible, *start);
-            state.kill(eligible, *end);
-            state.kill(eligible, *dst);
-        }
-        Op::Unary { dst, src, .. } | Op::Bind { dst, environment: src, .. }
-        | Op::DynBind { dst, source: src, .. } => {
-            state.kill(eligible, *src);
-            state.kill(eligible, *dst);
-        }
-        Op::Invoke { dst, callee, args } | Op::DynCall { dst, callee, args, .. } => {
-            state.kill(eligible, *callee);
-            state.consume(eligible, args);
-            state.kill(eligible, *dst);
-        }
-        Op::Call { dst, args, .. } | Op::Intrinsic { dst, args, .. }
-        | Op::Struct { dst, fields: args } | Op::Variant { dst, fields: args, .. }
-        | Op::Array { dst, elements: args } => {
-            state.consume(eligible, args);
-            state.kill(eligible, *dst);
-        }
-        Op::Text { dst, .. } | Op::ImageRef { dst, .. } | Op::Float { dst, .. }
-        | Op::Unit { dst } | Op::TagTest { dst, .. } | Op::Discriminant { dst, .. } =>
-            state.kill(eligible, *dst),
-        Op::If { condition } => state.kill(eligible, *condition),
-        Op::Return { src } => state.kill(eligible, *src),
-        Op::Else | Op::End | Op::Loop | Op::Break | Op::Continue
-        | Op::BreakTo { .. } | Op::ContinueTo { .. } | Op::Trap { .. } => {}
+        _ => {}
     }
 }
 

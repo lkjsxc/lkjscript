@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
-# Cross-check actual decoder effects against the production reader and the
-# checker-private scalar fact transfer. Build only a small audit executable,
-# not another compiler. All generated material stays in the witness directory.
+# Cross-check the generated Lean decoder against the production reader and the
+# checker-private scalar fact transfer. Both come from tools/ir-effects.table;
+# the oracle runs the compiled kernel code. Build only a small audit
+# executable, not another compiler. Generated material stays in the witness
+# directory.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 [[ $# == 2 ]] || { echo "usage: $0 FIXTURE_DIR OLEAN_DIR" >&2; exit 2; }
@@ -12,8 +14,10 @@ compiler=$(realpath "${LKJSCRIPT_COMPILER:-target/lkjscript}")
 export LEAN_PATH="$olean"
 out=$(mktemp -d "$fixtures/transfer.XXXXXX")
 helper="$out/helper"
-mkdir -p "$helper" "$out/source"
+mkdir -p "$helper/spec_flow" "$out/source"
+sh tools/ir-effects.sh --check
 cp src/{ir,ir_text,diagnostic}.lkj "$helper"
+cp src/check/kernel/spec_flow/effects.lkj "$helper/spec_flow/"
 # Preserve the actual transfer and its dependency definitions verbatim.
 # The subsequent CFG/call analysis is irrelevant to one-instruction kills.
 awk '
@@ -42,6 +46,8 @@ cp formal/examples/points/transfer-move.lkj "$out/source/"
 (cd "$out/source" && "$compiler" ir transfer-move.lkj --no-store -o "$out/move.lkjir")
 "$compiler" check "$out/move.lkjir" --no-store
 
+"$lean" -DwarningAsError=true -o "$olean/TransferTable.olean" formal/TransferTable.lean
+"$lean" -DwarningAsError=true -o "$olean/BoundsFacts.olean" formal/BoundsFacts.lean
 "$lean" -DwarningAsError=true -o "$olean/TransferAudit.olean" formal/TransferAudit.lean
 proof="$out/TransferCases.lean"
 cat > "$proof" <<'LEAN'
@@ -90,19 +96,28 @@ awk '/depends on axioms:/ {
     if (length(names)) exit 1
 }' "$out/positive.log"
 
-# Compile each mutant independently so an elaboration error or an unrelated
-# import failure cannot pass a negative control. Reuse the exact quoted files
-# and independent oracle. The mutant must falsify the row agreement assertion.
+# A table entry that disagrees with the compiled kernel: mutate the table,
+# regenerate only the Lean decoder into the mutant directory and recompile it
+# independently, so an elaboration error or an unrelated import failure
+# cannot pass a negative control. The oracle stays the committed kernel; the
+# mutant must falsify the named row agreement. The unchanged generated files
+# must refuse the mutated table as stale.
 mutation() {
     local name=$1 expression=$2 namespace=$3 dir="$out/$1"
-    mkdir "$dir"
-    sed "$expression" formal/BoundsFacts.lean > "$dir/BoundsFacts.lean"
-    if cmp -s "$dir/BoundsFacts.lean" formal/BoundsFacts.lean; then
-        echo "mutation $name did not change the decoder" >&2; return 1
+    mkdir -p "$dir/formal"
+    sed "$expression" tools/ir-effects.table > "$dir/table"
+    if cmp -s "$dir/table" tools/ir-effects.table; then
+        echo "mutation $name did not change the table" >&2; return 1
     fi
+    if sh tools/ir-effects.sh --check --table "$dir/table" 2> "$dir/stale.log"; then
+        echo "mutation $name escaped the generated-file check" >&2; return 1
+    fi
+    grep -Fq "differs from tools/ir-effects.table" "$dir/stale.log"
+    sh tools/ir-effects.sh --only lean --table "$dir/table" --out "$dir"
     (
         export LEAN_PATH="$dir:$olean"
-        "$lean" -DwarningAsError=true -o "$dir/BoundsFacts.olean" "$dir/BoundsFacts.lean" > "$dir/compile.log" 2>&1
+        "$lean" -DwarningAsError=true -o "$dir/TransferTable.olean" "$dir/formal/TransferTable.lean" > "$dir/compile.log" 2>&1
+        "$lean" -DwarningAsError=true -o "$dir/BoundsFacts.olean" formal/BoundsFacts.lean >> "$dir/compile.log" 2>&1
         "$lean" -DwarningAsError=true -o "$dir/TransferAudit.olean" formal/TransferAudit.lean >> "$dir/compile.log" 2>&1
         if "$lean" -DwarningAsError=true "$proof" > "$dir/rejected.log" 2>&1; then
             echo "mutation $name escaped the cross-check" >&2; exit 1
@@ -112,12 +127,27 @@ mutation() {
         grep -Fq "auditRows $namespace.rows 0 $namespace.oracle = true" "$dir/rejected.log"
         grep -Fq "tactic 'decide' proved that the proposition" "$dir/rejected.log"
     )
-    echo "transfer control $name: rejected by row agreement"
+    echo "transfer control $name: stale output refused and rejected by row agreement"
 }
-mutation assign-swap '/^  | \["assign", a, d\]/s/(← natToken d) (← natToken a)/(← natToken a) (← natToken d)/' Base
-mutation binary-drop '/^def transfer :/,/^def /{
-    /^  | \["binary", d, /{s/, b\]/, _\]/;n;s/, ← natToken b\]$/\]/;}
-}' Base
-mutation borrow-base '/^  | \["borrow", d, /{s/, a, "deref"/, _, "deref"/;s/, ← natToken a\]$/\]/;}' Descriptor
-mutation range-base '/^  | \["view-range", d, /{s/, s, "deref"/, _, "deref"/;n;s/, ← natToken s\]$/\]/;}' Descriptor
-printf 'ok transfer row/loop agreement, all shapes and four decoder mutations (%s)\n' "$out"
+mutation assign-swap '/^lean assign /s/move place src/move src place/' Base
+mutation binary-drop '/^op binary /s/right:use/right:observe/' Base
+mutation borrow-base '/^op borrow /s/place:place-loan/place:place-observe/' Descriptor
+mutation range-base '/^op view-range /s/place:place-loan/place:place-observe/' Descriptor
+
+# A hand edit to either generated file is refused against the unchanged table.
+hand_edit() {
+    local name=$1 file=$2 expression=$3 dir="$out/$1"
+    mkdir -p "$dir/$(dirname "$file")"
+    sed "$expression" "$file" > "$dir/$file"
+    if cmp -s "$dir/$file" "$file"; then
+        echo "hand edit $name did not change $file" >&2; return 1
+    fi
+    if sh tools/ir-effects.sh --check --only "$4" --out "$dir" 2> "$dir/stale.log"; then
+        echo "hand edit $name escaped the generated-file check" >&2; return 1
+    fi
+    grep -Fq "$file differs from tools/ir-effects.table" "$dir/stale.log"
+    echo "transfer control $name: hand edit refused"
+}
+hand_edit kernel-edit src/check/kernel/spec_flow/effects.lkj '/Op::Borrow /,/}/{/place.local/d}' kernel
+hand_edit lean-edit formal/TransferTable.lean '/"borrow"/{n;s/, ← token place\]/]/}' lean
+printf 'ok transfer row/loop agreement, all shapes, four table mutations and two hand edits (%s)\n' "$out"

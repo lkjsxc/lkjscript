@@ -3,13 +3,13 @@
 // from its independent checker's state transitions. Fail closed on source drift.
 import fs from 'node:fs';
 import {execFileSync} from 'node:child_process';
-const [stack, bounds, out] = process.argv.slice(2);
-if (!out) throw Error('usage: audit.mjs STACK BOUNDS_LEAN OUTPUT_LEAN');
+const [stack, transferTable, out] = process.argv.slice(2);
+if (!out) throw Error('usage: audit.mjs STACK TRANSFER_TABLE_LEAN OUTPUT_LEAN');
 const read = p => fs.readFileSync(p, 'utf8');
 const kernel = read(`${stack}/src/check/kernel.lkj`);
 const text = read(`${stack}/src/ir_text.lkj`);
 const docs = read(`${stack}/docs/ir.md`);
-const decoder = read(bounds);
+const decoder = read(transferTable);
 // Pin the independently inspected compiler source. Unknown effect helpers in a
 // later stack require a new audit, rather than silently escaping the patterns.
 const git = (...args) => execFileSync('git', ['-C', stack, ...args], {encoding:'utf8'}).trim();
@@ -100,7 +100,7 @@ const cases = [
 ];
 // All transfer decoder alternatives must have sentinel coverage. The structured
 // decoder's special comparison/read/control cases are tested explicitly below.
-const transfer = section(decoder, '\ndef transfer :', '\ndef transferWrites :');
+const transfer = section(decoder, '\ndef transfer :', '\nend Lkj.Bounds');
 for (const m of transfer.matchAll(/\["([a-z-]+)"[^\]]*\]/g)) requireThat(cases.some(c=>c[0]===m[1]), `untested transfer opcode ${m[1]}`);
 const output = ['import BoundsFacts', 'open Lkj.Bounds', 'set_option maxRecDepth 32768'];
 for (const [op, sample, flow] of cases) {

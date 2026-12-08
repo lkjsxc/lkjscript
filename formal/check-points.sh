@@ -21,7 +21,7 @@ measure() {
     /usr/bin/time -a -o "$out/cost.tsv" -f "$stage\t$label\t%e\t%M" "$@"
 }
 measure production all bash formal/emit-point-fixtures.sh "$out/ir"
-for module in Scalar Native Input Bundle Calls CallInput CallRules PointFacts PointFrames BoundsFacts LendingFacts Lending PointRead PointTrace; do
+for module in Scalar Native Input Bundle Calls CallInput CallRules PointFacts PointFrames TransferTable BoundsFacts LendingFacts Lending PointRead PointTrace; do
     measure compile "$module" "$lean" -DwarningAsError=true -o "$LEAN_PATH/$module.olean" "formal/$module.lean"
 done
 check_file() {

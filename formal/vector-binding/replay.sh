@@ -125,7 +125,7 @@ run_case() {
 } | tee "$out/engines.log"
 
 {
-for m in Scalar Native Input Bundle Calls CallInput CallRules PointFacts PointFrames BoundsFacts LendingFacts Lending PointRead IRStepDecode IRStep PointBinding MovingVec MovingVecPerm AllocatorRefinement AllocatorPhysical AllocatorNative AllocatorSource AllocatorNativeSource VectorPoint VectorFlow VectorBinding IRStepTrace VectorControls; do
+for m in Scalar Native Input Bundle Calls CallInput CallRules PointFacts PointFrames TransferTable BoundsFacts LendingFacts Lending PointRead IRStepDecode IRStep PointBinding MovingVec MovingVecPerm AllocatorRefinement AllocatorPhysical AllocatorNative AllocatorSource AllocatorNativeSource VectorPoint VectorFlow VectorBinding IRStepTrace VectorControls; do
     timed "$m" "$lean" -DwarningAsError=true -o "$LEAN_PATH/$m.olean" "formal/$m.lean"
 done
 quote() {
