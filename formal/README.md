@@ -241,6 +241,9 @@ located-trap rules to all four bodies of the mutable counter. Run
 ## Owner-bound split partitions
 
 Run `LEAN=/path/to/lean sh formal/check-split-partitions.sh` with Lean 4.19.0.
+[Disjoint ownership models](ownership/README.md) adds guarded index selection,
+return-pair transport and affine-array slot transitions, with production IR
+bindings and checked mutants.
 `SplitPartitions.lean` transcribes the first-difference rule of the checker and
 models successful dynamic selections independently as disjoint subsets of logical
 owner cells. `reachable_sound` proves separation for every pair of admitted
