@@ -57,4 +57,10 @@ def arrayOwner (b : Body) (init : Nat) : Option (Nat × Nat) := do
   guard (elements.length == n)
   return (owner, n)
 
+def movedSlot (b : Body) (init site : Nat) : Option (Nat × Nat × Nat) := do
+  let (owner, n) ← arrayOwner b init
+  let ["read", _, "move", used, "field", field] ← pc b site | none
+  guard (Input.decimal used.toList == some owner && init < site)
+  return (owner, n, ← Input.decimal field.toList)
+
 end OwnershipBinding

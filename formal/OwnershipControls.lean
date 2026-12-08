@@ -1,3 +1,4 @@
+import AffineSlots
 import DisjointSelection
 import PairTransport
 import SplitPartitionControls
@@ -58,3 +59,46 @@ theorem call_keeps_mapped_ancestry :
       some [[(10, 0), (11, 0)], [(10, 0), (11, 1)], [(10, 0)]] := by decide
 
 end PairTransport.Controls
+
+namespace AffineSlots.Controls
+
+def withHole : State := setMoved full 0 true
+def joined : State := join withHole full
+
+theorem duplicate_transfer_refused :
+    readable 2 withHole (.slot 0) [] = false ∧ dropSlotAllowed 2 withHole 0 [] false = false := by
+  decide
+
+theorem moved_access_refused :
+    readable 2 withHole .root [] = false ∧ readable 2 withHole .dynamic [] = false ∧
+    refillable 2 withHole .dynamic [] = false := by decide
+
+theorem bounds_and_loans_refused :
+    readable 2 full (.slot 2) [] = false ∧
+    readable 2 full (.slot 0) [.dynamic] = false ∧
+    refillable 2 withHole (.slot 0) [.slot 0] = false ∧
+    rootDropAllowed withHole [.slot 1] false = false := by decide
+
+theorem siblings_and_refill :
+    readable 2 withHole (.slot 1) [.slot 0] = true ∧
+    refillable 2 withHole (.slot 0) [.slot 1] = true ∧
+    readable 2 (setMoved withHole 0 false) .root [] = true := by decide
+
+theorem branch_join_refuses_refill :
+    readable 2 joined (.slot 0) [] = false ∧
+    refillable 2 joined (.slot 0) [] = false ∧
+    dropSlotAllowed 2 joined 0 [] true = true := by decide
+
+theorem cleanup_allowed :
+    dropSlotAllowed 2 withHole 0 [] true = true ∧
+    rootDropAllowed withHole [] false = true ∧
+    rootDropAllowed (join withHole forgotten) [] true = true ∧
+    rootDropAllowed forgotten [] true = true ∧
+    dropSlotAllowed 2 forgotten 0 [] true = false := by decide
+
+theorem owner_exit_requires_shell_cleanup :
+    canReturn withHole = false ∧ canReturn full = false ∧ canReturn forgotten = true ∧
+    readable 0 full (.slot 0) [] = false ∧ readable 0 full .root [] = true ∧
+    rootDropAllowed full [] false = true := by decide
+
+end AffineSlots.Controls

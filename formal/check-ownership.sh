@@ -11,7 +11,8 @@ printf 'ownership proof output %s\n' "$out"
 export LEAN_PATH="$out/lean"
 mkdir "$LEAN_PATH"
 
-models=(SplitPartitions SplitPartitionControls SpatialPaths PairTransport DisjointSelection OwnershipControls)
+models=(SplitPartitions SplitPartitionControls SpatialPaths PairTransport DisjointSelection
+    AffineSlots OwnershipControls)
 for model in "${models[@]}" Scalar Native Input Bundle OwnershipBinding; do
     "$lean" -DwarningAsError=true -o "$LEAN_PATH/$model.olean" "formal/$model.lean"
 done
@@ -21,7 +22,7 @@ done
     printf '%s\n' 'import OwnershipControls'
     awk '/^namespace / {name=$2}
         /^theorem / {sub(/:$/, "", $2); print "#print axioms " name "." $2}' \
-        formal/{SpatialPaths,PairTransport,DisjointSelection,OwnershipControls}.lean
+        formal/{SpatialPaths,PairTransport,DisjointSelection,AffineSlots,OwnershipControls}.lean
 } > "$out/Audit.lean"
 "$lean" -DwarningAsError=true "$out/Audit.lean" | tee "$out/axioms.log"
 [[ $(grep -c '^#print axioms ' "$out/Audit.lean") == $(grep -c "^'" "$out/axioms.log") ]]
@@ -59,6 +60,10 @@ mutate PairTransport incomplete-cross-product \
 mutate PairTransport lost-caller-prefix \
     's/(parent : Path) (event : Event) : Option Live/(_parent : Path) (event : Event) : Option Live/; s/some (mint live parent event)/some (mint live [] event)/' \
     'some [[(10, 0), (11, 0)], [(10, 0), (11, 1)], [(10, 0)]]'
+mutate AffineSlots refill-possibly-moved \
+    's/decide (k < n) \&\& s.definitelyMoved k/decide (k < n) \&\& s.moved k/' \
+    'refillable 2 joined (Place.slot 0) [] = false'
+
 quoted="$out/OwnershipIR.lean"
 printf '%s\n' 'import OwnershipBinding' 'set_option maxRecDepth 16384' > "$quoted"
 quote() {
@@ -107,8 +112,11 @@ refuse() {
     printf 'refused %s at %s\n' "$label" "$reason"
 }
 
-"$compiler" ir tools/fixtures/ir-effects/disjoint.lkj -o "$out/disjoint.lkjir" --no-store
+for name in disjoint slots; do
+    "$compiler" ir "tools/fixtures/ir-effects/$name.lkj" -o "$out/$name.lkjir" --no-store
+done
 accept "$out/disjoint.lkjir" Disjoint 72
+accept "$out/slots.lkjir" Slots 70
 fixtures=tests/conformance
 accept "$fixtures/disjoint_loans/raw_pair.lkjir" RawSplit 42
 trap_case "$fixtures/disjoint_loans/raw_equal.lkjir" Equal
@@ -119,6 +127,20 @@ refuse "$fixtures/transport/raw_wrong_owner_contract.lkjir" WrongOwner \
     '1:1: E_SEPARATION invalid disjoint return contract: expected two mutable leaves from one exclusive input'
 refuse "$fixtures/transport/raw_same_output.lkjir" RepeatedLeaf \
     '1:1: E_SEPARATION invalid disjoint return contract: expected two mutable leaves from one exclusive input'
+accept "$fixtures/affine_arrays/raw_slots.lkjir" RawSlots 42
+accept "$fixtures/affine_arrays/raw_reinitialize.lkjir" Refill 42
+accept "$fixtures/affine_arrays/raw_conditional_drop.lkjir" Conditional 42
+accept "$fixtures/affine_arrays/raw_zero_shell_drop.lkjir" ZeroDrop 42
+refuse "$fixtures/affine_arrays/raw_duplicate.lkjir" Duplicate \
+    '36:1: E_MOVE slots[0] contains slots[0] which may have been moved'
+refuse "$fixtures/affine_arrays/raw_oob_slot.lkjir" SlotOob '34:1: E_TYPE invalid place projection'
+refuse "$fixtures/affine_arrays/raw_loan_conflict.lkjir" Loan \
+    '36:1: E_BORROW slots[0] conflicts with shared borrow held by loan (created at 35:1)'
+refuse "$fixtures/affine_arrays/raw_dynamic_write_after_move.lkjir" DynamicWrite \
+    '37:1: E_MOVE slots[index].* contains slots[0] which may have been moved'
+refuse "$fixtures/affine_arrays/raw_zero_live_return.lkjir" ZeroLeak \
+    '19:1: E_IR return leaves a value without an explicit drop'
+
 "$lean" -DwarningAsError=true -o "$LEAN_PATH/OwnershipIR.olean" "$quoted"
 "$lean" -DwarningAsError=true formal/ownership/Bindings.lean | tee "$out/bindings.log"
 awk -f formal/check-axiom-log.awk "$out/bindings.log"
