@@ -3,6 +3,7 @@ set -eu
 cd "$(dirname "$0")/.."
 compiler=${1:-target/lkjscript}
 fixtures=formal/examples/import-law/reader
+offset="$fixtures/offset.lkj"
 mkdir -p target
 tmp=$(mktemp -d "$PWD/target/reader-law.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
@@ -18,17 +19,42 @@ build() {
 }
 
 accept() {
-    build >"$tmp/log" 2>&1 || { cat "$tmp/log"; exit 1; }
-    grep -E '"unit_transition_valid_states":'"$1"'[,}]' "$tmp/log" >/dev/null || { cat "$tmp/log"; exit 1; }
-    "$tmp/image" >"$tmp/actual"
-    cmp "$tmp/expected" "$tmp/actual"
+    if ! build >"$tmp/log" 2>&1 ||
+        ! grep -Eq '"unit_transition_valid_states":'"$1"'[,}]' "$tmp/log" ||
+        ! "$tmp/image" >"$tmp/actual" || ! cmp "$tmp/expected" "$tmp/actual"; then
+        printf 'FAIL Reader case %s\n' "${2:-publication}" >&2
+        cat "$tmp/log" >&2
+        exit 1
+    fi
 }
 
 sample() {
-    accept "$4"
+    accept "$4" "$1 $2"
     grep -F "$3" "$tmp/log" >/dev/null || { cat "$tmp/log"; exit 1; }
     sed -n "s/.*\"unit_transition_replay_ms\":\([^,}]*\).*/reader replay $1 $2 \\1 ms/p" "$tmp/log"
 }
+
+# If continue falls through to break, replay sees one octet in place of eight.
+sed '/^pub fn fixed/,$d' "$offset" >"$provider"
+cat >>"$provider" <<'EOF'
+pub fn fixed<'a>(reader: &mut Reader<'a>) -> Option<usize> {
+    let bytes = take(reader, 8, true)?;
+    let mut value = 0usize;
+    let mut i = 0usize;
+    loop {
+        if i < bytes.len() {
+            value |= (bytes[i] as usize) << (8 * i);
+            i += 1;
+            continue;
+        }
+        break;
+    }
+    Some(value)
+}
+EOF
+store="$tmp/fixed-continue"
+mkdir "$store"
+sample fixed-continue cold 'checked=2 reused=0 emitted=2' 8
 
 # Each pair uses a fresh store, followed by the same authenticated unit bodies.
 for layout in offset remaining; do
@@ -58,7 +84,10 @@ grep -F 'name=client disposition=reused' "$tmp/log"
 cp "$tmp/image" "$tmp/previous"
 
 refuse() {
-    if build >"$tmp/log" 2>&1; then echo "unexpected Reader publication ($1)" >&2; exit 1; fi
+    if build >"$tmp/log" 2>&1; then
+        printf 'unexpected Reader publication (%s)\n' "${3:-$1}" >&2
+        exit 1
+    fi
     grep -F "E_UNIT_LAW $1" "$tmp/log" >"$tmp/diagnostic" || { cat "$tmp/log"; exit 1; }
     if [ -n "${2:-}" ]; then
         grep -E "(^|/)$2: E_UNIT_LAW " "$tmp/diagnostic" || { cat "$tmp/log"; exit 1; }
@@ -71,15 +100,14 @@ refuse() {
 refuse_pair() {
     store="$tmp/refuse-$1"
     mkdir "$store"
-    refuse "$2" "${3:-}"
+    refuse "$2" "${3:-}" "$1 cold"
     grep -F 'name=owner disposition=checked' "$tmp/log"
     grep -F 'name=client disposition=checked' "$tmp/log"
-    refuse "$2" "${3:-}"
+    refuse "$2" "${3:-}" "$1 warm"
     grep -F 'name=owner disposition=reused' "$tmp/log"
     grep -F 'name=client disposition=reused' "$tmp/log"
 }
 
-offset="$fixtures/offset.lkj"
 sed 's/i < bytes.len()/i <= bytes.len()/' "$offset" >"$provider"
 refuse_pair read-past-end 'reader replay in owner::fixed: unproved input byte index' 'owner\.lkj:30:19'
 sed 's/else if exact { return None; }/else if exact { reader.cursor = len; return None; }/' "$offset" >"$provider"
@@ -144,6 +172,17 @@ store="$tmp/adapter-pass"
 mkdir "$store"
 sample adapter cold 'checked=3 reused=0 emitted=3' 4
 mv "$tmp/original-units.lkj" "$tmp/src/units.lkj"
+
+# The entry calls an erased closure, and only its Bind edge leads to byte.
+# The concrete input is 42, so the wrong-byte provider agrees on this one run.
+cp "$fixtures/client-bind.lkj" "$tmp/src/client.lkj"
+cp "$fixtures/remaining.lkj" "$provider"
+store="$tmp/bind-byte"
+mkdir "$store"
+sample bind-byte cold 'checked=2 reused=0 emitted=2' 2
+cp "$tmp/image" "$tmp/previous"
+sed 's/Some(bytes\[0\])/Some(42u8)/' "$fixtures/remaining.lkj" >"$provider"
+refuse_pair bind-wrong-byte 'reader did not return the input octets' 'owner\.lkj:20:5'
 
 cp "$fixtures/client.lkj" "$tmp/src/client.lkj"
 cp "$fixtures/remaining.lkj" "$provider"
