@@ -69,6 +69,21 @@ stale table or a hand-edited generated file. The generator also refuses a
 table whose variants or fields differ from `ir::Op`, and an admitted Lean row
 whose copy, move or forget set differs from the kernel's invalidation.
 
+The production ownership checker referees the table's roles independently of
+the generator. `tools/ir-effects-referee.awk` inserts a `drop` probe before and
+after each reachable instruction of checked IR (a source fixture in
+`tools/fixtures/ir-effects` and five checked conformance/semantics files),
+runs `lkjscript check`, and classifies each operand local as dead (E_MOVE at
+the probe), loaned (E_BORROW) or live. A def must be dead before and live
+after, a use dead after, an observed operand unchanged and alive, a loan base
+alive, a write not loaned. The `ir-effects-roles` gate suite requires
+agreement on every observation and refuses eleven role mutations. The whole-
+local probe cannot see partial moves (judged as writes), loans through
+`deref` (the reference stays droppable, so loans are judged only as alive),
+or immediates. The inputs contain no `tag`, `image-ref` or depth-targeted
+branches. The `invoke` and `dyn-call` specimens have empty argument lists,
+so their argument roles are still unobserved.
+
 The transfer audit is part of the same gate. It compiles a small oracle from
 the checkout's actual `src/ir_text.lkj` reader and
 `src/check/kernel/spec_flow.lkj` fact transfer (no compiler rebuild). On admitted

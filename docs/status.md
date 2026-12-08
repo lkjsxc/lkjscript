@@ -3,6 +3,7 @@
 ## Compiler
 
 - One opcode table generates scalar-fact invalidation and the Lean transfer decoder.
+  The native gate checks its roles against the ownership checker.
 - Units replay pinned scalar and [finite transition laws](units.md#finite-transition-laws) before publication.
 - Nongeneric free functions are callable values.
 - Trait type defaults and heterogeneous operators lower to checked calls.
