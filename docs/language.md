@@ -2027,7 +2027,10 @@ at direct calls. It adds no IR type, operation or checker rule. Flows it cannot
 follow stay unconstrained and keep the run-time owner check: closures and
 `dyn` calls, recursive type positions, handles from two arenas merged into one
 variable or collection, iterations of one `Arena::new` site, and bodies across
-authenticated unit boundaries. Cases: [brand fixtures](../tests/conformance/brand).
+authenticated unit boundaries. A recursive type position is one reached through a
+type on the same cycle, such as the nodes inside `children: Vec<Node>` of `Node`;
+the handles `Node` holds directly stay tracked, whatever the field order and
+whichever function first mentions the type. Cases: [brand fixtures](../tests/conformance/brand).
 
 ## Function specifications
 

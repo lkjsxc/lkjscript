@@ -25,96 +25,122 @@ enum Prim {
 }
 
 /// Brand positions of each type; a slot records its Kind type.
+/// Types on one recursive cycle form a component (Tarjan). An edge inside a component
+/// contributes no positions and projection across it is unknown, so a recursive type's
+/// layout is the same whichever type or function mentions it first; its own positions
+/// outside the cycle stay tracked.
 struct Layouts {
     kinds: Vec<Option<Vec<usize>>>,
-    busy: Vec<bool>,
+    component: Vec<usize>,
+    index: Vec<usize>,
+    low: Vec<usize>,
+    on_stack: Vec<bool>,
+    stack: Vec<usize>,
+    visited: usize,
+}
+
+const UNSEEN: usize = usize::MAX;
+
+/// The types whose positions make up a type's layout, in slot order.
+fn children(program: &ir::Program, ty: usize) -> Vec<usize> {
+    let name = &program.types[ty].name;
+    if name.starts_with(HANDLE) { return Vec::new(); }
+    if name.starts_with(ARENA) {
+        if kind_of(program, ty).is_none() { return Vec::new(); }
+        return match arena_contents(program, ty) { Some(contents) => vec![contents], None => Vec::new() };
+    }
+    match &program.types[ty].kind {
+        TypeKind::Struct { fields, .. } => fields.iter().map(|field| field.ty).collect(),
+        TypeKind::Enum { variants, .. } => {
+            let mut inner = Vec::new();
+            for variant in variants {
+                for field in &variant.fields { inner.push(field.ty); }
+            }
+            inner
+        }
+        TypeKind::Ref { inner, .. } | TypeKind::Slice { inner, .. } | TypeKind::Array { inner, .. }
+            | TypeKind::Vec { inner } | TypeKind::Box { inner } | TypeKind::Cell { inner }
+            | TypeKind::RefCell { inner } => vec![*inner],
+        _ => Vec::new(),
+    }
 }
 
 impl Layouts {
     fn new(program: &ir::Program) -> Layouts {
-        Layouts { kinds: vec![None; program.types.len()], busy: vec![false; program.types.len()] }
+        let count = program.types.len();
+        Layouts {
+            kinds: vec![None; count], component: vec![UNSEEN; count], index: vec![UNSEEN; count],
+            low: vec![0; count], on_stack: vec![false; count], stack: Vec::new(), visited: 0,
+        }
+    }
+
+    /// Whether `child`, reached from `parent`, closes a recursive cycle.
+    fn cyclic(&mut self, program: &ir::Program, parent: usize, child: usize) -> bool {
+        self.connect(program, parent);
+        self.connect(program, child);
+        self.component[parent] == self.component[child]
+    }
+
+    fn connect(&mut self, program: &ir::Program, ty: usize) {
+        if self.index[ty] != UNSEEN { return; }
+        self.index[ty] = self.visited;
+        self.low[ty] = self.visited;
+        self.visited += 1;
+        self.stack.push(ty);
+        self.on_stack[ty] = true;
+        for child in children(program, ty) {
+            if self.index[child] == UNSEEN {
+                self.connect(program, child);
+                if self.low[child] < self.low[ty] { self.low[ty] = self.low[child]; }
+            } else if self.on_stack[child] && self.index[child] < self.low[ty] {
+                self.low[ty] = self.index[child];
+            }
+        }
+        if self.low[ty] == self.index[ty] {
+            while let Some(member) = self.stack.pop() {
+                self.on_stack[member] = false;
+                self.component[member] = ty;
+                if member == ty { break; }
+            }
+        }
     }
 
     fn of(&mut self, program: &ir::Program, ty: usize) -> Vec<usize> {
         if let Some(kinds) = &self.kinds[ty] { return kinds.clone(); }
-        // A recursive occurrence has no tracked positions; values through it are unknown.
-        if self.busy[ty] { return Vec::new(); }
-        self.busy[ty] = true;
-        let kinds = self.compute(program, ty);
-        self.busy[ty] = false;
+        let mut kinds = Vec::new();
+        if program.types[ty].name.starts_with(HANDLE) || program.types[ty].name.starts_with(ARENA) {
+            if let Some(kind) = kind_of(program, ty) { kinds.push(kind); }
+        }
+        for child in children(program, ty) {
+            if !self.cyclic(program, ty, child) { kinds.extend_from_slice(&self.of(program, child)); }
+        }
         self.kinds[ty] = Some(kinds.clone());
         kinds
     }
 
-    fn compute(&mut self, program: &ir::Program, ty: usize) -> Vec<usize> {
-        let name = &program.types[ty].name;
-        if name.starts_with(HANDLE) {
-            return match kind_of(program, ty) { Some(kind) => vec![kind], None => Vec::new() };
-        }
-        if name.starts_with(ARENA) {
-            let Some(kind) = kind_of(program, ty) else { return Vec::new(); };
-            let mut kinds = vec![kind];
-            if let Some(contents) = arena_contents(program, ty) {
-                kinds.extend_from_slice(&self.of(program, contents));
-            }
-            return kinds;
-        }
-        match &program.types[ty].kind {
-            TypeKind::Struct { fields, .. } => {
-                let mut kinds = Vec::new();
-                for field in fields { kinds.extend_from_slice(&self.of(program, field.ty)); }
-                kinds
-            }
-            TypeKind::Enum { variants, .. } => {
-                let mut kinds = Vec::new();
-                for variant in variants {
-                    for field in &variant.fields { kinds.extend_from_slice(&self.of(program, field.ty)); }
-                }
-                kinds
-            }
-            TypeKind::Ref { inner, .. } | TypeKind::Slice { inner, .. } | TypeKind::Array { inner, .. }
-                | TypeKind::Vec { inner } | TypeKind::Box { inner } | TypeKind::Cell { inner }
-                | TypeKind::RefCell { inner } => self.of(program, *inner),
-            _ => Vec::new(),
-        }
+    /// Slots `child` occupies inside `parent`: none across a recursive cycle.
+    fn within(&mut self, program: &ir::Program, parent: usize, child: usize) -> usize {
+        if self.cyclic(program, parent, child) { return 0; }
+        self.len(program, child)
     }
 
     /// Per slot: whether a callee can write it into the caller's storage.
-    fn writable(&mut self, program: &ir::Program, ty: usize, under: bool, busy: &mut Vec<usize>) -> Vec<bool> {
-        if busy.contains(&ty) { return Vec::new(); }
+    fn writable(&mut self, program: &ir::Program, ty: usize, under: bool) -> Vec<bool> {
         let name = &program.types[ty].name;
         if name.starts_with(HANDLE) { return vec![under; self.len(program, ty)]; }
-        if name.starts_with(ARENA) {
-            let mut flags = vec![under];
-            if let Some(contents) = arena_contents(program, ty) {
-                busy.push(ty);
-                flags.extend_from_slice(&self.writable(program, contents, under, busy));
-                busy.pop();
-            }
-            return flags;
-        }
-        busy.push(ty);
         let mut flags = Vec::new();
-        match &program.types[ty].kind {
-            TypeKind::Struct { fields, .. } => {
-                for field in fields { flags.extend_from_slice(&self.writable(program, field.ty, under, busy)); }
-            }
-            TypeKind::Enum { variants, .. } => {
-                for variant in variants {
-                    for field in &variant.fields {
-                        flags.extend_from_slice(&self.writable(program, field.ty, under, busy));
-                    }
-                }
-            }
-            TypeKind::Ref { inner, mutable } => flags = self.writable(program, *inner, under || *mutable, busy),
-            TypeKind::Slice { inner, mutable } => flags = self.writable(program, *inner, under || *mutable, busy),
-            TypeKind::Cell { inner } | TypeKind::RefCell { inner } => flags = self.writable(program, *inner, true, busy),
-            TypeKind::Array { inner, .. } | TypeKind::Vec { inner } | TypeKind::Box { inner } => {
-                flags = self.writable(program, *inner, under, busy);
-            }
-            _ => {}
+        if name.starts_with(ARENA) {
+            if kind_of(program, ty).is_some() { flags.push(under); }
         }
-        busy.pop();
+        let inner = match &program.types[ty].kind {
+            _ if name.starts_with(ARENA) => under,
+            TypeKind::Ref { mutable, .. } | TypeKind::Slice { mutable, .. } => under || *mutable,
+            TypeKind::Cell { .. } | TypeKind::RefCell { .. } => true,
+            _ => under,
+        };
+        for child in children(program, ty) {
+            if !self.cyclic(program, ty, child) { flags.extend_from_slice(&self.writable(program, child, inner)); }
+        }
         flags
     }
 
@@ -124,6 +150,14 @@ impl Layouts {
 
     /// The projected type and its first slot relative to the parent's first slot.
     fn project(&mut self, program: &ir::Program, ty: usize, projection: &Projection) -> Option<(usize, usize)> {
+        let (inner, offset) = self.step(program, ty, projection)?;
+        // A projection never leaves its parent's slots; a position inside a recursive
+        // cycle is unknown.
+        if self.cyclic(program, ty, inner) || offset + self.len(program, inner) > self.len(program, ty) { return None; }
+        Some((inner, offset))
+    }
+
+    fn step(&mut self, program: &ir::Program, ty: usize, projection: &Projection) -> Option<(usize, usize)> {
         let name = &program.types[ty].name;
         let opaque = name.starts_with(ARENA) || name.starts_with(HANDLE);
         match (projection, &program.types[ty].kind) {
@@ -132,16 +166,16 @@ impl Layouts {
                 | (Projection::Index(_), TypeKind::Slice { inner, .. }) => Some((*inner, 0)),
             (Projection::Field(index), TypeKind::Struct { fields, .. }) if !opaque && *index < fields.len() => {
                 let mut offset = 0usize;
-                for field in &fields[..*index] { offset += self.len(program, field.ty); }
+                for field in &fields[..*index] { offset += self.within(program, ty, field.ty); }
                 Some((fields[*index].ty, offset))
             }
             (Projection::VariantField(variant, index), TypeKind::Enum { variants, .. })
                 if *variant < variants.len() && *index < variants[*variant].fields.len() => {
                 let mut offset = 0usize;
                 for earlier in &variants[..*variant] {
-                    for field in &earlier.fields { offset += self.len(program, field.ty); }
+                    for field in &earlier.fields { offset += self.within(program, ty, field.ty); }
                 }
-                for field in &variants[*variant].fields[..*index] { offset += self.len(program, field.ty); }
+                for field in &variants[*variant].fields[..*index] { offset += self.within(program, ty, field.ty); }
                 Some((variants[*variant].fields[*index].ty, offset))
             }
             _ => None,
@@ -445,9 +479,7 @@ impl Analysis<'_> {
         let mut outputs = Vec::new();
         for local in 0..function.params {
             let slots = self.local(&body, function, local);
-            let mut flags = self.layouts.writable(self.program, function.locals[local].ty, false, &mut Vec::new());
-            // A layout cut short by recursion is treated as written: merging is the lenient side.
-            if flags.len() != slots.len() { flags = vec![true; slots.len()]; }
+            let flags = self.layouts.writable(self.program, function.locals[local].ty, false);
             interface.extend_from_slice(&slots);
             outputs.extend_from_slice(&flags);
         }
