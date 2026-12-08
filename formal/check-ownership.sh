@@ -20,12 +20,10 @@ done
 # Audit public results and each named control. Keep wrap-aware checking shared.
 {
     printf '%s\n' 'import OwnershipControls'
-    for model in SpatialPaths PairTransport DisjointSelection AffineSlots; do
-        awk -v model="$model" '/^theorem / {print "#print axioms " model "." $2}' "formal/$model.lean"
-    done
-    awk '/^namespace / {name=$2} /^theorem / {sub(/:$/, "", $2); print "#print axioms " name "." $2}' \
-        formal/OwnershipControls.lean
-} | sed 's/:$//' > "$out/Audit.lean"
+    awk '/^namespace / {name=$2}
+        /^theorem / {sub(/:$/, "", $2); print "#print axioms " name "." $2}' \
+        formal/{SpatialPaths,PairTransport,DisjointSelection,AffineSlots,OwnershipControls}.lean
+} > "$out/Audit.lean"
 "$lean" -DwarningAsError=true "$out/Audit.lean" | tee "$out/axioms.log"
 [[ $(grep -c '^#print axioms ' "$out/Audit.lean") == $(grep -c "^'" "$out/axioms.log") ]]
 awk -f formal/check-axiom-log.awk "$out/axioms.log"
