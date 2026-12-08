@@ -104,14 +104,14 @@ impl Boundary<'_> {
         }
     }
 
-    fn clauses(&self, program: &ir::Program, order: &mut Order, clauses: &[ir::SpecClause],
+    fn clauses(&self, types: &[ir::Type], paths: &[String], order: &mut Order, clauses: &[ir::SpecClause],
         obligation: Option<(a::Span, &str)>) -> Result<()> {
         for clause in clauses {
             let nodes = &clause.nodes;
             if nodes.len() != 3 { continue; }
             let SpecOp::Binary { op, left: 0, right: 1 } = nodes[2] else { continue; };
-            let Some(x) = self.term(&program.types, &nodes[0]) else { continue; };
-            let Some(y) = self.term(&program.types, &nodes[1]) else { continue; };
+            let Some(x) = self.term(types, &nodes[0]) else { continue; };
+            let Some(y) = self.term(types, &nodes[1]) else { continue; };
             let assume = obligation.is_none();
             let ok = match op {
                 BinaryOp::Eq => order.bound(x, y, false, assume) && order.bound(y, x, false, assume),
@@ -121,10 +121,12 @@ impl Boundary<'_> {
             };
             if !ok {
                 let (span, label) = obligation.unwrap();
-                return Err(err(span, "E_CONTRACT", &format!(
+                let mut problem = err(span, "E_CONTRACT", &format!(
                     "cannot prove {label} of `{}`: {} {} {} (declared at {}:{}:{})",
                     self.function.name, operand_name(&nodes[0]), op.as_str(), operand_name(&nodes[1]),
-                    program.sources[clause.file], clause.line, clause.column)));
+                    paths[clause.file], clause.line, clause.column));
+                problem.path = paths[span.file].clone();
+                return Err(problem);
             }
         }
         Ok(())
@@ -146,19 +148,19 @@ fn entry_end(op: &Op) -> bool {
     matches!(op, Op::If { .. } | Op::Loop | Op::Trap { .. } | Op::Return { .. })
 }
 
-fn check_body(program: &ir::Program, caller: &ir::Function, inherited: bool) -> Result<()> {
+fn check_body(program: &ir::Program, caller: &ir::Function, inherited: bool, paths: &[String]) -> Result<()> {
     let types = &program.types;
     let mut order = Order { next: 0, edges: Vec::new() };
     let mut slots: Vec<Value> = caller.locals.iter().map(|local| order.fresh(types, local.ty)).collect();
     let entry = slots[..caller.params].to_vec();
-    Boundary { function: caller, args: &entry, result: None }.clauses(program, &mut order, &caller.requires, None)?;
+    Boundary { function: caller, args: &entry, result: None }.clauses(types, paths, &mut order, &caller.requires, None)?;
     for instruction in &caller.body {
         let op = &instruction.op;
         match op {
             Op::Return { src } => {
                 if inherited {
                     Boundary { function: caller, args: &entry, result: Some(slots[*src]) }
-                        .clauses(program, &mut order, &caller.ensures,
+                        .clauses(types, paths, &mut order, &caller.ensures,
                             Some((location(caller, instruction), "inherited postcondition")))?;
                 }
                 break;
@@ -170,10 +172,10 @@ fn check_body(program: &ir::Program, caller: &ir::Function, inherited: bool) -> 
                 let actuals: Vec<Value> = args.iter().map(|arg| slots[*arg]).collect();
                 let result = order.fresh(types, callee.result);
                 let boundary = Boundary { function: callee, args: &actuals, result: Some(result) };
-                boundary.clauses(program, &mut order, &callee.requires,
+                boundary.clauses(types, paths, &mut order, &callee.requires,
                     Some((location(caller, instruction), "precondition")))?;
                 // Reaching the next instruction implies normal completion of all exit guards.
-                boundary.clauses(program, &mut order, &callee.ensures, None)?;
+                boundary.clauses(types, paths, &mut order, &callee.ensures, None)?;
                 slots[*dst] = result;
             }
             Op::Int { dst, value } => slots[*dst] = Value::Literal(*value as u64),
@@ -247,7 +249,7 @@ fn check_body(program: &ir::Program, caller: &ir::Function, inherited: bool) -> 
     Ok(())
 }
 
-pub(super) fn check(program: &ir::Program, inherited: &BTreeSet<usize>) -> Result<()> {
+pub(super) fn check(program: &ir::Program, inherited: &BTreeSet<usize>, paths: &[String]) -> Result<()> {
     if inherited.is_empty() && program.functions.iter().all(|f| f.requires.is_empty()) { return Ok(()); }
     for (id, caller) in program.functions.iter().enumerate() {
         let post = inherited.contains(&id);
@@ -258,7 +260,7 @@ pub(super) fn check(program: &ir::Program, inherited: &BTreeSet<usize>) -> Resul
                 if !program.functions[function].requires.is_empty() { needed = true; break; }
             }
         }
-        if needed { check_body(program, caller, post)?; }
+        if needed { check_body(program, caller, post, paths)?; }
     }
     Ok(())
 }

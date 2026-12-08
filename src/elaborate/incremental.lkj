@@ -452,6 +452,7 @@ fn same_skeleton(left: &ir::Function, right: &ir::Function) -> bool {
 pub struct Resumed {
     pub program: ir::Program,
     pub inherited_returns: BTreeSet<usize>,
+    pub diagnostic_paths: Vec<String>,
     pub catalog: Vec<u8>,
     pub definitions: usize,
     pub functions: usize,
@@ -562,5 +563,6 @@ pub fn resume<F: FnMut(&str)>(source: &a::Program, fingerprint: &Fingerprint, da
     if !super::closures::check_callable_returns(&program, &c.closures).is_empty() { return None; }
     if !crate::check::scoped::check_definitions(&program, &scopes).is_empty() { return None; }
     mark("build_ir");
-    Some(Resumed { program, inherited_returns, catalog: saved, definitions: changed.len(), functions: count })
+    Some(Resumed { program, inherited_returns, diagnostic_paths: c.file_paths,
+        catalog: saved, definitions: changed.len(), functions: count })
 }

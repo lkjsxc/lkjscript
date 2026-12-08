@@ -48,6 +48,19 @@ for variant in heading zero dependent extra-return mutable forged; do
         mutable) sed -i 's/^        1usize$/        let mut answer = 1usize; answer = 0usize; answer/' "$work/source/components.lkj" ;;
         forged) sed -i 's/ensures(result >= 1usize)/ensures(result >= 2usize)/' "$work/source/components.lkj" ;;
     esac
+    case "$variant" in
+        zero|mutable|forged)
+            minimum=1
+            [[ $variant != forged ]] || minimum=2
+            if "$compiler" build whole.lkj "${options[@]}" --grant output --index -o "$work/refused" \
+                > "$work/build.out" 2> "$work/build.err"; then fail "$variant unconditional return admitted"; fi
+            [[ ! -e "$work/refused" ]] || fail "$variant published refused image"
+            grep -Fq 'components.lkj:31:5: E_CONTRACT cannot prove inherited postcondition' "$work/build.err" || fail "$variant refusal"
+            grep -Fq "result >= ${minimum}usize (declared at $work/source/components.lkj:17:5)" "$work/build.err" || fail "$variant clause"
+            # A nonzero depth can meet the bound. Depth zero still exercises the exit guard.
+            sed -i '/page.line(depth, "# ", self.title.as_str());/a\        if depth != 0usize { return 2usize; }' "$work/source/components.lkj"
+            ;;
+    esac
     "$compiler" build whole.lkj "${options[@]}" --grant output --index -o "$work/image" > "$work/build.out" 2> "$work/build.err" || fail "$variant index build"
     if [[ $variant == heading ]]; then
         query "$heading"

@@ -2105,6 +2105,7 @@ concrete function. For a precondition consisting of one `==`, `<`, `<=`, `>` or
 establish the comparison. The same rule applies at an entry-block return from
 an implementation that inherits a trait postcondition. A failed proof reports
 `E_CONTRACT` at the call or return and identifies the declaration and comparison.
+In a source unit, both locations use the physical files selected by the manifest.
 
 The proof uses literals, fixed array lengths, copies, exclusive-end subview
 lengths, entry preconditions and postconditions of normally returning direct

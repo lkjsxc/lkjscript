@@ -708,9 +708,9 @@ fn instantiate_type_headers(
     Ok(())
 }
 
-pub(crate) fn check_source_calls(program: &ir::Program, inherited: &BTreeSet<usize>) -> Result<()> {
+pub(crate) fn check_source_calls(program: &ir::Program, inherited: &BTreeSet<usize>, paths: &[String]) -> Result<()> {
     static_range::check_direct_calls(program)?;
-    spec_discharge::check(program, inherited)
+    spec_discharge::check(program, inherited, paths)
 }
 
 fn elaborate_definitions(
@@ -841,7 +841,7 @@ fn elaborate_definitions(
     for problem in crate::check::scoped::check_definitions(&program, &scopes) {
         problems.push(problem);
     }
-    if problems.is_empty() { check_source_calls(&program, &inherited)?; }
+    if problems.is_empty() { check_source_calls(&program, &inherited, &c.file_paths)?; }
     Ok(program)
 }
 

@@ -111,10 +111,13 @@ check_stats predicate 'checked=2 reused=0 emitted=2'
 image_value predicate "$work/revised-expected"
 interpreter_value predicate "$work/revised-expected"
 
-# Runtime contracts are enforced on actual dyn witnesses, not only stored in
-# declarations. An implementation returning zero violates inherited ensures.
+# An unconditional zero refuses before publication. A conditional zero reaches
+# the inherited exit guard on the actual dynamic witness.
 cp "$work/source/components.lkj" "$work/predicate-components"
 sed -i 's/^        1usize$/        0usize/' "$work/source/components.lkj"
+refused zero-return 'components.lkj:31:5: E_CONTRACT cannot prove inherited postcondition'
+grep -Fq "result >= 1usize (declared at $work/source/components.lkj:17:5)" "$work/zero-return.err" || fail 'missing inherited lower bound'
+sed -i 's/^        0usize$/        if depth == 0usize { 0usize } else { 1usize }/' "$work/source/components.lkj"
 build false-ensures
 if "$work/false-ensures" > "$work/postcondition.output" 2> "$work/postcondition.err"; then
     fail 'false inherited postcondition executed normally'
