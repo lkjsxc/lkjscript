@@ -378,6 +378,11 @@ pub(super) fn catalog(c: &Compiler<'_>) -> Vec<u8> {
         word(&mut out, *expression); words(&mut out, types);
         bindings(&mut out, args); word(&mut out, *ty);
     }
+    word(&mut out, c.closures.items.len());
+    for ((source, application), (ty, function)) in &c.closures.items {
+        word(&mut out, *source); words(&mut out, application);
+        word(&mut out, *ty); word(&mut out, *function);
+    }
     out
 }
 fn restore(c: &mut Compiler<'_>, data: &[u8]) -> Option<()> {
@@ -402,11 +407,16 @@ fn restore(c: &mut Compiler<'_>, data: &[u8]) -> Option<()> {
         if ty >= c.types.len() { return None; }
         c.closures.keys.insert((expression, types, args), ty);
     }
+    for _ in 0..input.count()? {
+        let source = input.word()?; let application = take_words(&mut input)?;
+        let ty = input.word()?; let function = input.word()?;
+        c.restore_function_item((source, application), ty, function)?;
+    }
     if input.done() { Some(()) } else { None }
 }
 
 pub fn encode(fingerprint: &Fingerprint, catalog: &[u8], program: &ir::Program) -> Vec<u8> {
-    let mut out = b"LKJFRONT4"[..].to_vec();
+    let mut out = b"LKJFRONT5"[..].to_vec();
     bytes(&mut out, fingerprint.shape.as_bytes()); word(&mut out, fingerprint.bodies.len());
     for body in &fingerprint.bodies { bytes(&mut out, body.as_bytes()); }
     bytes(&mut out, catalog); bytes(&mut out, &ir_binary::write(program)); out
@@ -446,7 +456,7 @@ pub struct Resumed {
     pub functions: usize,
 }
 pub fn resume<F: FnMut(&str)>(source: &a::Program, fingerprint: &Fingerprint, data: &[u8], mark: &mut F) -> Option<Resumed> {
-    if !data.starts_with(b"LKJFRONT4") { return None; }
+    if !data.starts_with(b"LKJFRONT5") { return None; }
     let mut input = Reader::new(&data[9..]);
     if input.text()? != fingerprint.shape || input.count()? != fingerprint.bodies.len() { return None; }
     let mut changed = BTreeSet::new();
@@ -454,14 +464,18 @@ pub fn resume<F: FnMut(&str)>(source: &a::Program, fingerprint: &Fingerprint, da
         if input.text()? != *body { changed.insert(index); }
     }
     let mut changed_methods = BTreeSet::new();
+    let mut changed_generics = BTreeSet::new();
     for index in &changed {
         let function = &source.functions[*index];
         match source.function_owner(a::FunctionId { index: *index }) {
-            a::FunctionOwner::Free if !function.const_qualified && function.generics.iter().all(|value| value.lifetime) => {
+            a::FunctionOwner::Free if !function.const_qualified => {
                 let site = source.blocks[function.body?].span;
                 for expression in &source.exprs {
                     if expression.span.file == site.file && expression.span.start >= site.start && expression.span.end <= site.end
                         && matches!(expression.kind, a::Expr::Closure { .. }) { return None; }
+                }
+                if function.generics.iter().any(|value: &a::GenericParam| !value.lifetime) {
+                    changed_generics.insert(*index);
                 }
             }
             a::FunctionOwner::Implementation(owner) => {
@@ -478,10 +492,6 @@ pub fn resume<F: FnMut(&str)>(source: &a::Program, fingerprint: &Fingerprint, da
     let saved = input.bytes()?;
     let original = ir_binary::read(&input.bytes()?)?;
     if !original.dyn_witnesses.is_empty() || original.types.iter().any(|ty| matches!(ty.kind, ir::TypeKind::Dyn { .. })) { return None; }
-    // The declaration-indexed item catalog is reconstructed from fresh source.
-    // Until its keys are part of the authenticated checkpoint, do not replay
-    // a partial frontend with any existing function item identity.
-    if original.types.iter().any(|ty: &ir::Type| ty.name.starts_with("$fn-item:")) { return None; }
     if !input.done() { return None; }
     let original_types = original.types.clone();
     let original_destructors = original.destructors.clone();
@@ -504,6 +514,10 @@ pub fn resume<F: FnMut(&str)>(source: &a::Program, fingerprint: &Fingerprint, da
     mark("type");
     c.types = original.types; c.functions = original.functions; c.destructors = original.destructors;
     restore(&mut c, &saved)?;
+    // A generic body is replayable here when a saved function item demands it.
+    // All saved instances of that declaration still need fresh bodies.
+    for (source, _) in c.closures.items.keys() { changed_generics.remove(source); }
+    if !changed_generics.is_empty() { return None; }
     if !changed_methods.is_empty() {
         for (index, function) in c.functions.iter().enumerate() {
             if function.name.starts_with("$closure:") || function.name.starts_with("$reference-call:") {

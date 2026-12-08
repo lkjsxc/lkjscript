@@ -62,11 +62,11 @@ gap. Keep diagnostic observations separate from admission. Use arenas and typed
 generational handles for long-lived object graphs. [Independent programs](real-programs.md)
 lead the Programs stream. The [runtime demand table](runtime-demands.md) maps its needs.
 
-Develop the language through ordinary source forms and check delivery for large
-performance regressions. After static lending bounds, start callable values with
-named functions, then owned `Fn` and `FnMut` trait objects and generic authority
-promises. Agree on field-path contracts and unit-level owner opacity with the
-independent formal stream before extending the checked representation.
+Use ordinary source forms and check for large performance regressions.
+Function items use the resolved declaration and concrete type and const
+arguments. Checked calls carry authority and lending contracts. Owned `Fn`
+and `FnMut` objects and generic authority promises follow. Agree on field
+paths and unit opacity with the formal stream before extending checked IR.
 
 ## Build optimizer passes, then measure
 

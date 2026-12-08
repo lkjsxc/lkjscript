@@ -6,7 +6,7 @@
   The gate checks 48 operand fields, loans and slots.
 - Source checks refuse provable overflow at direct calls.
 - Units replay pinned scalar and [finite transition laws](units.md#finite-transition-laws) before publication.
-- Nongeneric free functions are callable values.
+- Concrete generic function items are callable.
 - Trait defaults and mixed-type operators lower to checked calls.
   [Operator cases](../tests/conformance/operator_traits/)
 
@@ -53,7 +53,7 @@
 Bind constrained callees and witnesses before library-scale packages. Measure
 definition-only replay and unspecialized bodies.
 
-Model the reader’s short-read cursor law. Generic callable items follow.
+Model the reader’s short-read cursor law. Prove callable input regions.
 Lending `Fn` and `FnMut` use checked argument origins on both engines.
 [Declared regions and closures](language.md#declared-regions-and-closures)
 

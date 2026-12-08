@@ -130,6 +130,14 @@ pub(super) struct RegionBound {
     pub(super) arguments: Vec<a::TypeId>,
 }
 pub(super) type ClosureKey = (a::ExprId, Vec<usize>, Vec<(String, usize)>);
+pub(super) type FunctionItemKey = (usize, Vec<usize>);
+fn function_item_name(source: usize, application: &[usize]) -> String {
+    let mut name = format!("$fn-item:d{source}");
+    for argument in application {
+        name.push_str(&format!(":t{argument}"));
+    }
+    name
+}
 struct CallableReturn {
     function: usize,
     span: a::Span,
@@ -146,7 +154,7 @@ pub(super) struct Catalog {
     // not the root-wide expression arena or diagnostic byte coordinates.
     site_ordinals: BTreeMap<usize, BTreeMap<a::ExprId, usize>>,
     entries: BTreeMap<usize, Closure>,
-    item_types: BTreeMap<usize, usize>,
+    pub(super) items: BTreeMap<FunctionItemKey, (usize, usize)>,
     pub(super) assumptions: BTreeMap<usize, Signature>,
     pub(super) assumed_functions: BTreeMap<usize, usize>,
     lending_assumptions: BTreeMap<usize, ir::ReturnLeaf>,
@@ -324,18 +332,33 @@ impl Compiler<'_> {
     /// A named item is a distinct zero-field nominal value. Its checked
     /// callable entry forwards to the resolved declaration with no captures.
     /// Neither the type name nor the helper name is a checker premise.
-    pub(super) fn function_item_type(&mut self, source: usize, values: &[usize], span: a::Span) -> Result<usize> {
+    pub(super) fn function_item_type(
+        &mut self,
+        source: usize,
+        application: &[usize],
+        signature: &[usize],
+        span: a::Span,
+    ) -> Result<usize> {
         let declaration = self.source.functions[source].clone();
-        let name = format!("$fn-item:d{source}");
-        if let Some(ty) = self.closures.item_types.get(&source).copied() {
+        let key = (source, application.to_vec());
+        let arguments = &signature[..signature.len() - 1];
+        let result = *signature.last().unwrap();
+        if let Some((ty, _)) = self.closures.items.get(&key).copied() {
             let entry = self.closures.entries.get(&ty).unwrap();
-            if entry.signature.arguments.as_slice() != &values[..values.len() - 1]
-                || entry.signature.result != *values.last().unwrap() {
+            if entry.signature.arguments.as_slice() != arguments || entry.signature.result != result {
                 return Err(err(span, "E_TYPE", "named function item signature differs from its declaration"));
             }
             return Ok(ty);
         }
-        let target = self.instantiate_call(source, BTreeMap::new())?;
+        let mut substitutions = BTreeMap::new();
+        let mut index = 0usize;
+        for parameter in &declaration.generics {
+            if !parameter.lifetime {
+                substitutions.insert(parameter.name.clone(), application[index]);
+                index += 1;
+            }
+        }
+        let target = self.instantiate_call(source, substitutions)?;
         // A direct returned reference may have a legacy broad parameter
         // contract. Express the same bound with a leaf so ordinary body
         // observation can establish exactness before checking lending use.
@@ -363,8 +386,6 @@ impl Compiler<'_> {
             }
         }
         let contract = self.functions[target].clone();
-        let arguments = values[..values.len() - 1].to_vec();
-        let result = *values.last().unwrap();
         if contract.params != arguments.len() || contract.result != result {
             return Err(err(span, "E_TYPE", "named function item signature differs from its declaration"));
         }
@@ -383,6 +404,7 @@ impl Compiler<'_> {
                 }
             }
         }
+        let name = function_item_name(source, application);
         let ty = self.types.len();
         let layout = ir::TypeKind::Struct { sealed: false, must_consume: false, fields: Vec::new(), copy: true };
         self.types.push(ir::Type { name: name.clone(), kind: layout });
@@ -413,14 +435,55 @@ impl Compiler<'_> {
                 ir::Op::Drop { place: ir::Place::local(0) },
                 ir::Op::Return { src: output }], declaration.span),
         }, declaration.span)?;
+        self.record_function_item(key, ty, function, arguments.to_vec(), result);
+        Ok(ty)
+    }
+
+    fn record_function_item(&mut self, key: FunctionItemKey, ty: usize, function: usize, arguments: Vec<usize>, result: usize) {
+        let source = key.0;
+        self.closures.items.insert(key, (ty, function));
         self.closures.checked_functions.insert(function);
-        self.closures.item_types.insert(source, ty);
         self.closures.entries.insert(ty, Closure {
             expression: None, source_function: source, substitutions: BTreeMap::new(),
             variables: Vec::new(), signature: Signature { kind: Kind::Shared, arguments, result },
             plans: Some(Vec::new()), function: Some(function),
         });
-        Ok(ty)
+    }
+
+    pub(super) fn restore_function_item(&mut self, key: FunctionItemKey, ty: usize, function: usize) -> Option<()> {
+        let source = key.0;
+        let declaration = self.source.functions.get(source)?;
+        if self.source.function_owner(a::FunctionId { index: source }) != a::FunctionOwner::Free
+            || self.closures.items.contains_key(&key) || self.closures.entries.contains_key(&ty) {
+            return None;
+        }
+        let mut count = 0usize;
+        for parameter in &declaration.generics {
+            if !parameter.lifetime { count += 1; }
+        }
+        if key.1.len() != count || key.1.iter().any(|argument: &usize| *argument >= self.types.len()) {
+            return None;
+        }
+        let name = function_item_name(source, &key.1);
+        let layout = self.types.get(ty)?;
+        if layout.name != name || !matches!(&layout.kind, ir::TypeKind::Struct {
+            sealed: false, must_consume: false, fields, copy: true,
+        } if fields.is_empty()) {
+            return None;
+        }
+        let entry = self.functions.get(function)?;
+        if entry.name != format!("{name}:Fn") || entry.params != declaration.params.len() + 1
+            || entry.params > entry.locals.len() {
+            return None;
+        }
+        if !matches!(&self.types.get(entry.locals[0].ty)?.kind, ir::TypeKind::Ref { inner, mutable: false } if *inner == ty) {
+            return None;
+        }
+        let mut arguments = Vec::new();
+        for local in &entry.locals[1usize..entry.params] { arguments.push(local.ty); }
+        let result = entry.result;
+        self.record_function_item(key, ty, function, arguments, result);
+        Some(())
     }
 
     fn register_closure_function(&mut self, function: ir::Function, span: a::Span) -> Result<usize> {
@@ -1223,7 +1286,7 @@ impl Builder<'_, '_> {
 
     pub(super) fn function_item_expression(&mut self, expression: a::ExprId, source: usize, span: a::Span) -> Result<(usize, usize)> {
         let ty = self.inferred.expressions.get(&expression).copied()
-            .ok_or_else(|| err(span, "E_TYPE", "named function item needs a concrete signature"))?;
+            .ok_or_else(|| err(span, "E_TYPE", "named function item needs a concrete application"))?;
         let entry = self.compiler.closures.entries.get(&ty)
             .filter(|entry| entry.expression.is_none() && entry.source_function == source)
             .ok_or_else(|| err(span, "E_TYPE", "stale named function declaration identity"))?;

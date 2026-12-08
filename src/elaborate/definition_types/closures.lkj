@@ -21,14 +21,26 @@ pub(super) struct Frame {
 }
 
 impl Infer<'_, '_> {
-    // Function items have a declaration identity, not a signature-only identity.
-    pub(super) fn function_item(&mut self, index: usize, type_args: &[a::TypeId], span: a::Span) -> Result<Variable> {
+    pub(super) fn function_item(&mut self, index: usize, path: &a::Path, span: a::Span) -> Result<Variable> {
         let function = self.source.functions[index].clone();
-        if !type_args.is_empty() || function.generics.iter().any(|parameter: &a::GenericParam| !parameter.lifetime) {
-            return Err(err(span, "E_UNSUPPORTED", "generic named function items require a concrete application"));
+        if !path.bindings.is_empty() {
+            return Err(err(span, "E_TYPE", "named function items do not take associated bindings"));
         }
-        let environment = BTreeMap::new();
+        let arguments = path.non_lifetime_arguments(self.source);
+        if !arguments.is_empty() {
+            let mut count = 0usize;
+            for parameter in &function.generics {
+                if !parameter.lifetime && !parameter.implicit { count += 1; }
+            }
+            if arguments.len() != count {
+                return Err(err(span, "E_TYPE", "wrong generic argument count"));
+            }
+        }
+        let environment = self.function_environment(&function, &arguments, BTreeMap::new())?;
         let mut children = Vec::new();
+        for parameter in &function.generics {
+            if !parameter.lifetime { children.push(*environment.get(&parameter.name).unwrap()); }
+        }
         for parameter in &function.params {
             children.push(self.source_type(parameter.ty, &environment)?);
         }
@@ -189,9 +201,10 @@ impl Infer<'_, '_> {
                 let closure = self.definition.closures.get(&expression).unwrap();
                 Some((closure.arguments.clone(), closure.result))
             }
-            Shape::FunctionItem(_, mut children) => {
-                let result = children.pop().unwrap();
-                Some((children, result))
+            Shape::FunctionItem(source, children) => {
+                let result = children.len() - 1;
+                let first = result - self.source.functions[source].params.len();
+                Some((children[first..result].to_vec(), children[result]))
             }
             Shape::Function(params, result, _) if produced => Some((params, result)),
             Shape::Rigid(name) => self.callable_parameters.get(&name).cloned(),

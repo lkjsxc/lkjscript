@@ -3338,6 +3338,7 @@ impl Builder<'_, '_> {
                     return self.expr(constant.value, Some(t));
                 }
                 if let Some(a::Item::Function(source)) = self.compiler.declaration_item(&path) {
+                    self.explicit_type_arguments(&path.args, node.span)?;
                     container_replay::path(&mut self.compiler.container_evidence, self.source_function, id, &path);
                     return self.function_item_expression(id, source, node.span);
                 }

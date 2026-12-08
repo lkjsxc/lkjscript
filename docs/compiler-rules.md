@@ -443,9 +443,11 @@ admission and execution, and retain refusal controls for diagnostic changes.
 - Reuse only stable source/arena spans, lexical block owners, declarations, included
  data, type spellings, catalogs and IR storage/call skeletons in frontend checkpoints.
 - Re-infer and construct changed nongeneric free bodies and instantiated implementation
- bodies with the same owner, receiver, signature and selected calls. Replay a method's
+ bodies with the same owner, receiver, signature and selected calls. Rebuild all saved
+ instances of a changed generic free body when a saved function item demands it. Bind each
+ item to its declaration, concrete application and forwarding entry. Replay a method's
  unchanged closure helpers only when fresh layouts and helper IR match exactly. Fall back
- for dyn sources, generic bodies and changed contracts. Independently check all resulting IR.
+ for dyn sources, other generic bodies and changed contracts. Independently check all resulting IR.
 - Choose reference recording before inference. Ordinary/declaration-only work omits export
  vectors. Full capture requires fresh inference or an authenticated full snapshot.
 - Share actual source reads, including absent candidates, within an invocation. Bind runtime

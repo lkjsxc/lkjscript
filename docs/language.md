@@ -1324,18 +1324,18 @@ reference input, `F: Fn(&T) -> &U` and `f: impl Fn(&T) -> &U` elide the binder.
 Monomorphized closures use the existing return-origin contracts for identities
 and descendants such as slice elements.
 
-An ordinary nongeneric free function can also be used as a callable value:
+An ordinary free function can be used as a callable value in
 `values.iter().map(twice)`, `let f = twice; f(&value)`, or a generic
-`Fn`, `FnMut` or `FnOnce` argument. The value has an empty, Copy
-environment and retains the resolved declaration identity: two different
-functions with identical signatures are distinct types, while aliases of the
-same declaration denote the same type. Specialization uses an ordinary checked
-call to the declaration, not a new unchecked indirect-call instruction.
-The call consumes the original function's authority and return-origin
-contracts; no capture or source spelling grants additional access.
-This slice admits elided reference input regions, including lending results.
-Explicitly named/static input regions and generic function applications remain
-separate callable-region/application work, rather than erasing their contracts.
+`Fn`, `FnMut` or `FnOnce` argument. A generic item needs a concrete
+application, such as `identity::<i64>`. Context can infer omitted arguments.
+The value has an empty Copy environment. Its type identifies the resolved
+declaration and its concrete type and const arguments. Imports and transparent
+type aliases preserve that identity. Separate declarations or applications
+have distinct types even when their callable signatures coincide.
+Specialization uses an ordinary checked call with the selected instance's
+authority and return-origin contracts. Elided reference inputs support
+lending results. Explicitly named or static input regions need a
+callable-region proof before they can be used in these values.
 
 Keep a lent result within the actual argument's lifetime, and end an exclusive
 result's loan before lending that referent again. Returning closure captures or

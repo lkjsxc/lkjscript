@@ -43,6 +43,7 @@ enum Shape {
     Tuple(Vec<Variable>),
     Nominal(a::DeclarationId, Vec<Variable>),
     Closure(a::ExprId, Vec<Variable>),
+    // Declaration-order application arguments, then value parameters and result.
     FunctionItem(usize, Vec<Variable>),
     Never,
 }
@@ -428,7 +429,10 @@ impl DefinitionTypes {
                 Shape::Nominal(declaration, _) => {
                     Some(compiler.nominal_type(declaration, values, span)?)
                 }
-                Shape::FunctionItem(source, _) => Some(compiler.function_item_type(source, &values, span)?),
+                Shape::FunctionItem(source, _) => {
+                    let application = values.len() - compiler.source.functions[source].params.len() - 1;
+                    Some(compiler.function_item_type(source, &values[..application], &values[application..], span)?)
+                }
                 Shape::Closure(expression, _) => {
                     let closure = self.closures.get(&expression).unwrap();
                     let capture_count = closure.captures.len();
@@ -1372,11 +1376,28 @@ impl Infer<'_, '_> {
         index: usize,
         type_args: &[a::TypeId],
         values: &[Variable],
-        mut environment: BTreeMap<String, Variable>,
+        environment: BTreeMap<String, Variable>,
         first: usize,
         span: a::Span,
     ) -> Result<(Variable, BTreeMap<String, Variable>)> {
         let function = self.source.functions[index].clone();
+        let environment = self.function_environment(&function, type_args, environment)?;
+        let parameters = &function.params[first..];
+        let mut index = 0;
+        while index < parameters.len() && index < values.len() {
+            let expected = self.source_type(parameters[index].ty, &environment)?;
+            self.coerce(values[index], expected, span)?;
+            index += 1;
+        }
+        let result = self.source_type(function.result, &environment)?;
+        Ok((result, environment))
+    }
+    fn function_environment(
+        &mut self,
+        function: &a::Function,
+        type_args: &[a::TypeId],
+        mut environment: BTreeMap<String, Variable>,
+    ) -> Result<BTreeMap<String, Variable>> {
         let outer = self.environment.clone();
         let mut type_index = 0;
         for parameter in &function.generics {
@@ -1394,15 +1415,7 @@ impl Infer<'_, '_> {
         }
         self.parameter_equations(&function.generics, &mut environment, false)?;
         self.predicate_equations(&function.predicates, &mut environment, false)?;
-        let parameters = &function.params[first..];
-        let mut index = 0;
-        while index < parameters.len() && index < values.len() {
-            let expected = self.source_type(parameters[index].ty, &environment)?;
-            self.coerce(values[index], expected, span)?;
-            index += 1;
-        }
-        let result = self.source_type(function.result, &environment)?;
-        Ok((result, environment))
+        Ok(environment)
     }
     fn constrain_pattern(&mut self, pattern: a::PatternId, mut subject: Variable) -> Result<()> {
         if matches!(
@@ -1874,7 +1887,7 @@ impl Infer<'_, '_> {
                                         else { self.environment.clone() };
                                     self.source_type(ty, &environment)?
                                 } else if let a::Item::Function(index) = self.source.declarations[declaration].item {
-                                    self.function_item(index, &path.args, span)?
+                                    self.function_item(index, &path, span)?
                                 } else {
                                     let no_fields: Vec<(String, Variable)> = Vec::new();
                                     self.constructor(&path, &no_fields, span)?

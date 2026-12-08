@@ -190,6 +190,51 @@ done
 cp "$test_directory/front-original.lkj" "$source_file"
 printf 'pub fn answer() -> i64 { 40 }\n' > "$source_directory/dependency.lkj"
 
+# A generic item target edit rebuilds all of its saved concrete instances.
+# Keep both applications and both declarations live. A same-width local import
+# or item path edit changes the caller's storage and call skeleton.
+(
+    source_directory="$source_directory/function-items"
+    store="$test_directory/function-item-store"
+    source_file="$source_directory/main.lkj"
+    mkdir "$source_directory" "$store"
+    cat > "$source_file" <<'SOURCE'
+mod a { pub type Tag = i64; }
+mod b { pub type Tag = u64; }
+fn value<T>() -> i64 { 20 }
+fn other<T>() -> i64 { 10 }
+pub fn probe() -> i64 {
+    use a::Tag;
+    let first = value::<i64>;
+    let right = value::<u64>;
+    let spare = other::<u64>;
+    let left = value::<Tag>;
+    left() + first() + right() + spare()
+}
+SOURCE
+    cached_build function-item-cold
+    for edit in target application declaration; do
+        case "$edit" in
+            target) sed -i 's/{ 20 }/{ 21 }/' "$source_file"; expected=73 ;;
+            application) sed -i 's/use a::Tag/use b::Tag/' "$source_file"; expected=73 ;;
+            declaration) sed -i 's/left = value::<Tag>/left = other::<Tag>/' "$source_file"; expected=62 ;;
+        esac
+        "$compiler" build main.lkj --source-dir "$source_directory" --no-store -o "$test_directory/function-item-expected"
+        label="function-item-$edit"
+        cached_build "$label"
+        cmp "$test_directory/function-item-expected" "$test_directory/result"
+        if [[ "$edit" == target ]]; then
+            (( $(field "$test_directory/$label.log" front_reused) > 0 )) || fail "generic item target edit did not replay"
+            (( $(field "$test_directory/$label.log" front_definitions) == 1 )) || fail "generic item edit elaborated more than its target"
+            (( $(field "$test_directory/$label.log" front_functions) == 2 )) || fail "generic item edit did not rebuild both applications"
+        else
+            (( $(field "$test_directory/$label.log" front_reused) == 0 )) || fail "item $edit switch reused stale frontend state"
+        fi
+        "$compiler" run main.lkj --source-dir "$source_directory" --store "$store" --store-key "$key" > "$test_directory/$label.value"
+        [[ $(cat "$test_directory/$label.value") == "$expected" ]] || fail "item $edit edit used an earlier target"
+    done
+)
+
 # A same-width nested import edit reuses peers while recomputing its own body.
 # Equal declaration coordinates in two module files keep the existing IR source
 # locations and call skeleton stable while the selected constant changes.
