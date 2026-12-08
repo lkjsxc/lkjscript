@@ -1,7 +1,7 @@
 # Object graphs
 
 The form is one owning `Arena<T, Kind>` and typed `Handle<Kind>` values.
-Handles store an owner namespace, slot index and generation. They do not borrow
+Handles store an execution-local arena incarnation, slot index and generation. They do not borrow
 the arena, so nodes may store parent, child, sibling and arbitrary observer links
 for lifetimes that do not follow lexical scopes. A lookup yields a short-lived
 checked view. Mutations take the owner exclusively; multiple handles do not
@@ -9,10 +9,11 @@ manufacture multiple mutable views.
 
 `Kind` is a nominal class marker carried as a zero-length array. It does not
 require the stored `T` to be Copy: the affine-value test inserts a Vec and moves
-it out once. Distinct arenas of one Kind must use distinct application-assigned
-owner IDs while any handle from either can remain. There is no hidden global ID
-allocator and no claim of automatically unique namespaces. The arena is not
-Clone. Memory safety still comes from ordinary checked indexing and loans.
+it out once. Each call to `Arena::new()` receives a fresh nonzero incarnation from the
+execution runtime, even if an earlier arena has been dropped. No caller chooses
+an owner ID. The arena is not Clone. The counter never wraps; exhaustion traps.
+Handles are execution-local, not persistent identities across process restarts.
+Memory safety still comes from ordinary checked indexing and loans.
 
 Removal returns the owned value, increments the generation and links the slot
 into a free list. Any old handle returns None, including after slot reuse.

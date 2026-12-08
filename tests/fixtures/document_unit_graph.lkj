@@ -4,7 +4,7 @@ use crate::components::{Document, Edit, heading, checklist};
 
 #[test]
 fn graph_api_contracts() {
-    let mut document = Document::new(3u64, "Root");
+    let mut document = Document::new("Root");
     let root = document.root;
     let child = document.append(root, heading("Child")).unwrap();
     let sibling = document.append(root, checklist("One", "Two")).unwrap();

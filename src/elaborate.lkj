@@ -1634,7 +1634,7 @@ impl Compiler<'_> {
     }
     #[allow(clippy::mem_replace_with_default)]
     fn compile_function_body(&mut self, index: usize, instance: &Instance) -> Result<ir::Function> {
-        if let Some(function) = self.cell_primitive(index, instance) {
+        if let Some(function) = self.library_primitive(index, instance) {
             return Ok(function);
         }
         let definition = match self.definition_types.remove(&instance.source) {

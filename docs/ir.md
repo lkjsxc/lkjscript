@@ -484,6 +484,7 @@ The intrinsic signatures are checked in `src/check/kernel.lkj` and `src/check/ke
 | `array_repeat` | Copy one element into a declared array of length at least two. |
 | `vec_new vec_len vec_push vec_pop` | Typed array/slice/vector length and vector ownership operations; mutation requires an exclusive vector reference. |
 | `box_new` | Consume one value into Box of that exact type. |
+| `arena_incarnation` | `() -> u64` (unsigned 64-bit scalar): mint the next nonzero execution-local incarnation. One counter shared by all functions and linked units, initially zero; exhaustion traps R0001 before returning or wrapping. No host operation or grant. |
 | `cell_new cell_into_inner` | Consume a payload into `cell` or `refcell` storage of that exact type, with an unused borrow word; or consume the owned storage and return its payload. |
 | `cell_get cell_replace` | `(&cell T) -> T` copies a Copy payload; `(&cell T, T) -> T` exchanges it. Both take a shared reference. |
 | `refcell_try_borrow refcell_try_borrow_mut` | `(&refcell T) -> Option<guard>`: a non-Copy enum `None`, `Some(guard)` whose guard has the matching exclusivity and exactly the argument's reference type. |

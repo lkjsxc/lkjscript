@@ -160,6 +160,7 @@ fn effect(op: IntrinsicOp) -> bool {
             | IntrinsicOp::CellReplace
             | IntrinsicOp::RefCellTryBorrow
             | IntrinsicOp::RefCellTryBorrowMut
+            | IntrinsicOp::ArenaIncarnation
     )
 }
 fn operation(

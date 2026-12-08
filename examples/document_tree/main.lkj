@@ -136,8 +136,8 @@ struct Document {
 }
 
 impl Document {
-    fn new(namespace: u64, title: &str) -> Document {
-        let mut arena: Arena<Node, DocumentNode> = Arena::new(namespace);
+    fn new(title: &str) -> Document {
+        let mut arena: Arena<Node, DocumentNode> = Arena::new();
         let root = arena.insert(Node {
             component: heading(title), parent: None, children: Vec::new(),
         });
@@ -283,7 +283,7 @@ fn print_location(report: &mut String, label: &str, page: &Page, id: NodeId) {
 
 #[authority()]
 fn revise() -> String {
-    let mut document = Document::new(1u64, "Station garden");
+    let mut document = Document::new("Station garden");
     let root = document.root;
     let introduction = document.append(root, paragraph("Neighbors are planning a garden beside the old station.")).unwrap();
     let draft = document.append(root, heading("Draft notes")).unwrap();
@@ -321,7 +321,7 @@ pub fn main(mut output: Stdout) {
 
 #[test]
 fn invalid_edits_preserve_layout() {
-    let mut document = Document::new(1u64, "Root");
+    let mut document = Document::new("Root");
     let root = document.root;
     let first = document.append(root, heading("First")).unwrap();
     let child = document.append(first, paragraph("Child")).unwrap();
@@ -345,7 +345,7 @@ fn invalid_edits_preserve_layout() {
 
 #[test]
 fn paragraph_wraps_by_character_count() {
-    let mut document = Document::new(1u64, "Root");
+    let mut document = Document::new("Root");
     let root = document.root;
     document.append(root, paragraph("éé\téé \nstation")).unwrap();
     document.append(root, paragraph("")).unwrap();

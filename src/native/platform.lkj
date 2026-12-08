@@ -153,6 +153,7 @@ pub struct Platform {
     open_how: Label,
     pub pipe: Label,
     pub unix_listen: Label,
+    pub arena_incarnation: Label,
 }
 impl Platform {
     pub fn new(a: &mut Assembler) -> Self {
@@ -278,6 +279,7 @@ impl Platform {
             open_how: a.label(),
             pipe: a.label(),
             unix_listen: a.label(),
+            arena_incarnation: a.label(),
         }
     }
 }
@@ -983,6 +985,8 @@ pub(super) fn data_prefix(a: &mut Assembler, p: Platform, bytes: &mut Vec<u8>, o
     for _ in 0..crate::runtime::ALLOCATOR_STATE_BYTES {
         bytes.push(0);
     }
+    a.data_label(p.arena_incarnation, offset + bytes.len());
+    bytes.extend_from_slice(&[0u8; 8]);
 }
 pub(super) fn message_data(a: &mut Assembler, label: Label, bytes: &mut Vec<u8>, offset: usize, messages: &[String]) {
     a.data_label(label, offset + bytes.len());

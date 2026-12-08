@@ -848,6 +848,16 @@ impl Body<'_> {
                 self.check_test(A, true, 4, 5);
                 self.intrinsic_unit(dst);
             }
+            IntrinsicOp::ArenaIncarnation => {
+                // One counter per guest image, not a host service. Never publish zero
+                // or wrap: outstanding value handles may survive every arena.
+                self.a.address(C, self.platform.arena_incarnation);
+                self.a.load(A, C, 0);
+                self.a.lea(A, A, 1);
+                self.check_test(A, true, 4, 1);
+                self.a.store(C, 0, A);
+                self.write(dst, A);
+            }
             IntrinsicOp::Cast => self.scalar_cast(dst, args[0])?,
             IntrinsicOp::ArrayRepeat => self.intrinsic_array_repeat(dst, args[0])?,
             // A cell's address is its payload's address, so the exchange is

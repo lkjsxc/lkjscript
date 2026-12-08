@@ -1,10 +1,14 @@
 //! Owning storage for long-lived graphs. Handles contain values, never views.
-//! Kind gives a nominal graph class. owner is an application-assigned namespace;
-//! distinct arenas of one Kind must receive different owner values while any
-//! handle from either arena can still exist. The arena itself is not Clone.
+//! Kind gives a nominal graph class. Each construction receives a fresh,
+//! execution-local incarnation, even after an arena is dropped. Incarnations
+//! never wrap; exhaustion traps. Handles cannot authenticate persisted data in
+//! another execution. The arena itself is not Clone.
 //! A removed slot changes generation before reuse. Generation exhaustion retires
 //! the slot permanently, so a previously issued handle never becomes valid again.
 use crate::Option;
+
+// Sealed library lowering; not a caller-supplied namespace.
+pub fn __lkjscript_arena_incarnation() -> u64 { panic!("unsealed arena primitive") }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct Handle<Kind> {
@@ -14,6 +18,7 @@ pub struct Handle<Kind> {
     kind: [Kind; 0],
 }
 impl<Kind> Handle<Kind> {
+    /// Diagnostic number only; not a persistent or caller-chosen identity.
     pub fn owner(&self) -> u64 { self.owner }
     pub fn index(&self) -> usize { self.index }
     pub fn generation(&self) -> u64 { self.generation }
@@ -35,9 +40,9 @@ pub struct Arena<T, Kind> {
 }
 
 impl<T, Kind> Arena<T, Kind> {
-    pub fn new(owner: u64) -> Arena<T, Kind> {
+    pub fn new() -> Arena<T, Kind> {
         Arena {
-            slots: Vec::new(), owner, free: 0usize,
+            slots: Vec::new(), owner: __lkjscript_arena_incarnation(), free: 0usize,
             count: 0usize, retired: 0usize, kind: [],
         }
     }
@@ -45,6 +50,7 @@ impl<T, Kind> Arena<T, Kind> {
     pub fn is_empty(&self) -> bool { self.count == 0usize }
     pub fn slot_count(&self) -> usize { self.slots.len() }
     pub fn retired_count(&self) -> usize { self.retired }
+    /// Diagnostic number only; not a persistent or caller-chosen identity.
     pub fn owner(&self) -> u64 { self.owner }
 
     pub fn insert(&mut self, value: T) -> Handle<Kind> {
@@ -98,7 +104,7 @@ enum TestKind { Node }
 
 #[test]
 fn reuse_rejects_stale_handle() {
-    let mut arena: Arena<usize, TestKind> = Arena::new(17u64);
+    let mut arena: Arena<usize, TestKind> = Arena::new();
     let first = arena.insert(9usize);
     assert_eq!(arena.get(&first).copied(), Option::Some(9usize));
     assert_eq!(arena.remove(&first), Option::Some(9usize));
@@ -115,12 +121,14 @@ fn reuse_rejects_stale_handle() {
 }
 
 #[test]
-fn different_namespaces_reject_handle() {
-    let mut left: Arena<usize, TestKind> = Arena::new(10u64);
-    let mut right: Arena<usize, TestKind> = Arena::new(11u64);
+fn distinct_incarnations_reject_handle() {
+    let mut left: Arena<usize, TestKind> = Arena::new();
+    let mut right: Arena<usize, TestKind> = Arena::new();
     let handle = left.insert(40usize);
     right.insert(41usize);
+    assert_ne!(left.owner(), right.owner());
     assert!(!right.contains(&handle));
+    assert!(right.get(&handle).is_none());
     assert!(right.get_mut(&handle).is_none());
     assert!(right.remove(&handle).is_none());
     assert_eq!(left.len(), 1usize);
@@ -129,7 +137,7 @@ fn different_namespaces_reject_handle() {
 
 #[test]
 fn generation_exhaustion_retires_slot() {
-    let mut arena: Arena<usize, TestKind> = Arena::new(12u64);
+    let mut arena: Arena<usize, TestKind> = Arena::new();
     let mut last = arena.insert(42usize);
     // Module-private witness reaches the representation's last generation.
     arena.slots[last.index].generation = 18_446_744_073_709_551_615u64;
@@ -144,7 +152,7 @@ fn generation_exhaustion_retires_slot() {
 
 #[test]
 fn affine_values_move_out_once() {
-    let mut arena: Arena<Vec<usize>, TestKind> = Arena::new(13u64);
+    let mut arena: Arena<Vec<usize>, TestKind> = Arena::new();
     let value = vec![1usize, 2usize, 3usize];
     let handle = arena.insert(value);
     let value = arena.remove(&handle).unwrap();

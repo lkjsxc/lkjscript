@@ -222,11 +222,11 @@ rsf 'components' '        let start = page.next_line;
         let start = page.next_line;'
 end
 
-begin 'harmless' 'broad-harmless-doc-inline' 'document_units' 'Extract a named document namespace constant'
-lkf 'app' '    let mut document = Document::new(1u64, "Station garden");' '    const NAMESPACE: u64 = 1u64;
-    let mut document = Document::new(NAMESPACE, "Station garden");'
-rsf 'app' '    let mut document = Document::new(1u64, "Station garden");' '    const NAMESPACE: u64 = 1u64;
-    let mut document = Document::new(NAMESPACE, "Station garden");'
+begin 'harmless' 'broad-harmless-doc-inline' 'document_units' 'Extract a named layout width constant'
+lkf 'app' '    let before = document.layout(32usize);' '    const WIDTH: usize = 32usize;
+    let before = document.layout(WIDTH);'
+rsf 'app' '    let before = document.layout(32usize);' '    const WIDTH: usize = 32usize;
+    let before = document.layout(WIDTH);'
 end
 
 begin 'harmless' 'broad-harmless-schedule-rename' 'schedule_units' 'Rename the computed project summary'

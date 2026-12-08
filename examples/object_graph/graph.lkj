@@ -59,8 +59,8 @@ pub struct Report {
 }
 
 impl Tree {
-    pub fn new(owner: u64) -> Tree {
-        let mut nodes: Arena<Node, NodeKind> = Arena::new(owner);
+    pub fn new() -> Tree {
+        let mut nodes: Arena<Node, NodeKind> = Arena::new();
         let root = nodes.insert(Node::new(None, 0u64));
         Tree { nodes, root }
     }
@@ -161,7 +161,7 @@ impl Tree {
 pub fn exercise(count: usize, mutations: usize, seed: u64) -> Report {
     assert!(count > 1usize);
     let mut random = Random::new(seed);
-    let mut tree = Tree::new(1u64);
+    let mut tree = Tree::new();
     let mut keys: Vec<Key> = vec![tree.root()];
     let mut index = 1usize;
     while index < count {
@@ -222,7 +222,7 @@ pub fn exercise(count: usize, mutations: usize, seed: u64) -> Report {
 
 #[test]
 fn back_links_observers_and_reused_slots() {
-    let mut tree = Tree::new(1u64);
+    let mut tree = Tree::new();
     let root = tree.root();
     let first = tree.insert(root, 1u64);
     let second = tree.insert(root, 2u64);

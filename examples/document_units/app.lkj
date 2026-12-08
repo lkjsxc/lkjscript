@@ -12,7 +12,7 @@ fn print_location(report: &mut String, label: &str, page: &Page, id: NodeId) {
 
 #[authority()]
 fn revise() -> String {
-    let mut document = Document::new(1u64, "Station garden");
+    let mut document = Document::new("Station garden");
     let root = document.root;
     let introduction = document.append(root, paragraph("Neighbors are planning a garden beside the old station.")).unwrap();
     let draft = document.append(root, heading("Draft notes")).unwrap();

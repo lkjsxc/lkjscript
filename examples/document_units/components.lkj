@@ -146,8 +146,8 @@ pub struct Document {
 }
 
 impl Document {
-    pub fn new(namespace: u64, title: &str) -> Document {
-        let mut arena: Arena<Node, DocumentNode> = Arena::new(namespace);
+    pub fn new(title: &str) -> Document {
+        let mut arena: Arena<Node, DocumentNode> = Arena::new();
         let root = arena.insert(Node {
             component: heading(title), parent: None, children: Vec::new(),
         });

@@ -433,16 +433,18 @@ pub enum IntrinsicOp {
     RefCellTryBorrowMut,
     WorldPipe,
     WorldUnixListen,
+    ArenaIncarnation,
 }
 impl IntrinsicOp {
-    /// Capability-free operations. Unknown additions remain effectful.
+    /// Capability-free operations, including execution-local allocation/state.
+    /// This is not a referential-transparency predicate. Unknown additions remain effectful.
     pub fn pure(self) -> bool {
         matches!(self, Self::CharFromU32 | Self::F32FromBits | Self::F32ToBits | Self::F64FromBits | Self::F64ToBits
             | Self::ArrayRepeat | Self::StrLen | Self::StrAsBytes | Self::StrFromUtf8
             | Self::Assert | Self::VecNew | Self::VecLen | Self::VecPush | Self::VecPop
             | Self::Replace | Self::BoxNew | Self::Cast | Self::Clone
             | Self::CellNew | Self::CellIntoInner | Self::CellGet | Self::CellReplace
-            | Self::RefCellTryBorrow | Self::RefCellTryBorrowMut)
+            | Self::RefCellTryBorrow | Self::RefCellTryBorrowMut | Self::ArenaIncarnation)
     }
 
     pub fn parse(text: &str) -> Option<IntrinsicOp> {
@@ -575,6 +577,7 @@ impl IntrinsicOp {
             "refcell_try_borrow_mut" => Some(IntrinsicOp::RefCellTryBorrowMut),
             "world_pipe" => Some(IntrinsicOp::WorldPipe),
             "world_unix_listen" => Some(IntrinsicOp::WorldUnixListen),
+            "arena_incarnation" => Some(IntrinsicOp::ArenaIncarnation),
 
             _ => None,
         }
@@ -709,6 +712,7 @@ impl IntrinsicOp {
             IntrinsicOp::RefCellTryBorrowMut => "refcell_try_borrow_mut",
             IntrinsicOp::WorldPipe => "world_pipe",
             IntrinsicOp::WorldUnixListen => "world_unix_listen",
+            IntrinsicOp::ArenaIncarnation => "arena_incarnation",
 
         }
     }

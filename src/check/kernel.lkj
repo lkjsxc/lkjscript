@@ -2006,6 +2006,8 @@ fn check_intrinsic(
         IntrinsicOp::BoxNew => {
             ts.len() == 1 && matches!(types[dt].kind, TypeKind::Box { inner } if inner == ts[0])
         }
+        IntrinsicOp::ArenaIncarnation => ts.is_empty()
+            && matches!(types[dt].kind, TypeKind::Int { bits: 64, signed: false }),
         IntrinsicOp::CellNew => {
             ts.len() == 1
                 && matches!(types[dt].kind,

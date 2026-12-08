@@ -98,7 +98,7 @@ impl Compiler<'_> {
     }
 
     /// A sealed primitive's body is exactly the checked operation it names.
-    pub(super) fn cell_primitive(&self, index: usize, instance: &Instance) -> Option<ir::Function> {
+    pub(super) fn library_primitive(&self, index: usize, instance: &Instance) -> Option<ir::Function> {
         if !super::library_definition(self.source, instance.source) {
             return None;
         }
@@ -110,6 +110,7 @@ impl Compiler<'_> {
             "$std::cell::__lkjscript_cell_into_inner"
             | "$std::cell::__lkjscript_refcell_into_inner" => ir::IntrinsicOp::CellIntoInner,
             "$std::cell::__lkjscript_cell_get" => ir::IntrinsicOp::CellGet,
+            "$std::arena::__lkjscript_arena_incarnation" => ir::IntrinsicOp::ArenaIncarnation,
             "$std::cell::__lkjscript_cell_replace" => ir::IntrinsicOp::CellReplace,
             "$std::cell::__lkjscript_refcell_try_borrow" => ir::IntrinsicOp::RefCellTryBorrow,
             "$std::cell::__lkjscript_refcell_try_borrow_mut" => {

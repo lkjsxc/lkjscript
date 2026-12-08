@@ -569,6 +569,7 @@ struct Interpreter<'a, H: Host> {
     peak_cells: usize,
     loans: BTreeMap<usize, Loan>,
     next_tag: usize,
+    arena_incarnation: u64,
     free_tags: Vec<usize>,
     work: Vec<Work>,
     frames: usize,
@@ -2146,6 +2147,17 @@ impl<H: Host> Interpreter<'_, H> {
                     _ => return Err(self.invalid("cast requires a scalar")),
                 }
             }
+            ir::IntrinsicOp::ArenaIncarnation => {
+                if !values.is_empty()
+                    || !matches!(self.kind(destination.ty)?, TypeKind::Int { bits: 64, signed: false }) {
+                    return Err(self.invalid("arena_incarnation requires () -> u64"));
+                }
+                if self.arena_incarnation == 18_446_744_073_709_551_615u64 {
+                    return Err(self.trap(1, "integer overflow"));
+                }
+                self.arena_incarnation += 1u64;
+                Value::Bits(self.arena_incarnation)
+            }
             ir::IntrinsicOp::VecNew
                 if values.is_empty()
                     && matches!(self.kind(destination.ty)?, TypeKind::Vec { .. }) =>
@@ -3003,6 +3015,7 @@ fn run_inner<'a, H: Host>(
         peak_cells: 0,
         loans: BTreeMap::new(),
         next_tag: 0,
+        arena_incarnation: 0,
         free_tags: Vec::new(),
         work: Vec::new(),
         frames: 0,
@@ -3303,6 +3316,7 @@ pub(crate) fn assert_reference_reuse() {
         peak_cells: 0,
         loans: BTreeMap::new(),
         next_tag: 0,
+        arena_incarnation: 0,
         free_tags: Vec::new(),
         work: Vec::new(),
         frames: 0,
