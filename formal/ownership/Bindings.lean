@@ -26,5 +26,25 @@ theorem intrinsic_guard_agrees :
     outcome RawSplit.rows = some true ∧ outcome Equal.rows = some false ∧
       outcome LeftOob.rows = some false ∧ outcome RightOob.rows = some false := by decide
 
+theorem emitted_call_sites :
+    (body Disjoint.rows 0 "split" >>= contract) = some ⟨⟨0, []⟩, [1], [0]⟩ ∧
+    atSite Disjoint.rows 0 "split" 3 = some ["intrinsic", "6", "\"disjoint_mut\"", "5", "3", "4"] ∧
+    atSite Disjoint.rows 0 "split" 7 = some ["return", "6"] ∧
+    atSite Disjoint.rows 2 "transported" 6 = some ["borrow", "8", "mut", "7"] ∧
+    atSite Disjoint.rows 2 "transported" 7 = some ["slice-borrow", "9", "mut", "8", "deref"] ∧
+    atSite Disjoint.rows 2 "transported" 11 = some ["call", "12", "0", "9", "10", "11"] ∧
+    atSite Disjoint.rows 2 "transported" 12 = some ["read", "13", "move", "12", "field", "0"] ∧
+    atSite Disjoint.rows 2 "transported" 14 = some ["read", "15", "move", "12", "field", "1"] := by decide
+
+theorem transport_contract_agrees :
+    (body RawPair.rows 0 "split" >>= contract) = some ⟨⟨0, []⟩, [0], [1]⟩ ∧
+    atSite RawPair.rows 0 "split" 0 = some ["intrinsic", "3", "disjoint_mut", "0", "1", "2"] ∧
+    atSite RawPair.rows 0 "split" 1 = some ["return", "3"] ∧
+    atSite RawPair.rows 1 "probe" 6 = some ["call", "6", "0", "5", "3", "4"] ∧
+    (body WrongOwner.rows 0 "split" >>= contract).isNone = true ∧
+    (body RepeatedLeaf.rows 0 "split" >>= contract).isNone = true := by decide
+
 #print axioms emitted_disjoint_sites
 #print axioms intrinsic_guard_agrees
+#print axioms emitted_call_sites
+#print axioms transport_contract_agrees
