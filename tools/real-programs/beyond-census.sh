@@ -38,7 +38,7 @@ head -c 32 /dev/urandom > "$work/key"
 mkdir "$work/store"
 
 # header FILE NAME: the first annotated value in source or a sed edit.
-header() { sed -nE "s|^(//|#) $2: ||p" "$1" | head -n 1; }
+header() { sed -nE "s%^(//|#) $2: %%p" "$1" | head -n 1; }
 # Diagnostic code of the first located refusal, skipping E_BLOCKED follow-ups.
 first_code() { grep -oE ': E_[A-Z_]+' "$1" | grep -v E_BLOCKED | head -n 1 | cut -c3- || true; }
 # A standalone image without a Stderr grant reports its trap on Stdout.

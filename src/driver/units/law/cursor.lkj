@@ -288,7 +288,7 @@ fn method_models(words: &[String], entry: &str, store: &mut store::Store, record
         let m = &c.functions[model];
         let payload = ir::package_option(&p.types[f.result]);
         if !matches!(p.types[f.locals[0usize].ty].kind, ir::TypeKind::Ref { inner, mutable: true } if inner == repr)
-            || !matches!(payload, Some(ir::U8 | ir::U64 | ir::BOOL))
+            || !payload.is_some_and(|ty: usize| ty == ir::U8 || ty == ir::U64 || ty == ir::BOOL)
             || !execute::shared_bytes(c, m.locals[0usize].ty) || m.locals[1usize].ty != ir::U64
             || !ir::tuple_fields(&c.types[m.result]).is_some_and(|fields: &[ir::Field]| fields.len() == 2usize
                 && fields[1usize].ty == ir::U64 && ir::package_option(&c.types[fields[0usize].ty]) == payload) {
