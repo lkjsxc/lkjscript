@@ -1,0 +1,103 @@
+#!/usr/bin/env bash
+# Independent ownership models and focused correspondence specimens.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+lean=$(command -v "${LEAN:-lean}")
+compiler=$(realpath "${LKJSCRIPT_COMPILER:-target/lkjscript}")
+LEAN="$lean" sh formal/check-split-partitions.sh
+mkdir -p target
+out=$(mktemp -d "$PWD/target/formal-ownership.XXXXXX")
+printf 'ownership proof output %s\n' "$out"
+export LEAN_PATH="$out/lean"
+mkdir "$LEAN_PATH"
+
+models=(SplitPartitions SplitPartitionControls DisjointSelection OwnershipControls)
+for model in "${models[@]}" Scalar Native Input Bundle OwnershipBinding; do
+    "$lean" -DwarningAsError=true -o "$LEAN_PATH/$model.olean" "formal/$model.lean"
+done
+
+# Audit public results and each named control. Keep wrap-aware checking shared.
+{
+    printf '%s\n' 'import OwnershipControls'
+    awk '/^namespace / {name=$2}
+        /^theorem / {sub(/:$/, "", $2); print "#print axioms " name "." $2}' \
+        formal/{DisjointSelection,OwnershipControls}.lean
+} > "$out/Audit.lean"
+"$lean" -DwarningAsError=true "$out/Audit.lean" | tee "$out/axioms.log"
+[[ $(grep -c '^#print axioms ' "$out/Audit.lean") == $(grep -c "^'" "$out/axioms.log") ]]
+awk -f formal/check-axiom-log.awk "$out/axioms.log"
+
+# Recompile just the changed model. A mutant is caught only when its designated
+# theorem has a false proposition, with the module itself compiled successfully.
+mutate() {
+    local model=$1 label=$2 edit=$3 proposition=$4 dir="$out/$2"
+    mkdir "$dir"
+    # Compile the identical executable definitions independently of their
+    # proofs so earlier proof failures cannot mask the named closed test.
+    awk '/^theorem / {proof=1}
+        /^(def|abbrev|structure|inductive|end) |^\/--/ {proof=0}
+        !proof' "formal/$model.lean" > "$dir/baseline"
+    sed "$edit" "$dir/baseline" > "$dir/$model.lean"
+    ! cmp -s "$dir/baseline" "$dir/$model.lean" || return 1
+    LEAN_PATH="$dir:$LEAN_PATH" "$lean" -DwarningAsError=true \
+        -o "$dir/$model.olean" "$dir/$model.lean"
+    if LEAN_PATH="$dir:$LEAN_PATH" "$lean" -DwarningAsError=true formal/OwnershipControls.lean \
+            > "$dir/failure.log" 2>&1; then
+        printf 'ownership mutant escaped %s\n' "$label" >&2
+        return 1
+    fi
+    grep -Fq "tactic 'decide' proved that the proposition" "$dir/failure.log"
+    grep -Fq "$proposition" "$dir/failure.log"
+    printf 'ownership mutant rejected %s\n' "$label"
+}
+mutate DisjointSelection inclusive-index-bounds \
+    's/left < n then/left < n + 1 then/; s/right < n then/right < n + 1 then/' \
+    '(select 3 1 3).isNone = true'
+quoted="$out/OwnershipIR.lean"
+printf '%s\n' 'import OwnershipBinding' 'set_option maxRecDepth 16384' > "$quoted"
+quote() {
+    local label=$1 ir=$2
+    "$lean" --run formal/QuoteIR.lean "$ir" "$out/$label.lean" Init "$label"
+    sed -n '/^namespace /,$p' "$out/$label.lean" >> "$quoted"
+}
+checked() {
+    "$compiler" check "$1" --no-store
+}
+accept() {
+    local ir=$1 label=$2 value=$3 engine
+    checked "$ir"
+    for engine in native interpreter; do
+        "$compiler" run "$ir" --engine "$engine" --no-store > "$out/$label.$engine.out"
+        cmp <(printf '%s\n' "$value") "$out/$label.$engine.out"
+    done
+    quote "$label" "$ir"
+    printf 'admitted %s, both engines returned %s\n' "$label" "$value"
+}
+trap_case() {
+    local ir=$1 label=$2 engine reason
+    checked "$ir"
+    for engine in native interpreter; do
+        reason='index out of bounds'
+        [[ $engine == native ]] || reason='disjoint indices must differ and be in bounds'
+        if "$compiler" run "$ir" --engine "$engine" --no-store \
+                > "$out/$label.$engine.out" 2> "$out/$label.$engine.err"; then
+            printf 'expected a trap in %s (%s)\n' "$label" "$engine" >&2
+            return 1
+        fi
+        [[ ! -s "$out/$label.$engine.out" ]]
+        grep -Fqx "$ir:39: R0003 $reason" "$out/$label.$engine.err"
+    done
+    quote "$label" "$ir"
+    printf 'admitted %s, both engines trapped at the intrinsic\n' "$label"
+}
+"$compiler" ir tools/fixtures/ir-effects/disjoint.lkj -o "$out/disjoint.lkjir" --no-store
+accept "$out/disjoint.lkjir" Disjoint 72
+fixtures=tests/conformance
+accept "$fixtures/disjoint_loans/raw_pair.lkjir" RawSplit 42
+trap_case "$fixtures/disjoint_loans/raw_equal.lkjir" Equal
+trap_case "$fixtures/disjoint_loans/raw_left_oob.lkjir" LeftOob
+trap_case "$fixtures/disjoint_loans/raw_right_oob.lkjir" RightOob
+"$lean" -DwarningAsError=true -o "$LEAN_PATH/OwnershipIR.olean" "$quoted"
+"$lean" -DwarningAsError=true formal/ownership/Bindings.lean | tee "$out/bindings.log"
+awk -f formal/check-axiom-log.awk "$out/bindings.log"
+printf 'ok ownership models, mutants and IR bindings (%s)\n' "$out"
