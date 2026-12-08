@@ -1,0 +1,19 @@
+entry	axis	right	twins_refused	verdict	twins
+01-pure-parser	effect-ceiling	ok:native+interpreter	2/2	beyond	wrong-trace=refused:E_AUTHORITY wrong-transitive=refused:E_AUTHORITY
+02-ambient-authority	no-ambient-authority	ok:native+interpreter	4/4	beyond	wrong-env-token=refused:E_CAPABILITY wrong-exfiltrate=refused:E_CAPABILITY wrong-read-secret=refused:E_CAPABILITY wrong-spawn=refused:E_CAPABILITY
+03-effect-bounded-callback	effect-bounded-callbacks	ok:native+interpreter	2/2	beyond	wrong-erased-callable=refused:E_CAPABILITY wrong-logging-closure=refused:E_AUTHORITY
+04-plugin-payload	dyn-slot-promises	ok:native+interpreter	2/2	beyond	wrong-impl-exceeds-slot=refused:E_AUTHORITY wrong-smuggled-stdout=refused:E_CAPABILITY
+05-provider-upgrade	provider-upgrade-authority	ok:build-units	2/2	beyond	wrong-prunes-files.archive=refused:E_AUTHORITY wrong-reads-back.archive=refused:E_AUTHORITY control-refactor.archive=accepted:control
+06-read-only-index	attenuated-capabilities	ok:native+interpreter	2/2	beyond	wrong-escalate=refused:E_UNSUPPORTED wrong-writes-cache=refused:E_UNSUPPORTED
+07-include-confinement	build-time-confinement	ok:native+interpreter	2/2	beyond	wrong-absolute=refused:E_INCLUDE_PATH wrong-escape=refused:E_INCLUDE_PATH
+08-contract-substitution	contract-substitution	ok:native+interpreter	2/3	gap	wrong-silent-violation=published:trap:R0010 wrong-stronger-requires=refused:E_CONTRACT wrong-weaker-ensures=refused:E_CONTRACT
+09-static-preconditions	static-preconditions	ok:native+interpreter	0/2	gap	wrong-dropped-guard=published:runs:lkjs wrong-short-frame=published:trap:R0009
+10-must-consume-ticket	must-consume	ok:native+interpreter	2/2	beyond	wrong-discard=refused:E_OBLIGATION wrong-early-return=refused:E_OBLIGATION
+11-sealed-invariant	sealed-owner	ok:native+interpreter	0/2	gap	wrong-module-forge=published:runs:load=150 wrong-module-write=published:runs:load=180
+12-ticket-conservation	linear-conservation	ok:native+interpreter	2/2	beyond	wrong-abandon-queue=refused:E_OBLIGATION wrong-truncate=refused:E_OBLIGATION
+13-checked-arithmetic	checked-arithmetic	ok:native+interpreter	1/1	beyond	wrong-narrow-product=refused:E_OVERFLOW
+14-client-pinned-law	client-pinned-law	ok:build-units	0/2	gap	wrong-breaks-law.quota=published:trap:R0010 wrong-drops-law.quota=published:trap:R0003
+15-arena-identity	branded-handles	ok:native+interpreter	0/1	gap	wrong-foreign-handle=published:trap:R0016
+16-disjoint-loans	disjoint-footprints	refused:E_BORROW	1/1	unsupported	wrong-same-slot=refused:E_BORROW
+17-commit-protocol	protocol-completion	ok:native+interpreter	1/1	beyond	wrong-question-mark=refused:E_OBLIGATION
+summary	beyond=11 gap=5 unsupported=1 drift=0

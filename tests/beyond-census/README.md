@@ -36,6 +36,9 @@ output it prints).
 The real-program host check runs all 17 entries against the built compiler. The baseline
 has eleven beyond, five gap and one unsupported verdicts.
 
+The [combined successor report](report.md) records the refusing layer for each
+twin and three runtime boundary measurements.
+
 ## Headers
 
 Every file uses the existing `// expect:` conventions plus a few corpus headers:
