@@ -1,9 +1,104 @@
 //! Source-only ordering of partial fixed-array cleanup. Checked IR still owns
 //! initialization: every emitted conditional drop is independently validated.
-use crate::ir;
+use super::{a, err, ir, Result};
+use ir::Op;
 use std::collections::BTreeMap;
 
 type Paths = BTreeMap<usize, Vec<Vec<ir::Projection>>>;
+
+fn predecessors(body: &[ir::Instruction], jumps: &[Option<usize>]) -> Vec<Vec<usize>> {
+    let mut incoming = vec![Vec::new(); body.len()];
+    let mut reachable = vec![false; body.len()];
+    let mut work = vec![0usize];
+    reachable[0] = true;
+    while let Some(at) = work.pop() {
+        let next = Some(at + 1);
+        let successors = match body[at].op {
+            Op::If { .. } => [next, jumps[at]],
+            Op::Else | Op::Break | Op::Continue | Op::BreakTo { .. } | Op::ContinueTo { .. } =>
+                [jumps[at], None],
+            Op::End => [jumps[at].or(next), None],
+            Op::Return { .. } | Op::Trap { .. } => [None, None],
+            _ => [next, None],
+        };
+        for edge in &successors[..] {
+            if let Some(target) = *edge {
+                if target >= body.len() { continue; }
+                incoming[target].push(at);
+                if !reachable[target] {
+                    reachable[target] = true;
+                    work.push(target);
+                }
+            }
+        }
+    }
+    incoming
+}
+
+fn mixed_moves(body: &[ir::Instruction], incoming: &[Vec<usize>], cleanup: usize, owner: usize) -> bool {
+    let mut work = incoming[cleanup].clone();
+    let mut seen = vec![false; body.len()];
+    let mut whole = false;
+    let mut partial = false;
+    while let Some(at) = work.pop() {
+        if seen[at] { continue; }
+        seen[at] = true;
+        match &body[at].op {
+            Op::Read { place, moving: true, .. } if place.local == owner => {
+                if place.projections.is_empty() {
+                    if partial { return true; }
+                    whole = true;
+                    continue;
+                }
+                if matches!(place.projections.first(), Some(ir::Projection::Field(_))) {
+                    if whole { return true; }
+                    partial = true;
+                }
+            }
+            Op::Assign { place, .. } | Op::Drop { place } | Op::DropIf { place }
+                if place.local == owner && place.projections.is_empty() => continue,
+            Op::Array { dst, .. } | Op::Read { dst, .. } | Op::Call { dst, .. }
+                | Op::Intrinsic { dst, .. } | Op::Invoke { dst, .. } | Op::DynCall { dst, .. }
+                if *dst == owner => continue,
+            _ => {}
+        }
+        for before in &incoming[at] { work.push(*before); }
+    }
+    false
+}
+
+pub(super) fn refuse_optional_drop(types: &[ir::Type], function: &ir::Function) -> Result<()> {
+    let mut cleanups = Vec::new();
+    for (at, instruction) in function.body.iter().enumerate() {
+        if let Op::DropIf { place } = &instruction.op {
+            if place.projections.is_empty()
+                && matches!(types[function.locals[place.local].ty].kind, ir::TypeKind::Array { .. })
+            {
+                cleanups.push((at, place.local));
+            }
+        }
+    }
+    if cleanups.is_empty() { return Ok(()); }
+    // Follow the edges that reach each cleanup, including loop exits.
+    // Whole moves, replacement and earlier cleanup end an owner generation.
+    // The independent checker still handles malformed control flow.
+    let Some(jumps) = crate::interpreter::control_jumps(&function.body).ok() else { return Ok(()); };
+    let incoming = predecessors(&function.body, &jumps);
+    for (at, owner) in cleanups {
+        if mixed_moves(&function.body, &incoming, at, owner) {
+            let instruction = &function.body[at];
+            let span = a::Span {
+                file: instruction.file.unwrap_or(function.file),
+                line: instruction.line,
+                column: instruction.column,
+                ..a::Span::default()
+            };
+            return Err(err(span, "E_UNSUPPORTED",
+                "fixed array cleanup after both whole and partial moves on different paths is unsupported"));
+        }
+    }
+    Ok(())
+}
 
 struct Flow {
     before: Paths,

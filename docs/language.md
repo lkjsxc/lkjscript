@@ -553,13 +553,12 @@ replacement starts a fresh drop order; only preceding partial moves count. Condi
 use checked `drop-if`; the remaining owner shell is still retired. This matches
 the measured Rust 1.97 drop elaboration
 ([array qualification](../tests/affine-arrays/README.md)).
+Elaboration refuses a shared fixed-array cleanup with `E_UNSUPPORTED` when
+one incoming path moves the whole owner and another moves only part of it.
+Keep the owner present at shared cleanup or move it wholly on every branch.
 Owned temporaries last through their statement; loop and `if` condition
 temporaries end before the body, branch or exit, including indexed locals and
 owned receivers. Traps bypass all cleanup.
-
-**Known Rust divergences**
-
-- When separate branches can move the whole fixed array or just its first element, the path that moves neither drops the first element first in lkjscript. Rust 1.97 drops the second first. [Conformance case](../tests/conformance/pass/affine_optional_whole_root_drop_order.lkj).
 
 References have local, parameter or immutable-static origins. Mutable references
 are exclusive; proven distinct fields may be borrowed together. View structs/enums
