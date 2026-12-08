@@ -5,8 +5,7 @@ impl Store for Slot {
     fn set(&self, v: i64) { self.value.set(v); }
     fn get(&self) -> i64 { self.value.get() }
 }
-#[must_consume]
-struct Pending { request: Box<dyn Store> }
+linear struct Pending { request: Box<dyn Store> }
 
 fn swap_request(slot: &Box<dyn Store>) { slot.set(42i64); }
 fn main() -> i64 {

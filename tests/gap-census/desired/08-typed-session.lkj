@@ -1,6 +1,5 @@
 struct Disconnected { address: i64 }
-#[sealed]
-struct Connected { address: i64, sequence: i64 }
+sealed struct Connected { address: i64, sequence: i64 }
 struct Closed { sent: i64 }
 impl Disconnected {
     fn connect(self) -> Connected {

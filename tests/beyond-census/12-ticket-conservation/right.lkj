@@ -2,8 +2,7 @@
 // run: --grant out
 // A print queue holds linear jobs. Every job that enters the queue leaves it
 // exactly once, through serve(); none can be lost by a container operation.
-#[must_consume]
-struct Job { pages: i64 }
+linear struct Job { pages: i64 }
 fn serve(job: Job) -> i64 { let Job { pages } = job; pages }
 fn drain(mut queue: Vec<Job>) -> (i64, i64) {
     let mut served = 0i64;

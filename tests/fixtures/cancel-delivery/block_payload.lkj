@@ -1,6 +1,5 @@
 fn main() -> i64 {
-    #[must_consume]
-    struct Pending { request: Box<i64> }
+    linear struct Pending { request: Box<i64> }
     let pending = Pending { request: Box::new(41i64) };
     let request = pending.request;
     *request

@@ -1,6 +1,5 @@
 mod provider {
-    #[must_consume]
-    pub struct Pending { pub(self) request: Box<i64> }
+    pub linear struct Pending { pub(self) request: Box<i64> }
     pub fn issue() -> Pending { Pending { request: Box::new(41i64) } }
     pub fn settle(pending: Pending) -> i64 {
         let request = pending.request;

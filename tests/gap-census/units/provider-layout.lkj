@@ -1,5 +1,4 @@
-#[sealed]
-pub struct Snapshot { encoded: i64, marker: i64 }
+pub sealed struct Snapshot { encoded: i64, marker: i64 }
 pub fn make(word: i64) -> Snapshot {
     Snapshot { encoded: word+3, marker: 3 }
 }

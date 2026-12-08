@@ -53,7 +53,7 @@ sed -i -e 's/{ pub value: i64 }/{ pub spare: i64, pub value: i64 }/' \
        -e 's/{ value: 42i64 }/{ spare: 7i64, value: 42i64 }/' "$work/src/owner.lkj"
 build "$work/store" 42
 checked app
-sed -i '1s/^/#[sealed] /' "$work/src/owner.lkj"
+sed -i '1s/^pub struct /pub sealed struct /' "$work/src/owner.lkj"
 refuse 'app.lkj:[0-9]+:[0-9]+: E_SEAL'
 # The owner is the only reader now. Removing its seal still changes the contract.
 cat >> "$work/src/owner.lkj" <<'LKJ'
@@ -68,7 +68,7 @@ pub fn main(mut out: Stdout) {
 LKJ
 build "$work/store" 42
 cp "$work/src/owner.lkj" "$work/sealed"
-sed -i '1s/^#\[sealed\] //' "$work/src/owner.lkj"
+sed -i '1s/^pub sealed struct /pub struct /' "$work/src/owner.lkj"
 build "$work/store" 42
 checked app
 # Each of these edits preserves the client's source and printable result.
@@ -82,7 +82,7 @@ build "$work/store" 42
 checked app
 # Adding a destructor changes cleanup even though the value size and API stay fixed.
 cat > "$work/src/owner.lkj" <<'LKJ'
-#[sealed] pub struct Ticket { out: Stdout }
+pub sealed struct Ticket { out: Stdout }
 pub fn issue(out: Stdout) -> Ticket { Ticket { out } }
 LKJ
 cat > "$work/src/app.lkj" <<'LKJ'
@@ -102,7 +102,7 @@ const DEPENDS: &[&str] = &["facade=owner", "app=facade"];
 const ENTRY: &str = "app::main";
 LKJ
 cat > "$work/src/owner.lkj" <<'LKJ'
-#[sealed] pub struct Word { pub value: i64 }
+pub sealed struct Word { pub value: i64 }
 pub fn make() -> Word { Word { value: 42i64 } }
 pub fn read(word: &Word) -> i64 { word.value }
 LKJ
@@ -162,7 +162,7 @@ const DEPENDS: &[&str] = &["app=owner"];
 const ENTRY: &str = "app::main";
 LKJ
 cat > "$work/src/owner.lkj" <<'LKJ'
-#[must_consume] pub struct Pending { payload: Vec<i64> }
+pub linear struct Pending { payload: Vec<i64> }
 pub fn new() -> Pending { Pending { payload: vec![42i64] } }
 pub fn settle(token: Pending) -> i64 { let words = token.payload; words[0] }
 LKJ
@@ -190,7 +190,7 @@ pub fn main(mut out: Stdout) {
 }
 LKJ
 cat > "$work/src/owner.lkj" <<'LKJ'
-#[sealed] pub struct Word { storage: i64 }
+pub sealed struct Word { storage: i64 }
 pub fn make() -> Word { Word { storage: 42i64 } }
 pub fn read(word: &Word) -> i64 { word.storage }
 LKJ
@@ -215,7 +215,7 @@ check_private_edit() {
     previous_object=$next_object
 }
 cat > "$work/src/owner.lkj" <<'LKJ'
-#[sealed] pub struct Word { storage: PrivateWord }
+pub sealed struct Word { storage: PrivateWord }
 struct PrivateWord { x: i64 }
 pub fn make() -> Word { Word { storage: PrivateWord { x: 42i64 } } }
 pub fn read(word: &Word) -> i64 { word.storage.x }
@@ -236,7 +236,7 @@ pub fn main(mut out: Stdout) {
 }
 LKJ
 cat > "$work/src/owner.lkj" <<'LKJ'
-#[sealed] pub enum Value { Empty, Word(i64) }
+pub sealed enum Value { Empty, Word(i64) }
 pub fn make() -> Value { Value::Word(42i64) }
 pub fn read(value: &Value) -> i64 {
     match value { Value::Empty => 0i64, Value::Word(word) => *word }
@@ -247,7 +247,7 @@ before_enum=$(app_object_key)
 before_enum_bytes=$(sed -n 's/^LKJSCRIPT_UNIT_DETAIL name=app .* object_code_bytes=//p' "$work/log")
 [[ -n $before_enum && -n $before_enum_bytes ]]
 cat > "$work/src/owner.lkj" <<'LKJ'
-#[sealed] pub enum Value { Empty, Word(i64), Wide(i64, i64, i64) }
+pub sealed enum Value { Empty, Word(i64), Wide(i64, i64, i64) }
 pub fn make() -> Value { Value::Wide(7i64, 42i64, 9i64) }
 pub fn read(value: &Value) -> i64 {
     match value { Value::Empty => 0i64, Value::Word(word) => *word, Value::Wide(_, word, _) => *word }
@@ -273,7 +273,7 @@ const DEPENDS: &[&str] = &[];
 const ENTRY: &str = "owner::first";
 LKJ
 cat > "$work/src/owner.lkj" <<'LKJ'
-#[sealed] pub struct Word { word: i64 }
+pub sealed struct Word { word: i64 }
 fn first(mut out: Stdout) { out.write(b"first"); }
 fn second(mut out: Stdout) { out.write(b"second"); }
 LKJ

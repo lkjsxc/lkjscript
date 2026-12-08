@@ -12,13 +12,13 @@ head -c 32 /dev/urandom > "$work/key"
 cat > "$work/src/types.lkj" <<'LKJ'
 pub struct Private { value: i64 }
 #[derive(Clone)] pub struct Derived { value: Vec<i64> }
-#[derive(Clone)] #[sealed] pub struct SealedDerived { value: Vec<i64> }
+#[derive(Clone)] pub sealed struct SealedDerived { value: Vec<i64> }
 pub struct Mixed { pub value: i64, word: i64 }
 pub struct Empty;
 pub struct Wrap<T> { value: T }
-#[sealed] pub enum Hidden { Ready(i64), Gone }
-#[sealed] pub struct Explicit { pub value: i64 }
-#[must_consume] pub struct Pending { payload: Vec<i64> }
+pub sealed enum Hidden { Ready(i64), Gone }
+pub sealed struct Explicit { pub value: i64 }
+pub linear struct Pending { payload: Vec<i64> }
 pub fn probe() -> i64 {
     let x = Wrap { value: 42i64 };
     x.value
@@ -36,7 +36,7 @@ grep -Eq '^type "Empty" struct move' "$work/types.lkjir"
 grep -Eq '^type "Wrap[^"]*" struct move' "$work/types.lkjir"
 # The bounded owned-family rule admits a sealed one-field generic struct.
 cat > "$work/src/generic.lkj" <<'LKJ'
-#[sealed] pub struct Item<T> { value: T }
+pub sealed struct Item<T> { value: T }
 pub fn make<T>(value: T) -> Item<T> { Item { value: value } }
 pub fn take<T>(value: Item<T>) -> T { value.value }
 pub fn main() -> i64 { take(make(42i64)) }
@@ -45,7 +45,7 @@ LKJ
 [[ $("$compiler" run generic.lkj --source-dir "$work/src" --library-dir library --engine interpreter) == 42 ]]
 # Generic enums remain outside this package rule; preserve that refusal.
 cat > "$work/src/generic.lkj" <<'LKJ'
-#[sealed] pub enum Item<T> { Full(T) }
+pub sealed enum Item<T> { Full(T) }
 pub fn make<T>(value: T) -> Item<T> { Item::Full(value) }
 pub fn main() { drop(make(42i64)); }
 LKJ
@@ -59,7 +59,7 @@ const DEPENDS: &[&str] = &["app=even"];
 const ENTRY: &str = "app::emit";
 LKJ
 cat > "$work/src/even.lkj" <<'LKJ'
-#[sealed] pub struct Even { value: i64 }
+pub sealed struct Even { value: i64 }
 pub fn make(value: i64) -> Option<Even> {
     if value % 2 == 0 { Some(Even { value }) } else { None }
 }
@@ -147,7 +147,7 @@ expect unchanged 0 2 0 reused
 expect check-unchanged 0 2 0 reused
 # P3: replace the stored even value with its half, keeping the ABI and client.
 cat > "$work/src/even.lkj" <<'LKJ'
-#[sealed] pub struct Even { half: i64 }
+pub sealed struct Even { half: i64 }
 pub fn make(value: i64) -> Option<Even> {
     if value % 2 == 0 { Some(Even { half: value / 2 }) } else { None }
 }
@@ -180,7 +180,7 @@ pub fn emit(mut out: Stdout) {
 }
 LKJ
 cat > "$work/src/even.lkj" <<'LKJ'
-#[sealed] pub struct Even { value: i64 }
+pub sealed struct Even { value: i64 }
 pub fn make(half: i64) -> Even { Even { value: half + half } }
 pub fn read(even: &Even) -> i64 { even.value }
 LKJ
@@ -188,7 +188,7 @@ run by-value "$work/store"
 expect by-value 2 0 2 checked
 expect check-by-value 2 0 0 checked
 cat > "$work/src/even.lkj" <<'LKJ'
-#[sealed] pub struct Even { half: i64, spare: i64 }
+pub sealed struct Even { half: i64, spare: i64 }
 pub fn make(half: i64) -> Even { Even { half: half, spare: 0i64 } }
 pub fn read(even: &Even) -> i64 { even.half + even.half }
 LKJ
@@ -241,15 +241,15 @@ pub fn emit(mut out: Stdout) {
 }
 LKJ
     run "ordinary-$choice" "$work/store"
-    sed -i '1s/^/#[sealed] /' "$work/src/even.lkj"
+    sed -i '1s/^pub struct /pub sealed struct /' "$work/src/even.lkj"
     if "$compiler" check-units units.lkj --source-dir "$work/src" --library-dir library \
         --store "$work/store" --store-key "$work/key" > "$work/refusal.log" 2>&1; then exit 1; fi
     grep -Eq "even.lkj:[0-9]+:[0-9]+: E_SEAL .*generic function .*$choice" "$work/refusal.log" || { cat "$work/refusal.log" >&2; exit 1; }
-    sed -i '1s/^#\[sealed\] //' "$work/src/even.lkj"
+    sed -i '1s/^pub sealed struct /pub struct /' "$work/src/even.lkj"
 done
 # A generic body can call an owner-defined operation on the sealed value.
 cat > "$work/src/even.lkj" <<'LKJ'
-#[sealed] pub struct Even { value: i64 }
+pub sealed struct Even { value: i64 }
 pub fn make(half: i64) -> Even { Even { value: half + half } }
 pub fn value(e: &Even) -> i64 { e.value }
 impl Even {
@@ -265,7 +265,7 @@ const DEPENDS: &[&str] = &[];
 const ENTRY: &str = "even::main";
 LKJ
 cat > "$work/src/even.lkj" <<'LKJ'
-#[must_consume] pub struct Pending { payload: Vec<i64> }
+pub linear struct Pending { payload: Vec<i64> }
 pub fn finish<T>(token: Pending, _tag: T) -> Vec<i64> { token.payload }
 pub fn main() {}
 LKJ

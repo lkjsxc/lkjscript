@@ -19,8 +19,8 @@ impl Recipient {
 }
 
 // An obligation: ordinary destruction is not protocol rollback.
-#[must_consume]
-struct Pending { request: Box<i64> }
+linear struct Pending { request: Box<i64> }
+
 fn complete(pending: Pending, r2: &mut Recipient, parcel: Parcel) {
     let request = pending.request;
     r2.receive(parcel, *request, b'B');

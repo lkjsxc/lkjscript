@@ -1,5 +1,4 @@
-#[must_consume]
-struct Ticket { amount: i64 }
+linear struct Ticket { amount: i64 }
 fn issue(amount: i64) -> Ticket { Ticket { amount } }
 fn commit(ticket: Ticket) -> i64 { ticket.amount }
 fn cancel(ticket: Ticket) { drop(ticket); }

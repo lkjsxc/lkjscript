@@ -2,8 +2,7 @@
 // reason: must-consume type cannot be nested or borrowed through this storage
 // run: --grant out
 // rust: accept (Vec::truncate drops the tail; no Rust type can forbid it)
-#[must_consume]
-struct Job { pages: i64 }
+linear struct Job { pages: i64 }
 fn serve(job: Job) -> i64 { let Job { pages } = job; pages }
 fn drain(mut queue: Vec<Job>) -> (i64, i64) {
     queue.truncate(2usize);

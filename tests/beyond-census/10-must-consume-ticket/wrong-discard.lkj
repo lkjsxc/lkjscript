@@ -2,8 +2,7 @@
 // reason: live must-consume obligation
 // run: --grant out
 // rust: accept (drop/let _ on a #[must_use] type is silent)
-#[must_consume]
-struct Hold { amount: Box<i64> }
+linear struct Hold { amount: Box<i64> }
 fn authorize(amount: i64) -> Hold { Hold { amount: Box::new(amount) } }
 fn capture(hold: Hold) -> i64 { let Hold { amount } = hold; *amount }
 fn checkout(amount: i64, in_stock: bool) -> i64 {

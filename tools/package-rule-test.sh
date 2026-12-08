@@ -141,7 +141,7 @@ build facade 42 "$work/facade-store"
 cold_equal facade 42
 cp "$fixtures/units.lkj" "$fixtures/whole.lkj" "$work/src/"
 cat >> "$work/src/owner.lkj" <<'LKJ'
-#[sealed] pub struct Other<T> { value: T }
+pub sealed struct Other<T> { value: T }
 pub fn other_make<T>(value: T) -> Other<T> { Other { value: value } }
 pub fn other_take<T>(value: Other<T>) -> T { value.value }
 LKJ
@@ -199,8 +199,7 @@ fn top<T>(items: &Vec<T>) -> Option<&T> {
 }
 pub fn initial() -> Stack<i64> { Stack::new(vec![1i64, 11i64]) }
 
-#[sealed]
-pub struct Slot<T> { entry: Option<T> }
+pub sealed struct Slot<T> { entry: Option<T> }
 impl<T> Slot<T> {
     pub fn new(value: T) -> Self { Self { entry: Some(value) } }
     pub fn entry(&self) -> &Option<T> { &self.entry }

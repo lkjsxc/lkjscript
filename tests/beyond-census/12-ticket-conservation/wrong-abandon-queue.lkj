@@ -2,8 +2,7 @@
 // reason: live must-consume obligation
 // run: --grant out
 // rust: accept (a Vec of pending jobs may simply go out of scope)
-#[must_consume]
-struct Job { pages: i64 }
+linear struct Job { pages: i64 }
 fn serve(job: Job) -> i64 { let Job { pages } = job; pages }
 fn drain(mut queue: Vec<Job>) -> (i64, i64) {
     let mut served = 0i64;

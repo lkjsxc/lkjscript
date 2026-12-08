@@ -1,5 +1,4 @@
-#[must_consume]
-struct Ticket { value: Box<i64> }
+linear struct Ticket { value: Box<i64> }
 
 fn settle(ticket: Ticket) -> i64 {
     let Ticket { value } = ticket;

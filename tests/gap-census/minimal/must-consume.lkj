@@ -1,5 +1,4 @@
-#[must_consume]
-struct Ticket { value: i64 }
+linear struct Ticket { value: i64 }
 pub fn probe() -> i64 {
     let t = Ticket { value: 42 };
     drop(t);

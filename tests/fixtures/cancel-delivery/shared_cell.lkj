@@ -1,6 +1,5 @@
 use std::cell::Cell;
-#[must_consume]
-struct Pending { request: Cell<i64> }
+linear struct Pending { request: Cell<i64> }
 
 fn swap_request(slot: &Cell<i64>) { slot.set(42i64); }
 fn main() -> i64 {

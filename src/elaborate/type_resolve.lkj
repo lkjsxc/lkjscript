@@ -456,7 +456,7 @@ impl Compiler<'_> {
                     for attr in &definition.attrs {
                         if attr.name == "must_consume" {
                             if must_consume || !attr.args.is_empty() {
-                                return Err(err(attr.span, "E_OBLIGATION", "expected one #[must_consume] without arguments"));
+                                return Err(err(attr.span, "E_OBLIGATION", "expected one linear declaration modifier"));
                             }
                             must_consume = true;
                         }

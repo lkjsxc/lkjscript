@@ -89,7 +89,7 @@ refuse_source private-helper 'owner.lkj:4:[0-9]+: E_SEAL generic function owner:
 
 # A private helper behind a generic call chain must still refuse.
 cat > "$work/src/owner.lkj" <<'LKJ'
-#[sealed] pub struct Vault { value: i64 }
+pub sealed struct Vault { value: i64 }
 pub fn make(value: i64) -> Vault { Vault { value } }
 fn read(value: &Vault) -> i64 { value.value }
 pub fn bridge<T>(value: &Vault, _tag: T) -> i64 { read(value) }
@@ -125,7 +125,7 @@ cp "$fixtures/source/units.lkj" "$fixtures/source/whole.lkj" "$work/src/"
 cp "$fixtures/source/vault-owner.lkj" "$work/src/owner.lkj"
 cp "$fixtures/source/vault-app.lkj" "$work/src/app.lkj"
 build sealed-vault 42 "$work/sealed-vault-store"
-sed -i 's/#\[sealed\] //' "$work/src/owner.lkj"
+sed -i '1s/^pub sealed struct /pub struct /' "$work/src/owner.lkj"
 build unsealed-vault 42 "$work/unsealed-store"
 
 # A facade preserves the original family brand and checked operation templates.
@@ -143,7 +143,7 @@ mod owner; mod facade; mod app;
 fn main() -> i64 { app::answer() }
 LKJ
 build unsealed-generic-reexport 42 "$work/generic-reexport-store"
-sed -i '1s/^/#[sealed] /' "$work/src/owner.lkj"
+sed -i '1s/^pub struct /pub sealed struct /' "$work/src/owner.lkj"
 build sealed-generic-reexport 42 "$work/sealed-generic-reexport-store"
 cp "$fixtures/source/units.lkj" "$fixtures/source/whole.lkj" "$work/src/"
 

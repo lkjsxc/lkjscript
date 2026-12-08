@@ -688,8 +688,7 @@ operations. For example, an owner can export a constructor that checks an
 integer is even and a reader that takes `&Even`. A client may forward the
 `Even` it receives. The IR checker rejects a client constructor even if
 the producer writes raw IR. `linear struct` receives the same owner binding
-automatically. The spellings `#[sealed]` and `#[must_consume]` carry the same
-guarantees as their corresponding declaration modifiers.
+automatically.
 
 Field visibility continues to govern source modules. Ordinary generic
 functions, methods and derives can generate bodies in a dependent unit.

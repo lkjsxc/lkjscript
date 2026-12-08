@@ -3,8 +3,7 @@
 // run: --grant out
 // rust: accept (the ? operator drops an open transaction guard without complaint)
 // A refactor replaces the explicit match with ?, which abandons the batch.
-#[must_consume]
-struct Batch { entries: Vec<i64> }
+linear struct Batch { entries: Vec<i64> }
 fn begin() -> Batch { Batch { entries: Vec::new() } }
 fn record(batch: Batch, v: i64) -> Batch { let Batch { entries } = batch; let mut entries = entries; entries.push(v); Batch { entries } }
 fn commit(batch: Batch, ledger: &mut Vec<i64>) { let Batch { entries } = batch; for e in entries { ledger.push(e); } }

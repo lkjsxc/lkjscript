@@ -219,7 +219,7 @@ layout. An import that maps their two seals to the same local slot is
 refused. The manifest selects distinct principals and the authenticated
 interface identifies the body and layouts that may be linked.
 
-A consumer of `#[sealed]` data can call owner exports or transport intact
+A consumer of sealed data can call owner exports or transport intact
 values. Each access to the representation requires the defining principal.
 An owner-private nongeneric helper can remain available to owner bodies
 without becoming an import that a client can call or bind. A consumer

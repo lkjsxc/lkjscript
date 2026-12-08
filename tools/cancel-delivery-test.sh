@@ -76,17 +76,16 @@ passes_scalar private "$fixtures/module_payload.lkj" 41
 passes_scalar block "$fixtures/block_payload.lkj" 41
 for vis in pub 'pub(crate)' 'pub(super)' 'pub(in crate)'; do
     sed "s/pub(self) request/$vis request/" "$fixtures/module_payload.lkj" > "$work/public.lkj"
-    fails_at public "$work/public.lkj" '3:26: E_OBLIGATION must-consume payload Pending.request must be private'
+    fails_at public "$work/public.lkj" '2:33: E_OBLIGATION must-consume payload Pending.request must be private'
 done
 sed 's/pub(self)/pub(in self)/' "$fixtures/module_payload.lkj" > "$work/private-region.lkj"
 passes_scalar private-region "$work/private-region.lkj" 41
 # Validate unused declarations before any function references them.
 cat > "$work/unused.lkj" <<'SOURCE'
-#[must_consume]
-struct Pending(pub i64);
+linear struct Pending(pub i64);
 fn main() {}
 SOURCE
-fails_at unused "$work/unused.lkj" '2:16: E_OBLIGATION must-consume payload Pending.0 must be private'
+fails_at unused "$work/unused.lkj" '1:23: E_OBLIGATION must-consume payload Pending.0 must be private'
 sed 's/struct Pending(pub i64);/struct Pending<T>(T);/' "$work/unused.lkj" > "$work/unused-generic.lkj"
 fails_at unused-generic "$work/unused-generic.lkj" '1:1: E_OBLIGATION must-consume requires a nongeneric declaring owner'
 sed 's/super::settle(pending)/{ let request = pending.request; *request }/' "$fixtures/module_payload.lkj" > "$work/child.lkj"
@@ -95,8 +94,7 @@ fails_at child "$work/child.lkj" 'E_OBLIGATION only the defining module may acce
 # already refused by nominal type inference. Neither exposes field zero.
 cat > "$work/tuple.lkj" <<'SOURCE'
 mod provider {
-    #[must_consume]
-    pub struct Pending(Box<i64>);
+    pub linear struct Pending(Box<i64>);
     pub fn issue() -> Pending { Pending(Box::new(41i64)) }
 }
 fn main() -> i64 { let provider::Pending(request) = provider::issue(); *request }
@@ -109,16 +107,16 @@ fails_at positional "$work/positional.lkj" 'E_TYPE type mismatch: expected (_), 
 passes_scalar branches "$fixtures/branch_settlement.lkj" 31
 sed 's/^        compensate(pending)$/        let request = pending.request; -*request/' "$fixtures/branch_settlement.lkj" > "$work/join.lkj"
 fails_at join "$work/join.lkj" 'cannot drop pending: live must-consume obligation'
-fails_at borrow "$fixtures/borrow_payload.lkj" '7:21: E_OBLIGATION cannot mutably borrow an obligation payload'
+fails_at borrow "$fixtures/borrow_payload.lkj" '6:21: E_OBLIGATION cannot mutably borrow an obligation payload'
 # Raw producers must obey the same rule at the granting borrow.
-sed 's|^#\[must_consume\]$|// ordinary affine lowering|' "$fixtures/borrow_payload.lkj" > "$work/borrow-unmarked.lkj"
+sed 's/^linear struct /struct /' "$fixtures/borrow_payload.lkj" > "$work/borrow-unmarked.lkj"
 accept borrow-ir "$compiler" ir "$work/borrow-unmarked.lkj" --no-store -o "$work/borrow-unmarked.lkjir"
 sed 's/type "Pending" struct move/type "Pending" struct consume/' "$work/borrow-unmarked.lkjir" > "$work/borrow-raw.lkjir"
-fails_at borrow-raw "$work/borrow-raw.lkjir" '7:21: E_OBLIGATION cannot mutably borrow an obligation payload'
+fails_at borrow-raw "$work/borrow-raw.lkjir" '6:21: E_OBLIGATION cannot mutably borrow an obligation payload'
 # A shared Cell/RefCell reference can replace the request from another helper.
 for case in shared_cell shared_refcell; do
-    fails_at "$case" "$fixtures/$case.lkj" '3:18: E_OBLIGATION must-consume payload cannot contain Cell or RefCell'
-    sed 's|^#\[must_consume\]$|// ordinary affine lowering|' "$fixtures/$case.lkj" > "$work/$case-plain.lkj"
+    fails_at "$case" "$fixtures/$case.lkj" '2:25: E_OBLIGATION must-consume payload cannot contain Cell or RefCell'
+    sed 's/^linear struct /struct /' "$fixtures/$case.lkj" > "$work/$case-plain.lkj"
     passes_scalar "$case-plain" "$work/$case-plain.lkj" 42
 done
 # The owner sees Box<dyn Store>, while dispatch reads and updates a hidden
@@ -132,9 +130,9 @@ for storage in cell scalar; do
     if [[ $storage == cell ]]; then src="$fixtures/dyn_payload.lkj"; value=42
     else src="$work/dyn-scalar.lkj"; value=11; fi
     label="dyn-$storage"
-    refuse "$label-check" "9:18: $dyn_reason" "$compiler" check "$src" --no-store
-    fails_at "$label" "$src" "9:18: $dyn_reason"
-    sed 's|^#\[must_consume\]$|// ordinary affine lowering|' "$src" > "$work/$label-plain.lkj"
+    refuse "$label-check" "8:25: $dyn_reason" "$compiler" check "$src" --no-store
+    fails_at "$label" "$src" "8:25: $dyn_reason"
+    sed 's/^linear struct /struct /' "$src" > "$work/$label-plain.lkj"
     accept "$label-plain-check" "$compiler" check "$work/$label-plain.lkj" --no-store
     passes_scalar "$label-plain" "$work/$label-plain.lkj" "$value"
     accept "$label-ir" "$compiler" ir "$work/$label-plain.lkj" --no-store -o "$work/$label-plain.lkjir"
@@ -168,7 +166,7 @@ passes_scalar dyn-unrelated-raw "$work/dyn-unrelated.lkjir" 43
 passes_scalar recursive "$fixtures/recursive_payload.lkj" 41
 sed -e 's/value: i64/value: Cell<i64>/' -e 's/value: 39i64/value: Cell::new(39i64)/' \
     -e 's/node.value +/node.value.get() +/' "$fixtures/recursive_payload.lkj" > "$work/recursive-cell.lkj"
-fails_at recursive-cell "$work/recursive-cell.lkj" '5:18: E_OBLIGATION must-consume payload cannot contain Cell or RefCell'
+fails_at recursive-cell "$work/recursive-cell.lkj" '4:25: E_OBLIGATION must-consume payload cannot contain Cell or RefCell'
 passes_scalar shared-views "$fixtures/payload_views.lkjir" 41
 for projection in slice range; do
     if [[ $projection == slice ]]; then row='@3 slice-borrow 4'; else row='@7 view-range 5'; fi
@@ -179,7 +177,7 @@ for projection in slice range; do
     passes_scalar "plain-$projection" "$work/plain-$projection.lkjir" 41
 done
 # An untrusted text producer must not bypass the flag by using ordinary drop.
-sed '/^#\[must_consume\]$/d' "$fixtures/missing_rollback.lkj" > "$work/unmarked.lkj"
+sed 's/^linear struct /struct /' "$fixtures/missing_rollback.lkj" > "$work/unmarked.lkj"
 accept unmarked-ir "$compiler" ir "$work/unmarked.lkj" --no-store -o "$work/unmarked.lkjir"
 sed 's/type "Pending" struct move/type "Pending" struct consume/' "$work/unmarked.lkjir" > "$work/forged-drop.lkjir"
 refuse raw-drop 'live must-consume obligation' "$compiler" check "$work/forged-drop.lkjir" --no-store
@@ -200,8 +198,7 @@ cmp "$work/trap-native.out" "$work/trap.expected"
 grep -Fq 'R0016 trap at cancellation cut' "$work/trap-native.err"
 cat "$work/trap-native.out" "$work/trap-native.err"
 cat > "$work/nested.lkj" <<'SOURCE'
-#[must_consume]
-struct Pending { request: Box<i64> }
+linear struct Pending { request: Box<i64> }
 fn main() {
     let pending = Pending { request: Box::new(41i64) };
     let nested = Box::new(pending);
@@ -210,8 +207,7 @@ fn main() {
 SOURCE
 refuse nested 'must-consume type cannot be nested or borrowed' "$compiler" check "$work/nested.lkj" --no-store
 cat > "$work/copy-payload.lkj" <<'SOURCE'
-#[must_consume]
-struct Pending { request: i64 }
+linear struct Pending { request: i64 }
 fn main() { let pending = Pending { request: 41i64 }; drop(pending); }
 SOURCE
 refuse scalar-drop 'live must-consume obligation' "$compiler" check "$work/copy-payload.lkj" --no-store
@@ -225,8 +221,7 @@ const DEPENDS: &[&str] = &["app=provider"];
 const ENTRY: &str = "app::main";
 SOURCE
 cat > "$unit_root/provider.lkj" <<'SOURCE'
-#[must_consume]
-pub struct Pending { request: Box<i64> }
+pub linear struct Pending { request: Box<i64> }
 pub fn issue(request: i64) -> Pending { Pending { request: Box::new(request) } }
 pub fn settle(pending: Pending) -> i64 { let request = pending.request; *request }
 SOURCE

@@ -58,7 +58,7 @@ const DEPENDS: &[&str] = &["facade=owner", "app=facade"];
 const ENTRY: &str = "app::main";
 LKJ
 cat > "$work/source/mapped/first.lkj" <<'LKJ'
-#[sealed] pub struct Word { value: i64 }
+pub sealed struct Word { value: i64 }
 pub fn selected<T>(_: T) -> &'static str { file!() }
 LKJ
 cp "$work/source/mapped/first.lkj" "$work/source/mapped/second.lkj"

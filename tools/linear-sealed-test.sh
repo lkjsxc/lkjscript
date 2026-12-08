@@ -30,6 +30,21 @@ both() {
 }
 printf '42\n' > "$work/42"
 
+cat > "$work/old-sealed.lkj" <<'LKJ'
+#[sealed]
+pub struct Owner { value: i64 }
+fn main() {}
+LKJ
+refuse old-sealed E_SEAL "use the sealed declaration modifier" \
+    "$compiler" check "$work/old-sealed.lkj" --no-store
+cat > "$work/old-must-consume.lkj" <<'LKJ'
+#[must_consume]
+struct Ticket { data: Box<i64> }
+fn main() {}
+LKJ
+refuse old-must-consume E_OBLIGATION "use the linear declaration modifier" \
+    "$compiler" check "$work/old-must-consume.lkj" --no-store
+
 both "$fixtures/vector_facts.lkj"
 delivery=tests/fixtures/cancel-delivery/runtime_delivery.lkj
 both "$delivery"

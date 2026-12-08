@@ -1,5 +1,4 @@
-#[must_consume]
-struct Pending { request: Box<i64> }
+linear struct Pending { request: Box<i64> }
 
 fn replace_request(slot: &mut Box<i64>) { *slot = Box::new(42i64); }
 fn main() -> i64 {

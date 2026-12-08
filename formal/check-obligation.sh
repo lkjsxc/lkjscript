@@ -33,7 +33,7 @@ done
 # invalid marked source. Keep the source locations by replacing one line.
 for pair in 'missing_rollback Missing' 'early_return Early'; do
     read -r src name <<<"$pair"
-    sed 's/^#\[must_consume\]$/\/\/ unmarked for raw producer/' "$fixtures/$src.lkj" > "$tmp/$src.lkj"
+    sed 's/^linear struct /struct /' "$fixtures/$src.lkj" > "$tmp/$src.lkj"
     "$compiler" ir "$tmp/$src.lkj" --no-store -o "$tmp/$name-unmarked.lkjir"
     sed 's/type "Pending" struct move/type "Pending" struct consume/' "$tmp/$name-unmarked.lkjir" > "$tmp/$name.lkjir"
 done
@@ -71,7 +71,7 @@ type "box t24" box 24' "$tmp/Good.lkjir" > "$tmp/Boxed.lkjir"
 
 # Lower a well-typed Box<Cell<i64>> delivery. Its marked twin differs only
 # in the owner flag. The cell is reachable beyond a heap indirection.
-sed -e 's/^#\[must_consume\]$/use std::cell::Cell;/' \
+sed -e 's/^linear struct \(.*\)/use std::cell::Cell;\nstruct \1/' \
     -e 's/struct Pending { request: Box<i64> }/struct Pending { request: Box<Cell<i64>> }/' \
     -e 's/Box::new(request)/Box::new(Cell::new(request))/' \
     -e 's/\*request/(*request).get()/g' "$fixtures/delivery.lkj" > "$tmp/cell-unmarked.lkj"
@@ -80,7 +80,7 @@ sed 's/type "Pending" struct move/type "Pending" struct consume/' "$tmp/cell-unm
 
 # The public slot of Store returns an i64; only its erased implementation
 # reveals the Cell that can be mutated through a shared receiver.
-sed -e 's/^#\[must_consume\]$/use std::cell::Cell;/' \
+sed -e 's/^linear struct \(.*\)/use std::cell::Cell;\nstruct \1/' \
     -e 's/struct Pending { request: Box<i64> }/struct Pending { request: Box<dyn Store> }/' \
     -e 's/Box::new(request)/erase(request)/' \
     -e 's/let request = pending.request;/let saved = pending.request.read(); let request = pending.request; assert_eq!(request.read(), 0i64);/' \

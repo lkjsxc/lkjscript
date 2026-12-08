@@ -1,5 +1,4 @@
-#[sealed]
-struct Even { half: i64 }
+sealed struct Even { half: i64 }
 pub fn probe() -> i64 {
     let e = Even { half: 21 };
     e.half*2

@@ -109,7 +109,7 @@ refuse_pair() {
 }
 
 sed 's/i < bytes.len()/i <= bytes.len()/' "$offset" >"$provider"
-refuse_pair read-past-end 'reader replay in owner::fixed: unproved input byte index' 'owner\.lkj:30:19'
+refuse_pair read-past-end 'reader replay in owner::fixed: unproved input byte index' 'owner\.lkj:29:19'
 sed 's/else if exact { return None; }/else if exact { reader.cursor = len; return None; }/' "$offset" >"$provider"
 refuse_pair consume-on-failure 'reader cursor differs'
 sed '/let bytes = take(reader, 8, true)?;/,$d' "$offset" >"$provider"
@@ -151,7 +151,7 @@ cmp "$tmp/image" "$tmp/previous"
 "$compiler" run whole.lkj --source-dir "$tmp/src" --engine interpreter >"$tmp/actual"
 cmp "$tmp/expected" "$tmp/actual"
 sed -i 's/Some(bytes\[0\])/Some(42u8)/' "$provider"
-refuse_pair wrong-byte 'reader did not return the input octets' 'owner\.lkj:20:5'
+refuse_pair wrong-byte 'reader did not return the input octets' 'owner\.lkj:19:5'
 
 # Moving byte behind an authenticated adapter must preserve the obligation.
 cp "$tmp/src/units.lkj" "$tmp/original-units.lkj"
@@ -166,7 +166,7 @@ EOF
 sed -i 's/{byte, fixed, make};/{fixed, make};\nuse crate::adapter::byte;/' "$tmp/src/client.lkj"
 store="$tmp/adapter"
 mkdir "$store"
-refuse 'reader did not return the input octets' 'owner\.lkj:20:5'
+refuse 'reader did not return the input octets' 'owner\.lkj:19:5'
 sed -i 's/Some(42u8)/Some(bytes[0])/' "$provider"
 store="$tmp/adapter-pass"
 mkdir "$store"
@@ -182,7 +182,7 @@ mkdir "$store"
 sample bind-byte cold 'checked=2 reused=0 emitted=2' 2
 cp "$tmp/image" "$tmp/previous"
 sed 's/Some(bytes\[0\])/Some(42u8)/' "$fixtures/remaining.lkj" >"$provider"
-refuse_pair bind-wrong-byte 'reader did not return the input octets' 'owner\.lkj:20:5'
+refuse_pair bind-wrong-byte 'reader did not return the input octets' 'owner\.lkj:19:5'
 
 cp "$fixtures/client.lkj" "$tmp/src/client.lkj"
 cp "$fixtures/remaining.lkj" "$provider"

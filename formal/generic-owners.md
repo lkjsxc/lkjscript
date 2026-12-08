@@ -6,7 +6,7 @@ The bounded first-order candidates did not deliver the slice-4 acceptance
 combination on base `3fee333cf`. Under the assignment's stopping rule, **D1
 moves to a checked type-parameter/package rule in the one checker**. This
 change records the deciding programs and proves the existing bound-operation
-rule. It does not enable `#[sealed] Vault<T>`, mint privileged instance
+rule. It does not enable a sealed `Vault<T>`, mint privileged instance
 annotations, or implement the package proposal.
 
 This is an engineering decision over the candidates below, not a theorem
@@ -33,7 +33,7 @@ size and checking-time differences have not been measured.
 The owner writes:
 
 ```rust
-#[sealed] pub struct Vault<T> { value: T }
+pub sealed struct Vault<T> { value: T }
 pub fn make<T>(value: T) -> Vault<T> { Vault { value } }
 pub fn take<T>(value: Vault<T>) -> T { value.value }
 ```

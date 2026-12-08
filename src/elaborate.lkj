@@ -599,7 +599,7 @@ fn validate_seal(attrs: &[a::Attribute], generic: bool) -> Result<()> {
     for attr in attrs {
         if attr.name == "sealed" {
             if seen || !attr.args.is_empty() {
-                return Err(err(attr.span, "E_SEAL", "expected one #[sealed] without arguments"));
+                return Err(err(attr.span, "E_SEAL", "expected one sealed declaration modifier"));
             }
             seen = true;
         }

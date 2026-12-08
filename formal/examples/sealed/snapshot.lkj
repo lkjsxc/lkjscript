@@ -1,4 +1,4 @@
-#[sealed] pub struct Snapshot { word: i64 }
+pub sealed struct Snapshot { word: i64 }
 
 fn left(q: i64) -> i64 { q ^ 15i64 }
 fn right(q: i64) -> i64 { q ^ 15i64 }

@@ -1,5 +1,4 @@
-#[must_consume]
-struct Pending { request: Box<i64> }
+linear struct Pending { request: Box<i64> }
 
 fn complete(p: Pending) -> i64 { let request = p.request; *request }
 fn compensate(p: Pending) -> i64 { let request = p.request; -*request }

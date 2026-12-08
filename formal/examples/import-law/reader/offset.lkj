@@ -1,5 +1,4 @@
-#[sealed]
-pub struct Reader<'a> { data: &'a [u8], cursor: usize }
+pub sealed struct Reader<'a> { data: &'a [u8], cursor: usize }
 
 pub fn make<'a>(data: &'a [u8]) -> Reader<'a> {
     let len = data.len();

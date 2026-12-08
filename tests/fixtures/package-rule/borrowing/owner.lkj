@@ -1,5 +1,4 @@
-#[sealed]
-pub struct Reader<'a> {
+pub sealed struct Reader<'a> {
     data: &'a [u8],
     at: usize,
 }
@@ -27,8 +26,7 @@ impl<'a> Reader<'a> {
     }
 }
 
-#[sealed]
-pub struct Stack<T> { items: Vec<T> }
+pub sealed struct Stack<T> { items: Vec<T> }
 
 impl<T> Stack<T> {
     pub fn new(items: Vec<T>) -> Self { Self { items } }

@@ -1,5 +1,4 @@
-#[sealed]
-struct Vault<T> { value: T }
+sealed struct Vault<T> { value: T }
 impl<T> Vault<T> {
     fn make(value: T) -> Self { Vault { value } }
     fn take(self) -> T { self.value }

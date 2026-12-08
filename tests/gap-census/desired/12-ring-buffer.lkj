@@ -1,6 +1,5 @@
 use std::collections::VecDeque;
-#[sealed]
-struct Queue<T> { items: VecDeque<T>, limit: usize }
+sealed struct Queue<T> { items: VecDeque<T>, limit: usize }
 impl<T> Queue<T> {
     fn offer(&mut self, item: T) -> Result<(),T> {
         if self.items.len() == self.limit { return Err(item); }

@@ -1846,11 +1846,11 @@ impl Parser {
     fn admit_attribute(&self, input: &AttributeInput, crate_header: bool) -> Result<(), Diagnostic> {
         let name = input.attribute.name.as_str();
         let span = input.diagnostic;
-        if matches!(name, "sealed" | "must_consume") {
-            if input.input {
-                return Err(Diagnostic::new(span, seal_code(name), "expected a bare declaration attribute"));
-            }
-            return Ok(());
+        if name == "sealed" {
+            return Err(Diagnostic::new(span, "E_SEAL", "use the sealed declaration modifier"));
+        }
+        if name == "must_consume" {
+            return Err(Diagnostic::new(span, "E_OBLIGATION", "use the linear declaration modifier"));
         }
         if specification_attribute(name) {
             let Some((start, end)) = input.arguments.filter(|_| input.parentheses) else {

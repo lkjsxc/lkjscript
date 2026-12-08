@@ -16,7 +16,7 @@ const DEPENDS: &[&str] = &["app=state"];
 const ENTRY: &str = "app::main";
 LKJ
 cat > "$work/src/state.lkj" <<'LKJ'
-#[sealed] pub struct Count { value: i64 }
+pub sealed struct Count { value: i64 }
 #[authority()] fn private_factory(x: i64) -> Count { Count { value: x } }
 impl Count {
     #[authority()] fn private_read(&self) -> i64 { self.value }

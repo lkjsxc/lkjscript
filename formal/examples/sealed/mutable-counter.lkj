@@ -1,4 +1,4 @@
-#[sealed] pub struct Counter { low: u8, carry: bool, cache: i64 }
+pub sealed struct Counter { low: u8, carry: bool, cache: i64 }
 
 pub fn make(count: i64) -> Counter {
     if count < 0i64 || count > 256i64 { panic!("counter input out of range"); }

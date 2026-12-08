@@ -2,8 +2,7 @@
 // run: --grant out
 // rust: accept (Rust privacy is per module: any function in mod gauge may build Percent { value: 250 })
 mod gauge {
-    #[sealed]
-    pub struct Percent { value: u8 }
+    pub sealed struct Percent { value: u8 }
     impl Percent {
         pub fn new(value: u8) -> Percent { if value > 100u8 { Percent { value: 100u8 } } else { Percent { value } } }
         pub fn get(&self) -> u8 { self.value }
