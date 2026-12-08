@@ -319,7 +319,7 @@ complete canonical encoding. Each bounded row must advertise exactly its declare
 host ceiling. Restoration derives the linkage identity from the canonical public header.
 Interface version 4 retains the separate admission/native digests introduced
 in version 3 and adds authenticated package templates and application seals.
-Its framing is `LKJUNIT4` and namespace `lkjscript-unit-interface-4`. Native
+Its framing is `LKJUNIT5` and namespace `lkjscript-unit-interface-5`. Native
 objects retain `LKJUNITOBJECT3` and `unit-native-3`; their keys still bind the
 current compiler, concrete bodies, layouts and linkage. Old interface records
 require fresh admission.

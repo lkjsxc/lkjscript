@@ -305,7 +305,7 @@ impl Compiler<'_> {
             _ => {
                 let ty = self.types.len();
                 let name = self.closure_site_name(source_function, expression, ty);
-                self.types.push(ir::Type { name, kind: layout });
+                self.types.push(ir::Type { seal_members: None, name, kind: layout });
                 self.closures.keys.insert(key, ty);
                 ty
             }
@@ -407,7 +407,7 @@ impl Compiler<'_> {
         let name = function_item_name(source, application);
         let ty = self.types.len();
         let layout = ir::TypeKind::Struct { sealed: false, must_consume: false, fields: Vec::new(), copy: true };
-        self.types.push(ir::Type { name: name.clone(), kind: layout });
+        self.types.push(ir::Type { seal_members: None, name: name.clone(), kind: layout });
         let receiver = self.reference(ty, false);
         let mut locals = vec![ir::Local { name: "$self".to_string(), ty: receiver, mutable: false }];
         locals.extend_from_slice(&contract.locals[..contract.params]);

@@ -105,7 +105,7 @@ fn recursive_bodies_and_blocked_wrappers_never_become_eligible(world: &mut World
 fn retained_large_calls_keep_observable_effects(world: &mut World, runtime: &runtime::Runtime) {
     let mut types = ir::primitives();
     let reference = types.len();
-    types.push(ir::Type {
+    types.push(ir::Type { seal_members: None,
         name: "Counter".to_string(), kind: ir::TypeKind::Ref { inner: ir::I64, mutable: true },
     });
     let counter = ir::Place { local: 0, projections: vec![ir::Projection::Deref] };

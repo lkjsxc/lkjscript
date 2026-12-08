@@ -579,7 +579,7 @@ impl Compiler<'_> {
 
     pub(super) fn rigid_type(&mut self, name: &str) -> usize {
         let id = self.types.len();
-        self.types.push(ir::Type {
+        self.types.push(ir::Type { seal_members: None,
             name: format!("$rigid:{name}:{id}"),
             kind: ir::TypeKind::Struct {
                 sealed: false, must_consume: false,

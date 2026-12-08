@@ -17,7 +17,11 @@ fn make(types: Vec<Type>, locals: Vec<Local>, params: usize, result: usize, oper
     for op in operations { body.push(Instruction{file:None,line:1usize,column:1usize,op}); }
     Program { sources:Vec::new(),dyn_witnesses: Vec::new(), destructors: Vec::new(),types,functions:vec![Function{ requires: Vec::new(), ensures: Vec::new(), authority: None,file:0usize,name:"probe".to_string(),params,result,return_source:None,locals,body,test:false}] }
 }
-fn add(types: &mut Vec<Type>, kind: TypeKind) -> usize { let index=types.len(); types.push(Type{name:String::new(),kind}); index }
+fn add(types: &mut Vec<Type>, kind: TypeKind) -> usize {
+    let index = types.len();
+    types.push(Type { seal_members: None, name: String::new(), kind });
+    index
+}
 fn start() -> Program {
     let mut types=primitives();
     let command=add(&mut types,TypeKind::ForeignCommand);

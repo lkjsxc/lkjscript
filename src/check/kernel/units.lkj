@@ -11,7 +11,7 @@ use std::collections::{BTreeMap, BTreeSet};
 pub use layout::Layout;
 
 pub const TARGET_ABI: &str = "linux-x86_64-lkjscript-layout-1";
-pub const STORE_NAMESPACE: &str = "lkjscript-unit-interface-4";
+pub const STORE_NAMESPACE: &str = "lkjscript-unit-interface-5";
 
 #[derive(Clone, PartialEq, Eq)]
 pub struct Dependency {
@@ -26,6 +26,8 @@ pub struct Seal {
     pub slot: usize,
     pub family: String,
     pub argument: Option<usize>,
+    // Sorted defining function identities, including private definitions.
+    pub members: Option<Vec<String>>,
 }
 #[derive(Clone, PartialEq)]
 pub struct Package {
@@ -548,6 +550,9 @@ pub fn unit_bindings(name: &str, program: &ir::Program, imports: &[Import]) -> R
         let types = mapping(&import.types, interface.program.types.len(), program.types.len())?;
         let functions = mapping(&import.functions, interface.program.functions.len(), program.functions.len())?;
         for (source, target) in &import.types {
+            if program.types[*target].seal_members.is_some() {
+                return Err(problem("an imported declaration cannot declare seal members"));
+            }
             if mapped_type(&interface.program.types[*source], &types)? != program.types[*target] {
                 return Err(problem("imported type differs from its authenticated definition"));
             }
@@ -600,7 +605,20 @@ pub fn unit_bindings(name: &str, program: &ir::Program, imports: &[Import]) -> R
     let mut identities: BTreeSet<(String, usize, String, Option<usize>)> = BTreeSet::new();
     for index in 0usize..program.types.len() {
         if !program.types[index].sealed() { continue; }
-        if seals[index].is_none() { seals[index] = Some(Seal { unit: name.to_string(), slot: index, family: String::new(), argument: None }); }
+        if seals[index].is_none() {
+            let mut members = None;
+            if let Some(slots) = &program.types[index].seal_members {
+                let mut identities = BTreeSet::new();
+                for slot in slots {
+                    if imported[*slot] { return Err(problem("a seal member must be a local definition")); }
+                    identities.insert(program.functions[*slot].name.clone());
+                }
+                let mut names = Vec::new();
+                for identity in identities { names.push(identity); }
+                members = Some(names);
+            }
+            seals[index] = Some(Seal { unit: name.to_string(), slot: index, family: String::new(), argument: None, members });
+        }
         let seal = seals[index].as_ref().unwrap();
         if !identities.insert((seal.unit.clone(), seal.slot, seal.family.clone(), seal.argument)) {
             return Err(problem("one sealed declaration maps to two local type slots"));

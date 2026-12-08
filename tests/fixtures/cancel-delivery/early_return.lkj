@@ -21,25 +21,28 @@ impl Recipient {
 // An obligation: ordinary destruction is not protocol rollback.
 linear struct Pending { request: Box<i64> }
 
-fn complete(pending: Pending, r2: &mut Recipient, parcel: Parcel) {
-    let request = pending.request;
-    r2.receive(parcel, *request, b'B');
-}
-fn compensate(pending: Pending, r1: &mut Recipient) {
-    let request = pending.request;
-    r1.rollback(*request);
+impl Pending {
+    fn new(request: i64) -> Self { Self { request: Box::new(request) } }
+    fn complete(pending: Pending, r2: &mut Recipient, parcel: Parcel) {
+        let request = pending.request;
+        r2.receive(parcel, *request, b'B');
+    }
+    fn compensate(pending: Pending, r1: &mut Recipient) {
+        let request = pending.request;
+        r1.rollback(*request);
+    }
 }
 
 fn deliver(cancel: bool, request: i64, first: Parcel, second: Parcel,
            r1: &mut Recipient, r2: &mut Recipient) -> bool {
     r1.receive(first, request, b'A');
-    let pending = Pending { request: Box::new(request) };
+    let pending = Pending::new(request);
     if cancel {
         // Fault: return with the live token.
         drop(second);
         return false;
     }
-    complete(pending, r2, second);
+    Pending::complete(pending, r2, second);
     true
 }
 

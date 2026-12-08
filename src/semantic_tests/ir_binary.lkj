@@ -41,9 +41,14 @@ fn rich() -> ir::Program {
     let interface = kinds.len() - 1;
     let mut types = Vec::new();
     for (index, kind) in kinds.into_iter().enumerate() {
-        types.push(ir::Type { name: format!("t{index}"), kind });
+        let seal_members = match &kind {
+            ir::TypeKind::Struct { sealed: true, .. } => Some(vec![0usize, 2usize]),
+            ir::TypeKind::Enum { sealed: true, .. } => Some(Vec::new()),
+            _ => None,
+        };
+        types.push(ir::Type { seal_members, name: format!("t{index}"), kind });
     }
-    types.push(ir::Type { name: "owned interface".to_string(), kind: ir::TypeKind::Box { inner: interface } });
+    types.push(ir::Type { seal_members: None, name: "owned interface".to_string(), kind: ir::TypeKind::Box { inner: interface } });
     let path = ir::Place { local: 300, projections: vec![
         ir::Projection::Deref, ir::Projection::Field(127),
         ir::Projection::VariantField(128, 16384), ir::Projection::Index(18446744073709551615usize),

@@ -357,7 +357,7 @@ pub(super) fn bind(name: &str, p: &ir::Program, imports: &[Import], local: &[Pac
             return Err(problem("package operation must select one unique local body"));
         }
         let seal = Seal { unit: package.owner.clone(), slot: 0usize,
-            family: r.family.clone(), argument: Some(r.argument) };
+            family: r.family.clone(), argument: Some(r.argument), members: None };
         if let Some(previous) = &bindings.seals[r.representation] {
             if (!previous.family.is_empty() || previous.unit.as_str() != name) && previous != &seal {
                 return Err(problem("application conflicts with authenticated family brand"));

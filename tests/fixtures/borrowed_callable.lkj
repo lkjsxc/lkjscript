@@ -101,7 +101,7 @@ fn malformed(out: &mut Stdout) -> usize {
     changed.functions[1].locals.push(local("owned_callable", 10));
     count += refused(changed, "E_UNSUPPORTED", false, out);
     let mut changed = input();
-    changed.types.push(ir::Type { name: "heap_callable".to_string(), kind: TypeKind::Box { inner: 10 } });
+    changed.types.push(ir::Type { seal_members: None, name: "heap_callable".to_string(), kind: TypeKind::Box { inner: 10 } });
     count += refused(changed, "E_TYPE", false, out);
     let mut changed = input();
     let index = at_invoke(&changed);
@@ -113,9 +113,9 @@ fn malformed(out: &mut Stdout) -> usize {
     count += refused(changed, "E_TYPE", true, out);
     let mut changed = input();
     let text = changed.types.len();
-    changed.types.push(ir::Type { name: "str".to_string(), kind: TypeKind::Str });
+    changed.types.push(ir::Type { seal_members: None, name: "str".to_string(), kind: TypeKind::Str });
     let reference = changed.types.len();
-    changed.types.push(ir::Type { name: "strref".to_string(), kind: TypeKind::Ref { inner: text, mutable: false } });
+    changed.types.push(ir::Type { seal_members: None, name: "strref".to_string(), kind: TypeKind::Ref { inner: text, mutable: false } });
     changed.functions[1] = function("probe", 0, ir::UNIT,
         vec![local("text", reference), local("callback", 11), local("unit", ir::UNIT)], vec![
             Op::Text { dst: 0, bytes: b"environment"[..].to_vec() },
@@ -165,7 +165,7 @@ fn lifetimes(out: &mut Stdout) -> usize {
 fn effect_program(transitive: bool) -> ir::Program {
     let mut program = input();
     let file = program.types.len();
-    program.types.push(ir::Type { name: "File".to_string(), kind: TypeKind::File });
+    program.types.push(ir::Type { seal_members: None, name: "File".to_string(), kind: TypeKind::File });
     program.types[10].kind = TypeKind::Function { authority: Vec::new(), params: vec![file], result: ir::UNIT };
     let operations = if transitive {
         vec![Op::Drop { place: Place::local(0) }, Op::Call { dst: 2, function: 2, args: vec![1usize] }, Op::Return { src: 2 }]
@@ -197,17 +197,17 @@ fn effect_program(transitive: bool) -> ir::Program {
 fn custom_destructor_effect(transitive: bool, out: &mut Stdout) -> usize {
     let mut program = effect_program(false);
     let clock = program.types.len() - 1usize;
-    program.types[clock] = ir::Type { name: "Clock".to_string(), kind: TypeKind::Clock };
+    program.types[clock] = ir::Type { seal_members: None, name: "Clock".to_string(), kind: TypeKind::Clock };
     let owner = program.types.len();
-    program.types.push(ir::Type { name: "DropClock".to_string(), kind: TypeKind::Struct { sealed: false, must_consume: false,
+    program.types.push(ir::Type { seal_members: None, name: "DropClock".to_string(), kind: TypeKind::Struct { sealed: false, must_consume: false,
         fields: vec![ir::Field { name: "clock".to_string(), ty: clock }], copy: false,
     } });
     let owner_ref = program.types.len();
-    program.types.push(ir::Type { name: "DropClockMut".to_string(), kind: TypeKind::Ref { inner: owner, mutable: true } });
+    program.types.push(ir::Type { seal_members: None, name: "DropClockMut".to_string(), kind: TypeKind::Ref { inner: owner, mutable: true } });
     let clock_ref = program.types.len();
-    program.types.push(ir::Type { name: "ClockMut".to_string(), kind: TypeKind::Ref { inner: clock, mutable: true } });
+    program.types.push(ir::Type { seal_members: None, name: "ClockMut".to_string(), kind: TypeKind::Ref { inner: clock, mutable: true } });
     let clock_result = program.types.len();
-    program.types.push(ir::Type { name: "ClockResult".to_string(), kind: TypeKind::Enum {
+    program.types.push(ir::Type { seal_members: None, name: "ClockResult".to_string(), kind: TypeKind::Enum {
         sealed: false, variants: vec![
             ir::Variant { name: "Ok".to_string(), fields: vec![ir::Field { name: "value".to_string(), ty: ir::U64 }] },
             ir::Variant { name: "Err".to_string(), fields: vec![ir::Field { name: "error".to_string(), ty: ir::I64 }] },

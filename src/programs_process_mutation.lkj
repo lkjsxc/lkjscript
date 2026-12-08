@@ -21,7 +21,11 @@ fn program(types:Vec<Type>,locals:Vec<Local>,params:usize,result:usize,source:Op
     let mut body=Vec::new();for op in ops {body.push(instruction(op));}
     Program{sources:Vec::new(),dyn_witnesses: Vec::new(), destructors: Vec::new(),types,functions:vec![Function{ requires: Vec::new(), ensures: Vec::new(), authority: None,file:0usize,name:"probe".to_string(),params,result,return_source:source,locals,body,test:false}]}
 }
-fn add(types:&mut Vec<Type>,kind:TypeKind)->usize {let index=types.len();types.push(Type{name:String::new(),kind});index}
+fn add(types: &mut Vec<Type>, kind: TypeKind) -> usize {
+    let index = types.len();
+    types.push(Type { seal_members: None, name: String::new(), kind });
+    index
+}
 fn result(types:&mut Vec<Type>,success:usize)->usize {
     add(types,TypeKind::Enum{sealed:false,copy:false,variants:vec![Variant{name:"Ok".to_string(),fields:vec![Field{name:"0".to_string(),ty:success}]},Variant{name:"Err".to_string(),fields:vec![Field{name:"0".to_string(),ty:I64}]}]})
 }

@@ -4,7 +4,7 @@ fn cyclic_reference_program(depth: usize) -> crate::ir::Program {
     use crate::ir;
     let mut types = ir::primitives();
     let reference = types.len();
-    types.push(ir::Type {
+    types.push(ir::Type { seal_members: None,
         name: "CyclicReference".to_string(),
         kind: ir::TypeKind::Ref {
             inner: reference,

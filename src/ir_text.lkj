@@ -892,10 +892,16 @@ pub fn read(text: &str) -> Result<Program> {
                     _ => return Err(error(line, "unknown type shape")),
                 };
                 if matches!(kind, TypeKind::Enum { .. } | TypeKind::Dyn { .. }) {
-                    enumeration = Some(Type { name, kind });
+                    enumeration = Some(Type { seal_members: None, name, kind });
                 } else {
-                    program.types.push(Type { name, kind });
+                    program.types.push(Type { seal_members: None, name, kind });
                 }
+            }
+            "seal-members" => {
+                let index = number(&words, 1, line)?;
+                let ty = program.types.get_mut(index).ok_or_else(|| error(line, "seal-members needs a preceding type declaration"))?;
+                if ty.seal_members.is_some() { return Err(error(line, "repeated seal-members declaration")); }
+                ty.seal_members = Some(indices(&words, 2, line)?);
             }
             "witness" => {
                 let owned = flag(&words, 1, "owned", "borrowed", line)?;
@@ -1218,7 +1224,7 @@ pub fn read_located(text: &str, path: &str) -> Result<Program> {
 pub fn write(program: &Program) -> String {
     let mut text = "lkjscript-ir 1\n".to_string();
     for source in &program.sources { text.push_str(&format!("source {}\n", quoted(source))); }
-    for ty in &program.types {
+    for (index, ty) in program.types.iter().enumerate() {
         text.push_str(&format!("type {} ", quoted(&ty.name)));
         match &ty.kind {
             TypeKind::Unit => text.push_str("unit"),
@@ -1334,6 +1340,11 @@ pub fn write(program: &Program) -> String {
             }
         }
         text.push('\n');
+        if let Some(members) = &ty.seal_members {
+            text.push_str(&format!("seal-members {index}"));
+            for member in members { text.push_str(&format!(" {member}")); }
+            text.push('\n');
+        }
     }
     for (ty, function) in &program.destructors {
         text.push_str(&format!("destructor {ty} {function}\n"));

@@ -289,7 +289,7 @@ fn raw_ir_detects_moves_double_drop_and_conflicting_access_without_checker() {
         ),
         InterpreterError::UseAfterMove,
     );
-    let reference = ir::Type {
+    let reference = ir::Type { seal_members: None,
         name: "&mut i64".to_string(),
         kind: ir::TypeKind::Ref {
             inner: ir::I64,
@@ -315,7 +315,7 @@ fn raw_ir_detects_moves_double_drop_and_conflicting_access_without_checker() {
     );
 }
 fn raw_ir_detects_frame_escape_and_inactive_variant_without_checker() {
-    let reference = ir::Type {
+    let reference = ir::Type { seal_members: None,
         name: "&i64".to_string(),
         kind: ir::TypeKind::Ref {
             inner: ir::I64,
@@ -339,7 +339,7 @@ fn raw_ir_detects_frame_escape_and_inactive_variant_without_checker() {
         ),
         InterpreterError::DanglingReference,
     );
-    let enumeration = ir::Type {
+    let enumeration = ir::Type { seal_members: None,
         name: "E".to_string(),
         kind: ir::TypeKind::Enum {
             sealed: false, copy: false,
@@ -404,7 +404,7 @@ fn raw_ir_cannot_fabricate_host_authority_or_supply_it_as_integer_argument() {
         ir::TypeKind::Stop,
     ] {
         let program = raw(
-            vec![ir::Type {
+            vec![ir::Type { seal_members: None,
                 name: "authority".to_string(),
                 kind,
             }],
@@ -665,11 +665,11 @@ fn model_host_failure_keeps_previous_output_and_has_its_own_trap_kind() {
 
 fn conditional_projected_drop_clears_moves_while_strict_drop_rejects_repeated_destruction() {
     let types = vec![
-        ir::Type {
+        ir::Type { seal_members: None,
             name: "Box".to_string(),
             kind: ir::TypeKind::Box { inner: ir::I64 },
         },
-        ir::Type {
+        ir::Type { seal_members: None,
             name: "Pair".to_string(),
             kind: ir::TypeKind::Struct {
                 sealed: false, must_consume: false,
@@ -782,7 +782,7 @@ fn model_checks_signed_minimum_overflow_and_invalid_raw_integer_widths() {
     }
     fails(
         raw(
-            vec![ir::Type {
+            vec![ir::Type { seal_members: None,
                 name: "invalid".to_string(),
                 kind: ir::TypeKind::Int {
                     bits: 0,

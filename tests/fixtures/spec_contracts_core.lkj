@@ -211,11 +211,11 @@ fn unit_controls() {
 
 fn length_original() -> ir::Program {
     let mut types = ir::primitives();
-    types.push(ir::Type { name: "[u8]".to_string(),
+    types.push(ir::Type { seal_members: None, name: "[u8]".to_string(),
         kind: ir::TypeKind::Slice { inner: ir::U8, mutable: false } });
-    types.push(ir::Type { name: "&[u8]".to_string(),
+    types.push(ir::Type { seal_members: None, name: "&[u8]".to_string(),
         kind: ir::TypeKind::Ref { inner: 7, mutable: false } });
-    types.push(ir::Type { name: "[u8; 3]".to_string(),
+    types.push(ir::Type { seal_members: None, name: "[u8; 3]".to_string(),
         kind: ir::TypeKind::Array { inner: ir::U8, len: 3 } });
     let mut provider = function("provider::length", 1,
         vec![local("input", 8), local("answer", ir::U64)],
@@ -266,43 +266,43 @@ fn length_malformed_controls() {
             0 => program.functions[0].locals[0].ty = ir::U64,
             1 => program.functions[0].locals[0].ty = 9,
             2 => {
-                program.types.push(ir::Type { name: "Vec<u8>".to_string(),
+                program.types.push(ir::Type { seal_members: None, name: "Vec<u8>".to_string(),
                     kind: ir::TypeKind::Vec { inner: ir::U8 } });
                 program.functions[0].locals[0].ty = 10;
             }
             3 => {
-                program.types.push(ir::Type { name: "[mut u8]".to_string(),
+                program.types.push(ir::Type { seal_members: None, name: "[mut u8]".to_string(),
                     kind: ir::TypeKind::Slice { inner: ir::U8, mutable: true } });
-                program.types.push(ir::Type { name: "&mut [u8]".to_string(),
+                program.types.push(ir::Type { seal_members: None, name: "&mut [u8]".to_string(),
                     kind: ir::TypeKind::Ref { inner: 10, mutable: true } });
                 program.functions[0].locals[0].ty = 11;
             }
             4 => {
-                program.types.push(ir::Type { name: "&&[u8]".to_string(),
+                program.types.push(ir::Type { seal_members: None, name: "&&[u8]".to_string(),
                     kind: ir::TypeKind::Ref { inner: 8, mutable: false } });
                 program.functions[0].locals[0].ty = 10;
             }
             5 => {
-                program.types.push(ir::Type { name: "Pair".to_string(),
+                program.types.push(ir::Type { seal_members: None, name: "Pair".to_string(),
                     kind: ir::TypeKind::Struct { sealed: false, must_consume: false, fields: vec![
                         ir::Field { name: "a".to_string(), ty: ir::U64 },
                         ir::Field { name: "b".to_string(), ty: ir::U64 }], copy: true } });
                 program.functions[0].locals[0].ty = 10;
             }
             6 => {
-                program.types.push(ir::Type { name: "fn()".to_string(),
+                program.types.push(ir::Type { seal_members: None, name: "fn()".to_string(),
                     kind: ir::TypeKind::Function { params: Vec::new(), result: ir::U64, authority: Vec::new() } });
-                program.types.push(ir::Type { name: "&fn()".to_string(),
+                program.types.push(ir::Type { seal_members: None, name: "&fn()".to_string(),
                     kind: ir::TypeKind::Ref { inner: 10, mutable: false } });
                 program.functions[0].locals[0].ty = 11;
             }
             7 => {
-                program.types.push(ir::Type { name: "&[u8; 3]".to_string(),
+                program.types.push(ir::Type { seal_members: None, name: "&[u8; 3]".to_string(),
                     kind: ir::TypeKind::Ref { inner: 9, mutable: false } });
                 program.functions[0].locals[0].ty = 10;
             }
             8 => {
-                program.types.push(ir::Type { name: "&usize".to_string(),
+                program.types.push(ir::Type { seal_members: None, name: "&usize".to_string(),
                     kind: ir::TypeKind::Ref { inner: ir::U64, mutable: false } });
                 program.functions[0].locals[0].ty = 10;
             }
@@ -395,11 +395,11 @@ fn length_truthful_controls() {
 fn owned_length_original(text: bool) -> ir::Program {
     let mut types = ir::primitives();
     let vector = types.len();
-    types.push(ir::Type { name: "Vec<u8>".to_string(),
+    types.push(ir::Type { seal_members: None, name: "Vec<u8>".to_string(),
         kind: ir::TypeKind::Vec { inner: ir::U8 } });
     let owned = if text {
         let name = types.len();
-        types.push(ir::Type { name: "$std::string::String".to_string(),
+        types.push(ir::Type { seal_members: None, name: "$std::string::String".to_string(),
             kind: ir::TypeKind::Struct { sealed: false, must_consume: false, copy: false,
                 fields: vec![ir::Field { name: "bytes".to_string(), ty: vector }] } });
         name
@@ -454,13 +454,13 @@ fn owned_length_controls() {
                 4 => bad.functions[0].requires[0].nodes[0] = SpecOp::ResultOwnedLen,
                 5 => {
                     let owned = bad.functions[0].locals[0].ty;
-                    bad.types.push(ir::Type { name: "&Vec".to_string(),
+                    bad.types.push(ir::Type { seal_members: None, name: "&Vec".to_string(),
                         kind: ir::TypeKind::Ref { inner: owned, mutable: false } });
                     bad.functions[0].locals[0].ty = bad.types.len() - 1usize;
                 }
                 6 => {
                     let owned = bad.functions[0].result;
-                    bad.types.push(ir::Type { name: "&mut owner".to_string(),
+                    bad.types.push(ir::Type { seal_members: None, name: "&mut owner".to_string(),
                         kind: ir::TypeKind::Ref { inner: owned, mutable: true } });
                     bad.functions[0].result = bad.types.len() - 1usize;
                 }
@@ -547,17 +547,17 @@ fn length_unit_controls() {
 fn dyn_control() -> ir::Program {
     let mut program = original();
     let payload = program.types.len();
-    program.types.push(ir::Type { name: "Payload".to_string(),
+    program.types.push(ir::Type { seal_members: None, name: "Payload".to_string(),
         kind: ir::TypeKind::Struct { sealed: false, must_consume: false, fields: Vec::new(), copy: true } });
     let receiver = program.types.len();
-    program.types.push(ir::Type { name: "PayloadRef".to_string(),
+    program.types.push(ir::Type { seal_members: None, name: "PayloadRef".to_string(),
         kind: ir::TypeKind::Ref { inner: payload, mutable: false } });
     let pre = vec![SpecOp::Param(1), SpecOp::Int(0),
         SpecOp::Binary { op: BinaryOp::Ge, left: 0, right: 1 }];
     let post = vec![SpecOp::Result, SpecOp::Param(1),
         SpecOp::Binary { op: BinaryOp::Eq, left: 0, right: 1 }];
     let interface = program.types.len();
-    program.types.push(ir::Type { name: "Gate".to_string(), kind: ir::TypeKind::Dyn {
+    program.types.push(ir::Type { seal_members: None, name: "Gate".to_string(), kind: ir::TypeKind::Dyn {
         slots: vec![ir::DynSlot { name: "advance".to_string(), mutable: false,
             params: vec![ir::I64], result: ir::I64, authority: Vec::new(), return_source: None,
             requires: vec![SpecClause { nodes: pre.clone(), file: 0, line: 1, column: 1 }],

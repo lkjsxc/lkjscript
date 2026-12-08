@@ -203,7 +203,7 @@ fn callee_signatures_and_numeric_identity_invalidate_callers() {
 fn shared_types_destructors_and_return_contracts_invalidate_bodies() {
     let mut copying = ir::Program { sources: Vec::new(), types: ir::primitives(), functions: Vec::new(), dyn_witnesses: Vec::new(), destructors: Vec::new() };
     let owner = copying.types.len();
-    copying.types.push(ir::Type {
+    copying.types.push(ir::Type { seal_members: None,
         name: "CopyOwner".to_string(), kind: ir::TypeKind::Struct {
             sealed: false, must_consume: false,
             fields: vec![ir::Field { name: "value".to_string(), ty: ir::I64 }], copy: true,
@@ -220,11 +220,11 @@ fn shared_types_destructors_and_return_contracts_invalidate_bodies() {
 
     let mut dropping = ir::Program { sources: Vec::new(), types: ir::primitives(), functions: Vec::new(), dyn_witnesses: Vec::new(), destructors: Vec::new() };
     let owner = dropping.types.len();
-    dropping.types.push(ir::Type {
+    dropping.types.push(ir::Type { seal_members: None,
         name: "Owner".to_string(), kind: ir::TypeKind::Struct { sealed: false, must_consume: false, fields: Vec::new(), copy: false },
     });
     let reference = dropping.types.len();
-    dropping.types.push(ir::Type {
+    dropping.types.push(ir::Type { seal_members: None,
         name: "OwnerRef".to_string(), kind: ir::TypeKind::Ref { inner: owner, mutable: true },
     });
     dropping.functions.push(function("destroy", 1, ir::UNIT, vec![local("owner", reference), local("unit", ir::UNIT)], vec![
@@ -247,7 +247,7 @@ fn shared_types_destructors_and_return_contracts_invalidate_bodies() {
 
     let mut returning = ir::Program { sources: Vec::new(), types: ir::primitives(), functions: Vec::new(), dyn_witnesses: Vec::new(), destructors: Vec::new() };
     let reference = returning.types.len();
-    returning.types.push(ir::Type {
+    returning.types.push(ir::Type { seal_members: None,
         name: "View".to_string(), kind: ir::TypeKind::Ref { inner: ir::I64, mutable: false },
     });
     let mut choose = function("choose", 2, reference, vec![local("first", reference), local("second", reference)], vec![

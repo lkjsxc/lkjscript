@@ -26,7 +26,7 @@ fn record_program() -> ir::Program {
     for index in 0usize..8usize {
         fields.push(ir::Field { name: format!("field{index}"), ty: ir::I64 });
     }
-    types.push(ir::Type {
+    types.push(ir::Type { seal_members: None,
         name: "Record".to_string(), kind: ir::TypeKind::Struct { sealed: false, must_consume: false, fields, copy: false },
     });
     let callee = ir::Function { requires: Vec::new(), ensures: Vec::new(), authority: None,
@@ -136,7 +136,7 @@ fn caller_and_callee_address_roots_keep_distinct_storage(world: &mut World, runt
     for variant in 0usize..4usize {
         let mut program = record_program();
         let reference = program.types.len();
-        program.types.push(ir::Type {
+        program.types.push(ir::Type { seal_members: None,
             name: "RecordView".to_string(), kind: ir::TypeKind::Ref { inner: 7usize, mutable: false },
         });
         if variant < 2 {
@@ -232,9 +232,9 @@ fn fresh_definitions_do_not_cross_control_or_intervening_writes(world: &mut Worl
 fn projection_indices_follow_the_explicit_map(world: &mut World, runtime: &runtime::Runtime) {
     let mut types = ir::primitives();
     let array = types.len();
-    types.push(ir::Type { name: "Array".to_string(), kind: ir::TypeKind::Array { inner: ir::I64, len: 2 } });
+    types.push(ir::Type { seal_members: None, name: "Array".to_string(), kind: ir::TypeKind::Array { inner: ir::I64, len: 2 } });
     let reference = types.len();
-    types.push(ir::Type { name: "View".to_string(), kind: ir::TypeKind::Ref { inner: array, mutable: false } });
+    types.push(ir::Type { seal_members: None, name: "View".to_string(), kind: ir::TypeKind::Ref { inner: array, mutable: false } });
     let original = ir::Program {
         sources: Vec::new(), types, dyn_witnesses: Vec::new(), destructors: Vec::new(), functions: vec![
             ir::Function { requires: Vec::new(), ensures: Vec::new(), authority: None,
