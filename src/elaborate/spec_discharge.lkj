@@ -4,7 +4,7 @@ use super::{a, err, ir, Compiler, Result};
 use super::static_range::location;
 use crate::interpreter::{const_scalar_binary, const_scalar_cast};
 use ir::{BinaryOp, Op, SpecOp, TypeKind};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 pub(super) fn inherited_returns(c: &Compiler<'_>) -> BTreeSet<usize> {
     let mut inherited = BTreeSet::new();
@@ -175,6 +175,42 @@ fn operand_name(node: &SpecOp) -> String {
     }
 }
 
+// Field values of locals, keyed by a path of field indices. A path describes a
+// value stored by `Struct` or a field assignment until the local is written,
+// mutably borrowed or dropped.
+struct Fields {
+    facts: BTreeMap<(usize, Vec<usize>), Value>,
+}
+
+impl Fields {
+    fn path(place: &ir::Place) -> Option<Vec<usize>> {
+        let mut path = Vec::new();
+        for projection in &place.projections {
+            let ir::Projection::Field(i) = projection else { return None; };
+            path.push(*i);
+        }
+        Some(path)
+    }
+
+    fn forget(&mut self, local: usize, prefix: &[usize]) {
+        self.facts.retain(|(owner, path), _| *owner != local || !path.starts_with(prefix));
+    }
+
+    // Copy the facts under `from`.`prefix` to `to`.`at`, replacing what `to`.`at` held.
+    fn copy(&mut self, from: usize, prefix: &[usize], to: usize, at: &[usize]) {
+        let mut moved = Vec::new();
+        for ((owner, path), value) in &self.facts {
+            if *owner == from && path.starts_with(prefix) {
+                let mut target = at.to_vec();
+                target.extend_from_slice(&path[prefix.len()..]);
+                moved.push((target, *value));
+            }
+        }
+        self.forget(to, at);
+        for (path, value) in moved { self.facts.insert((to, path), value); }
+    }
+}
+
 fn entry_end(op: &Op) -> bool {
     matches!(op, Op::If { .. } | Op::Loop | Op::Trap { .. } | Op::Return { .. })
 }
@@ -184,6 +220,7 @@ fn check_body(program: &ir::Program, caller: &ir::Function, inherited: bool, pat
     let mut order = Order { next: 0, edges: Vec::new() };
     let mut slots: Vec<Value> = caller.locals.iter().map(|local| order.fresh(types, local.ty)).collect();
     let entry = slots[..caller.params].to_vec();
+    let mut fields = Fields { facts: BTreeMap::new() };
     Boundary { function: caller, args: &entry, result: None }.clauses(types, paths, &mut order, &caller.requires, None)?;
     for instruction in &caller.body {
         let op = &instruction.op;
@@ -208,18 +245,48 @@ fn check_body(program: &ir::Program, caller: &ir::Function, inherited: bool, pat
                 // Reaching the next instruction implies normal completion of all exit guards.
                 boundary.clauses(types, paths, &mut order, &callee.ensures, None)?;
                 slots[*dst] = result;
+                fields.forget(*dst, &[0usize; 0]);
             }
             Op::Int { dst, value } => slots[*dst] = Value::Literal(*value as u64),
             Op::Text { dst, bytes } => slots[*dst] = Value::Literal(bytes.len() as u64),
-            Op::Read { dst, place, .. } if place.projections.is_empty() => slots[*dst] = slots[place.local],
-            Op::Assign { place, src } if place.projections.is_empty() => slots[place.local] = slots[*src],
+            Op::Read { dst, place, .. } if place.projections.is_empty() => {
+                slots[*dst] = slots[place.local];
+                fields.copy(place.local, &[0usize; 0], *dst, &[0usize; 0]);
+            }
+            Op::Read { dst, place, .. } if Fields::path(place).is_some() => {
+                let path = Fields::path(place).unwrap();
+                slots[*dst] = match fields.facts.get(&(place.local, path.clone())) {
+                    Some(value) => *value,
+                    None => order.fresh(types, caller.locals[*dst].ty),
+                };
+                fields.copy(place.local, &path, *dst, &[0usize; 0]);
+            }
+            Op::Assign { place, src } if place.projections.is_empty() => {
+                slots[place.local] = slots[*src];
+                fields.copy(*src, &[0usize; 0], place.local, &[0usize; 0]);
+            }
+            Op::Assign { place, src } if Fields::path(place).is_some() => {
+                let path = Fields::path(place).unwrap();
+                fields.copy(*src, &[0usize; 0], place.local, &path);
+                fields.facts.insert((place.local, path), slots[*src]);
+            }
             Op::Drop { place } | Op::DropIf { place } if place.projections.is_empty() => {
                 slots[place.local] = order.fresh(types, caller.locals[place.local].ty);
+                fields.forget(place.local, &[0usize; 0]);
             }
-            Op::Assign { .. } | Op::Drop { .. } | Op::DropIf { .. } => {}
+            Op::Assign { place, .. } | Op::Drop { place } | Op::DropIf { place } => fields.forget(place.local, &[0usize; 0]),
+            Op::Struct { dst, fields: parts } => {
+                slots[*dst] = order.fresh(types, caller.locals[*dst].ty);
+                fields.forget(*dst, &[0usize; 0]);
+                for (i, part) in parts.iter().enumerate() {
+                    fields.copy(*part, &[0usize; 0], *dst, &[i]);
+                    fields.facts.insert((*dst, vec![i]), slots[*part]);
+                }
+            }
             Op::Borrow { dst, place, mutable } | Op::SliceBorrow { dst, place, mutable } => {
                 let ty = caller.locals[place.local].ty;
                 if *mutable && place.projections.is_empty() { slots[place.local] = order.fresh(types, ty); }
+                if *mutable { fields.forget(place.local, &[0usize; 0]); }
                 let reborrow = place.projections.len() == 1 && place.projections[0] == ir::Projection::Deref;
                 let fixed = matches!(types[ty].kind, TypeKind::Array { .. })
                     || matches!(types[ty].kind, TypeKind::Ref { inner, .. } if matches!(types[inner].kind, TypeKind::Array { .. }));
@@ -275,11 +342,14 @@ fn check_body(program: &ir::Program, caller: &ir::Function, inherited: bool, pat
                 }
             }
             Op::Read { dst, .. } | Op::ViewRange { dst, .. } | Op::Float { dst, .. } | Op::Unit { dst }
-                | Op::ImageRef { dst, .. } | Op::Array { dst, .. } | Op::Struct { dst, .. }
+                | Op::ImageRef { dst, .. } | Op::Array { dst, .. }
                 | Op::Variant { dst, .. } | Op::Discriminant { dst, .. } | Op::TagTest { dst, .. }
                 | Op::Unary { dst, .. } | Op::Binary { dst, .. } | Op::Intrinsic { dst, .. }
                 | Op::Bind { dst, .. } | Op::DynBind { dst, .. } | Op::Invoke { dst, .. }
-                | Op::DynCall { dst, .. } => slots[*dst] = order.fresh(types, caller.locals[*dst].ty),
+                | Op::DynCall { dst, .. } => {
+                    slots[*dst] = order.fresh(types, caller.locals[*dst].ty);
+                    fields.forget(*dst, &[0usize; 0]);
+                }
         }
     }
     Ok(())
