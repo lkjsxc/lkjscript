@@ -1336,6 +1336,9 @@ Specialization uses an ordinary checked call with the selected instance's
 authority and return-origin contracts. Elided reference inputs support
 lending results. Explicitly named or static input regions need a
 callable-region proof before they can be used in these values.
+A callable signature mismatch points to the argument that supplies the item.
+When an unnamed lending result holds a loan, the diagnostic names the resolved
+function item whose call produced the result.
 
 Keep a lent result within the actual argument's lifetime, and end an exclusive
 result's loan before lending that referent again. Returning closure captures or

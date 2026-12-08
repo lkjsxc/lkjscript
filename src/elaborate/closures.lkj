@@ -1726,7 +1726,19 @@ impl Builder<'_, '_> {
             values.push(self.expr(*argument, Some(*ty))?.0);
         }
         let function = self.compiler.closure_entry(ty, requested, span)?;
-        let dst = self.temp(signature.result);
+        let item = match self.compiler.closures.entries.get(&erased_type) {
+            Some(entry) if entry.expression.is_none()
+                && self.compiler.functions[function].return_source.is_some() => Some(entry.source_function),
+            _ => None,
+        };
+        let dst = match item {
+            Some(source) => {
+                let declaration = &self.compiler.source.functions[source];
+                let callee = crate::names::qualified(&declaration.module, &declaration.name);
+                self.local(signature.result, &format!("the result of `{callee}`"), false)
+            }
+            None => self.temp(signature.result),
+        };
         self.emit(
             ir::Op::Call {
                 dst,

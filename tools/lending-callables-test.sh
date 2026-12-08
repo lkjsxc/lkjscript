@@ -5,6 +5,7 @@ cd "$(dirname "$0")/.."
 compiler=$(realpath "$1")
 passing=tests/conformance/pass/lending_callables
 refused=tests/conformance/fail/lending_callables
+items=tests/conformance/fail/function_items
 mkdir -p target
 work=$(mktemp -d "$PWD/target/lending-callables.XXXXXX")
 trap 'rm -rf -- "$work"' EXIT
@@ -53,7 +54,16 @@ tuple_result|2:12: E_UNSUPPORTED higher-ranked callable lifetime must occur on o
 two_binders|2:20: E_UNSUPPORTED unsupported construct: multiple higher-ranked lifetime parameters
 CASES
 
-    for source in "$passing"/*.lkj; do
+    while IFS='|' read -r name location; do
+        expect_refusal "$items/$name.lkj" "$location: E_TYPE type mismatch: expected i64, found u8; help: make the expression and its declared context use the same type" "${source_args[@]}"
+    done <<'CASES'
+bound_argument|5:30
+bound_borrowed_argument|7:10
+bound_method_argument|8:39
+CASES
+    expect_refusal "$items/generic_loan_escape.lkj" '4:1: E_BORROW local conflicts with shared borrow held by the result of `lend` (created at 7:10)' "${source_args[@]}"
+
+    for source in "$passing"/*.lkj tests/conformance/pass/function_items/generic_lending.lkj; do
         ir=$work/${source##*/}ir
         "$compiler" ir "$source" "${source_args[@]}" --entry probe --no-store > "$ir"
         "$compiler" check "$ir" --no-store

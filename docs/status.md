@@ -6,7 +6,8 @@
   The gate checks 48 operand fields, loans and slots.
 - Source checks refuse provable overflow at direct calls.
 - Units replay pinned scalar and [finite transition laws](units.md#finite-transition-laws) before publication.
-- Concrete generic function items are callable.
+- Generic function items are callable. Diagnostics point to the item argument or
+  name the lending callee.
 - Trait defaults and mixed-type operators lower to checked calls.
   [Operator cases](../tests/conformance/operator_traits/)
 
@@ -38,8 +39,7 @@
   [Drop and refusal controls](../tests/affine-arrays/README.md)
 - Private checker body edits reuse both neighboring units.
   [Checker partition](units.md#real-compiler-checker-partition)
-- Units recheck `revision` and reuse `app`. One method replay took 9.52 s
-  (was 42.03 s). Warm parsing reuses 312/313 packs and relocates suffixes.
+- Unit warm replay took 9.52 s. Warm parsing reused 312/313 packs.
   [Warm recheck](../bench/compiler-warm-check.md) · [Unit scale](../bench/unit-scale.md)
 - `contracts-unchanged` accepts moved guards and refuses changed or deleted
   graphs atomically. [Checked editing](structure.md#inspecting-function-specifications)

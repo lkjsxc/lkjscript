@@ -504,6 +504,7 @@ enum Obligation {
         result: Variable,
         span: a::Span,
         produced: bool,
+        bound_call: Option<a::ExprId>,
     },
     Coercion {
         source: Variable,
@@ -1150,6 +1151,16 @@ impl Infer<'_, '_> {
             }
         }
         self.enqueue(id);
+    }
+    fn locate_call_bounds(&mut self, first: usize, call: a::ExprId) {
+        // A computed callee can contain a call with its own bound arguments.
+        for index in first..self.obligations.len() {
+            match &mut self.obligations[index] {
+                Some(Obligation::Callable { produced: false, bound_call, .. })
+                    if bound_call.is_none() => *bound_call = Some(call),
+                _ => {}
+            }
+        }
     }
     fn watch(&mut self, variable: Variable, id: usize) {
         let root = self.root(variable);
@@ -2060,6 +2071,7 @@ impl Infer<'_, '_> {
                 for arg in &args {
                     values.push(self.expr(*arg)?);
                 }
+                let first = self.obligations.len();
                 let path = match &self.source.exprs[callee].kind {
                     a::Expr::Path(path) if path.qualification.is_some() || self.bindings.get(&path.name).is_none() => self
                         .names
@@ -2067,7 +2079,7 @@ impl Infer<'_, '_> {
                         .ok(),
                     _ => None,
                 };
-                if let Some(path) = path {
+                let output = if let Some(path) = path {
                     if path.qualification.is_some() {
                         self.qualified_header(&path, &values, callee_scope, span)?
                     } else if path.declaration.is_none() && path.name == "Vec::from_array" {
@@ -2161,9 +2173,12 @@ impl Infer<'_, '_> {
                         result,
                         span,
                         produced: true,
+                        bound_call: None,
                     });
                     result
-                }
+                };
+                self.locate_call_bounds(first, id);
+                output
             }
             a::Expr::Closure {
                 params,
@@ -2480,7 +2495,8 @@ impl Infer<'_, '_> {
                 result,
                 span,
                 produced,
-            } => return self.solve_callable(id, receiver, arguments, result, span, produced),
+                bound_call,
+            } => return self.solve_callable(id, receiver, arguments, result, span, produced, bound_call),
             Obligation::Coercion {
                 source,
                 target,
@@ -2911,7 +2927,16 @@ impl Infer<'_, '_> {
                     | Obligation::Associated { result, .. }
                     | Obligation::Method { result, .. } => Some(*result),
                 };
-                if self.solve_obligation(id, obligation)? {
+                let method = match &obligation {
+                    Obligation::Method { expression, .. } => Some(*expression),
+                    _ => None,
+                };
+                let first = self.obligations.len();
+                let done = self.solve_obligation(id, obligation)?;
+                if let Some(call) = method {
+                    self.locate_call_bounds(first, call);
+                }
+                if done {
                     self.obligations[id] = None;
                     if let Some(result) = result {
                         self.finish_operation(result);

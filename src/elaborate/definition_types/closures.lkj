@@ -173,6 +173,7 @@ impl Infer<'_, '_> {
                 result,
                 span: node.span,
                 produced: false,
+                bound_call: None,
             });
         }
         Ok(())
@@ -186,8 +187,9 @@ impl Infer<'_, '_> {
         result: Variable,
         span: a::Span,
         produced: bool,
+        bound_call: Option<a::ExprId>,
     ) -> Result<bool> {
-        let Some((_, shape)) = self.strip_references(receiver, id) else {
+        let Some((base, shape)) = self.strip_references(receiver, id) else {
             return Ok(false);
         };
         let mut span = span;
@@ -202,6 +204,9 @@ impl Infer<'_, '_> {
                 Some((closure.arguments.clone(), closure.result))
             }
             Shape::FunctionItem(source, children) => {
+                if let Some(call) = bound_call {
+                    span = self.function_item_argument_span(call, base).unwrap_or(span);
+                }
                 let result = children.len() - 1;
                 let first = result - self.source.functions[source].params.len();
                 Some((children[first..result].to_vec(), children[result]))
@@ -238,5 +243,22 @@ impl Infer<'_, '_> {
         }
         self.unify(result, output, span)?;
         Ok(true)
+    }
+
+    fn function_item_argument_span(&self, call: a::ExprId, base: Variable) -> Option<a::Span> {
+        let arguments = match &self.source.exprs[call].kind {
+            a::Expr::Call { args, .. } | a::Expr::Method { args, .. } => args,
+            _ => return None,
+        };
+        let root = self.definition.root(base);
+        for argument in arguments {
+            let Some(value) = self.definition.expressions.get(argument) else { continue; };
+            let mut value = *value;
+            while let Some(Shape::Ref(_, inner)) = self.shape(value) { value = inner; }
+            if self.definition.root(value) == root {
+                return Some(self.source.exprs[*argument].span);
+            }
+        }
+        None
     }
 }
