@@ -36,7 +36,8 @@ Specify ownership, effects, failures, execution refinement and trust boundaries.
 Check interfaces for type, ownership, views, destruction, authority, target,
 producer and linkage. Check units independently at the active frontier. Prove authority ceilings from bodies and replay client-pinned laws before
 publication. Verify finite-owner abstractions and exported operations, including
-write exclusion on failure. For sealed readers, check the concrete call closure
+write exclusion on failure. Use authored finite-domain models and replay the
+exact checked imports selected by the entry. For sealed readers, check the concrete call closure
 against the client model for loan origin, interval and frame on each exit.
 Keep whole-program checks and graph packs. Measure units and ranges.
 Add an IR seed or target on demand.

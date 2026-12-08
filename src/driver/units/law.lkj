@@ -4,6 +4,7 @@ use crate::check::units::Binding;
 use std::collections::{BTreeMap, BTreeSet};
 
 mod cursor;
+mod model;
 mod transition;
 
 pub(super) fn replay_transition(claim: &str, entry: &str, store: &mut store::Store, records: &mut Records,
@@ -17,6 +18,11 @@ pub(super) fn replay_transition(claim: &str, entry: &str, store: &mut store::Sto
 const NAMESPACE: &str = "lkjscript-unit-law-body-1";
 
 fn error(detail: &str) -> String { format!("E_UNIT_LAW {detail}") }
+
+fn located(program: &ir::Program, file: usize, line: usize, detail: &str) -> String {
+    let path = program.sources.get(file).map_or("<replay>", |path| path.as_str());
+    format!("{path}:{line}: {}", error(detail))
+}
 
 struct Slot {
     name: String,

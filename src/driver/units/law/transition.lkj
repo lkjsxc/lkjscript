@@ -1,6 +1,6 @@
 //! Exhaust a finite representation under a client-selected source transition.
 //! The only execution semantics used here are the ordinary IR interpreter's.
-use super::{error, link_binding, owner, selected, Records, Unit};
+use super::{error, link_binding, located, model, owner, selected, Records, Unit};
 use crate::{ast, ir, store, syntax};
 use crate::interpreter::finite::{self, Argument, Outcome};
 use std::collections::BTreeSet;
@@ -10,44 +10,63 @@ fn scalar(program: &ir::Program, ty: usize) -> bool {
         ir::TypeKind::Int { bits: 8 | 16 | 32 | 64, .. })
 }
 
-fn plain(program: &ir::Program, ty: usize) -> bool {
-    let inner = match program.types[ty].kind { ir::TypeKind::Ref { inner, .. } => inner, _ => ty };
+fn plain(program: &ir::Program, ty: usize, model: bool) -> bool {
+    let (inner, exclusive) = match program.types[ty].kind {
+        ir::TypeKind::Ref { inner, mutable } => (inner, mutable),
+        _ => (ty, false),
+    };
     if program.destructors.iter().any(|(target, _)| *target == ty || *target == inner) { return false; }
     match &program.types[inner].kind {
         ir::TypeKind::Struct { fields, .. } => fields.iter().all(|field| scalar(program, field.ty) &&
             !program.destructors.iter().any(|(target, _)| *target == field.ty)),
+        ir::TypeKind::Enum { variants, .. } => model && !exclusive && variants.iter().all(|variant| variant.fields.is_empty()),
         _ => scalar(program, inner),
     }
 }
 
-// Walk both arms, including dormant operations. Calls must stay inside the
-// selected definition's unit. Loops, recursion and implicit effectful cleanup
-// have no replay rule in this finite fragment.
-fn fragment(unit: &Unit, roots: &[usize]) -> Result<(), String> {
+pub(super) fn finite_types(program: &ir::Program, f: &ir::Function, model: bool) -> Result<(), String> {
+    let rejected = if !plain(program, f.result, model) { Some(f.result) }
+        else { f.locals.iter().find(|local| !plain(program, local.ty, model)).map(|local| local.ty) };
+    let Some(ty) = rejected else { return Ok(()); };
+    let file = f.body.first().and_then(|row| row.file).unwrap_or(f.file);
+    let line = f.body.first().map_or(1usize, |row| row.line);
+    let name = &program.types[ty].name;
+    Err(located(program, file, line, &format!("unsupported finite type {name} in {}", f.name)))
+}
+
+// Walk both arms, including dormant operations. Call operands now select
+// definitions in one index space. There are no loops or effectful cleanups.
+pub(super) fn fragment(program: &ir::Program, roots: &[usize], model: bool) -> Result<(), String> {
     let mut done = BTreeSet::new();
     let mut active = BTreeSet::new();
     let mut pending: Vec<(usize, bool)> = roots.iter().map(|id: &usize| (*id, false)).collect();
     while let Some((id, closing)) = pending.pop() {
         if closing { active.remove(&id); done.insert(id); continue; }
         if done.contains(&id) { continue; }
-        let f = &unit.program.functions[id];
-        if !active.insert(id) || unit.imports[id].is_some() || !f.requires.is_empty() || !f.ensures.is_empty()
-            || !plain(&unit.program, f.result) || !f.locals.iter().all(|local| plain(&unit.program, local.ty)) {
-            return Err(error(&format!("unsupported finite call closure at {}", f.name)));
+        let f = &program.functions[id];
+        if !active.insert(id) || f.body.is_empty() || !f.requires.is_empty() || !f.ensures.is_empty() {
+            let line = f.body.first().map_or(1usize, |row| row.line);
+            return Err(located(program, f.file, line, &format!("unsupported finite call closure at {}", f.name)));
         }
+        finite_types(program, f, model)?;
         pending.push((id, true));
         for row in &f.body {
             let supported = match &row.op {
                 ir::Op::Call { function, .. } => { pending.push((*function, false)); true }
                 ir::Op::Read { place, moving, .. } => !*moving || !place.projections.contains(&ir::Projection::Deref),
                 ir::Op::Drop { place } | ir::Op::DropIf { place } => !place.projections.contains(&ir::Projection::Deref),
+                ir::Op::Variant { fields, .. } => model && fields.is_empty(),
+                ir::Op::TagTest { .. } => model,
                 ir::Op::Int { .. } | ir::Op::Unit { .. } | ir::Op::Borrow { .. } | ir::Op::Assign { .. } |
                     ir::Op::Unary { .. } | ir::Op::Binary { .. } | ir::Op::Struct { .. } |
                     ir::Op::If { .. } | ir::Op::Else | ir::Op::End | ir::Op::Return { .. } | ir::Op::Trap { .. } |
                     ir::Op::Intrinsic { name: ir::IntrinsicOp::Cast | ir::IntrinsicOp::Replace, .. } => true,
                 _ => false,
             };
-            if !supported { return Err(error(&format!("unsupported finite instruction in {} at line {}", f.name, row.line))); }
+            if !supported {
+                return Err(located(program, row.file.unwrap_or(f.file), row.line,
+                    &format!("unsupported finite instruction in {}", f.name)));
+            }
         }
     }
     Ok(())
@@ -110,15 +129,32 @@ fn unary(unit: &Unit, name: &str) -> Result<usize, String> {
     Ok(id)
 }
 
+fn run_error(program: &ir::Program, problem: &crate::interpreter::RunError, operation: &str) -> String {
+    located(program, problem.file, problem.line, &format!("{operation}: {} {}", problem.code(), problem.message))
+}
+
 fn invoke(unit: &Unit, id: usize, arg: Argument, trace: bool) -> Result<Outcome, String> {
-    finite::invoke(&unit.program, id, arg, trace).map_err(|problem| error(&format!("{}: {} {}",
-        unit.program.functions[id].name, problem.code(), problem.message)))
+    finite::invoke(&unit.program, id, arg, trace)
+        .map_err(|problem: crate::interpreter::RunError| -> String {
+            run_error(&unit.program, &problem, &unit.program.functions[id].name)
+        })
 }
 
 fn returned(unit: &Unit, id: usize, arg: Argument) -> Result<Vec<u64>, String> {
     let out = invoke(unit, id, arg, false)?;
     if out.failure.is_some() { return Err(error(&format!("expected total function {}", unit.program.functions[id].name))); }
     Ok(out.result)
+}
+
+fn model_value(program: &ir::Program, id: usize, input: u64, role: &str) -> Result<Vec<u64>, String> {
+    let problem = match finite::invoke(program, id, Argument::Scalar(input), false) {
+        Ok(out) => match out.failure {
+            Some(problem) => problem,
+            None => return Ok(out.result),
+        },
+        Err(problem) => problem,
+    };
+    Err(run_error(program, &problem, &format!("model {role} {input}")))
 }
 
 pub(crate) fn replay(claim: &str, entry: &str, store: &mut store::Store, records: &mut Records,
@@ -151,18 +187,20 @@ pub(crate) fn replay(claim: &str, entry: &str, store: &mut store::Store, records
     }
     let init = unary(&consumer, &words[1])?;
     let step = unary(&consumer, &words[2])?;
-    let c = &consumer.program;
-    let initial = &c.functions[init];
-    let model = &c.functions[step];
-    if initial.locals[0usize].ty != ir::U8 || initial.result != ir::I64 || model.locals[0usize].ty != ir::I64 ||
-        !matches!(&c.types[model.result].kind, ir::TypeKind::Struct { fields, .. }
-            if fields.len() == 2usize && fields[0usize].ty == ir::BOOL && fields[1usize].ty == ir::I64) {
-        return Err(error("model signatures must be u8 -> i64 and i64 -> (bool, i64)"));
+    {
+        let c = &consumer.program;
+        let initial = &c.functions[init];
+        let step = &c.functions[step];
+        if initial.locals[0usize].ty != ir::U8 || initial.result != ir::I64 || step.locals[0usize].ty != ir::I64 ||
+            !matches!(&c.types[step.result].kind, ir::TypeKind::Struct { fields, .. }
+                if fields.len() == 2usize && fields[0usize].ty == ir::BOOL && fields[1usize].ty == ir::I64) {
+            return Err(error("model signatures must be u8 -> i64 and i64 -> (bool, i64)"));
+        }
     }
-    fragment(&consumer, &[init, step])?;
+    let model = model::project(consumer, client, init, step, &imports, store, records)?;
     let mut transitions = Vec::new();
     for state in 0usize..=bound {
-        let pair = returned(&consumer, step, Argument::Scalar(state as u64))?;
+        let pair = model_value(model.program(), model::STEP, state as u64, "transition state")?;
         if pair[1usize] > bound as u64 { return Err(error("model transition leaves its declared domain")); }
         transitions.push((pair[0usize] != 0u64, pair[1usize]));
     }
@@ -190,9 +228,9 @@ pub(crate) fn replay(claim: &str, entry: &str, store: &mut store::Store, records
         if !matches!(p.types[p.functions[id].locals[0usize].ty].kind, ir::TypeKind::Ref { inner, mutable }
             if inner == repr && mutable == (id == change)) { return Err(error("wrong receiver role")); }
     }
-    fragment(&provider, &[make, read, change, relation])?;
+    fragment(&provider.program, &[make, read, change, relation], false)?;
     for seed in 0u64..256u64 {
-        let expected = returned(&consumer, init, Argument::Scalar(seed))?[0usize];
+        let expected = model_value(model.program(), model::INIT, seed, "initializer seed")?[0usize];
         let fields = returned(&provider, make, Argument::Scalar(seed))?;
         let observed = returned(&provider, relation, Argument::Receiver(fields))?[0usize];
         if expected > bound as u64 || observed != expected {
@@ -210,7 +248,8 @@ pub(crate) fn replay(claim: &str, entry: &str, store: &mut store::Store, records
         if observation != before { return Err(error(&format!("reader differs from relation at model state {before}"))); }
         let (normal, next) = transitions[before as usize];
         let out = invoke(&provider, change, Argument::Receiver(state.clone()), strict)?;
-        let exit_matches = if normal { out.failure.is_none() } else { out.failure.as_ref() == Some(&words[8]) };
+        let exit_matches = if normal { out.failure.is_none() }
+            else { out.failure.as_ref().is_some_and(|failure| failure.message == words[8]) };
         if !exit_matches { return Err(error(&format!("transition exit refused at model state {before}"))); }
         if !normal && strict && out.wrote { return Err(error(&format!("receiver write on failure at model state {before}"))); }
         let after = returned(&provider, relation, Argument::Receiver(out.receiver))?[0usize];

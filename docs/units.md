@@ -152,16 +152,27 @@ success. Its post-state must satisfy the abstraction even on a trap. The
 transition law describes calls to the mutator. A direct field write can change
 the receiver to another state in the domain.
 
-Replay interprets the authenticated selected bodies and their acyclic local
-callees. Every combination of the receiver's inline bool and u8 fields is
-visited, including combinations that construction never produces. The fragment
-supports scalar arithmetic, casts, branches, inline products, loans, assignment
-and replacement. It excludes loops, imported helper calls, resource-bearing
-values, custom destruction and interior mutation. The only externally supplied
-place accessible to the mutator is its exclusive receiver. Other owners are
-disjoint by ordinary IR admission. The default thus allows an unobservable
-private memo update on failure. The stronger policy observes executed receiver
-writes in the interpreter.
+Replay interprets the authenticated selected bodies and their acyclic
+direct-call closures. Every combination of the receiver's inline bool and u8
+fields is visited, including combinations that construction never produces.
+Provider roles and their local helpers support scalar arithmetic, casts,
+branches, inline products, loans, assignment and replacement. The only
+externally supplied place accessible to the mutator is its exclusive receiver.
+Other owners are disjoint by ordinary IR admission. The default allows an
+unobservable private memo update on failure. The stronger policy observes
+executed receiver writes in the interpreter.
+
+The client model additionally supports fieldless enums, shared references to
+them, variant construction and tag tests. It may call an imported function
+whose slot is also reachable from the selected entry's direct-call graph.
+Replay opens that slot's current authenticated defining body, follows its
+local helpers and rechecks the relocated closure before execution. Nominal
+types must agree in normalized identity and full declaration, including
+variant order. The fragment checks dormant instructions and excludes loops,
+recursion, indirect calls, resource-bearing values, custom destruction and
+interior mutation. The initializer's source maps the 256 seeds to its chosen
+cases. A model trap refuses publication at its original file and line and
+identifies the failing seed or transition state.
 
 The bounded counter has 256 constructor seeds and 512 physical states. At
 capacity, any of the 256 low-byte values represents 256. Construction and
@@ -170,6 +181,11 @@ returns normally at a different full encoding therefore fails replay. The
 client constructs two counters at 255, increments the first, checks the second
 still reads 255, and prints the first counter's change.
 [Counter models and providers](../formal/examples/import-law/transition/)
+
+The [three-key ordering model](../formal/examples/import-law/witness/) uses
+27 seeds for every ordered triple and nine of them for every ordered pair.
+It compares the same witness imports as the entry. A body edit can keep the
+interface and projection stable and still fail replay on a fully reused build.
 
 The stats fields `unit_transition_valid_states` and `unit_transition_replay_ms`
 record the related physical states and replay interval. Run

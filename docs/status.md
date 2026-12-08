@@ -7,6 +7,8 @@
 - Source checks refuse provable overflow at direct calls.
 - Scalar, finite and [Reader laws](units.md#reader-cursor-laws) replay cold and warm.
   Reader checks reached roles and bounded `while` reads.
+- Finite client models can exercise a fieldless nominal domain through
+  authenticated entry imports. [Three-key witness](units.md#finite-transition-laws)
 - Generic function items are callable. Diagnostics point to the item argument or
   name the lending callee.
 - Trait defaults and mixed-type operators lower to checked calls.

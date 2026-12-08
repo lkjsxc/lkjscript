@@ -164,7 +164,7 @@ fn rust_bindings(input: &Path, text: String) -> String {
             "\n#[path = \"meaning/certificate_names.rs\"]\npub(crate) mod certificate_names;\n");
     }
     if input.ends_with("src/driver/units/law.lkj") {
-        for module in ["cursor", "transition"] {
+        for module in ["cursor", "model", "transition"] {
             out = out.replace(&format!("\nmod {module};\n"),
                 &format!("\n#[path = \"law/{module}.rs\"]\nmod {module};\n"));
         }
