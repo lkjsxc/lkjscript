@@ -94,7 +94,8 @@ unit checker verifies local bodies on first admission. It can reuse a body
 judgment from a prior authenticated interface after validating fresh imports.
 
 Each sealed struct or enum in the interface carries its defining unit and
-original declaration slot. Sorting exports or reexporting the type through
+original declaration slot. A package application additionally binds its
+original family key and actual type. Sorting exports or reexporting the type through
 another unit preserves this pair. Two units may declare the same name and
 layout. An import that maps their two seals to the same local slot is
 refused. The manifest selects distinct principals and the authenticated
@@ -104,7 +105,8 @@ A consumer of `#[sealed]` data can call owner exports or transport intact
 values. Each access to the representation requires the defining principal.
 An owner-private nongeneric helper can remain available to owner bodies
 without becoming an import that a client can call or bind. A consumer
-instantiating an owner template has that consumer's principal. For the
+emitting an ordinary adapter keeps its principal. A checked package instance
+has a separately validated representation principal. For the
 current calling convention, a layout change can affect the client's stack
 frame and code even if the client only forwards the value. A matching
 checked-body receipt can survive that change. The native object still
@@ -146,7 +148,7 @@ for exact binding checks. A separate receipt covers the local body judgment.
 On an exact source/dependency hit the driver restores the interface directly.
 A changed declaration projection triggers fresh elaboration and binding. The
 kernel compares the new opaque body input with the authenticated receipt. It
-keeps the client instructions, locals, witnesses, type and function indices,
+keeps ordinary client instructions, locals, witnesses, type and function indices,
 original seal identities, Copy/move and must-consume flags, cleanup bindings
 and effects, and imported signatures including result origins and contracts.
 A foreign sealed aggregate contributes the ordinal, type and mutability of
@@ -197,8 +199,12 @@ Interface restoration reads the framed IR directly from its bounded payload
 span. It still verifies structure, origins, layouts, effects, exact EOF and the
 complete canonical encoding. Each bounded row must advertise exactly its declared
 host ceiling. Restoration derives the linkage identity from the canonical public header.
-Version 3 separates the admission and native body digests and uses a fresh
-interface and object namespace.
+Interface version 4 retains the separate admission/native digests introduced
+in version 3 and adds authenticated package templates and application seals.
+Its framing is `LKJUNIT4` and namespace `lkjscript-unit-interface-4`. Native
+objects retain `LKJUNITOBJECT3` and `unit-native-3`; their keys still bind the
+current compiler, concrete bodies, layouts and linkage. Old interface records
+require fresh admission.
 
 ## Source declarations and generic templates
 
@@ -211,14 +217,10 @@ exporting a sealed owner additionally withholds its private operations from
 consumer-emitted templates. Such an adapter must call a published owner
 operation. Internal linkage alone does not grant source or seal access.
 
-Generic functions, generic implementations and trait defaults remain untrusted
-source templates. The dependent elaborates and independently checks each
-demanded instance. Changing a template therefore invalidates affected consumers.
-The [generic-owner D1 probes](../formal/generic-owners.md) measure that boundary:
-a private generic instruction edit still reports two checked units and no
-consumer reuse. `#[sealed] Vault<T>` remains refused. The next proposed rule
-is checked type parameters and package introduction/elimination inside the one
-checker; this probe does not implement it.
+Generic functions outside the checked package fragment remain untrusted source
+templates. The dependent elaborates and independently checks each demanded
+instance, and a template edit invalidates those affected bodies. The bounded
+sealed-family rule below separately admits templates and their correspondence.
 Includes inside retained templates are expanded to their exact original literal
 bytes before projection; including a source file cannot accidentally return its
 redacted declaration text. Source and include reads cannot expose the private
@@ -239,6 +241,57 @@ and interface, so consumers reuse their prior admission and native objects.
 Projection source positions remain exact for retained templates; changes that
 move those positions may invalidate those consumers. This is not a claim that
 every textual edit is constant time.
+
+## Checked generic families
+
+A public sealed struct with one owned type parameter and one private field of
+that parameter can export checked package operations. The owner admits each
+closed operation at an opaque affine parameter. A dependent specializes those
+admitted IR rows into concrete local code and submits an untrusted type map
+and operation reference. The checker compares the entire specialization to the
+selected template, including signatures, instructions and cleanup. Moves remain
+moves for Copy actuals. An ordinary concrete ownership/effect check supplies
+additional guards; the producer does not acquire trust.
+
+The original owner plus family key is stable through reexports. An application
+also binds its actual type. Only correspondence-certified operation frames get
+family representation access. A caller, local callback or client destructor
+keeps its own principal. A client-owned Drop type therefore needs no reverse
+owner-to-client unit edge: the package was checked at abstract T and its local
+instance uses the actual client's cleanup graph. Different families of one
+owner cannot be substituted for each other. The independent interpreter limits
+each certified frame to its exact application; another same-owner family and
+an unsealed actual parameter remain opaque.
+
+The first fragment excludes reference-bearing and must-consume actuals,
+multiple type parameters, family destructors, calls, witnesses and operations
+that inspect or manufacture T. Default trait methods on client types remain
+unsupported. General constrained calls and library-scale families are future
+extensions of the same judgment, not authority from source names.
+
+The public package contract includes a conservative `cleanup(T)` bit for any
+parameter or whole-family cleanup row. Changing that obligation changes the
+contract. Every admission also recomputes concrete cleanup and host effects,
+including on a semantic receipt hit. Sized owning capability leaves may be
+actuals; references, guards, unsized values and dynamic views remain excluded.
+
+The interface authenticates complete template bodies. Its public/link identity
+contains package contracts separately, so a private template edit can leave
+that identity unchanged. Before any consumer receipt hit, the checker compares
+current instance rows to the current admitted template. The semantic consumer
+projection replaces only certified instance bodies with contracts. Native
+identity still retains complete concrete code, current layouts and relocation
+bindings. Native object lookup uses the current native identity even when an
+owner package was freshly checked, so unchanged owner machine code can be
+reused while changed client specializations are emitted.
+
+The [package judgment](../formal/package-rule.md) describes the typed IR input
+records and trust scope. [Package controls](../tools/package-rule-test.sh) run
+raw correspondence/access refusals, client Copy/Drop, multiple units and
+families, and warm-versus-empty-store comparisons. The earlier
+[D1 record](../formal/generic-owners.md) documents why ordinary first-order
+provenance could not admit this family; its historical refusals motivated the
+new rule.
 
 ## Executable document across checked units
 

@@ -133,10 +133,10 @@ refuse 'app.lkj:[0-9]+:[0-9]+: E_SEAL'
 # the retired namespace. Restoring such a receipt must miss on every unit.
 sed -i 's/let answer = word.value/let answer = crate::facade::read(\&word)/' "$work/src/app.lkj"
 shopt -s nullglob
-current=("$work/fresh"/lkjscript-unit-interface-3-*)
+current=("$work/fresh"/lkjscript-unit-interface-4-*)
 (( ${#current[@]} >= 3 ))
 for entry in "${current[@]}"; do
-    name=${entry##*/lkjscript-unit-interface-3-}
+    name=${entry##*/lkjscript-unit-interface-4-}
     mv "$entry" "$work/fresh/lkjscript-unit-interface-2-$name"
 done
 build "$work/fresh" 42

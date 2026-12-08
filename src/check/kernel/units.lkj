@@ -4,13 +4,14 @@ mod encoding;
 pub(crate) mod effects;
 pub(super) mod layout;
 mod projection;
+mod packages;
 use crate::{ir, ir_binary, reuse, sha256};
 use crate::diagnostic::Diagnostic;
 use std::collections::{BTreeMap, BTreeSet};
 pub use layout::Layout;
 
 pub const TARGET_ABI: &str = "linux-x86_64-lkjscript-layout-1";
-pub const STORE_NAMESPACE: &str = "lkjscript-unit-interface-3";
+pub const STORE_NAMESPACE: &str = "lkjscript-unit-interface-4";
 
 #[derive(Clone, PartialEq, Eq)]
 pub struct Dependency {
@@ -23,6 +24,13 @@ pub struct Dependency {
 pub struct Seal {
     pub unit: String,
     pub slot: usize,
+    pub family: String,
+    pub argument: Option<usize>,
+}
+#[derive(Clone, PartialEq)]
+pub struct Package {
+    pub owner: String,
+    pub template: ir::PackageTemplate,
 }
 #[derive(Clone, PartialEq, Eq)]
 pub struct Binding {
@@ -56,6 +64,7 @@ pub struct Interface {
     dependencies: Vec<Dependency>,
     layouts: Vec<Layout>,
     effects: Vec<Vec<String>>,
+    packages: Vec<Package>,
 }
 /// Exact prior admission, independent of the caller's authentication key.
 #[derive(Clone, PartialEq, Eq)]
@@ -82,6 +91,7 @@ impl InterfaceReceipt {
 impl Interface {
     pub fn from_checked_unit(unit: &CheckedUnit) -> Self { unit.interface.clone() }
     pub fn name(&self) -> &str { &self.name }
+    pub fn packages(&self) -> &[Package] { &self.packages }
     pub fn identity(&self) -> &str { &self.identity }
     pub fn input_identity(&self) -> &str { &self.input }
     pub fn body_identity(&self) -> &str { &self.body }
@@ -215,9 +225,16 @@ pub struct UnitBindings {
     origins: Vec<Binding>,
     known_effects: Vec<Vec<String>>,
     dependencies: BTreeMap<String, String>,
+    instances: Vec<Option<packages::Instance>>,
 }
 impl UnitBindings {
     pub fn imported(&self, function: usize) -> bool { self.imported[function] }
+    pub fn instance_representation(&self, function: usize) -> Option<usize> {
+        self.instances.get(function)?.as_ref().map(|value| value.representation)
+    }
+    pub fn instance_owner(&self, function: usize) -> Option<&str> {
+        self.instances.get(function)?.as_ref().map(|value| value.owner.as_str())
+    }
     pub fn type_seal(&self, ty: usize) -> Option<&Seal> { self.seals.get(ty)?.as_ref() }
 }
 pub struct CheckedUnit {
@@ -229,9 +246,11 @@ pub struct CheckedUnit {
     layouts: Vec<Layout>,
     origins: Vec<Binding>,
     operations: Vec<Vec<String>>,
+    family_access: Vec<Option<usize>>,
     interface: Interface,
 }
 impl CheckedUnit {
+    pub fn family_access(&self, function: usize) -> Option<usize> { *self.family_access.get(function)? }
     pub fn type_seal(&self, ty: usize) -> Option<&Seal> { self.seals.get(ty)?.as_ref() }
     pub fn interface_type_index(&self, ty: usize) -> Option<usize> { *self.interface_types.get(ty)? }
     pub fn program(&self) -> &ir::Program { &self.program }
@@ -379,18 +398,32 @@ pub fn check_unit_with_receipt(
     name: &str, input: &str, program: ir::Program, imports: &[Import],
     function_exports: &[usize], type_exports: &[usize], previous: Option<&Interface>,
 ) -> Result<(CheckedUnit, bool), Vec<Diagnostic>> {
-    check_unit_inner(name, input, program, imports, function_exports, type_exports, previous)
-        .map_err(|error| vec![error])
+    let templates: Vec<ir::PackageTemplate> = Vec::new();
+    let instances: Vec<ir::PackageInstance> = Vec::new();
+    let packages: Vec<String> = Vec::new();
+    check_unit_with_packages(name, input, program, imports, function_exports, type_exports, &templates, &instances, &packages, previous)
+}
+pub fn check_unit_with_packages(
+    name: &str, input: &str, program: ir::Program, imports: &[Import],
+    function_exports: &[usize], type_exports: &[usize], templates: &[ir::PackageTemplate],
+    instances: &[ir::PackageInstance], package_exports: &[String], previous: Option<&Interface>,
+) -> Result<(CheckedUnit, bool), Vec<Diagnostic>> {
+    check_unit_inner(name, input, program, imports, function_exports, type_exports,
+        templates, instances, package_exports, previous).map_err(|error| vec![error])
 }
 fn check_unit_inner(
     name: &str, input: &str, program: ir::Program, imports: &[Import],
-    function_exports: &[usize], type_exports: &[usize], previous: Option<&Interface>,
+    function_exports: &[usize], type_exports: &[usize], templates: &[ir::PackageTemplate],
+    instances: &[ir::PackageInstance], package_exports: &[String], previous: Option<&Interface>,
 ) -> Result<(CheckedUnit, bool), Diagnostic> {
     if name.is_empty() || input.is_empty() {
         return Err(problem("unit name and exact input identity must be nonempty"));
     }
-    let bindings = unit_bindings(name, &program, imports)?;
+    let mut bindings = unit_bindings(name, &program, imports)?;
     let facts = super::TypeFacts::new(&program);
+    let local_packages = packages::admit(name, templates)?;
+    packages::bind(name, &program, imports, &local_packages, instances, &facts, &mut bindings)?;
+    let exported_packages = packages::exports(&local_packages, imports, package_exports)?;
     let body = sha256::hex_digest(&ir_binary::write(&program));
     let (admission_key, native_body, projection) = encoding::body_keys(name, &program, &bindings, &facts, &body, function_exports)?;
     let reused = match previous {
@@ -399,14 +432,16 @@ fn check_unit_inner(
         None => false,
     };
     let mut transferable = true;
-    let UnitBindings { seals, imported, origins, known_effects, dependencies } = bindings;
+    let UnitBindings { seals, imported, origins, known_effects, dependencies, instances: admitted_instances } = bindings;
     let mut denied = Vec::new();
     for seal in &seals { denied.push(seal.as_ref().is_some_and(|owner| owner.unit.as_str() != name)); }
     let restrict = denied.iter().any(|value| *value);
     for index in 0usize..program.functions.len() {
         if !imported[index] {
             if restrict {
-                if let Err(mut error) = super::check_sealed_function(&program, &program.functions[index], &denied) {
+                let mut permitted = denied.clone();
+                if let Some(instance) = &admitted_instances[index] { permitted[instance.representation] = false; }
+                if let Err(mut error) = super::check_sealed_function(&program, &program.functions[index], &permitted) {
                     if error.code == "E_SEAL" {
                         error.message.push_str(&format!(" (function {} emitted in unit {name})", program.functions[index].name));
                         // The template row may be located in the owner's source.
@@ -433,7 +468,7 @@ fn check_unit_inner(
                         super::check_intrinsic(&program.types, &program.functions[index], *dst, *name, args, row.line)?;
                     }
                 }
-            } else {
+            } else if admitted_instances[index].is_none() {
                 super::check_function(&program, &program.functions[index], &facts)?;
                 if let Some((candidate, candidate_facts)) = &projection {
                     if transferable && super::check_function(candidate, &candidate.functions[index], candidate_facts).is_err() {
@@ -465,12 +500,16 @@ fn check_unit_inner(
         name: name.to_string(), input: input.to_string(),
         body, admission, native_body, identity: String::new(),
         program: header(&program), defined, seals: seals.clone(), origins: origins.clone(), dependencies: dependency_list, layouts,
-        effects: effects::contracts(&program, operations.clone()),
+        effects: effects::contracts(&program, operations.clone()), packages: exported_packages,
     };
     let (projected, exported, layouts, interface_types) = projection::project(interface, function_exports, type_exports)?;
     interface = projected;
     interface.identity = sha256::hex_digest(&encoding::encode(&interface, true));
-    Ok((CheckedUnit { seals, interface_types, program, imported, exported, layouts, origins, operations, interface }, reused))
+    let mut family_access: Vec<Option<usize>> = Vec::new();
+    for value in &admitted_instances {
+        family_access.push(match value { Some(value) => Some(value.representation), None => None });
+    }
+    Ok((CheckedUnit { seals, interface_types, program, imported, exported, layouts, origins, operations, family_access, interface }, reused))
 }
 
 /// Check imported definitions and signature maps before inspecting local bodies.
@@ -513,8 +552,10 @@ pub fn unit_bindings(name: &str, program: &ir::Program, imports: &[Import]) -> R
                 return Err(problem("imported type differs from its authenticated definition"));
             }
             if let Some(seal) = interface.type_seal(*source) {
-                if seals[*target].as_ref().is_some_and(|previous| previous != seal) {
-                    return Err(problem("imported type has conflicting declaring unit or declaration slot"));
+                let mut seal = seal.clone();
+                seal.argument = match seal.argument { Some(argument) => Some(mapped(&types, argument)?), None => None };
+                if let Some(previous) = &seals[*target] {
+                    if previous != &seal { return Err(problem("imported type has conflicting declaring unit or declaration slot")); }
                 }
                 seals[*target] = Some(seal.clone());
             }
@@ -556,16 +597,16 @@ pub fn unit_bindings(name: &str, program: &ir::Program, imports: &[Import]) -> R
             return Err(problem("imported destructor was omitted, replaced or newly introduced"));
         }
     }
-    let mut identities: BTreeSet<(String, usize)> = BTreeSet::new();
+    let mut identities: BTreeSet<(String, usize, String, Option<usize>)> = BTreeSet::new();
     for index in 0usize..program.types.len() {
         if !program.types[index].sealed() { continue; }
-        if seals[index].is_none() { seals[index] = Some(Seal { unit: name.to_string(), slot: index }); }
+        if seals[index].is_none() { seals[index] = Some(Seal { unit: name.to_string(), slot: index, family: String::new(), argument: None }); }
         let seal = seals[index].as_ref().unwrap();
-        if !identities.insert((seal.unit.clone(), seal.slot)) {
+        if !identities.insert((seal.unit.clone(), seal.slot, seal.family.clone(), seal.argument)) {
             return Err(problem("one sealed declaration maps to two local type slots"));
         }
     }
-    Ok(UnitBindings { seals, imported, origins, known_effects, dependencies })
+    Ok(UnitBindings { seals, imported, origins, known_effects, dependencies, instances: vec![None; program.functions.len()] })
 }
 
 
@@ -586,4 +627,15 @@ pub(crate) fn template_seal_diagnostics(checked: &super::CheckedProgram,
         }
     }
     diagnostics
+}
+
+/// Independent unit interpretation validates the same untrusted correspondence
+/// descriptors, then checks accesses dynamically in the selected frame.
+pub fn unit_bindings_with_packages(name: &str, program: &ir::Program, imports: &[Import],
+    instances: &[ir::PackageInstance]) -> Result<UnitBindings, Diagnostic> {
+    let mut bindings = unit_bindings(name, program, imports)?;
+    let facts = super::TypeFacts::new(program);
+    let local: Vec<Package> = Vec::new();
+    packages::bind(name, program, imports, &local, instances, &facts, &mut bindings)?;
+    Ok(bindings)
 }

@@ -1,0 +1,93 @@
+//! Untrusted extraction of the bounded owned-family template projection.
+use super::{a, ir, Compiler, PendingFunction};
+use std::collections::{BTreeMap, BTreeSet};
+
+fn scalar(kind: &ir::TypeKind) -> bool {
+    matches!(kind, ir::TypeKind::Unit | ir::TypeKind::Bool | ir::TypeKind::Char
+        | ir::TypeKind::Int { .. } | ir::TypeKind::F32 | ir::TypeKind::F64)
+}
+
+fn extract(compiler: &Compiler<'_>, program: &ir::Program, function: usize) -> Option<ir::PackageTemplate> {
+    let mut source = None;
+    let mut substitutions = BTreeMap::new();
+    for (index, pending) in &compiler.pending_functions {
+        if *index != function { continue; }
+        if let PendingFunction::Source(instance) = pending {
+            source = Some(instance.source);
+            substitutions = instance.substitutions.clone();
+        }
+    }
+    let source = source?;
+    let declaration = &compiler.source.functions[source];
+    if compiler.source.function_owner(a::FunctionId { index: source }) != a::FunctionOwner::Free
+        || declaration.generics.len() != 1usize || !declaration.predicates.is_empty()
+        || !declaration.outlives.is_empty() { return None; }
+    let generic = &declaration.generics[0usize];
+    if generic.lifetime || generic.constant || !generic.bounds.is_empty() { return None; }
+    let parameter = *substitutions.get(&generic.name)?;
+    if !compiler.contracts.as_ref()?.rigid.contains_key(&parameter) { return None; }
+    let body = program.functions.get(function)?;
+    if body.params != 1usize || !body.requires.is_empty() || !body.ensures.is_empty() { return None; }
+    let representation = if body.locals[0usize].ty == parameter { body.result }
+        else if body.result == parameter { body.locals[0usize].ty } else { return None; };
+    let (family, arguments) = compiler.applications.get(&representation)?;
+    if arguments.len() != 1usize || arguments[0usize] != parameter { return None; }
+    let ir::TypeKind::Struct { sealed: true, must_consume: false, fields, copy: false } =
+        &program.types.get(representation)?.kind else { return None; };
+    if fields.len() != 1usize || fields[0usize].ty != parameter { return None; }
+    let nominal = compiler.nominal_declaration(representation)?;
+    let a::Item::Struct(owner) = compiler.source.declarations[nominal].item else { return None; };
+    let owner = &compiler.source.structs[owner];
+    if owner.fields.len() != 1usize || owner.fields[0usize].public != a::Visibility::Private { return None; }
+    if program.destructors.iter().any(|(ty, _)| *ty == parameter || *ty == representation) { return None; }
+
+    // The template owns a small type table. Its parameter slot is explicit in
+    // the descriptor; no rigid name or empty nominal grants authority itself.
+    let mut types = ir::primitives();
+    let mut mapping = vec![None; program.types.len()];
+    for index in 0usize..types.len() { mapping[index] = Some(index); }
+    let abstract_parameter = types.len();
+    let mut parameter_type = program.types[parameter].clone();
+    parameter_type.name = "$package:T".to_string();
+    types.push(parameter_type);
+    mapping[parameter] = Some(abstract_parameter);
+    let abstract_representation = types.len();
+    let mut representation_type = program.types[representation].clone();
+    representation_type.name = super::semantic::declaration_path(family);
+    if let ir::TypeKind::Struct { fields, .. } = &mut representation_type.kind {
+        fields[0usize].ty = abstract_parameter;
+    }
+    types.push(representation_type);
+    mapping[representation] = Some(abstract_representation);
+    for local in &body.locals {
+        if mapping[local.ty].is_some() { continue; }
+        if !scalar(&program.types[local.ty].kind) { return None; }
+        mapping[local.ty] = Some(types.len());
+        types.push(program.types[local.ty].clone());
+    }
+    let operation = super::semantic::function_origin(compiler.source, source);
+    let mut body = body.clone();
+    body.name = operation.clone();
+    body.result = mapping[body.result]?;
+    for index in 0usize..body.locals.len() {
+        body.locals[index].ty = mapping[body.locals[index].ty]?;
+    }
+    let template = ir::Program { sources: program.sources.clone(), types,
+        functions: vec![body], destructors: Vec::new(), dyn_witnesses: Vec::new() };
+    Some(ir::PackageTemplate { family: super::semantic::declaration_path(family), operation,
+        parameter: abstract_parameter, representation: abstract_representation,
+        function: 0usize, program: template })
+}
+
+pub(super) fn capture(compiler: &Compiler<'_>, program: &ir::Program,
+    roots: &[(usize, String)]) -> (Vec<ir::PackageTemplate>, BTreeSet<usize>) {
+    let mut templates = Vec::new();
+    let mut selected = BTreeSet::new();
+    for (function, _) in roots {
+        if let Some(template) = extract(compiler, program, *function) {
+            templates.push(template);
+            selected.insert(*function);
+        }
+    }
+    (templates, selected)
+}

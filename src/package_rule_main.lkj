@@ -1,0 +1,330 @@
+//! Executable controls for the checked package judgment and concrete instances.
+mod ast;
+mod check;
+mod diagnostic;
+mod entry_grants;
+mod child_image;
+mod facts;
+mod ir;
+mod ir_text;
+mod ir_binary;
+mod interpreter;
+mod runtime_memory;
+mod runtime;
+mod runtime_diagnostics;
+mod native;
+mod x86;
+mod json;
+mod reuse;
+mod unit_interpreter;
+pub use std::sha256;
+use check::units::{self, CheckedUnit, Import, Interface};
+
+fn load(world: &mut World, name: &str) -> ir::Program {
+    let mut directory = world.directory("tests/fixtures/package-rule").unwrap();
+    let bytes = directory.open(&format!("{name}.lkjir")).unwrap().read_to_end().unwrap();
+    let program = ir_text::read(&String::from_utf8(bytes).unwrap()).unwrap();
+    assert!(ir_binary::read(&ir_binary::write(&program)).unwrap() == program);
+    assert!(ir_text::read(&ir_text::write(&program)).unwrap() == program);
+    program
+}
+fn templates(world: &mut World) -> Vec<ir::PackageTemplate> {
+    vec![ir::PackageTemplate { family: "Vault".to_string(), operation: "owner::make".to_string(),
+        parameter: 7usize, representation: 8usize, function: 0usize, program: load(world, "template-make") },
+        ir::PackageTemplate { family: "Vault".to_string(), operation: "owner::take".to_string(),
+        parameter: 7usize, representation: 8usize, function: 0usize, program: load(world, "template-take") }]
+}
+fn indices(count: usize) -> Vec<usize> {
+    let mut result = Vec::new(); for i in 0usize..count { result.push(i); } result
+}
+fn exports(values: &[ir::PackageTemplate]) -> Vec<String> {
+    let mut result = Vec::new(); for value in values { result.push(value.operation.clone()); } result
+}
+fn make_owner(world: &mut World, input: &str, values: &[ir::PackageTemplate]) -> CheckedUnit {
+    let imports: Vec<Import> = Vec::new(); let instances: Vec<ir::PackageInstance> = Vec::new();
+    match units::check_unit_with_packages("owner", input, load(world, "owner"), &imports,
+        &[0usize; 0], &[0usize; 0], values, &instances, &exports(values), None) {
+        Ok((unit, _)) => unit,
+        Err(errors) => {
+            for error in &errors { world.stderr().write(format!("{} at {}: {}\n", error.code, error.line, error.message).as_bytes()); }
+            panic!("owner package admission failed");
+        }
+    }
+}
+fn imported(owner: &CheckedUnit) -> Import {
+    let mut types = Vec::new(); for i in 0usize..7usize { types.push((i, i)); }
+    Import { interface: owner.interface().clone(), types, functions: Vec::new() }
+}
+fn instances(provider: &str, argument: usize, representation: usize) -> Vec<ir::PackageInstance> {
+    let mut types = indices(7usize); types.push(argument); types.push(representation);
+    vec![ir::PackageInstance { provider: provider.to_string(), family: "Vault".to_string(),
+        operation: "owner::make".to_string(), argument, representation, function: 0usize, types: types.clone() },
+        ir::PackageInstance { provider: provider.to_string(), family: "Vault".to_string(),
+        operation: "owner::take".to_string(), argument, representation, function: 1usize, types }]
+}
+fn admit(name: &str, program: ir::Program, owner: &CheckedUnit, requests: &[ir::PackageInstance],
+    previous: Option<&Interface>) -> Result<(CheckedUnit, bool), Vec<diagnostic::Diagnostic>> {
+    let functions = indices(program.functions.len()); let types = indices(program.types.len());
+    let templates: Vec<ir::PackageTemplate> = Vec::new(); let packages: Vec<String> = Vec::new();
+    units::check_unit_with_packages(name, "control", program, &[imported(owner)], &functions, &types,
+        &templates, requests, &packages, previous)
+}
+fn execute(world: &mut World, owner: &CheckedUnit, client: ir::Program, requests: &[ir::PackageInstance])
+    -> Result<interpreter::RunResult, interpreter::RunError> {
+    let binding = imported(owner);
+    let entry = client.functions.iter().position(|f| f.name == "probe").unwrap();
+    let image = match unit_interpreter::link_provider_with_packages("client", client, owner,
+        binding.types, binding.functions, requests) {
+        Ok(image) => image,
+        Err(error) => { world.stderr().write(format!("link {}: {}\n", error.code, error.message).as_bytes()); panic!("package interpreter link failed"); }
+    };
+    let mut host: Vec<u8> = Vec::new();
+    let result = image.run(entry, &[0u64; 0], &mut host);
+    if let Err(error) = &result { world.stderr().write(format!("interpret {} at {}: {}\n", error.code(), error.line, error.message).as_bytes()); }
+    result
+}
+fn runtime(world: &mut World) -> runtime::Runtime {
+    let mut directory = world.directory("target/package-rule").unwrap();
+    let text = String::from_utf8(directory.open("runtime.lkjir").unwrap().read_to_end().unwrap()).unwrap();
+    runtime::seal(check::check(ir_text::read(&text).unwrap()).unwrap()).unwrap()
+}
+fn native(world: &mut World, owner: &CheckedUnit, client: &CheckedUnit,
+    context: &native::units::Context<'_>) -> (i64, Vec<u8>, String) {
+    let mut sources = owner.program().sources.clone();
+    if sources.is_empty() { sources.push("<ir>".to_string()); }
+    let source_base = sources.len();
+    if client.program().sources.is_empty() { sources.push("<ir>".to_string()); }
+    else { sources.extend_from_slice(&client.program().sources); }
+    let mut linker = native::units::Linker::new(world.temporary_file().unwrap(),
+        world.temporary_file().unwrap(), world.temporary_file().unwrap()).unwrap();
+    let object = match native::units::emit(owner, context, 0usize) { Ok(value) => value, Err(error) => { world.stderr().write(format!("owner object {}: {}\n", error.code, error.message).as_bytes()); panic!("owner native emission failed"); } };
+    linker.push(object).unwrap();
+    let object = match native::units::emit(client, context, source_base) { Ok(value) => value, Err(error) => { world.stderr().write(format!("client object {}: {}\n", error.code, error.message).as_bytes()); panic!("client native emission failed"); } };
+    linker.push(object).unwrap();
+    let grants: Vec<ir::EntryGrant> = Vec::new(); let mut messages = native::messages(owner.program());
+    messages.extend_from_slice(&native::messages(client.program()));
+    let (mut executable, _) = match linker.finish(context, client.interface(), "probe", &grants,
+        &sources, &messages, Some(3u32)) { Ok(value) => value, Err(error) => {
+        world.stderr().write(format!("native link {}: {}\n", error.code, error.message).as_bytes());
+        panic!("package native link failed"); } };
+    executable.set_executable().unwrap();
+    let input = world.temporary_file().unwrap(); let output = world.temporary_file().unwrap();
+    let mut errors = world.temporary_file().unwrap(); let mut captured = errors.duplicate().unwrap();
+    let mut result = world.temporary_file().unwrap(); let args: Vec<Vec<u8>> = Vec::new();
+    let mut process = world.process();
+    let mut child = process.spawn_file(&executable, &args, &input, &output, &errors, &result).unwrap();
+    let status = child.wait().unwrap(); result.rewind().unwrap(); captured.rewind().unwrap();
+    (status, result.read_to_end().unwrap(), String::from_utf8(captured.read_to_end().unwrap()).unwrap())
+}
+fn assert_value(bytes: &[u8], value: u64) {
+    assert_eq!(bytes.len(), 8usize); let mut actual = 0u64;
+    for i in 0usize..8usize { actual |= (bytes[i] as u64) << (i * 8usize); }
+    assert_eq!(actual, value);
+}
+fn positive(world: &mut World, owner: &CheckedUnit, fixture: &str, argument: usize,
+    representation: usize, context: &native::units::Context<'_>) -> CheckedUnit {
+    let program = load(world, fixture); let requests = instances("owner", argument, representation);
+    let (client, reused) = match admit("client", program.clone(), owner, &requests, None) {
+        Ok(value) => value,
+        Err(errors) => {
+            for error in &errors { world.stderr().write(format!("{} at {}: {}\n", error.code, error.line, error.message).as_bytes()); }
+            panic!("instance admission failed");
+        }
+    };
+    world.stdout().write(format!("admitted {fixture}\n").as_bytes());
+    assert!(!reused); assert_eq!(client.type_seal(representation).unwrap().unit, "owner");
+    let result = execute(world, owner, program, &requests).unwrap();
+    assert!(matches!(result.value, interpreter::Scalar::Int { value: 42, .. }));
+    world.stdout().write(format!("interpreted {fixture}\n").as_bytes());
+    let (status, bytes, _) = native(world, owner, &client, context);
+    assert_eq!(status, 0i64); assert_value(&bytes, 42u64);
+    world.stdout().write(format!("ok package {fixture}: native/interpreter 42\n").as_bytes()); client
+}
+fn refused(world: &mut World, program: ir::Program, owner: &CheckedUnit, requests: &[ir::PackageInstance], code: &str) {
+    let errors = admit("client", program, owner, requests, None).err().unwrap();
+    if errors[0].code != code { world.stderr().write(format!("expected {code}, got {}: {}\n", errors[0].code, errors[0].message).as_bytes()); }
+    assert_eq!(errors[0].code, code);
+}
+fn refused_warm(program: ir::Program, owner: &CheckedUnit, requests: &[ir::PackageInstance],
+    previous: &CheckedUnit) {
+    let cold = admit("client", program.clone(), owner, requests, None).err().unwrap();
+    let warm = admit("client", program, owner, requests, Some(previous.interface())).err().unwrap();
+    assert_eq!(cold[0].code, "E_PACKAGE"); assert_eq!(warm[0].code, "E_PACKAGE");
+    assert_eq!(cold[0].message, warm[0].message);
+}
+fn concrete_contracts(world: &mut World, owner: &CheckedUnit, previous: &CheckedUnit) {
+    let requests = instances("owner", 3usize, 7usize);
+    for fixture in vec!["family-copy".to_string(), "family-unsealed".to_string(),
+        "family-extra-field".to_string(), "family-custom-drop".to_string()] {
+        refused_warm(load(world, &fixture), owner, &requests, previous);
+    }
+    let mut bad_map = requests.clone(); bad_map[0].types[0] = 1usize;
+    refused_warm(load(world, "client-i64"), owner, &bad_map, previous);
+    world.stdout().write(b"ok package concrete family/primitive-map refusals, cold and valid-prior\n");
+}
+fn runtime_caps(world: &mut World) {
+    for (fixture, representation) in vec![("runtime-other-family".to_string(), 7usize),
+        ("runtime-parameter-field".to_string(), 8usize)] {
+        let program = load(world, &fixture); check::check(program.clone()).unwrap();
+        let mut origins: Vec<Option<usize>> = Vec::new();
+        for _ in &program.types { origins.push(None); }
+        origins[representation] = Some(0usize);
+        if representation == 7usize { origins[8usize] = Some(0usize); }
+        let families = vec![Some(representation), Some(representation), None];
+        let mut host: Vec<u8> = Vec::new();
+        let error = interpreter::run_with_package_origins(&program, 2usize, &[0u64; 0], &mut host,
+            &[0usize, 0usize, 1usize], &origins, &families).err().unwrap();
+        assert_eq!(error.code(), "M_SEAL"); assert_eq!(error.line, 9usize);
+    }
+    world.stdout().write(b"ok package runtime exact family and opaque parameter capabilities\n");
+}
+fn forged(world: &mut World, owner: &CheckedUnit) {
+    let requests = instances("owner", 3usize, 7usize);
+    for (fixture, line) in vec![("foreign-construct".to_string(), 40usize), ("foreign-project".to_string(), 41usize), ("foreign-match".to_string(), 43usize)] {
+        let program = load(world, &fixture);
+        let errors = admit("client", program.clone(), owner, &requests, None).err().unwrap();
+        assert_eq!(errors[0].code, "E_SEAL"); assert_eq!(errors[0].line, line);
+        let error = execute(world, owner, program, &requests).err().unwrap();
+        assert_eq!(error.code(), "M_SEAL"); assert_eq!(error.line, line);
+    }
+    let mut revised = templates(world); revised[0].program = load(world, "template-make-edited");
+    let revised_owner = make_owner(world, "edited-for-literal", &revised);
+    let wrong = load(world, "wrong-instruction");
+    check::check(wrong.clone()).unwrap();
+    let mut host: Vec<u8> = Vec::new();
+    let changed = interpreter::run(&wrong, 2usize, &[0u64; 0], &mut host).unwrap();
+    assert!(matches!(changed.value, interpreter::Scalar::Int { value: 42, .. }));
+    refused(world, wrong, &revised_owner, &requests, "E_PACKAGE");
+    let mut changed = load(world, "client-i64");
+    if let ir::Op::Read { moving, .. } = &mut changed.functions[0].body[0].op { *moving = false; }
+    refused(world, changed, owner, &requests, "E_PACKAGE");
+    let mut claimed = requests.clone(); claimed[0].provider = "stranger".to_string();
+    let program = load(world, "client-i64");
+    refused(world, program, owner, &claimed, "E_PACKAGE");
+    claimed = requests.clone(); claimed[0].family = "Other".to_string();
+    let program = load(world, "client-i64");
+    refused(world, program, owner, &claimed, "E_PACKAGE");
+    claimed = requests.clone(); claimed[0].types[7] = 5usize;
+    let program = load(world, "client-i64");
+    refused(world, program, owner, &claimed, "E_PACKAGE");
+    claimed = requests.clone(); claimed[0].types.pop();
+    let program = load(world, "client-i64");
+    refused(world, program, owner, &claimed, "E_PACKAGE");
+    let program = load(world, "noncopy-twice");
+    refused(world, program, owner, &instances("owner", 7usize, 8usize), "E_MOVE");
+    world.stdout().write(b"ok package raw refusals: foreign access, changed instruction, Copy bit, origins, maps, affine use\n");
+}
+fn forwarded(world: &mut World, owner: &CheckedUnit, values: &[ir::PackageTemplate]) {
+    let no_templates: Vec<ir::PackageTemplate> = Vec::new();
+    let no_instances: Vec<ir::PackageInstance> = Vec::new();
+    let (facade, _) = units::check_unit_with_packages("facade", "facade", load(world, "owner"),
+        &[imported(owner)], &[0usize; 0], &[0usize; 0], &no_templates, &no_instances, &exports(values), None).unwrap();
+    assert_eq!(facade.interface().packages().len(), 2usize);
+    for package in facade.interface().packages() { assert_eq!(package.owner, "owner"); }
+    let (third, _) = admit("third", load(world, "client-i64"), &facade,
+        &instances("facade", 3usize, 7usize), None).unwrap();
+    assert_eq!(third.type_seal(7usize).unwrap().unit, "owner");
+    let header = facade.interface(); let producer = [7u8; 32]; let secret = [23u8; 32];
+    let stored = header.seal(&producer, &secret);
+    let restored = header.receipt().authenticate(&producer, &secret, header.name(),
+        header.input_identity(), header.dependencies(), &stored).unwrap();
+    assert_eq!(restored.packages().len(), 2usize);
+    assert!(restored.packages()[0].template.program == header.packages()[0].template.program);
+    assert_eq!(restored.packages()[0].owner, "owner");
+    world.stdout().write(b"ok package facade, third unit and authenticated restoration\n");
+}
+fn reuse_control(world: &mut World, prior: &CheckedUnit, before: &CheckedUnit,
+    values: &[ir::PackageTemplate], context: &native::units::Context<'_>) {
+    let mut changed = values.to_vec(); changed[0].program = load(world, "template-make-edited");
+    let after = make_owner(world, "owner-edited", &changed);
+    assert_eq!(before.interface().identity(), after.interface().identity());
+    let program = load(world, "client-i64-edited");
+    let requests = instances("owner", 3usize, 7usize);
+    let (warm, hit) = admit("client", program.clone(), &after, &requests, Some(prior.interface())).unwrap();
+    assert!(hit);
+    assert_eq!(warm.interface().admission_identity(), prior.interface().admission_identity());
+    assert!(warm.interface().native_body_identity() != prior.interface().native_body_identity());
+    let (cold, _) = admit("client", program.clone(), &after, &requests, None).unwrap();
+    let a = native::units::emit(&warm, context, 0usize).unwrap();
+    let b = native::units::emit(&cold, context, 0usize).unwrap();
+    assert_eq!(a.encode(), b.encode());
+    assert!(matches!(execute(world, &after, program, &requests).unwrap().value, interpreter::Scalar::Int { value: 42, .. }));
+    let (status, bytes, _) = native(world, &after, &warm, context);
+    assert_eq!(status, 0i64); assert_value(&bytes, 42u64);
+    // Reusing a prior client with a current template but stale instance must fail.
+    let stale = admit("client", load(world, "client-i64"), &after, &requests, Some(prior.interface())).err().unwrap();
+    assert_eq!(stale[0].code, "E_PACKAGE");
+    world.stdout().write(b"ok package semantic reuse, changed native body, warm/cold objects and stale refusal\n");
+}
+fn brands(world: &mut World, values: &[ir::PackageTemplate]) {
+    let mut extended = values.to_vec(); let mut second = values[0].clone();
+    second.family = "Other".to_string(); second.operation = "owner::other_make".to_string();
+    second.program.functions[0].name = "owner::other_make".to_string(); extended.push(second);
+    let owner = make_owner(world, "two-families", &extended);
+    let mut program = load(world, "client-i64");
+    let mut other = program.functions[0].clone(); other.name = "owner::other_make<i64>".to_string();
+    program.functions.push(other);
+    let mut requests = instances("owner", 3usize, 7usize); let mut second = requests[0].clone();
+    second.family = "Other".to_string(); second.operation = "owner::other_make".to_string();
+    second.function = 3usize; requests.push(second);
+    refused(world, program.clone(), &owner, &requests, "E_PACKAGE");
+    let mut ty = program.types[7].clone(); ty.name = "Other<i64>".to_string(); program.types.push(ty);
+    program.functions[3].result = 8usize; program.functions[3].locals[2].ty = 8usize;
+    requests[2].representation = 8usize; requests[2].types[8] = 8usize;
+    let (client, _) = admit("client", program, &owner, &requests, None).unwrap();
+    assert!(client.type_seal(7usize) != client.type_seal(8usize));
+    world.stdout().write(b"ok package two distinct family brands and wrong unification refusal\n");
+}
+fn owner_family_agreement(world: &mut World, values: &[ir::PackageTemplate]) {
+    let mut conflicting = values.to_vec();
+    let representation = conflicting[1usize].representation;
+    if let ir::TypeKind::Struct { fields, .. } = &mut conflicting[1usize].program.types[representation].kind {
+        fields[0usize].name = "different".to_string();
+    }
+    // Both operations remain individually well-typed; their common family differs.
+    check::check(conflicting[1usize].program.clone()).unwrap();
+    let imports: Vec<Import> = Vec::new(); let instances: Vec<ir::PackageInstance> = Vec::new();
+    let errors = units::check_unit_with_packages("owner", "family-disagreement", load(world, "owner"),
+        &imports, &[0usize; 0], &[0usize; 0], &conflicting, &instances, &exports(&conflicting), None)
+        .err().unwrap();
+    assert_eq!(errors[0usize].code, "E_PACKAGE");
+    assert_eq!(errors[0usize].message, "package operations disagree on family declaration");
+    world.stdout().write(b"ok package owner family declaration disagreement refused\n");
+}
+fn main(mut world: World) {
+    world.stdout().write(b"checking package template admission\n");
+    let values = templates(&mut world); let provider = make_owner(&mut world, "owner-v1", &values);
+    world.stdout().write(b"package templates admitted\n");
+    owner_family_agreement(&mut world, &values);
+    let sealed = runtime(&mut world); let context = native::units::Context::new(&sealed);
+    world.stdout().write(b"package runtime checked\n");
+    let first = positive(&mut world, &provider, "client-i64", 3usize, 7usize, &context);
+    positive(&mut world, &provider, "client-item", 7usize, 8usize, &context);
+    positive(&mut world, &provider, "client-copy", 7usize, 8usize, &context);
+    let program = load(&mut world, "client-drop"); let requests = instances("owner", 7usize, 8usize);
+    let (client, _) = admit("client", program.clone(), &provider, &requests, None).unwrap();
+    let failure = execute(&mut world, &provider, program, &requests).err().unwrap();
+    assert_eq!(failure.code(), "R0016"); assert!(failure.message.contains("payload drop reached"));
+    let (status, bytes, errors) = native(&mut world, &provider, &client, &context);
+    // A scalar entry reports traps on its private supervisor result channel.
+    assert_eq!(status, 1i64); assert!(errors.is_empty());
+    assert!(bytes.len() >= 32usize); assert_eq!(&bytes[..8usize], b"LKJTRAP2");
+    assert_value(&bytes[8usize..16usize], 16u64);
+    assert_value(&bytes[16usize..24usize], 1u64);
+    assert_value(&bytes[24usize..32usize], 50u64);
+    assert!(String::from_utf8(bytes[32usize..].to_vec()).unwrap().contains("payload drop reached"));
+    world.stdout().write(b"ok package client-owned Drop on both engines\n");
+    forged(&mut world, &provider);
+    concrete_contracts(&mut world, &provider, &first);
+    runtime_caps(&mut world);
+    forwarded(&mut world, &provider, &values);
+    brands(&mut world, &values);
+    reuse_control(&mut world, &first, &provider, &values, &context);
+    let mut invalid = values.clone(); invalid[0].program = load(&mut world, "template-double");
+    let imports: Vec<Import> = Vec::new(); let instances: Vec<ir::PackageInstance> = Vec::new();
+    let errors = units::check_unit_with_packages("owner", "duplicate", load(&mut world, "owner"),
+        &imports, &[0usize; 0], &[0usize; 0], &invalid, &instances, &exports(&invalid), None).err().unwrap();
+    assert_eq!(errors[0].code, "E_MOVE");
+    world.stdout().write(b"ok package abstract non-Copy double use refused\n");
+    world.stdout().write(b"ok package rule controls\n");
+}

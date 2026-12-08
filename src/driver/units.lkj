@@ -483,6 +483,7 @@ fn admit(
         .map_err(|problems: Vec<ast::Diagnostic>| -> String { ir_failure(manifest, problems) })?;
     drop(selected_paths);
     let template_calls = definitions.take_template_calls();
+    let templates = definitions.take_packages();
     let methods = crate::units::method_roots(&unit.name, &source);
     let mut program = elaborate::lower_unit_definitions(definitions, &methods)
         .map_err(|problems: Vec<ast::Diagnostic>| -> String { ir_failure(manifest, problems) })?;
@@ -537,6 +538,8 @@ fn admit(
             name.as_str() == plan.entry() || !private.contains(name)
         });
     }
+    let package_instances = crate::units::packages::instances(&mut program, &imported)?;
+    let package_exports = crate::units::packages::exports(&unit.name, &source, &templates, &imported)?;
     drop(instances);
     drop(source);
     for index in 0usize..program.sources.len() {
@@ -544,7 +547,7 @@ fn admit(
         if let Some(path) = display { program.sources[index] = path; }
     }
     let diagnostic_sources = program.sources.clone();
-    let (unit, reused) = match crate::check::units::check_unit_with_receipt(&unit.name, &input, program, &imported, &exports, &types, previous) {
+    let (unit, reused) = match crate::check::units::check_unit_with_packages(&unit.name, &input, program, &imported, &exports, &types, &templates, &package_instances, &package_exports, previous) {
         Ok(unit) => unit,
         Err(problems) => {
             let mut located: Vec<ast::Diagnostic> = Vec::new();
@@ -761,9 +764,9 @@ fn run_selected(world: &mut World, options: &Options, stats: &mut Stats, memo: &
                 if let Some(rows) = bodies { rows.insert(record.name.clone(), body); }
                 if build {
                     let context = context.as_ref().unwrap();
-                    if body_reused {
-                        object = stored_object(memo.store.as_mut().unwrap(), unit.interface(), context, source_base, &record.sources);
-                    }
+                    // Object authentication and the complete current native key
+                    // govern code reuse independently of semantic body reuse.
+                    object = stored_object(memo.store.as_mut().unwrap(), unit.interface(), context, source_base, &record.sources);
                     if object.is_none() {
                         let generated = match crate::native::units::emit(&unit, context, source_base) {
                             Ok(generated) => generated,

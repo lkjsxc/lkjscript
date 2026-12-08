@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
-# Executed D1 decision probes. These expected limitations are a decision record,
-# not a permanent language restriction: replace this experiment when the checked
-# generic-package rule is implemented.
+# Existing provenance controls plus the first checked package source family.
+# Refusal rationales remain exercised; sealed Vault now has an admitted package.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 compiler=$(realpath "${1:-target/lkjscript}")
@@ -72,13 +71,15 @@ cold_equal owner-private-edit 42
 # Preserve line count and API; semantic result remains 42.
 sed -i 's/{ read(value) }/{ read(value) + 0i64 }/' "$work/src/owner.lkj"
 build template-private-edit 42
-grep -Fqx 'LKJSCRIPT_UNITS checked=2 reused=0 emitted=2 total=2' "$work/logs/template-private-edit.log"
+grep -Fqx 'LKJSCRIPT_UNITS checked=2 reused=0 emitted=1 total=2' "$work/logs/template-private-edit.log"
 [[ $(field template-private-edit app checked_bodies) -gt 0 ]]
 [[ $(field owner-private-edit app admission) != "$(field template-private-edit app admission)" ]]
+[[ $(field owner-private-edit owner object_key) == "$(field template-private-edit owner object_key)" ]]
 cold_equal template-private-edit 42
 sed -i 's/+ 0i64/+ 7i64/' "$work/src/owner.lkj"
 build template-behavior-edit 49
-grep -Fqx 'LKJSCRIPT_UNITS checked=2 reused=0 emitted=2 total=2' "$work/logs/template-behavior-edit.log"
+grep -Fqx 'LKJSCRIPT_UNITS checked=2 reused=0 emitted=1 total=2' "$work/logs/template-behavior-edit.log"
+[[ $(field template-private-edit owner object_key) == "$(field template-behavior-edit owner object_key)" ]]
 cold_equal template-behavior-edit 49
 
 # The private helper negative control stays at the owner declaration.
@@ -119,17 +120,15 @@ build third-unit 42 "$work/third-store"
 sed -i 's/pub fn read(/fn read(/' "$work/src/owner.lkj"
 refuse_source third-private-helper 'E_SEAL.*private to its defining unit'
 
-# Actual generic owner source: ordinary unsealed control works on both engines,
-# while sealing it is refused at its owner, including through a reexport.
+# The checked package now admits the sealed family; retain its unsealed twin.
 cp "$fixtures/source/units.lkj" "$fixtures/source/whole.lkj" "$work/src/"
 cp "$fixtures/source/vault-owner.lkj" "$work/src/owner.lkj"
 cp "$fixtures/source/vault-app.lkj" "$work/src/app.lkj"
-refuse_source generic-owner 'E_SEAL.*nongeneric declaration'
+build sealed-vault 42 "$work/sealed-vault-store"
 sed -i 's/#\[sealed\] //' "$work/src/owner.lkj"
 build unsealed-vault 42 "$work/unsealed-store"
 
-# Reexporting the generic family does not create owner authority. The same
-# source works without the seal, but still refuses with it at the owner.
+# A facade preserves the original family brand and checked operation templates.
 cat > "$work/src/facade.lkj" <<'LKJ'
 pub use crate::owner::{Vault, make, take};
 LKJ
@@ -145,8 +144,7 @@ fn main() -> i64 { app::answer() }
 LKJ
 build unsealed-generic-reexport 42 "$work/generic-reexport-store"
 sed -i '1s/^/#[sealed] /' "$work/src/owner.lkj"
-refuse_source sealed-generic-reexport 'E_SEAL.*nongeneric declaration'
-sed -i 's/#\[sealed\] //' "$work/src/owner.lkj"
+build sealed-generic-reexport 42 "$work/sealed-generic-reexport-store"
 cp "$fixtures/source/units.lkj" "$fixtures/source/whole.lkj" "$work/src/"
 
 # Actual Copy obligations cannot come from the owner's abstract placeholder.
@@ -215,4 +213,4 @@ done < "$fixtures/cases.tsv"
 "$compiler" build src/generic_owners_main.lkj --library-dir library --runtime-source library/runtime.lkj -o "$work/kernel-controls" > "$work/logs/kernel-build.log" 2>&1
 "$work/kernel-controls" > "$work/logs/kernel-native.log" 2>&1
 cat "$work/logs/kernel-native.log"
-echo "ok generic owner D1 decision probes; evidence $work"
+echo "ok generic owner provenance and package source probes; evidence $work"

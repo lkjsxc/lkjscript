@@ -34,12 +34,24 @@ grep -Eq '^type "Pending" struct consume' "$work/types.lkjir"
 grep -Eq '^type "Mixed" struct move' "$work/types.lkjir"
 grep -Eq '^type "Empty" struct move' "$work/types.lkjir"
 grep -Eq '^type "Wrap[^"]*" struct move' "$work/types.lkjir"
-for kind in struct enum; do
-    if [[ $kind == struct ]]; then decl='struct Item<T> { value: T }'; else decl='enum Item<T> { Full(T) }'; fi
-    printf '#[sealed] pub %s\npub fn main() {}\n' "$decl" > "$work/src/generic.lkj"
-    if "$compiler" check generic.lkj --source-dir "$work/src" --library-dir library > "$work/generic.log" 2>&1; then exit 1; fi
-    grep -q 'E_SEAL' "$work/generic.log"
-done
+# The bounded owned-family rule admits a sealed one-field generic struct.
+cat > "$work/src/generic.lkj" <<'LKJ'
+#[sealed] pub struct Item<T> { value: T }
+pub fn make<T>(value: T) -> Item<T> { Item { value: value } }
+pub fn take<T>(value: Item<T>) -> T { value.value }
+pub fn main() -> i64 { take(make(42i64)) }
+LKJ
+"$compiler" check generic.lkj --source-dir "$work/src" --library-dir library
+[[ $("$compiler" run generic.lkj --source-dir "$work/src" --library-dir library --engine interpreter) == 42 ]]
+# Generic enums remain outside this package rule; preserve that refusal.
+cat > "$work/src/generic.lkj" <<'LKJ'
+#[sealed] pub enum Item<T> { Full(T) }
+pub fn make<T>(value: T) -> Item<T> { Item::Full(value) }
+pub fn main() { drop(make(42i64)); }
+LKJ
+if "$compiler" check generic.lkj --source-dir "$work/src" --library-dir library > "$work/generic.log" 2>&1; then exit 1; fi
+grep -q 'E_SEAL.*sealed generic enums' "$work/generic.log"
+
 
 cat > "$work/src/units.lkj" <<'LKJ'
 const UNITS: &[&str] = &["even=even.lkj", "app=app.lkj"];

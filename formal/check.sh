@@ -114,3 +114,6 @@ echo 'ok swapped IR/ELF pair and shifted ELF entry refused'
 
 sh formal/check-calls.sh
 sh formal/check-lending.sh
+
+# The checked package rule carries its own decoded controls and axiom audit.
+bash formal/check-package-rule.sh

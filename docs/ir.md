@@ -1,7 +1,8 @@
 # lkjscript IR reference
 
-The lkjscript IR is an explicit, monomorphic program of types, functions, local
-slots, places and structured instructions. Producers may construct arbitrary IR.
+The lkjscript IR has explicit types, functions, local slots, places and structured
+instructions. Executable bodies are monomorphic; checked unit package envelopes
+also describe abstract owned parameters and concrete specializations. Producers may construct arbitrary IR.
 Only the checker can produce the `CheckedProgram` or `CheckedUnit` accepted by a backend.
 Source `E_PRIVACY` enforces field access in source programs, and the independent
 checker mints the wrapper that supplies IR admission authority.
@@ -698,11 +699,11 @@ Instruction shapes and type indices are validated even on unreachable paths.
 
 ### Sealed nominal declarations
 
-A nongeneric owner can choose `struct sealed move`, `struct sealed copy`,
+A concrete nominal declaration can choose `struct sealed move`, `struct sealed copy`,
 `enum sealed move` or `enum sealed copy`. The binary struct and enum tags are
 48 and 49. Tag 47 (`struct consume`) also denotes a sealed declaration.
 The unit binder assigns a local sealed declaration its manifest principal
-and original type-table slot. The authenticated `LKJUNIT3` interface carries
+and original type-table slot. The authenticated `LKJUNIT4` interface carries
 this pair through export sorting, import remapping, reexport and restoration.
 A client cannot select its principal with an instruction, source map, symbol
 prefix or type name. A standalone IR input describes a single checking unit.
@@ -735,6 +736,49 @@ The honest invocation prints 42. The other two invocations locate the same
 construction. Both execution routes share authenticated type and function
 bindings. Their access checks are implemented independently.
 See [unit boundary proofs](../formal/sealed-owners.md).
+
+### Checked owned-family packages
+
+The unit input extends ordinary Program rows with explicit PackageTemplate and
+PackageInstance records. A template supplies stable family/operation keys, one
+abstract parameter slot, its representation slot and a self-contained Program.
+An instance selects an authenticated imported interface and operation, binds
+its actual argument/representation, maps every template type and names the
+concrete function. These descriptors are untrusted checker inputs. Ordinary
+.lkjir rows without a package descriptor remain concrete code.
+
+The first rule checks an affine, opaque T:Owned and a sealed affine family
+whose sole field is T. Owned is sized, contains no reference leaves or
+must-consume payload, and may have client-defined Drop. Closed operations may
+move T, construct/project the family, use scalar auxiliaries and perform typed
+cleanup. Calls, references, witnesses, arbitrary intrinsics and inspection or
+construction of T are refused. The family cannot have its own custom Drop.
+
+The producer specializes admitted abstract rows directly, preserving moves
+and cleanup even for a Copy actual. The checker requires exact correspondence
+of signatures, locals, instructions, literals, places, contracts and mapped
+types. A name or asserted brand grants no permission. Only the validated
+instance frame can manipulate its original owner's family; ordinary client
+and destructor frames retain their principals. Distinct family keys do not
+unify, including within one owner and through reexports.
+
+The public package contract includes a conservative `cleanup(T)` bit for any
+parameter or whole-family cleanup row. Changing that obligation changes the
+contract. Every admission also recomputes concrete cleanup and host effects,
+including on a semantic receipt hit. Sized owning capability leaves may be
+actuals; references, guards, unsized values and dynamic views remain excluded.
+
+Correspondence is checked afresh before semantic reuse. The consumer receipt
+may replace certified instance bodies with their public signatures; native
+identity retains concrete code and layout. Complete template bytes remain
+authenticated in LKJUNIT4, separately from the public package contract.
+The independent unit interpreter consumes validated instance bindings and
+still enforces every representation access dynamically. A certified frame is
+limited to its exact concrete application, so another family of the same owner
+and an unsealed actual T remain opaque. E_PACKAGE identifies
+an invalid descriptor or correspondence; E_SEAL/E_MOVE retain their ordinary
+access and ownership meanings. See [the bounded judgment](../formal/package-rule.md)
+and [unit admission](units.md#checked-generic-families).
 
 ### Standalone must-consume structs (D5 prototype)
 

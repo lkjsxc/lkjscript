@@ -9,3 +9,4 @@ sh tools/opaque-opcode-test.sh "$compiler_unit_binary"
 sh tools/sealed-unit-ir-test.sh
 bash tools/sealed-unit-source-test.sh "$compiler_unit_binary"
 bash tools/sealed-unit-exports-test.sh "$compiler_unit_binary"
+bash tools/package-rule-test.sh "$compiler_unit_binary"

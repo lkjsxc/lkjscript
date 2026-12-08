@@ -1,0 +1,268 @@
+//! Checked abstract owned templates and exact concrete correspondence.
+use super::{Import, Package, Seal, UnitBindings};
+use crate::{ir, ir_binary, sha256};
+use crate::diagnostic::Diagnostic;
+use std::collections::{BTreeMap, BTreeSet};
+#[derive(Clone)]
+pub(super) struct Instance {
+    pub owner: String, pub family: String, pub operation: String,
+    pub argument: usize, pub representation: usize, pub contract: String,
+}
+fn problem(message: &str) -> Diagnostic { super::super::error(1, "E_PACKAGE", message) }
+fn scalar(kind: &ir::TypeKind) -> bool {
+    matches!(kind, ir::TypeKind::Unit | ir::TypeKind::Bool | ir::TypeKind::Char
+        | ir::TypeKind::Int { .. } | ir::TypeKind::F32 | ir::TypeKind::F64)
+}
+pub(super) fn structure(t: &ir::PackageTemplate) -> Result<(), Diagnostic> {
+    let p = &t.program;
+    super::super::check_structure(p)?;
+    if t.family.is_empty() || t.operation.is_empty() || t.parameter < ir::primitives().len()
+        || t.parameter == t.representation || t.function != 0usize || p.functions.len() != 1usize
+        || !p.destructors.is_empty() || !p.dyn_witnesses.is_empty() {
+        return Err(problem("package requires one named family, parameter and closed operation"));
+    }
+    let parameter = p.types.get(t.parameter).ok_or_else(|| problem("parameter out of range"))?;
+    if !matches!(&parameter.kind, ir::TypeKind::Struct { sealed: false, fields, copy: false, must_consume: false } if fields.is_empty()) {
+        return Err(problem("parameter must be a fresh opaque affine placeholder"));
+    }
+    let family = p.types.get(t.representation).ok_or_else(|| problem("family out of range"))?;
+    if !matches!(&family.kind, ir::TypeKind::Struct { sealed: true, fields, copy: false, must_consume: false }
+        if fields.len() == 1usize && fields[0].ty == t.parameter) {
+        return Err(problem("family must be sealed affine with one parameter field"));
+    }
+    for (i, ty) in p.types.iter().enumerate() {
+        if i != t.parameter && i != t.representation && !scalar(&ty.kind) {
+            return Err(problem("package auxiliaries must be scalar"));
+        }
+    }
+    let f = &p.functions[0usize];
+    if f.body.is_empty() || f.return_source.is_some() || !f.requires.is_empty() || !f.ensures.is_empty() || f.test {
+        return Err(problem("package needs a closed body without view or predicate contracts"));
+    }
+    for row in &f.body {
+        match &row.op {
+            ir::Op::Int { .. } | ir::Op::Float { .. } | ir::Op::Unit { .. }
+            | ir::Op::Read { .. } | ir::Op::Assign { .. } | ir::Op::Struct { .. }
+            | ir::Op::Unary { .. } | ir::Op::Binary { .. } | ir::Op::If { .. }
+            | ir::Op::Else | ir::Op::End | ir::Op::Loop | ir::Op::Break | ir::Op::Continue
+            | ir::Op::BreakTo { .. } | ir::Op::ContinueTo { .. } | ir::Op::Drop { .. }
+            | ir::Op::DropIf { .. } | ir::Op::Return { .. } | ir::Op::Trap { .. } => {}
+            _ => return Err(problem("unsupported package callee, loan or intrinsic")),
+        }
+    }
+    Ok(())
+}
+fn family_declaration(t: &ir::PackageTemplate) -> Result<ir::Type, Diagnostic> {
+    let parameter = ir::primitives().len();
+    let mut types = vec![None; t.program.types.len()];
+    types[t.parameter] = Some(parameter);
+    types[t.representation] = Some(parameter + 1usize);
+    let mut family = super::mapped_type(&t.program.types[t.representation], &types)?;
+    // The slots are bound variables; the owner's stable family key names them.
+    // Preserve the entire declaration, including private field spellings.
+    family.name = t.family.clone();
+    Ok(family)
+}
+pub(super) fn admit(owner: &str, templates: &[ir::PackageTemplate]) -> Result<Vec<Package>, Diagnostic> {
+    let mut result = Vec::new();
+    let mut keys: BTreeSet<String> = BTreeSet::new();
+    let mut families: BTreeMap<String, ir::Type> = BTreeMap::new();
+    for t in templates {
+        structure(t)?;
+        if !keys.insert(t.operation.clone()) { return Err(problem("duplicate package operation")); }
+        let declaration = family_declaration(t)?;
+        let previous: Option<ir::Type> = {
+            match families.get(&t.family) { Some(value) => Some(value.clone()), None => None }
+        };
+        if let Some(previous) = previous {
+            if previous != declaration { return Err(problem("package operations disagree on family declaration")); }
+        } else { families.insert(t.family.clone(), declaration); }
+        let checked = super::super::check_all(t.program.clone()).map_err(|errors| errors[0usize].clone())?;
+        let mut denied = vec![false; t.program.types.len()];
+        denied[t.parameter] = true;
+        super::super::check_sealed_function(checked.program(), &checked.program().functions[0usize], &denied)?;
+        contract(t)?;
+        result.push(Package { owner: owner.to_string(), template: t.clone() });
+    }
+    Ok(result)
+}
+
+pub(super) fn exports(local: &[Package], imports: &[Import], names: &[String]) -> Result<Vec<Package>, Diagnostic> {
+    let mut available: BTreeMap<String, Package> = BTreeMap::new();
+    for package in local { available.insert(package.template.operation.clone(), package.clone()); }
+    for import in imports {
+        for package in import.interface.packages() {
+            let previous: Option<Package> = {
+                match available.get(&package.template.operation) {
+                    Some(value) => Some(value.clone()), None => None,
+                }
+            };
+            if let Some(previous) = previous {
+                if &previous != package { return Err(problem("conflicting authenticated package revisions")); }
+            } else { available.insert(package.template.operation.clone(), package.clone()); }
+        }
+    }
+    let mut selected: BTreeSet<String> = BTreeSet::new();
+    for name in names {
+        if !selected.insert(name.clone()) { return Err(problem("duplicate package export")); }
+        if !available.contains_key(name) { return Err(problem("package export is not admitted")); }
+    }
+    let mut result = Vec::new();
+    for name in selected {
+        result.push(available.get(&name).unwrap().clone());
+    }
+    Ok(result)
+}
+fn owned(p: &ir::Program, root: usize, facts: &super::super::TypeFacts) -> bool {
+    if root >= p.types.len() || facts.views.at(root) { return false; }
+    let mut pending = vec![root];
+    let mut seen: BTreeSet<usize> = BTreeSet::new();
+    while let Some(i) = pending.pop() {
+        if !seen.insert(i) { continue; }
+        match &p.types[i].kind {
+            ir::TypeKind::Struct { fields, must_consume, .. } => {
+                if *must_consume { return false; }
+                for field in fields { pending.push(field.ty); }
+            }
+            ir::TypeKind::Enum { variants, .. } => {
+                for variant in variants { for field in &variant.fields { pending.push(field.ty); } }
+            }
+            ir::TypeKind::Array { inner, .. } | ir::TypeKind::Vec { inner }
+            | ir::TypeKind::Box { inner } | ir::TypeKind::Cell { inner }
+            | ir::TypeKind::RefCell { inner } => pending.push(*inner),
+            other if scalar(other) => {}
+            // Authority values own their handles; abstract rows cannot inspect them.
+            ir::TypeKind::World | ir::TypeKind::Arguments | ir::TypeKind::Environment
+            | ir::TypeKind::ExitStatus | ir::TypeKind::Stdout | ir::TypeKind::Stdin
+            | ir::TypeKind::Stderr | ir::TypeKind::Directory | ir::TypeKind::ReadDirectory
+            | ir::TypeKind::ReadFile | ir::TypeKind::ForeignCommand | ir::TypeKind::ForeignSession
+            | ir::TypeKind::Image | ir::TypeKind::Channel | ir::TypeKind::Worker
+            | ir::TypeKind::ReadRegion | ir::TypeKind::NullDevice | ir::TypeKind::File
+            | ir::TypeKind::Process | ir::TypeKind::Clock | ir::TypeKind::Child
+            | ir::TypeKind::Listener | ir::TypeKind::Connector | ir::TypeKind::TcpPort
+            | ir::TypeKind::TemporaryFiles | ir::TypeKind::Readiness | ir::TypeKind::Entropy
+            | ir::TypeKind::Stop => {}
+            _ => return false,
+        }
+    }
+    true
+}
+fn normalized(mut f: ir::Function) -> Vec<u8> {
+    f.name = String::new(); f.file = 0usize;
+    if let Some(bound) = &mut f.authority { bound.file = 0usize; }
+    for i in 0usize..f.body.len() { f.body[i].file = None; }
+    // Binary rows retain literal bit patterns and every represented operand.
+    let p = ir::Program { sources: Vec::new(), types: Vec::new(), functions: vec![f],
+        destructors: Vec::new(), dyn_witnesses: Vec::new() };
+    ir_binary::write(&p)
+}
+fn correspondence(p: &ir::Program, package: &Package, r: &ir::PackageInstance,
+    facts: &super::super::TypeFacts) -> Result<(), Diagnostic> {
+    let t = &package.template;
+    if r.types.len() != t.program.types.len() || r.argument == r.representation
+        || !owned(p, r.argument, facts) || r.types[t.parameter] != r.argument
+        || r.types[t.representation] != r.representation {
+        return Err(problem("substitution violates owned parameter or family binding"));
+    }
+    let mut types = Vec::new();
+    for target in &r.types {
+        if *target >= p.types.len() { return Err(problem("package type map out of range")); }
+        types.push(Some(*target));
+    }
+    for i in 0usize..t.program.types.len() {
+        if i < ir::primitives().len() && r.types[i] != i { return Err(problem("noncanonical primitive map")); }
+        if i == t.parameter { continue; }
+        let mut expected = super::mapped_type(&t.program.types[i], &types)?;
+        if i == t.representation { expected.name = p.types[r.representation].name.clone(); }
+        if expected != p.types[r.types[i]] { return Err(problem("package type differs from template")); }
+    }
+    if p.destructors.iter().any(|(ty, _)| *ty == r.representation) {
+        return Err(problem("package family may not acquire custom Drop"));
+    }
+    let candidate = p.functions.get(r.function).ok_or_else(|| problem("package function out of range"))?;
+    let mut expected = t.program.functions[t.function].clone();
+    expected.result = r.types[expected.result];
+    for i in 0usize..expected.locals.len() { expected.locals[i].ty = r.types[expected.locals[i].ty]; }
+    // No opcode in this closed fragment has type/callee operands outside locals.
+    // Every move bit, cleanup row, operand and control destination stays exact.
+    if normalized(expected) != normalized(candidate.clone()) {
+        return Err(problem("specialized body does not correspond to admitted template"));
+    }
+    // Actual Drop and shell cleanup are conservative concrete guards, separate
+    // from the reusable ordinary consumer judgment.
+    super::super::check_function(p, candidate, facts)?;
+    Ok(())
+}
+
+pub(super) fn bind(name: &str, p: &ir::Program, imports: &[Import], local: &[Package],
+    requests: &[ir::PackageInstance], facts: &super::super::TypeFacts,
+    bindings: &mut UnitBindings) -> Result<(), Diagnostic> {
+    for r in requests {
+        let candidates = if r.provider.as_str() == name { local } else {
+            let import = imports.iter().find(|value| value.interface.name() == r.provider.as_str())
+                .ok_or_else(|| problem("package provider is not authenticated"))?;
+            import.interface.packages()
+        };
+        let package = candidates.iter().find(|value| value.template.family == r.family
+            && value.template.operation == r.operation)
+            .ok_or_else(|| problem("family or operation is not an authenticated package export"))?;
+        correspondence(p, package, r, facts)?;
+        if bindings.imported[r.function] || bindings.instances[r.function].is_some() {
+            return Err(problem("package operation must select one unique local body"));
+        }
+        let seal = Seal { unit: package.owner.clone(), slot: 0usize,
+            family: r.family.clone(), argument: Some(r.argument) };
+        if let Some(previous) = &bindings.seals[r.representation] {
+            if (!previous.family.is_empty() || previous.unit.as_str() != name) && previous != &seal {
+                return Err(problem("application conflicts with authenticated family brand"));
+            }
+        }
+        bindings.seals[r.representation] = Some(seal);
+        bindings.instances[r.function] = Some(Instance { owner: package.owner.clone(),
+            family: r.family.clone(), operation: r.operation.clone(),
+            argument: r.argument, representation: r.representation,
+            contract: sha256::hex_digest(&contract(&package.template)?) });
+    }
+    let mut identities: BTreeSet<(String, usize, String, Option<usize>)> = BTreeSet::new();
+    for seal in &bindings.seals {
+        if let Some(seal) = seal {
+            if !identities.insert((seal.unit.clone(), seal.slot, seal.family.clone(), seal.argument)) {
+                return Err(problem("one family application occupies two nominal type slots"));
+            }
+        }
+    }
+    Ok(())
+}
+// A syntactic upper bound: even a conditional cleanup of an abstract owned
+// value advertises cleanup(T). Scalar-only disposal is independent of T.
+fn parameter_cleanup(t: &ir::PackageTemplate) -> Result<bool, Diagnostic> {
+    let f = &t.program.functions[t.function];
+    for row in &f.body {
+        let place = match &row.op {
+            ir::Op::Drop { place } | ir::Op::DropIf { place } => place,
+            _ => continue,
+        };
+        let ty = super::super::place_type(&t.program.types, f, place)
+            .ok_or_else(|| problem("package cleanup names an invalid typed place"))?;
+        if ty == t.parameter || ty == t.representation { return Ok(true); }
+    }
+    Ok(false)
+}
+/// Public signature and parameter cleanup bound, without private body spelling.
+pub(super) fn contract(t: &ir::PackageTemplate) -> Result<Vec<u8>, Diagnostic> {
+    let mut p = super::header(&t.program);
+    p.sources.clear();
+    p.types[t.parameter].name = "$parameter".to_string();
+    p.types[t.representation].name = t.family.clone();
+    if let ir::TypeKind::Struct { fields, .. } = &mut p.types[t.representation].kind {
+        fields[0usize].name = String::new();
+    }
+    let f = &mut p.functions[0usize];
+    f.name = t.operation.clone(); f.file = 0usize;
+    if let Some(bound) = &mut f.authority { bound.erase_location(); }
+    let facts = super::super::TypeFacts::new(&p);
+    let (p, _, _) = super::projection::compact_body(p, &facts)?;
+    let mut bytes = ir_binary::write(&p);
+    bytes.push(parameter_cleanup(t)? as u8);
+    Ok(bytes)
+}

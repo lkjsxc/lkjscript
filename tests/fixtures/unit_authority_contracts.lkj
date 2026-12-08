@@ -60,7 +60,8 @@ fn imports(interface: &Interface) -> Import {
     Import { interface: interface.clone(), types, functions }
 }
 fn unbounded_identity() {
-    // Golden for the canonical LKJUNIT3 identity with nested LKJIRB10 bytes.
+    // Golden for the canonical LKJUNIT4 identity with nested LKJIRB10 bytes.
+    // No seals are present; the framing ends in an empty package-count word.
     // Recompute it when either framing format changes, including when this
     // specimen has no instances of the new IR forms.
     let program = ir::Program { sources: Vec::new(), types: ir::primitives(),
@@ -72,7 +73,7 @@ fn unbounded_identity() {
     let imports: Vec<Import> = Vec::new();
     let unit = units::check_unit("numbers", "numbers-v1", program, &imports).unwrap();
     assert_eq!(unit.interface().identity(),
-        "6272e3b3837c7fe83d302b833c534eb18198f3dba2d87b7d1db0d5d5531d521d");
+        "f973fc27a38e8d9f6d91e1104aa287981880390bda6e494078e4da977d7435bd");
 }
 fn restore(interface: &Interface, payload: &[u8]) -> Option<Interface> {
     let producer = [31u8; 32]; let secret = [17u8; 32];
@@ -94,6 +95,7 @@ fn restored_rows(interface: &Interface, out: &mut Stdout) {
     // This specimen has one row with one operation. Re-sign deliberately
     // malformed canonical payloads so these test structural admission, not HMAC.
     let mut suffix = Vec::new(); word(&mut suffix, 1usize); text(&mut suffix, "stdout_write");
+    word(&mut suffix, 0usize); // empty package vector follows the effect row
     assert_eq!(&original[original.len() - suffix.len()..], suffix.as_slice());
     let prefix = original[..original.len() - suffix.len()].to_vec();
     for variant in 0usize..5usize {
@@ -105,6 +107,7 @@ fn restored_rows(interface: &Interface, out: &mut Stdout) {
             3 => { word(&mut forged, 2usize); text(&mut forged, "stdout_write"); text(&mut forged, "stderr_write"); }
             _ => { word(&mut forged, 2usize); text(&mut forged, "stderr_write"); text(&mut forged, "stdout_write"); }
         }
+        word(&mut forged, 0usize); // preserve the canonical empty package vector
         assert!(restore(interface, &forged).is_none());
     }
     // A bodyless declaration copied from an authenticated interface cannot
@@ -121,9 +124,11 @@ fn restored_rows(interface: &Interface, out: &mut Stdout) {
     let empty = checked("empty", empty, out);
     let original = empty.interface().encode();
     let mut suffix = Vec::new(); word(&mut suffix, 0usize);
+    word(&mut suffix, 0usize); // empty package vector
     assert_eq!(&original[original.len() - suffix.len()..], suffix.as_slice());
     let mut forged = original[..original.len() - suffix.len()].to_vec();
     word(&mut forged, 1usize); text(&mut forged, "stdout_write");
+    word(&mut forged, 0usize); // empty package vector
     assert!(restore(empty.interface(), &forged).is_none());
     let mut dropped = empty.interface().program().clone();
     dropped.functions[0].authority = None;

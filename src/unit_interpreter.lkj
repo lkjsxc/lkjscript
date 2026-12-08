@@ -1,6 +1,7 @@
-//! Interpret one raw client and a separately admitted provider. Only the unit
-//! binder selects the caller's imports. The interpreter receives no body-check
-//! verdict, so it can diagnose refused rows in a raw client independently.
+//! Link a raw client with a separately admitted provider. Package linkage
+//! invokes concrete correspondence and body guards to certify frame metadata.
+//! The runtime interpreter core remains independent and can diagnose refused
+//! non-package rows in the raw client.
 use crate::check::units::{self, CheckedUnit, Import};
 use crate::diagnostic::{Diagnostic, Span};
 use crate::{ir, interpreter};
@@ -9,6 +10,7 @@ use std::collections::BTreeMap;
 pub struct Image {
     program: ir::Program,
     function_units: Vec<usize>,
+    function_families: Vec<Option<usize>>,
     type_units: Vec<Option<usize>>,
     client_functions: usize,
 }
@@ -67,18 +69,25 @@ fn local_targets(program: &ir::Program) -> Result<(), Diagnostic> {
     Ok(())
 }
 
-pub fn link_provider(name: &str, mut client: ir::Program, provider: &CheckedUnit,
+pub fn link_provider(name: &str, client: ir::Program, provider: &CheckedUnit,
     type_pairs: Vec<(usize, usize)>, function_pairs: Vec<(usize, usize)>) -> Result<Image, Diagnostic> {
+    let instances: Vec<ir::PackageInstance> = Vec::new();
+    link_provider_with_packages(name, client, provider, type_pairs, function_pairs, &instances)
+}
+pub fn link_provider_with_packages(name: &str, mut client: ir::Program, provider: &CheckedUnit,
+    type_pairs: Vec<(usize, usize)>, function_pairs: Vec<(usize, usize)>,
+    instances: &[ir::PackageInstance]) -> Result<Image, Diagnostic> {
     let interface = provider.interface();
     if !interface.dependencies().is_empty() { return Err(problem("interpretation requires a closed provider")); }
     let imports = vec![Import { interface: interface.clone(), types: type_pairs, functions: function_pairs }];
-    let bindings = units::unit_bindings(name, &client, &imports)?;
+    let bindings = units::unit_bindings_with_packages(name, &client, &imports, instances)?;
     local_targets(&client)?;
     let owner = provider.program();
     let client_types = client.types.len();
     let client_functions = client.functions.len();
     let mut type_units = Vec::new();
     let mut function_units = Vec::new();
+    let mut function_families = Vec::new();
     for ty in 0usize..client_types {
         let origin = match bindings.type_seal(ty) {
             Some(seal) if seal.unit.as_str() == interface.name() => Some(0usize),
@@ -89,7 +98,12 @@ pub fn link_provider(name: &str, mut client: ir::Program, provider: &CheckedUnit
         type_units.push(origin);
     }
     for index in 0usize..client_functions {
-        function_units.push(if bindings.imported(index) { 0usize } else { 1usize });
+        function_families.push(bindings.instance_representation(index));
+        let original = bindings.instance_owner(index);
+        if original.is_some_and(|owner| owner != interface.name() && owner != name) {
+            return Err(problem("package operation has no selected defining unit"));
+        }
+        function_units.push(if bindings.imported(index) || original == Some(interface.name()) { 0usize } else { 1usize });
     }
     let mut exported_types = vec![None; interface.program().types.len()];
     for (source, target) in &imports[0].types { exported_types[*source] = Some(*target); }
@@ -151,10 +165,11 @@ pub fn link_provider(name: &str, mut client: ir::Program, provider: &CheckedUnit
             }
         }
         let target = functions[index].unwrap();
-        if target < client_functions { client.functions[target] = value; }
-        else { client.functions.push(value); function_units.push(0usize); }
+        let family = provider.family_access(index).map(|ty| types[ty].unwrap());
+        if target < client_functions { client.functions[target] = value; function_families[target] = family; }
+        else { client.functions.push(value); function_units.push(0usize); function_families.push(family); }
     }
-    Ok(Image { program: client, function_units, type_units, client_functions })
+    Ok(Image { program: client, function_units, function_families, type_units, client_functions })
 }
 
 impl Image {
@@ -162,7 +177,7 @@ impl Image {
     pub fn run_granted<H: interpreter::Host>(&self, entry: usize, grants: &[ir::EntryGrant], host: &mut H)
         -> Result<interpreter::RunResult, interpreter::RunError> {
         let index = self.entry_index(entry);
-        interpreter::run_with_origins_and_grants(&self.program, index, &self.function_units, &self.type_units, grants, host)
+        interpreter::run_with_package_origins_and_grants(&self.program, index, &self.function_units, &self.type_units, &self.function_families, grants, host)
     }
     fn entry_index(&self, entry: usize) -> usize {
         if entry < self.client_functions { entry } else { self.program.functions.len() }
@@ -171,6 +186,6 @@ impl Image {
         -> Result<interpreter::RunResult, interpreter::RunError> {
         // The public entry is always a symbol selected in the client's input.
         let index = self.entry_index(entry);
-        interpreter::run_with_unit_origins(&self.program, index, arguments, host, &self.function_units, &self.type_units)
+        interpreter::run_with_package_origins(&self.program, index, arguments, host, &self.function_units, &self.type_units, &self.function_families)
     }
 }

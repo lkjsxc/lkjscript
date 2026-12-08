@@ -1,0 +1,3 @@
+#[sealed] pub struct Vault<T> { value: T }
+pub fn make<T>(value: T) -> Vault<T> { Vault { value: value } }
+pub fn take<T>(value: Vault<T>) -> T { value.value }

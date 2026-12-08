@@ -83,6 +83,16 @@ unit_no_scratch() {
         exit 1
     fi
 }
+unit_object_key() {
+    awk -v name="name=$2" '
+      $1 == "LKJSCRIPT_UNIT_DETAIL" && $2 == name {
+        for (i=3; i<=NF; ++i) if (index($i,"object_key=")==1) {
+          print substr($i,length("object_key=")+1); found++
+        }
+      }
+      END { if (found!=1) exit 1 }
+    ' "$unit_root/$1.err"
+}
 unit_options=(units.lkj --source-dir "$unit_root" --store "$unit_root/store" --store-key "$unit_key" --stats)
 "$unit_compiler" check-units "${unit_options[@]}" > "$unit_root/check.out" 2> "$unit_root/check.err"
 grep -Fq -- 'checked=3 reused=0' "$unit_root/check.out"
@@ -109,7 +119,9 @@ grep -Fq -- 'checked=1 reused=2 emitted=1' "$unit_root/edit.out"
 # Generic templates are producer inputs, not proofs of future instantiations.
 sed -i 's/identity<T: Copy>(value: T) -> T { value }/identity<T: Copy>(value: T) -> T { let result = value; result }/' "$unit_root/base.lkj"
 "$unit_compiler" build-units "${unit_options[@]}" --grant out -o "$unit_root/template" > "$unit_root/template.out" 2> "$unit_root/template.err"
-grep -Fq -- 'checked=2 reused=1 emitted=2' "$unit_root/template.out"
+grep -Fq -- 'checked=2 reused=1 emitted=1' "$unit_root/template.out"
+[[ $(unit_object_key edit base) == "$(unit_object_key template base)" ]]
+[[ $(unit_object_key edit geometry) != "$(unit_object_key template geometry)" ]]
 [[ $("$unit_root/template") == 45 ]]
 # Including a source that is also projected must preserve its original bytes.
 sed -i 's/include_str!("message\.txt")/include_str!("base.lkj")/' "$unit_root/base.lkj"
@@ -117,7 +129,7 @@ sed -i 's/assert_eq!(original, "unit include");/assert!(original.contains("value
 "$unit_compiler" build-units "${unit_options[@]}" --grant out -o "$unit_root/include" > "$unit_root/include.out" 2> "$unit_root/include.err"
 [[ $("$unit_root/include") == 45 ]]
 # Corrupt every retained interface, including the currently selected versions.
-unit_interfaces=("$unit_root/store"/lkjscript-unit-interface-3-*)
+unit_interfaces=("$unit_root/store"/lkjscript-unit-interface-4-*)
 [[ -f ${unit_interfaces[0]} ]] || { echo 'no retained interfaces to corrupt' >&2; exit 1; }
 for unit_interface in "${unit_interfaces[@]}"; do
     fixture_flip_last_byte "$unit_interface"

@@ -3,6 +3,8 @@
 use crate::{ast, ir, names, semantic, source, store, syntax};
 use std::collections::{BTreeMap, BTreeSet};
 
+pub(crate) mod packages;
+
 #[derive(Clone)]
 pub struct Definition {
     pub name: String,

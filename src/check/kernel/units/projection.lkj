@@ -97,7 +97,11 @@ pub(super) fn project(
     for source in &type_order {
         projected_types.push(super::mapped_type(&program.types[*source], &type_map)?);
         projected_layouts.push(interface.layouts[*source].clone());
-        seals.push(interface.seals[*source].clone());
+        let mut seal = interface.seals[*source].clone();
+        if let Some(value) = &mut seal {
+            value.argument = match value.argument { Some(argument) => Some(super::mapped(&type_map, argument)?), None => None };
+        }
+        seals.push(seal);
     }
     let mut projected_functions = Vec::new();
     let mut defined = Vec::new();
@@ -141,7 +145,7 @@ pub(super) fn project(
         name: interface.name, input: interface.input, body: interface.body,
         admission: interface.admission, native_body: interface.native_body, identity: String::new(),
         program: projected, defined, seals, origins, dependencies: interface.dependencies,
-        layouts: projected_layouts, effects,
+        layouts: projected_layouts, effects, packages: interface.packages,
     };
     Ok((result, selected_functions, interface.layouts, type_map))
 }

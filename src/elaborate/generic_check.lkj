@@ -136,6 +136,7 @@ impl Contracts {
 #[derive(Default)]
 pub(super) struct DefinitionEvidence {
     pub(super) template_calls: Vec<super::UnitTemplateCall>,
+    pub(super) packages: Vec<ir::PackageTemplate>,
     pub(super) methods: MethodSelections,
     pub(super) types: BTreeMap<usize, super::definition_types::DefinitionTypes>,
     pub(super) closures: super::closures::Evidence,
@@ -193,6 +194,7 @@ fn validate_selected(
         return Ok((
             DefinitionEvidence {
                 template_calls: Vec::new(),
+                packages: Vec::new(),
                 methods: MethodSelections::default(),
                 closures: super::closures::Evidence::default(),
                 types: definitions,
@@ -212,6 +214,7 @@ fn validate_selected(
         return Ok((
             DefinitionEvidence {
                 template_calls: Vec::new(),
+                packages: Vec::new(),
                 methods: MethodSelections::default(),
                 closures: super::closures::Evidence::default(),
                 types: std::mem::replace(&mut compiler.definition_types, BTreeMap::new()),
@@ -404,6 +407,7 @@ fn validate_selected(
         problems.push(problem);
     }
     let mut template_calls = Vec::new();
+    let mut packages = Vec::new();
     match crate::check::check_all(program) {
         std::result::Result::Ok(checked) => {
             if !templates.is_empty() && checked.program().types.iter().any(|ty| ty.sealed()) {
@@ -424,7 +428,10 @@ fn validate_selected(
                     }
                 }
             }
-            for mut problem in crate::check::units::template_seal_diagnostics(&checked, &templates) {
+            let (captured, selected) = super::packages::capture(compiler, checked.program(), &templates);
+            packages = captured;
+            let ordinary: Vec<(usize, String)> = templates.into_iter().filter(|(index, _)| !selected.contains(index)).collect();
+            for mut problem in crate::check::units::template_seal_diagnostics(&checked, &ordinary) {
                 if let Some(path) = compiler.file_paths.get(problem.file) { problem.path = path.clone(); }
                 problems.push(problem);
             }
@@ -434,6 +441,7 @@ fn validate_selected(
     Ok((
         DefinitionEvidence {
             template_calls,
+            packages,
             methods: std::mem::replace(&mut compiler.method_selections, BTreeMap::new()),
             closures: std::mem::replace(
                 &mut compiler.closures.evidence,

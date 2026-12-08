@@ -12,9 +12,12 @@
 - World pipes and Unix listeners run on both engines. [Capabilities](language.md#world-and-capabilities)
 - Borrowed and owned dyn passed five IR refusals, 24 Rust drop-order comparisons
   and the seed fixed point. [Trait objects](language.md#owned-trait-objects)
-- The generic-owner D1 probe proves bound operation provenance and reproduces
-  the `Vault<T>` refusal. Private generic edits recheck consumers.
-  [Witness and ordinary generic limits](../formal/generic-owners.md)
+- Checked packages admit sealed `Vault<T>` make/take at opaque owning T and
+  check each specialization. Private body edits preserve consumer admission
+  while native keys retain changed code. The linked-unit interpreter checks
+  frame isolation. Lean covers decoded straight-line make/take and one
+  transferred payload on normal return.
+  [Package rule and proof scope](../formal/package-rule.md) · [D1 limits](../formal/generic-owners.md)
 - The checker partition rechecks after a private body edit and reuses both
   neighbors. Persistent body claims cannot establish admission.
   [Checker partition](units.md#real-compiler-checker-partition)
@@ -32,8 +35,8 @@
 
 ## Next
 
-Check a bounded generic parameter/package rule, with monomorphic demand units
-as the alternative.
+Bind constrained callees and witnesses before library-scale packages. Measure
+definition-only replay and unspecialized bodies.
 
 Follow with a client-owned scalar import law and named function values.
 Lending `Fn` and `FnMut` use checked argument origins on both engines.

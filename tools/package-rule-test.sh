@@ -1,0 +1,159 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+compiler=$(realpath "${1:-target/lkjscript}")
+fixtures="$PWD/tests/fixtures/package-rule/source"
+mkdir -p target
+work=${LKJSCRIPT_PACKAGE_WORK:-$(mktemp -d "$PWD/target/package-rule-test.XXXXXX")}
+mkdir -p "$work/src" "$work/logs" "$work/store" target/package-rule
+work=$(realpath "$work")
+umask 077
+head -c 32 /dev/urandom > "$work/key"
+trap 'status=$?; if ((status)); then echo "package rule evidence: $work" >&2; fi' EXIT
+cp "$fixtures/owner.lkj" "$fixtures/app.lkj" "$fixtures/whole.lkj" "$fixtures/units.lkj" "$work/src/"
+common=(units.lkj --source-dir "$work/src" --library-dir library --store-key "$work/key" --stats)
+grants=(--grant out)
+field() {
+    awk -v name="name=$2" -v key="$3=" '
+      $1 == "LKJSCRIPT_UNIT_DETAIL" && $2 == name {
+        for (i=3; i<=NF; ++i) if (index($i,key)==1) { print substr($i,length(key)+1); found++ }
+      }
+      END { if (found!=1) exit 1 }
+    ' "$work/logs/$1.log"
+}
+build() {
+    local phase=$1 expected=$2 store=${3:-$work/store}
+    mkdir -p "$store"
+    "$compiler" build-units "${common[@]}" "${grants[@]}" --store "$store" -o "$work/image" > "$work/logs/$phase.log" 2>&1 ||
+        { cat "$work/logs/$phase.log" >&2; return 1; }
+    "$work/image" > "$work/logs/$phase-native.log" 2>&1
+    [[ $(cat "$work/logs/$phase-native.log") == "$expected" ]]
+    "$compiler" run whole.lkj --source-dir "$work/src" --library-dir library --engine interpreter > "$work/logs/$phase-interpreter.log" 2>&1
+    [[ $(cat "$work/logs/$phase-interpreter.log") == "$expected" ]]
+    printf '%s ' "$phase"; grep '^LKJSCRIPT_UNITS ' "$work/logs/$phase.log"
+}
+counts() { grep -Fqx "LKJSCRIPT_UNITS checked=$2 reused=$3 emitted=$4 total=2" "$work/logs/$1.log"; }
+cold_equal() {
+    local phase=$1 expected=$2
+    cp "$work/image" "$work/warm-image"
+    build "$phase-cold" "$expected" "$work/$phase-cold-store"
+    cmp "$work/warm-image" "$work/image"
+    for key in object_key object object_code_bytes; do
+        [[ $(field "$phase" app "$key") == "$(field "$phase-cold" app "$key")" ]]
+    done
+}
+refuse() {
+    local phase=$1 pattern=$2 store=${3:-$work/store}
+    mkdir -p "$store"
+    cp "$work/image" "$work/prior-image"
+    if "$compiler" build-units "${common[@]}" "${grants[@]}" --store "$store" -o "$work/image" > "$work/logs/$phase.log" 2>&1; then
+        echo "expected refusal: $phase" >&2; exit 1
+    fi
+    grep -Eq "$pattern" "$work/logs/$phase.log" || { cat "$work/logs/$phase.log" >&2; exit 1; }
+    cmp "$work/prior-image" "$work/image"
+}
+"$compiler" runtime-ir > target/package-rule/runtime.lkjir
+"$compiler" build src/package_rule_main.lkj --library-dir library --runtime-source library/runtime.lkj -o "$work/kernel-controls" > "$work/logs/kernel-build.log" 2>&1
+"$work/kernel-controls" > "$work/logs/kernel-run.log" 2>&1
+cat "$work/logs/kernel-run.log"
+build sealed-initial 42
+counts sealed-initial 2 0 2
+build sealed-unchanged 42
+counts sealed-unchanged 0 2 0
+# A changed concrete instruction is independently bound to the new template.
+sed -i 's/{ Vault { value: value } }/{ let _unused = 7i64; Vault { value: value } }/' "$work/src/owner.lkj"
+build template-private-edit 42
+counts template-private-edit 1 1 1
+[[ $(field template-private-edit app checked_bodies) == 0 ]]
+[[ $(field sealed-initial app admission) == "$(field template-private-edit app admission)" ]]
+[[ $(field sealed-initial owner object_key) == "$(field template-private-edit owner object_key)" ]]
+[[ $(field sealed-initial app object_key) != "$(field template-private-edit app object_key)" ]]
+cold_equal template-private-edit 42
+# Keep source columns and argument/local spelling fixed, so only private labels differ.
+sed -i 's/{ value: T }/{ stuff: T }/; s/Vault { value: value }/Vault { stuff: value }/; s/{ value.value }/{ value.stuff }/' "$work/src/owner.lkj"
+build field-rename 42
+counts field-rename 1 1 0
+[[ $(field template-private-edit app object_key) == "$(field field-rename app object_key)" ]]
+cold_equal field-rename 42
+
+cp "$fixtures/copy.lkj" "$work/src/app.lkj"
+build client-copy 42 "$work/copy-store"
+sed -i '/#\[derive(Clone, Copy)\]/d' "$work/src/app.lkj"
+refuse client-noncopy 'E_MOVE'
+
+# The actual client destructor runs once, in the client's unit, after take.
+cp "$fixtures/drop.lkj" "$work/src/app.lkj"
+cat > "$work/src/whole.lkj" <<'LKJ'
+mod owner; mod app;
+fn main(world: World) { app::main(world); }
+LKJ
+grants=()
+build client-drop $'drop\n42' "$work/drop-store"
+cold_equal client-drop $'drop\n42'
+
+# A new cleanup(T) obligation may not reuse a previously pure client.
+cp "$fixtures/owner.lkj" "$work/src/owner.lkj"
+cp "$fixtures/cleanup-pure.lkj" "$work/src/app.lkj"
+build cleanup-before $'drop\n42'
+sed -i 's/{ Vault { value: value } }/{ drop(value); panic!("private cleanup"); }/' "$work/src/owner.lkj"
+refuse cleanup-effect-warm 'E_AUTHORITY.*stdout_write'
+refuse cleanup-effect-cold 'E_AUTHORITY.*stdout_write' "$work/cleanup-effect-cold-store"
+
+# Abstract T cannot be duplicated even when today's caller supplies Copy i64.
+cp "$fixtures/owner.lkj" "$work/src/owner.lkj"
+sed -i 's/{ Vault { value: value } }/{ let first = Vault { value: value }; Vault { value: value } }/' "$work/src/owner.lkj"
+refuse template-noncopy-twice 'E_MOVE'
+cp "$fixtures/owner.lkj" "$fixtures/app.lkj" "$fixtures/whole.lkj" "$fixtures/units.lkj" "$work/src/"
+grants=(--grant out)
+
+cat > "$work/src/worker.lkj" <<'LKJ'
+pub fn answer() -> i64 { crate::owner::take(crate::owner::make(42i64)) }
+LKJ
+cat > "$work/src/app.lkj" <<'LKJ'
+pub fn answer() -> i64 { crate::worker::answer() }
+pub fn main(mut out: Stdout) { let value = answer(); out.write(format!("{value}\n").as_bytes()); }
+LKJ
+cat > "$work/src/units.lkj" <<'LKJ'
+const UNITS: &[&str] = &["owner=owner.lkj", "worker=worker.lkj", "app=app.lkj"];
+const DEPENDS: &[&str] = &["worker=owner", "app=worker"];
+const ENTRY: &str = "app::main";
+LKJ
+cat > "$work/src/whole.lkj" <<'LKJ'
+mod owner; mod worker; mod app;
+fn main() -> i64 { app::answer() }
+LKJ
+build third-instantiator 42 "$work/third-store"
+
+cat > "$work/src/facade.lkj" <<'LKJ'
+pub use crate::owner::{Vault, make, take};
+LKJ
+cat > "$work/src/units.lkj" <<'LKJ'
+const UNITS: &[&str] = &["owner=owner.lkj", "facade=facade.lkj", "app=app.lkj"];
+const DEPENDS: &[&str] = &["facade=owner", "app=facade"];
+const ENTRY: &str = "app::main";
+LKJ
+sed 's/crate::owner::/crate::facade::/g' "$fixtures/app.lkj" > "$work/src/app.lkj"
+cat > "$work/src/whole.lkj" <<'LKJ'
+mod owner; mod facade; mod app;
+fn main() -> i64 { app::answer() }
+LKJ
+build facade 42 "$work/facade-store"
+cold_equal facade 42
+cp "$fixtures/units.lkj" "$fixtures/whole.lkj" "$work/src/"
+cat >> "$work/src/owner.lkj" <<'LKJ'
+#[sealed] pub struct Other<T> { value: T }
+pub fn other_make<T>(value: T) -> Other<T> { Other { value: value } }
+pub fn other_take<T>(value: Other<T>) -> T { value.value }
+LKJ
+cat > "$work/src/app.lkj" <<'LKJ'
+pub fn answer() -> i64 {
+    let first = crate::owner::make(20i64);
+    let second = crate::owner::other_make(22i64);
+    crate::owner::take(first) + crate::owner::other_take(second)
+}
+pub fn main(mut out: Stdout) { let value = answer(); out.write(format!("{value}\n").as_bytes()); }
+LKJ
+build two-families 42 "$work/two-store"
+sed -i 's/crate::owner::other_take(second)/crate::owner::take(second)/' "$work/src/app.lkj"
+refuse mismatched-family 'E_TYPE'
+printf 'ok package rule; evidence %s\n' "$work"

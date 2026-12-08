@@ -1,6 +1,6 @@
 //! Canonical interface framing. Only a domain-checked authenticated snapshot
 //! reaches decode; decoding ordinary IR bytes cannot mint unit authority.
-use super::{Binding, Dependency, Interface, Layout, Seal, TARGET_ABI};
+use super::{Binding, Dependency, Interface, Layout, Package, Seal, TARGET_ABI};
 use crate::{ir, ir_binary, sha256};
 use crate::diagnostic::Diagnostic;
 use std::collections::BTreeSet;
@@ -68,7 +68,8 @@ pub(super) fn body_keys(name: &str, program: &ir::Program, bindings: &super::Uni
     let foreign = bindings.seals.iter().any(|seal| seal.as_ref().is_some_and(|owner| owner.unit.as_str() != name));
     word(&mut semantic, foreign as usize);
     let mut checked_projection = None;
-    if foreign {
+    let specialized = bindings.instances.iter().any(|value| value.is_some());
+    if foreign || specialized {
         let mut projection = program.clone();
         for at in 0usize..program.types.len() {
             if let Some(owner) = &bindings.seals[at] {
@@ -76,6 +77,11 @@ pub(super) fn body_keys(name: &str, program: &ir::Program, bindings: &super::Uni
             }
         }
         text(&mut native, &sha256::hex_digest(&ir_binary::write(&projection)));
+        for at in 0usize..projection.functions.len() {
+            if bindings.instances[at].is_some() {
+                let f = &mut projection.functions[at]; f.locals.truncate(f.params); f.body.clear();
+            }
+        }
         for at in 0usize..program.types.len() {
             if let Some(owner) = &bindings.seals[at] {
                 if owner.unit.as_str() != name { super::projection::opaque_shape(&mut projection.types[at], &facts.views); }
@@ -92,6 +98,7 @@ pub(super) fn body_keys(name: &str, program: &ir::Program, bindings: &super::Uni
             word(&mut semantic, bindings.seals[*source].is_some() as usize);
             let Some(owner) = &bindings.seals[*source] else { continue; };
             text(&mut semantic, &owner.unit); word(&mut semantic, owner.slot);
+            text(&mut semantic, &owner.family); word(&mut semantic, owner.argument.map_or(0usize, |value| value + 1usize));
             if owner.unit.as_str() == name { continue; }
             word(&mut semantic, super::super::is_copy(&program.types, *source) as usize);
             word(&mut semantic, super::super::is_data(&program.types, *source) as usize);
@@ -114,6 +121,7 @@ pub(super) fn body_keys(name: &str, program: &ir::Program, bindings: &super::Uni
         word(&mut native, bindings.seals[at].is_some() as usize);
         if let Some(owner) = &bindings.seals[at] {
             word(&mut native, at); text(&mut native, &owner.unit); word(&mut native, owner.slot);
+            text(&mut native, &owner.family); word(&mut native, owner.argument.map_or(0usize, |value| value + 1usize));
         }
     }
     word(&mut semantic, bindings.imported.len()); word(&mut native, bindings.imported.len());
@@ -129,6 +137,15 @@ pub(super) fn body_keys(name: &str, program: &ir::Program, bindings: &super::Uni
             text(&mut native, &origin.interface_identity);
         }
     }
+    for (at, instance) in bindings.instances.iter().enumerate() {
+        word(&mut semantic, instance.is_some() as usize);
+        if let Some(value) = instance {
+            word(&mut semantic, at); text(&mut semantic, &value.owner);
+            text(&mut semantic, &value.family); text(&mut semantic, &value.operation);
+            text(&mut semantic, &value.contract);
+            word(&mut semantic, value.argument); word(&mut semantic, value.representation);
+        }
+    }
     word(&mut native, exports.len());
     for at in exports { word(&mut native, *at); }
     word(&mut native, bindings.dependencies.len());
@@ -136,7 +153,7 @@ pub(super) fn body_keys(name: &str, program: &ir::Program, bindings: &super::Uni
     Ok((sha256::hex_digest(&semantic), sha256::hex_digest(&native), checked_projection))
 }
 pub(super) fn encode(interface: &Interface, semantic: bool) -> Vec<u8> {
-    let mut out = b"LKJUNIT3"[..].to_vec();
+    let mut out = b"LKJUNIT4"[..].to_vec();
     text(&mut out, TARGET_ABI); text(&mut out, &interface.name);
     if semantic { text(&mut out, ""); text(&mut out, ""); }
     else {
@@ -146,7 +163,10 @@ pub(super) fn encode(interface: &Interface, semantic: bool) -> Vec<u8> {
     if semantic { bytes(&mut out, &link_header(interface)); }
     else { bytes(&mut out, &ir_binary::write(&interface.program)); }
     for seal in &interface.seals {
-        if let Some(owner) = seal { text(&mut out, &owner.unit); word(&mut out, owner.slot); }
+        if let Some(owner) = seal {
+            text(&mut out, &owner.unit); word(&mut out, owner.slot); text(&mut out, &owner.family);
+            word(&mut out, owner.argument.map_or(0usize, |value| value + 1usize));
+        }
     }
     word(&mut out, interface.defined.len());
     for index in 0usize..interface.defined.len() {
@@ -167,6 +187,21 @@ pub(super) fn encode(interface: &Interface, semantic: bool) -> Vec<u8> {
     word(&mut out, interface.effects.len());
     for row in &interface.effects {
         word(&mut out, row.len()); for value in row { text(&mut out, value); }
+    }
+    word(&mut out, interface.packages.len());
+    for package in &interface.packages {
+        text(&mut out, &package.owner); let t = &package.template;
+        text(&mut out, &t.family); text(&mut out, &t.operation);
+        if semantic {
+            let contract = match super::packages::contract(t) {
+                Ok(value) => value, Err(_) => panic!("admitted package contract"),
+            };
+            bytes(&mut out, &contract);
+        }
+        else {
+            word(&mut out, t.parameter); word(&mut out, t.representation); word(&mut out, t.function);
+            bytes(&mut out, &ir_binary::write(&t.program));
+        }
     }
     out
 }
@@ -221,7 +256,7 @@ fn digest(text: &str) -> bool {
 pub(super) fn decode(
     data: &[u8], expected_name: &str, expected_input: &str, expected_dependencies: &[Dependency],
 ) -> Option<Interface> {
-    if data.len() < 8usize || &data[..8usize] != b"LKJUNIT3" { return None; }
+    if data.len() < 8usize || &data[..8usize] != b"LKJUNIT4" { return None; }
     let mut reader = Reader { data, at: 8usize };
     if reader.text()? != TARGET_ABI { return None; }
     let name = reader.text()?;
@@ -240,12 +275,21 @@ pub(super) fn decode(
         if function.locals.len() != function.params || !function.body.is_empty() { return None; }
     }
     let mut seals = Vec::new();
-    let mut identities: std::collections::BTreeSet<(String, usize)> = std::collections::BTreeSet::new();
+    let mut identities: std::collections::BTreeSet<(String, usize, String, Option<usize>)> = std::collections::BTreeSet::new();
     for ty in &program.types {
         if ty.sealed() {
-            let seal = Seal { unit: reader.text()?, slot: reader.word()? };
+            let unit = reader.text()?; let slot = reader.word()?; let family = reader.text()?;
+            let argument = reader.word()?;
+            let argument = if argument == 0usize { None } else { Some(argument - 1usize) };
+            if family.is_empty() != argument.is_none() { return None; }
+            if let Some(actual) = argument {
+                if actual >= program.types.len() || slot != 0usize { return None; }
+                if !matches!(&ty.kind, ir::TypeKind::Struct { sealed: true, copy: false, must_consume: false, fields }
+                    if fields.len() == 1usize && fields[0usize].ty == actual) { return None; }
+            }
+            let seal = Seal { unit, slot, family, argument };
             if seal.unit != name && !expected_dependencies.iter().any(|dependency| dependency.name == seal.unit) { return None; }
-            if !identities.insert((seal.unit.clone(), seal.slot)) { return None; }
+            if !identities.insert((seal.unit.clone(), seal.slot, seal.family.clone(), seal.argument)) { return None; }
             seals.push(Some(seal));
         } else { seals.push(None); }
     }
@@ -316,9 +360,27 @@ pub(super) fn decode(
         }
         effects.push(row);
     }
+    let count = reader.count(48usize)?;
+    let mut packages: Vec<Package> = Vec::new();
+    for _ in 0usize..count {
+        let owner = reader.text()?;
+        let mut known = owner == name;
+        for dependency in &dependencies { if dependency.name == owner { known = true; } }
+        if !known { return None; }
+        let family = reader.text()?; let operation = reader.text()?;
+        let parameter = reader.word()?; let representation = reader.word()?; let function = reader.word()?;
+        let (begin, end) = reader.span()?;
+        let program = ir_binary::read(&data[begin..end])?;
+        let template = ir::PackageTemplate { family, operation, parameter, representation, function, program };
+        super::packages::structure(&template).ok()?; super::packages::contract(&template).ok()?;
+        if let Some(previous) = packages.last() {
+            if previous.template.operation >= template.operation { return None; }
+        }
+        packages.push(Package { owner, template });
+    }
     if reader.at != data.len() { return None; }
     let mut result = Interface { name, input, body, admission, native_body, identity: String::new(), program,
-        defined, seals, origins, dependencies, layouts, effects };
+        defined, seals, origins, dependencies, layouts, effects, packages };
     // Reject alternate framings and trailing bytes before hashing semantic spans.
     if encode(&result, false).as_slice() != data { return None; }
     result.identity = sha256::hex_digest(&encode(&result, true));

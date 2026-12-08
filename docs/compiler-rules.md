@@ -232,10 +232,12 @@ admission and execution, and retain refusal controls for diagnostic changes.
 
 ## Interface authority
 
-- A client-emitted generic adapter keeps the client's principal. Bind calls and
- reexports to the original authenticated owner operation; a name or source path
- cannot grant representation access. A replaceable abstract type slot needs a
- checked substitution rule (unit checker owner; [D1 controls](../formal/generic-owners.md)).
+- An ordinary client-emitted adapter keeps the client's principal. Only fresh
+ correspondence to an authenticated abstract package grants an instance its
+ family representation privilege. Preserve original family/argument identity
+ through reexport, bind exact move/cleanup rows, and retain client principals
+ for callbacks and destructors. Erase certified bodies only from semantic
+ receipts, never native keys (unit checker owner; [package rule](../formal/package-rule.md)).
 
 - Prove specification fragment membership independently of source lowering and
  host-authority ceilings. Preserve observable contract guards through optimization,
@@ -373,8 +375,9 @@ admission and execution, and retain refusal controls for diagnostic changes.
 - Bind exact type, layout, returned views, destruction, authority, target, producer and
  defining linkage in [unit contracts](units.md). Keep `CheckedUnit` separate from
  `CheckedProgram`.
-- Link nongeneric bodies and private helpers by authenticated identity. Check generic
- templates at use.
+- Link nongeneric bodies and private helpers by authenticated identity. Check
+ owned-family package templates at abstract T and validate every concrete
+ correspondence before reuse. Other generic source templates remain checked at use.
 - Store schedules, selected input claims, binding/diagnostic tables and cache accounting in
  authenticated scratch. Retain only the active checking/linking frontier in memory.
 - Reuse active manifest definitions for diagnostic paths and walk selected claims in order for

@@ -1006,6 +1006,27 @@ pub struct Program {
     pub destructors: Vec<(usize, usize)>,
     pub dyn_witnesses: Vec<DynWitness>,
 }
+/// Untrusted polymorphic unit input. Only the package judgment binds the
+/// parameter slot and grants a specialization its family representation access.
+#[derive(Clone, PartialEq)]
+pub struct PackageTemplate {
+    pub family: String,
+    pub operation: String,
+    pub parameter: usize,
+    pub representation: usize,
+    pub function: usize,
+    pub program: Program,
+}
+#[derive(Clone, PartialEq)]
+pub struct PackageInstance {
+    pub provider: String,
+    pub family: String,
+    pub operation: String,
+    pub argument: usize,
+    pub representation: usize,
+    pub function: usize,
+    pub types: Vec<usize>,
+}
 impl Program {
     /// Explicit witness modes are authenticated independently of observed uses.
     pub(crate) fn owned_dyn_witnesses(&self) -> Vec<bool> {
