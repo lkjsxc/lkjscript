@@ -134,6 +134,7 @@ impl<H: Host> Interpreter<'_, H> {
                 }
                 (Projection::Field(at), TypeKind::Struct { fields, .. }) =>
                     fields.get(*at).ok_or_else(|| self.invalid("unknown authority cleanup field"))?.ty,
+                (Projection::Field(at), TypeKind::Array { inner, len }) if *at < *len => *inner,
                 (Projection::VariantField(tag, at), TypeKind::Enum { variants, .. }) =>
                     variants.get(*tag).and_then(|variant| variant.fields.get(*at))
                         .ok_or_else(|| self.invalid("unknown authority cleanup variant"))?.ty,

@@ -509,6 +509,12 @@ impl<T> IntoIterator for IntoIter<T> {
         self
     }
 }
+impl<T, const N: usize> IntoIterator for [T; N] {
+    type IntoIter = IntoIter<T>;
+    fn into_iter(self) -> IntoIter<T> {
+        owned(Vec::from_array(self))
+    }
+}
 impl<T> IntoIterator for Vec<T> {
     type IntoIter = IntoIter<T>;
     fn into_iter(self) -> IntoIter<T> {

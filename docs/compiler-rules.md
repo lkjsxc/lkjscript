@@ -97,7 +97,9 @@ records project decisions.
  alternatives at joins; reject static-site reuse while a loan or scoped effect retains that
  partition. See `tools/disjoint-loans-test.sh`.
 - Offer lending mutable traversal when escaping elements cannot prove disjoint origins.
- Preserve applicable source receiver selection when extending the library.
+ Preserve applicable source receiver selection when extending the library. This precedence
+ concerns method-name selection only; overlapping source and library trait implementations
+ remain coherence errors.
 
 ## Macros and tokens
 
@@ -295,6 +297,15 @@ admission and execution, and retain refusal controls for diagnostic changes.
 
 - Independently check ownership, loans, initialization, types and reachable authority in
  monomorphic structured IR. Keep source-language concepts above the IR boundary.
+- Fixed-array slot state belongs to checked literal paths. Cleanup/replacement through a
+ possible alias must not traverse a moved owner: require an exact ancestor or slot identity,
+ including dynamic-index writes (checker owner; affine_arrays/raw_dynamic_write_after_move).
+ Native partial cleanup and the interpreter's independent authority traversal must agree on
+ the slot projection before producers can emit it.
+- Keep Rust-compatible partial fixed-array destructor order in source lowering:
+  emit checked slot `DropIf`s for reverse-ordered partial-array partitions,
+  with intact array runs in forward order. Whole-owner replacement resets
+  the producer's move history; do not alter checker structural-drop semantics.
 - Keep encoding separate. Native execution assumes checked IR and sealed runtime only. Test
  imports to retain interpreter independence.
 - The current backend uses direct x86-64 selection. Materialize source locations on cold

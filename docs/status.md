@@ -25,6 +25,9 @@
   [Qualification](../tests/disjoint-loans/README.md)
 - Source BinaryHeap and stable Vec sort_by_key preserve affine payloads.
   [Ordering, permutation and cleanup](../tests/collection-ordering/README.md)
+- Fixed arrays support consuming iteration and partial patterns through checked
+  literal slots. Normal early exits clean up the remaining owners.
+  [Drop and refusal controls](../tests/affine-arrays/README.md)
 - The checker partition rechecks after a private body edit and reuses both
   neighbors. Persistent body claims cannot establish admission.
   [Checker partition](units.md#real-compiler-checker-partition)

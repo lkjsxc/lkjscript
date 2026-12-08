@@ -7,8 +7,11 @@ instead of by confinement, and capabilities for every effect.
 The lkjscript IR is the semantic boundary. An independent checker verifies types,
 ownership, initialization, loans and capability use before native emission.
 The Rust-shaped source language uses `.lkj` files and is one IR producer.
-Programs accepted by both lkjscript and Rust behave the same; support for every
-Rust form is not a goal. Modules use `child.lkj` or `child/mod.lkj`.
+The shared-source rule is to match Rust behavior on programs both compilers
+accept. The language reference records the current
+[fixed-array cleanup divergence](docs/language.md#ownership-storage-and-views).
+The optional Rust witness checks shared forms. Modules use `child.lkj` or
+`child/mod.lkj`.
 
 ## Repository history
 

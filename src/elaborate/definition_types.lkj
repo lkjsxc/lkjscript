@@ -2046,6 +2046,19 @@ impl Infer<'_, '_> {
                 if let Some(path) = path {
                     if path.qualification.is_some() {
                         self.qualified_header(&path, &values, callee_scope, span)?
+                    } else if path.declaration.is_none() && path.name == "Vec::from_array" {
+                        if values.len() != 1 || path.args.len() > 1 {
+                            return Err(err(span, "E_TYPE", "Vec::from_array requires one fixed array"));
+                        }
+                        let environment = self.environment.clone();
+                        let inner = match path.args.first() {
+                            Some(ty) => self.source_type(*ty, &environment)?,
+                            None => self.unknown(),
+                        };
+                        let count = self.unknown();
+                        let array = self.shaped(Shape::Array(inner, count));
+                        self.coerce(values[0], array, span)?;
+                        self.shaped(Shape::Vec(inner))
                     } else if path.declaration.is_none()
                         && matches!(path.name.as_str(), "Vec::new" | "Box::new")
                     {

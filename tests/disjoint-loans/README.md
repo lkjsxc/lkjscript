@@ -77,13 +77,14 @@ desired programs and minimal `multi-index-mut`, `swap-remove`, `vec-insert` refu
 with E_UNSUPPORTED on all four public routes. The new corpus programs and the
 original minimal removal/insertion cases pass on both engines.
 
-The script retains the deciding follow-up refusals: desired `32-owned-array`
-and `owned-array-iterator` require an unavailable consuming iterator (E_TRAIT),
-while indexed affine array moves refuse E_BORROW. Element replacement through
-array loans is supported; partial initialization and consuming-array cleanup
-are separate rules. Priority-scheduler's desired BinaryHeap and sort-records'
-sort_by_key are separate census gaps, even though their minimal Vec operations
-are now available.
+The affine-array follow-up adds checked fixed-slot consumption and cleanup.
+The script now requires desired `32-owned-array`, minimal
+`owned-array-iterator`, and `affine-array-destructure` to return 42 on both
+engines. Ordinary dynamic indexed affine moves still refuse E_BORROW;
+element replacement through array loans remains supported. See
+[affine-array contracts and controls](../affine-arrays/README.md).
+Priority-scheduler's desired BinaryHeap and sort-records' sort_by_key remain
+separate census gaps, even though their minimal Vec operations are available.
 
 ## Evidence and limits
 

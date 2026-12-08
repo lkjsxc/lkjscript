@@ -425,7 +425,6 @@ fn rewrite_diagnostics(
         ("empty-edit.lkj".to_string(), include_str!("../tests/diagnostics/empty_slice_argument.lkj").to_string(), "probe".to_string(), "0\n".to_string()),
         ("set-module-edit.lkj".to_string(), include_str!("../tests/diagnostics/set_constructor_inference.lkj").to_string(), "probe".to_string(), "1\n".to_string()),
         ("set-block-edit.lkj".to_string(), "pub fn probe() -> usize { use std::collections::BTreeSet; let mut names = BTreeSet::new(); names.insert(\"key\".to_string()); names.len() }\n".to_string(), "probe".to_string(), "1\n".to_string()),
-        ("iteration-edit.lkj".to_string(), include_str!("../tests/diagnostics/owned_array_iteration.lkj").to_string(), "probe".to_string(), "3\n".to_string()),
         ("split-custom-count.lkj".to_string(), r#"trait Count { fn count(self) -> usize; }
 impl<'a> Count for std::str::Split<'a, char> {
     fn count(self) -> usize { 99usize }
@@ -446,13 +445,6 @@ pub fn probe() -> i64 {
     let count = text(&mut calls).split('\n').count();
     calls * 100i64 + count as i64
 }"#.to_string(), "probe".to_string(), "102\n".to_string()),
-        ("iteration-once.lkj".to_string(), r#"fn item(calls: &mut u64, value: u64) -> u64 { *calls = *calls * 10u64 + value; value }
-pub fn probe() -> u64 {
-    let mut calls = 0u64;
-    let mut sum = 0u64;
-    for value in [item(&mut calls, 1u64), item(&mut calls, 2u64)] { sum += value; }
-    calls * 100u64 + sum
-}"#.to_string(), "probe".to_string(), "1203\n".to_string()),
         ("parse-π.lkj".to_string(), r#"// π: edits count bytes and preserve the public function and its attributes.
 #[allow(dead_code)]
 pub fn probe() -> i64 { "7".to_string().parse::<i64>().unwrap() }
@@ -494,7 +486,6 @@ pub fn main(mut world: World) { scenario(&mut world, false); scenario(&mut world
         let required = match name.as_str() {
             "split-edit.lkj" => "String.split requires a str receiver",
             "empty-edit.lkj" => "empty array literal [] needs an element type",
-            "iteration-edit.lkj" => "owned-array iteration requires an IntoIterator implementation",
             "parse-π.lkj" => "String.parse requires a str receiver",
             _ => "",
         };
@@ -543,15 +534,26 @@ pub fn probe() -> i64 { nested::value() }
 pub fn probe() -> i64 { shadowed(3) }
 "#.as_bytes())?;
     run_value(world, executable, config, report, "shadowed-const.lkj", "probe", "7\n")?;
-    let unchanged: Vec<(String, String)> = vec![
-        ("captured-const.lkj".to_string(), r#"pub fn probe(input: i64) -> i64 { const VALUE: i64 = input; VALUE }
-"#.to_string()),
-        ("array-place.lkj".to_string(), r#"pub fn probe() -> u64 {
+    // Owned arrays are valid inputs. Keep evaluation order and named-place
+    // coverage as positive programs on both engines, without a rewrite.
+    write(directory, "iteration-once.lkj", r#"fn item(calls: &mut u64, value: u64) -> u64 { *calls = *calls * 10u64 + value; value }
+pub fn probe() -> u64 {
+    let mut calls = 0u64;
+    let mut sum = 0u64;
+    for value in [item(&mut calls, 1u64), item(&mut calls, 2u64)] { sum += value; }
+    calls * 100u64 + sum
+}"#.as_bytes())?;
+    run_value(world, executable, config, report, "iteration-once.lkj", "probe", "1203\n")?;
+    write(directory, "array-place.lkj", r#"pub fn probe() -> u64 {
     let values = [1u64, 2u64];
     let mut sum = 0u64;
     for value in values { sum += value; }
     sum
-}"#.to_string()),
+}"#.as_bytes())?;
+    run_value(world, executable, config, report, "array-place.lkj", "probe", "3\n")?;
+    let unchanged: Vec<(String, String)> = vec![
+        ("captured-const.lkj".to_string(), r#"pub fn probe(input: i64) -> i64 { const VALUE: i64 = input; VALUE }
+"#.to_string()),
         ("shadowed-string.lkj".to_string(), r#"struct String { value: u64 }
 pub fn probe() -> usize { String { value: 1u64 }.split('\n').count() }
 "#.to_string()),
@@ -591,8 +593,8 @@ pub fn main(mut world: World) {
             format!("unsafe or context-dependent diagnostic rewrite for {name}: {}", display_bytes(&rejected.errors)),
         );
     }
-    // A user implementation reaches ordinary resolution before any rewrite is
-    // considered. Do not diagnose the literal array merely from its syntax.
+    // A manual array implementation overlaps the standard implementation.
+    // Keep the original specimen as a coherence refusal, naming both sites.
     let implemented = r#"impl IntoIterator for [u64; 2] {
     type IntoIter = std::iter::IntoIter<u64>;
     fn into_iter(self) -> std::iter::IntoIter<u64> { vec![self[0], self[1]].into_iter() }
@@ -604,7 +606,34 @@ pub fn probe() -> u64 {
 }
 "#;
     write(directory, "array-implemented.lkj", implemented.as_bytes())?;
-    run_value(world, executable, config, report, "array-implemented.lkj", "probe", "3\n")?;
+    let rejected = invoke(world, executable, &command(config, "check", "array-implemented.lkj"), b"")?;
+    let details = text(rejected.errors, "array implementation overlap")?;
+    let mut overlap_sites = 0usize;
+    for line in details.as_str().lines() {
+        if line.contains(": E_TRAIT overlapping trait implementations; previous implementation at ")
+            && line.contains("iter.lkj:") && line.contains("array-implemented.lkj:1:1") {
+            overlap_sites += 1usize;
+        }
+    }
+    report.require(
+        rejected.status == 1 && rejected.output.is_empty() && rejected.result.is_empty()
+            && overlap_sites == 1usize && !details.as_str().contains("LKJSCRIPT_EDITS "),
+        format!("array implementation overlap omitted its two sites or proposed a rewrite: {}", details.as_str()),
+    );
+    // A source implementation for a nominal wrapper still reaches ordinary
+    // resolution before any diagnostic rewrite is considered.
+    write(directory, "source-implemented.lkj", r#"struct Values([u64; 2]);
+impl IntoIterator for Values {
+    type IntoIter = std::iter::IntoIter<u64>;
+    fn into_iter(self) -> std::iter::IntoIter<u64> { vec![self.0[1], self.0[0]].into_iter() }
+}
+pub fn probe() -> u64 {
+    let mut digits = 0u64;
+    for value in Values([1u64, 2u64]) { digits = digits * 10u64 + value; }
+    digits
+}
+"#.as_bytes())?;
+    run_value(world, executable, config, report, "source-implemented.lkj", "probe", "21\n")?;
     Ok(())
 }
 

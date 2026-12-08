@@ -134,7 +134,7 @@ for mode in off on; do
     exact_refusal "$collection/rev_owner_drop.lkj" \
         "$collection/rev_owner_drop.lkj:8:10: E_BORROW values conflicts with shared borrow held by value (created at 6:17)" "$mode"
     exact_refusal "$collection/rev_requires_both_ends.lkj" \
-        "$library/iter.lkj:643:6: E_TRAIT Forward does not implement \$std::iter::DoubleEndedIterator" "$mode"
+        "$library/iter.lkj:649:6: E_TRAIT Forward does not implement \$std::iter::DoubleEndedIterator" "$mode"
     cow=tests/conformance/std_cow
     exact_refusal "$cow/reject_borrow_escape.lkj" \
         "$cow/reject_borrow_escape.lkj:5:17: E_UNSUPPORTED mixed static and dynamic result constraints need reference-leaf contracts" "$mode"

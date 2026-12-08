@@ -522,10 +522,22 @@ zero still evaluates/destroys the seed.
 
 Partial moves can be reinitialized. Custom Drop excludes Copy/partial moves,
 runs before owned fields and executes on normal early return/break. Source cannot
-call Drop directly. Fields/elements destroy in declaration order; moved fields skip.
+call Drop directly. Ordinary structural drops destroy fields/elements in
+declaration order and skip moved fields. For a definitely present fixed-array
+owner with possible partial moves, source lowering partitions the array around moved
+slots and drops those partitions from right to left (while intact ranges drop
+in increasing index order), recursively for nested arrays. Whole-array
+replacement starts a fresh drop order; only preceding partial moves count. Conditional holes
+use checked `drop-if`; the remaining owner shell is still retired. This matches
+the measured Rust 1.97 drop elaboration
+([array qualification](../tests/affine-arrays/README.md)).
 Owned temporaries last through their statement; loop and `if` condition
 temporaries end before the body, branch or exit, including indexed locals and
 owned receivers. Traps bypass all cleanup.
+
+**Known Rust divergences**
+
+- When separate branches can move the whole fixed array or just its first element, the path that moves neither drops the first element first in lkjscript. Rust 1.97 drops the second first. [Conformance case](../tests/conformance/pass/affine_optional_whole_root_drop_order.lkj).
 
 References have local, parameter or immutable-static origins. Mutable references
 are exclusive; proven distinct fields may be borrowed together. View structs/enums
@@ -578,7 +590,28 @@ linear time. Both support affine elements without Copy, Clone or Default.
 Removal requires index < len; insertion permits index == len. Invalid indices
 panic before changing the vector. These are ordinary checked library methods
 over pop/replace/push; they add no ownership escape or runtime primitive.
-Consuming iteration or destructuring of an affine fixed array remains unsupported.
+Fixed arrays also implement by-value `IntoIterator`. Affine elements move;
+Copy arrays retain ordinary copying. Fixed-array patterns such as
+`let [first, .., last] = items;` move distinct slots without consuming the
+unnamed elements. A named array retains its remaining owners until scope exit;
+a temporary remainder is destroyed at the end of its statement. Early break
+and return destroy every remaining iterator or array element exactly once.
+Ordinary dynamic indexing still cannot move an affine element.
+
+The library provides `impl<T, const N: usize> IntoIterator for [T; N]`.
+This supersedes manual array implementations: another `IntoIterator` impl
+for an overlapping array type is an `E_TRAIT` coherence error. Remove the
+manual impl to use standard array iteration, or wrap the array in a nominal
+type and implement custom iteration on that type.
+
+`Vec::from_array([T; N])` consumes a fixed array into a Vec without requiring
+Copy, Clone or Default. It is a producer expansion into checked constant-slot
+reads and ordinary Vec pushes. Array iteration uses this conversion and the
+existing owned iterator. Allocation uses the existing VecPush allocation/trap
+path; a terminal allocation trap does not unwind owners. Conversion and partial cleanup currently emit code
+proportional to the fixed length, and iteration uses heap storage; there is no
+fixed-storage iterator ABI in this slice. Partial arrays cannot cross a function
+boundary. [Slot rules and qualification](../tests/affine-arrays/README.md).
 
 Cases: [dynamic pairs](../tests/conformance/disjoint_loans/dynamic_pair.lkj),
 [affine cleanup](../tests/conformance/disjoint_loans/affine_normal.lkj),
@@ -1713,7 +1746,16 @@ Collection for holds iterable temporaries in an outer match, loops over next and
 binds each item with an irrefutable let. Non-unit bodies/refutable patterns reject;
 break/continue/return/exhaustion preserve item/iterator cleanup. Numeric ranges
 share binding machinery. No iteration IR operation or nominal-name shortcut exists.
-Shared Vec/slice/map/set and owned Vec/Option/map/set iteration are supported. Returning an element view can retain the loop iterator temporary; for an immutable self field of canonical Vec type, index self.FIELD directly and advance before the original body, preserving continue and order. Custom iteration/index/deref or iterator cleanup needs its own proof. IntoIterator for &mut Vec<T> is absent: evaluate the collection once, then use an index loop that advances before borrowing each element, so continue still progresses. Borrowed arrays use &values[..] for shared slice iteration. Owned arrays need an IntoIterator implementation; index them, or use vec![elements] for owned literal iteration.
+Shared Vec/slice/map/set and owned Vec/Option/map/set/fixed-array iteration are
+supported. Returning an element view can retain the loop iterator temporary;
+for an immutable self field of canonical Vec type, index self.FIELD directly
+and advance before the original body, preserving continue and order. Custom
+iteration/index/deref or iterator cleanup needs its own proof.
+IntoIterator for &mut Vec<T> is absent: evaluate the collection once, then use
+an index loop that advances before borrowing each element, so continue still
+progresses. Borrowed arrays use &values[..] for shared slice iteration.
+Fixed arrays use the standard by-value implementation; Copy arrays remain
+usable afterward, and affine arrays transfer their elements to the iterator.
 
 enumerate/skip/take/zip are source adapters; chain currently needs identical
 iterator types to prove Item equality. map/filter/filter_map/inspect store the
@@ -2732,7 +2774,10 @@ Read interest reports half-close; drain readable final bytes. Write-only interes
 
 ForeignCommand admits one immutable initial image, then borrows a read/execute subtree and explicit null device under kernel confinement: no sockets/descendants, credential changes or filesystem metadata mutation syscalls; parent death and deadline kill the child; reexec keeps confinement. Private read/write/seekable output memfds can supply reexecuted anonymous code under the same confinement. Preexisting special files and mutable runtime code inside the root remain available, and outside metadata/clock/entropy remain observable. This is not an authenticated lkjscript child. The exact fixed environment and limits are in docs/ir.md.
 Generated programs have no ambient filesystem/environment/process imports or source-declared host imports. std::time::http_date formats supplied time; it grants no ambient clock. std::text supplies source-only utf8_lossy (maximal ill-formed subparts), form_decode, escape_html, Unicode whitespace trim and Unicode 17 scalar lowercase_chars (expansions, no contextual final sigma); it grants no effects.
-Normal destructor order matches the supported Rust intersection; outputs/statuses stay distinct from traps. witness/bridge/output.rs observes bytes/status/trap kind separately.
+Normal destruction follows the [ownership rules](#ownership-storage-and-views),
+including the order for partially consumed arrays. Outputs and statuses stay
+distinct from traps. `witness/bridge/output.rs` observes bytes, status and trap
+kind separately.
 
 ### Declarative source macros
 

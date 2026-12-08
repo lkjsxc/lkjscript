@@ -621,9 +621,11 @@ impl<'a> Body<'a> {
                     ty = inner;
                 }
                 Projection::Field(field) => {
-                    let offset = self.layout.field_offset(ty, None, *field);
-                    let inner = match &self.program.types[ty].kind {
-                        TypeKind::Struct { fields, .. } => fields[*field].ty,
+                    let (inner, offset) = match &self.program.types[ty].kind {
+                        TypeKind::Struct { fields, .. } =>
+                            (fields[*field].ty, self.layout.field_offset(ty, None, *field)),
+                        TypeKind::Array { inner, .. } =>
+                            (*inner, *field as u64 * self.layout.stride(*inner)),
                         _ => return Err(self.problem("checked field has no aggregate")),
                     };
                     self.a.lea(R10, R10, offset as i64);
@@ -966,6 +968,17 @@ impl<'a> Body<'a> {
                     self.a.bind(next);
                 }
                 self.a.bind(done);
+            }
+            TypeKind::Array { inner, len } => {
+                // Presence flags belong to this frame's literal slot paths,
+                // not to the array layout or an untrusted runtime index.
+                for index in 0..len {
+                    let mut child = place.clone();
+                    child.projections.push(Projection::Field(index));
+                    self.a.load(DI, BP, self.partial_scratch[depth]);
+                    self.a.lea(DI, DI, (index as u64 * self.layout.stride(inner)) as i64);
+                    self.partial_drop(inner, &child, depth + 1)?;
+                }
             }
             TypeKind::Box { inner } => {
                 let mut child = place.clone();

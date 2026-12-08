@@ -57,9 +57,9 @@ inherited-trait-premise|7:5: E_TRAIT implementation method type differs from tra
 inherited-where-premise|7:5: E_TRAIT implementation method type differs from trait signature
 inherited-equality-premise|8:5: E_TRAIT implementation method type differs from trait signature
 inherited-lifetime-premise|7:39: E_TRAIT implementation method type differs from trait signature
-overlap-relaxed|5:1: E_TRAIT overlapping trait implementations
-overlap-shadow-str|6:1: E_TRAIT overlapping trait implementations
-overlap-sized|5:1: E_TRAIT overlapping trait implementations
+overlap-relaxed|5:1: E_TRAIT overlapping trait implementations; previous implementation at tests/conformance/std_cow_bounds/overlap-relaxed.lkj:4:1
+overlap-shadow-str|6:1: E_TRAIT overlapping trait implementations; previous implementation at tests/conformance/std_cow_bounds/overlap-shadow-str.lkj:5:1
+overlap-sized|5:1: E_TRAIT overlapping trait implementations; previous implementation at tests/conformance/std_cow_bounds/overlap-sized.lkj:4:1
 CASES
 done
 [[ $count == 40 ]]

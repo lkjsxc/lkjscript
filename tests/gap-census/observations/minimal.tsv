@@ -20,8 +20,8 @@ add-operator	exit:1:E_IMPORT/exit:1:E_IMPORT/exit:1:E_IMPORT/exit:1:E_IMPORT	add
 must-consume	ok/ok/ok/ok	must-consume
 sort-by-key	ok/ok/ok/ok	sort-by-key
 const-expression	exit:1:E_UNSUPPORTED/exit:1:E_UNSUPPORTED/exit:1:E_UNSUPPORTED/exit:1:E_UNSUPPORTED	const-expression
-owned-array-iterator	exit:1:E_TRAIT/exit:1:E_TRAIT/exit:1:E_TRAIT/exit:1:E_TRAIT	owned-array-iterator
-affine-array-destructure	exit:1:E_BORROW/exit:1:E_BORROW/exit:1:E_BORROW/exit:1:E_BORROW	affine-array-destructure
+owned-array-iterator	ok/ok/ok/ok	owned-array-iterator
+affine-array-destructure	ok/ok/ok/ok	affine-array-destructure
 swap-remove	ok/ok/ok/ok	swap-remove
 vec-insert	ok/ok/ok/ok	vec-insert
 borrowed-array-iterator	exit:1:E_TRAIT/exit:1:E_TRAIT/exit:1:E_TRAIT/exit:1:E_TRAIT	borrowed-array-iterator

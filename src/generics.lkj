@@ -704,7 +704,9 @@ fn coherence(source: &Program) -> Result<(), Diagnostic> {
                     return Err(Diagnostic::new(
                         implementation.span,
                         "E_TRAIT",
-                        "overlapping trait implementations",
+                        &format!("overlapping trait implementations; previous implementation at {}:{}:{}",
+                            source.files.get(previous.span.file).map(|file| file.path.as_str()).unwrap_or("<source>"),
+                            previous.span.line, previous.span.column),
                     ));
                 }
             }

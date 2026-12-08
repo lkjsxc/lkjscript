@@ -309,20 +309,6 @@ impl Builder<'_, '_> {
             revised.edits = receiver_edits(self.compiler.source.exprs[value].span, "[..]");
             return revised;
         }
-        if !matches!(self.compiler.types[ty].kind, ir::TypeKind::Array { .. }) { return problem; }
-        let mut revised = err(
-            span,
-            "E_TRAIT",
-            "owned-array iteration requires an IntoIterator implementation; help: iterate by index, or use vec![elements] for owned literal elements (docs/language.md, Source library)",
-        );
-        let argument = &self.compiler.source.exprs[arguments[0]];
-        if matches!(argument.kind, a::Expr::Array(_)) {
-            revised.edits.push(Edit {
-                start: argument.span.start,
-                end: argument.span.start,
-                replacement: "vec!".to_string(),
-            });
-        }
-        revised
+        problem
     }
 }

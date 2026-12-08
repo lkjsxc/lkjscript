@@ -30,4 +30,4 @@ program	current	desired	current_LOC	desired_LOC	gap
 29-text-search	ok/ok/ok/ok	same	22	22	-
 30-sort-records	ok/ok/ok/ok	ok/ok/ok/ok	32	21	sort-by-key
 31-matrix-flat	ok/ok/ok/ok	exit:1:E_UNSUPPORTED/exit:1:E_UNSUPPORTED/exit:1:E_UNSUPPORTED/exit:1:E_UNSUPPORTED	21	22	const-expression
-32-owned-array	ok/ok/ok/ok	exit:1:E_TRAIT/exit:1:E_TRAIT/exit:1:E_TRAIT/exit:1:E_TRAIT	20	20	owned-array-iterator
+32-owned-array	ok/ok/ok/ok	ok/ok/ok/ok	20	20	owned-array-iterator

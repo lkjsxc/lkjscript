@@ -81,10 +81,10 @@ done
 for source in tests/disjoint-loans/corpus/*.lkj tests/gap-census/minimal/swap-remove.lkj tests/gap-census/minimal/vec-insert.lkj; do
     check_case "$source" value 42
 done
-# Explicit follow-up boundary: loans do not authorize indexed affine moves.
-check_case tests/gap-census/desired/32-owned-array.lkj reject E_TRAIT
-check_case tests/gap-census/minimal/affine-array-destructure.lkj reject E_BORROW
-check_case tests/gap-census/minimal/owned-array-iterator.lkj reject E_TRAIT
+# Fixed slots now support owned consumption; dynamic indexed moves still refuse.
+check_case tests/gap-census/desired/32-owned-array.lkj value 42
+check_case tests/gap-census/minimal/affine-array-destructure.lkj value 42
+check_case tests/gap-census/minimal/owned-array-iterator.lkj value 42
 
 # This route bypasses checker admission deliberately. It must independently
 # check the primitive, cell identity and active loans; no native unchecked run.

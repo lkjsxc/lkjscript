@@ -180,6 +180,7 @@ impl Type {
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Projection {
     Deref,
+    /// A struct field or an independently bounds-checked fixed-array slot.
     Field(usize),
     VariantField(usize, usize),
     Index(usize),

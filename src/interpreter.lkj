@@ -1195,7 +1195,16 @@ impl<H: Host> Interpreter<'_, H> {
                             .get(*index)
                             .ok_or_else(|| self.invalid("missing field storage"))?;
                     }
-                    _ => return Err(self.invalid("field projection requires a struct")),
+                    (TypeKind::Array { inner, len }, Value::Sequence(values)) => {
+                        if *index >= *len {
+                            return Err(self.invalid("array slot is outside its declared length"));
+                        }
+                        access.ty = *inner;
+                        access.extent = None;
+                        access.cell = *values.get(*index)
+                            .ok_or_else(|| self.invalid("missing array slot storage"))?;
+                    }
+                    _ => return Err(self.invalid("field projection requires a struct or fixed array")),
                 },
                 Projection::VariantField(variant, index) => match (self.kind(access.ty)?, value) {
                     (

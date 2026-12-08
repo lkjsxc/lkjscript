@@ -38,6 +38,7 @@ fn place_type(program: &Program, function: &Function, place: &Place) -> usize {
             (Projection::Deref, TypeKind::Ref { inner, .. } | TypeKind::Box { inner }) => *inner,
             (Projection::Deref, TypeKind::Guard { .. }) => crate::ir::guard_target(&program.types, ty).unwrap().1,
             (Projection::Field(index), TypeKind::Struct { fields, .. }) => fields[*index].ty,
+            (Projection::Field(_), TypeKind::Array { inner, .. }) => *inner,
             (Projection::VariantField(variant, index), TypeKind::Enum { variants, .. }) => variants[*variant].fields[*index].ty,
             (Projection::Index(_), TypeKind::Array { inner, .. } | TypeKind::Vec { inner } | TypeKind::Slice { inner, .. }) => *inner,
             _ => unreachable!(),

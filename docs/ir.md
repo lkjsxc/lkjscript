@@ -394,13 +394,41 @@ A place is `LOCAL` followed by zero or more projections:
 | Projection | Meaning |
 | --- | --- |
 | `deref` | Referent of a reference or owned box, or the payload of the refcell a guard holds. |
-| `field INDEX` | Struct field. |
+| `field INDEX` | Struct field or statically bounded fixed-array slot. |
 | `variant TAG FIELD` | Enum payload field, requiring a checked active-tag fact. |
 | `index LOCAL` | Sequence element at the initialized index local. |
 
-Projection types, mutability and index types are checked. Indexed access retains
-a runtime bounds check. Moving or dropping through a borrow or indexed
-collection rejects; transfer a value through `replace` instead.
+Projection types, mutability and index types are checked. A fixed-array
+`field K` requires K < the declared length and selects the element type.
+Unlike `index LOCAL`, its identity cannot change when a local is reassigned.
+Dynamic indexing retains a runtime bounds check and remains a borrowed access;
+moving or dropping through it or a reference rejects. Use replacement for a
+borrowed element, or a fixed owned slot for partial array consumption.
+
+### Fixed array slot ownership
+
+Fixed slots use the same initialization state as struct fields. Moving or
+strictly dropping a slot makes that path absent; a second extraction, read or
+strict drop rejects with E_MOVE. Distinct literal slots are disjoint. A dynamic
+index conservatively overlaps every slot, including when it is used to write
+through an element's Box. Replacement or partial cleanup may address an exact
+absent slot or its known ancestor; it cannot project through an absent or
+inexactly aliased owner. Exact-slot assignment restores its initialized state.
+Custom-Drop ancestors still forbid partial movement.
+
+A whole-array read, transfer, borrow or call requires all slots initialized.
+Structural `drop`/`drop-if` of the original owner destroys only remaining
+initialized slots, in declaration order. Branch joins retain possible and
+definite absence separately; loop backedges require compatible slot state.
+An early exit must explicitly retire the remainder. Returning with its live
+owner shell rejects with E_IR, even when an untrusted producer omits cleanup.
+
+No new IR operation, wire variant, array layout or transported presence mask is
+introduced. Native flags live in the current frame; the interpreter independently
+stores each element in a presence-tracked cell. Both are driven by checked
+places, not a producer-supplied claim that a suffix was consumed. The checker
+independently validates type, bounds, moves, aliases and complete exit cleanup.
+See [qualification and future call contracts](../tests/affine-arrays/README.md).
 
 ## Operations
 

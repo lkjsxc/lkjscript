@@ -33,7 +33,7 @@ capture_shadowed_value|6:25|E_NAME a block item cannot capture local answer
 capture_value|4:25|E_NAME a block item cannot capture local value
 const_no_capture|4:24|E_NAME a block item cannot capture local input
 duplicate_names|5:5|E_NAME duplicate declaration: local
-impl_overlap|7:5|E_TRAIT overlapping trait implementations
+impl_overlap|7:5|E_TRAIT overlapping trait implementations; previous implementation at tests/conformance/block_items/impl_overlap.lkj:5:1
 no_scope_leak|4:25|E_NAME unresolved name local
 absent_impl|9:25|E_UNSUPPORTED method read on Value has 0 applicable implementations; help: use an implemented method or write an explicit loop
 disabled_malformed_item|5:20|E_PARSE expected `:`, found `i64`

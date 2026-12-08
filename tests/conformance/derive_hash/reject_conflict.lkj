@@ -4,5 +4,5 @@ use std::hash::{Hash, Hasher};
 #[derive(Hash)] struct Key;
 impl Hash for Key { fn hash<H: Hasher>(&self, _state: &mut H) {} }
 pub fn probe() -> i64 { 42 }
-// exact: $SOURCE:5:1: E_TRAIT overlapping trait implementations
+// exact: $SOURCE:5:1: E_TRAIT overlapping trait implementations; previous implementation at $SOURCE:4:17
 // diagnostics: 2

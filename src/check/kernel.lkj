@@ -273,6 +273,8 @@ fn place_step(types: &[Type], function: &Function, ty: usize, projection: &Proje
         // The guard's reference leaf is never a selectable place.
         (Projection::Deref, TypeKind::Guard { .. }) => guard_target(types, ty)?.1,
         (Projection::Field(index), TypeKind::Struct { fields, .. }) => fields.get(*index)?.ty,
+        // Fixed arrays use bounded literal slots for ownership.
+        (Projection::Field(index), TypeKind::Array { inner, len }) if *index < *len => *inner,
         (Projection::VariantField(tag, index), TypeKind::Enum { variants, .. }) =>
             variants.get(*tag)?.fields.get(*index)?.ty,
         (Projection::Index(index), TypeKind::Vec { inner } | TypeKind::Slice { inner, .. }
@@ -1533,9 +1535,11 @@ fn access(
             }
             for moved in &state.moved {
                 if moved.local == local && path_overlaps(&moved.projections, &target.projections) {
-                    let ancestor = is_prefix(&moved.projections, &target.projections)
-                        && moved.projections.len() < target.projections.len();
-                    if mode == 0 || ancestor {
+                    // Cleanup/replacement may address the exact missing slot
+                    // or a known ancestor. An overlapping dynamic index cannot
+                    // prove that its shell is present, even at the same depth.
+                    let exact_ancestor = is_prefix(&target.projections, &moved.projections);
+                    if mode == 0 || !exact_ancestor {
                         return Err(error(
                             line,
                             "E_MOVE",
@@ -1648,6 +1652,10 @@ fn place_name(types: &[Type], function: &Function, place: &Place) -> String {
                 name.push('.');
                 name.push_str(&fields[*index].name);
                 ty = fields[*index].ty;
+            }
+            (Projection::Field(index), TypeKind::Array { inner, .. }) => {
+                name.push_str(&format!("[{index}]"));
+                ty = *inner;
             }
             (Projection::VariantField(variant, index), TypeKind::Enum { variants, .. }) => {
                 name.push_str("::");

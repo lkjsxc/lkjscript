@@ -22,6 +22,17 @@ defines the separate content, ordering, stability and drop oracles, admitted
 algorithm mutants, and the exact boundary between tested and proved laws.
 
 
+## Current replay updates
+
+The narrative below records the original fc41b8a census. The executable
+observations now include the inherited e96d0009a `swap-remove` and
+`vec-insert` successes and the affine-array slice: original desired
+`32-owned-array`, `owned-array-iterator` and `affine-array-destructure`
+now check, build and return 42 on both engines. No specimen source was changed.
+Compare against a fresh e96d0009a replay to distinguish those three new rows
+from the two inherited Vec rows. The other tables and phase verdicts stay fixed.
+[Array qualification](../affine-arrays/README.md).
+
 ## Wrong results and crashes — separate from feature counts
 
 **No wrong scalar result, crash, timeout, native/interpreter disagreement or unexpected trap was observed among the 32 admitted current programs.** This is a finite functional census, not a correctness proof.

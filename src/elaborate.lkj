@@ -1,5 +1,6 @@
 //! Rust-compatible syntax to explicit IR. Inference lives here; IR trusts none of it.
 mod assignment;
+mod array_drop_order;
 mod authority_contracts;
 mod spec_contracts;
 mod associated_bindings;
@@ -1746,6 +1747,7 @@ impl Compiler<'_> {
         let const_calls = std::mem::replace(&mut builder.const_calls, BTreeMap::new());
         let const_constructors = std::mem::replace(&mut builder.const_constructors, BTreeSet::new());
         drop(builder);
+        array_drop_order::lower(&self.types, &mut function);
         if let Some(problem) = unsized_local_problem(&self.types, &function, source.span) {
             return Err(problem);
         }
@@ -4341,6 +4343,32 @@ impl Builder<'_, '_> {
                 line,
             );
             return Ok(self.unit(line));
+        }
+        if path.declaration.is_none() && path.name == "Vec::from_array" {
+            if args.len() != 1 || path.args.len() > 1 {
+                return Err(err(span, "E_TYPE", "Vec::from_array requires one fixed array"));
+            }
+            let value = self.expr(args[0], None)?;
+            let (inner, len) = match self.compiler.types[value.1].kind {
+                ir::TypeKind::Array { inner, len } => (inner, len),
+                _ => return Err(err(span, "E_TYPE", "Vec::from_array requires one fixed array")),
+            };
+            let ty = self.compiler.intern(String::new(), ir::TypeKind::Vec { inner });
+            let dst = self.local(ty, "$array_items", true);
+            self.emit(ir::Op::Intrinsic { dst, name: ir::IntrinsicOp::VecNew, args: Vec::new() }, line);
+            // This producer expansion carries no ownership authority. Every
+            // slot transfer and the final shell cleanup is checked as ordinary IR.
+            for index in 0..len {
+                let item = self.read(ir::Place { local: value.0,
+                    projections: vec![ir::Projection::Field(index)] }, line)?.0;
+                let receiver = self.borrow(ir::Place::local(dst), true, line)?.0;
+                let unit = self.temp(ir::UNIT);
+                self.emit(ir::Op::Intrinsic { dst: unit, name: ir::IntrinsicOp::VecPush,
+                    args: vec![receiver, item] }, line);
+                self.emit(ir::Op::Drop { place: ir::Place::local(unit) }, line);
+            }
+            self.emit(ir::Op::Drop { place: ir::Place::local(value.0) }, line);
+            return Ok((dst, ty));
         }
         if path.declaration.is_none() && (path.name == "Vec::new" || path.name == "Box::new") {
             let boxed = path.name.contains("Box");

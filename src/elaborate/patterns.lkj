@@ -678,9 +678,15 @@ impl Builder<'_, '_> {
                     if Some(position) == rest { continue; }
                     let value = if position < prefix { position }
                         else { match length { Some(length) => length - (fields.len() - position), None => 0usize } };
-                    let index = self.local(ir::U64, "$pattern_index", true);
-                    self.emit(ir::Op::Int { dst: index, value: value as i64 }, node.span.line);
-                    children.push((ir::Projection::Index(index),
+                    let projection = if length.is_some() && !crate::check::is_copy(&self.compiler.types, ty) {
+                        ir::Projection::Field(value)
+                    } else {
+                        // Preserve the existing Copy-array and dynamic-slice lowering.
+                        let index = self.local(ir::U64, "$pattern_index", true);
+                        self.emit(ir::Op::Int { dst: index, value: value as i64 }, node.span.line);
+                        ir::Projection::Index(index)
+                    };
+                    children.push((projection,
                         self.prepare_pattern_inner(plan, *pattern, element, borrow)?));
                 }
                 PatternKind::Sequence { fields: children, prefix, rest: rest.is_some(), length }
