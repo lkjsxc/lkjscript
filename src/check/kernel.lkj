@@ -2323,8 +2323,9 @@ fn check_shape(
     program: &Program,
     facts: &TypeFacts,
     function: &Function,
-    instruction: &Instruction,
+    index: usize,
 ) -> Result<(), Diagnostic> {
+    let instruction = &function.body[index];
     let types = &program.types;
     let line = instruction.line;
     let ty = |local: usize| local_type(function, local, line);
@@ -2332,14 +2333,36 @@ fn check_shape(
         place_type(types, function, place)
             .ok_or_else(|| error(line, "E_TYPE", "invalid place projection"))
     };
-    // Through a mutable loan the callee sees only the payload type, so it
-    // could replace a field that Assign forbids replacing through the token.
+    // A projected Vec loan is consumed in the next row. No control edge can
+    // enter or leave between these rows, and VecPush returns no loan.
+    let pushed_payload = match &instruction.op {
+        Op::Borrow { dst, place, mutable: true } if place.projections.as_slice() == &[Projection::Deref, Projection::Field(0usize)]
+            && linear_vector_ref(types, ty(place.local)?) =>
+        {
+            matches!(function.body.get(index + 1usize).map(|row| &row.op),
+                Some(Op::Intrinsic { name: IntrinsicOp::VecPush, args, .. })
+                    if args.len() == 2usize && args[0usize] == *dst)
+        }
+        _ => false,
+    };
+    // A loan of the complete owner may cross a direct call. Access through
+    // that descriptor is restricted to the certified projection above.
+    match &instruction.op {
+        Op::Read { place, .. } | Op::Borrow { place, .. } | Op::SliceBorrow { place, .. }
+        | Op::ViewRange { place, .. } | Op::Assign { place, .. } | Op::Drop { place }
+        | Op::DropIf { place } | Op::TagTest { place, .. }
+            if !place.projections.is_empty() && linear_vector_ref(types, ty(place.local)?) && !pushed_payload =>
+        {
+            return Err(error(line, "E_OBLIGATION", "a linear owner loan only allows a direct payload borrow consumed by Vec::push"));
+        }
+        _ => {}
+    }
     if let Op::Borrow { place, mutable: true, .. }
         | Op::SliceBorrow { place, mutable: true, .. }
         | Op::ViewRange { place, mutable: true, .. } = &instruction.op
     {
         ty(place.local)?;
-        if obligation_ancestor(types, function, place) {
+        if obligation_ancestor(types, function, place) && !pushed_payload {
             return Err(error(line, "E_OBLIGATION", "cannot mutably borrow an obligation payload; move it out first"));
         }
     }
@@ -2456,6 +2479,9 @@ fn check_shape(
             mutable,
         } => {
             let source = place_ty(place)?;
+            if linear_vector_ref(types, ty(*dst)?) && !place.projections.is_empty() {
+                return Err(error(line, "E_OBLIGATION", "a linear owner loan must borrow a whole local directly"));
+            }
             if !matches!(types[ty(*dst)?].kind,
                 TypeKind::Ref { inner, mutable: kind_mut } if inner == source && kind_mut == *mutable)
             {
@@ -3081,7 +3107,7 @@ fn check_function_body(
         let line = instruction.line;
         *site = Some((line, instruction.column, instruction.file.unwrap_or(function.file)));
         state.site = Some((line, instruction.column));
-        check_shape(program, facts, function, instruction)?;
+        check_shape(program, facts, function, instruction_index)?;
         if state.reachable {
             if let Some(pass) = locals.as_mut() {
                 let pass = &mut **pass;
@@ -4196,6 +4222,12 @@ fn must_consume(types: &[Type], ty: usize) -> bool {
     matches!(types[ty].kind, TypeKind::Struct { must_consume: true, .. })
 }
 
+fn linear_vector_ref(types: &[Type], ty: usize) -> bool {
+    let TypeKind::Ref { inner, mutable: true } = types[ty].kind else { return false; };
+    matches!(&types[inner].kind, TypeKind::Struct { must_consume: true, fields, .. }
+        if fields.len() == 1usize && matches!(types[fields[0usize].ty].kind, TypeKind::Vec { .. }))
+}
+
 fn opaque_obligation(kind: &TypeKind) -> bool {
     matches!(kind, TypeKind::Struct { must_consume: true, fields, .. } if fields.is_empty())
 }
@@ -4359,17 +4391,21 @@ fn check_types(types: &[Type]) -> Result<(), Diagnostic> {
     }
     let has_obligations = linear.any();
     let linear_access = obligation_containment(types, false, true);
-    for ty in types {
+    for (index, ty) in types.iter().enumerate() {
         if has_obligations && matches!(ty.kind, TypeKind::Function { .. } | TypeKind::Dyn { .. })
             && declared_children(&ty.kind).iter().any(|child| linear_access.at(*child)) {
             return Err(error(1, "E_OBLIGATION", "an indirect call cannot transfer or access a must-consume owner"));
+        }
+        if has_obligations && declared_children(&ty.kind).iter().any(|child| linear_vector_ref(types, *child)) {
+            return Err(error(1, "E_OBLIGATION", "a linear owner loan may only be stored in a direct local or parameter"));
         }
         let carries_child = has_obligations && declared_children(&ty.kind).iter().any(|child| linear.at(*child));
         if carries_child {
             let supported = match &ty.kind {
                 TypeKind::Struct { sealed, copy: false, must_consume: false, .. } => *sealed || tuple_fields(ty).is_some(),
                 TypeKind::Enum { copy: false, .. } | TypeKind::Vec { .. } => true,
-                TypeKind::Ref { inner, .. } => matches!(types[*inner].kind, TypeKind::Vec { .. }),
+                TypeKind::Ref { inner, .. } => matches!(types[*inner].kind, TypeKind::Vec { .. })
+                    || linear_vector_ref(types, index),
                 _ => false,
             };
             if !supported {
@@ -4514,6 +4550,11 @@ fn check_structure(program: &Program) -> Result<(), Diagnostic> {
         }
         if function.params > function.locals.len() || function.result >= program.types.len() {
             return Err(error(1, "E_IR", "invalid function signature"));
+        }
+        if linear_vector_ref(&program.types, function.result) {
+            let mut problem = error(1, "E_OBLIGATION", "a linear owner loan cannot be returned");
+            problem.file = function.file;
+            return Err(problem);
         }
         for local in &function.locals {
             if local.ty >= program.types.len() {

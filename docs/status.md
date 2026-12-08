@@ -23,6 +23,8 @@
   [Trait objects](language.md#owned-trait-objects)
 - Sealed representation belongs to its defining unit. Linear owners transfer
   through `?Drop` pairs and vectors. [Obligations](language.md#linear-values-and-normal-return-obligations)
+- A borrowed linear batch can append to its attached vector and still must
+  commit or roll back. [Protocol census case](../tests/beyond-census/17-commit-protocol/NOTE.md)
 - Sealed packages add borrowed Reader and Stack to Vault make/take.
   Private edits preserve clients. [Package rule](../formal/package-rule.md)
 - Const nominal types and checked array dimension products lower to monomorphic IR.

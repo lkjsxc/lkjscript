@@ -841,9 +841,17 @@ through sealed structs, tuples, affine enums and vectors, including direct
 function parameters and results. It refuses unsupported storage edges,
 dynamic erasure, custom Drop and intrinsics other than the checked vector
 transfer operations. Indirect signatures and captured environments also
-exclude loans that provide access to a linear owner. The checker refuses
-payload replacement and mutable borrowing into a linear payload. It follows the payload's declared type graph,
-including indirect and recursive edges. It rejects `cell` and `refcell` because
+exclude loans that provide access to a linear owner. An exclusive reference
+to a one-field linear owner with a `Vec` payload may live in a direct local or
+parameter. Its borrow must name the whole local. The only access through the
+reference is a mutable `deref field 0` borrow immediately followed by a typed
+`vec_push` whose receiver is that exact borrow destination. Structured control
+flow cannot enter or leave between the two instructions. The push consumes
+the exclusive descriptor and returns unit. Releasing the owner reference
+leaves the token's obligation live. The checker refuses payload replacement
+and all other mutable borrowing into a linear payload. It follows the
+payload's declared type graph, including indirect and recursive edges. It
+rejects `cell` and `refcell` because
 a shared loan can replace their contents. It also rejects any reachable
 `dyn` type: a witness can hide such storage behind a shared receiver method.
 This restriction applies even when the current witness is cell-free.
