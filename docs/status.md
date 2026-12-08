@@ -21,8 +21,7 @@
 - World pipes and Unix listeners run on both engines. [Capabilities](language.md#world-and-capabilities)
 - Borrowed and owned dyn passed five IR refusals and 24 Rust drop-order comparisons.
   [Trait objects](language.md#owned-trait-objects)
-- Sealed representation access requires a member of the nominal declaration.
-  Linear owners transfer through `?Drop` pairs and vectors.
+- Sealed access requires membership. Linear owners transfer through `?Drop` pairs and vectors.
   [IR membership](ir.md) · [Obligations](language.md#linear-values-and-normal-return-obligations)
 - Sealed packages add borrowed Reader and Stack to Vault make/take.
   Private edits preserve clients. [Package rule](../formal/package-rule.md)
