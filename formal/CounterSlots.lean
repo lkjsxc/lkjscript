@@ -20,7 +20,7 @@ inductive Val where
 
 def Val.ty : Val → Nat
   | .unit => 0 | .bit _ => 1 | .byte _ => 5 | .word .. => 3
-  | .owned _ | .home => 20 | .ref true _ => 21 | .ref false _ => 22
+  | .owned _ | .home => 20 | .ref true _ => 22 | .ref false _ => 21
 
 inductive Cause where
   | message (msg : String)
@@ -90,7 +90,7 @@ private def field (s : Cached) : Nat → Option Val
 private def binary (site : RowSite) (dst : Nat) (op : String) (a b : Nat) : Step Unit := do
   let .word x l ← take a | failure
   let .word y r ← take b | failure
-  if site.function == 3 then
+  if site.function == probeSlot then
     let f ← get
     require (f.locals[2]? == some (some .home))
     set {f with uses := ⟨site,f.heap.version,l,r⟩ :: f.uses}
@@ -110,11 +110,12 @@ private def callAt (invoke : Nat → List Val → Heap → Option Result)
     (site : RowSite) (dst target src : Nat) : Step Unit := do
   let arg ← take src
   let f ← get
-  require ((site.function == 3 && target < 3) || (site.function == 1 && target == 0))
+  require ((site.function == probeSlot && target > 0 && target <= 3) ||
+    (site.function == incrementSlot && target == makeSlot))
   match target, arg with
-  | 0, .word .. => pure ()
-  | 1, .ref true false | 2, .ref false false =>
-    require (site.function == 3 && loanCount f == 0 && f.locals[2]? == some (some .home))
+  | 1, .word .. => pure ()
+  | 3, .ref true false | 2, .ref false false =>
+    require (site.function == probeSlot && loanCount f == 0 && f.locals[2]? == some (some .home))
   | _, _ => failure
   let some out := invoke target [arg] f.heap | failure
   set {f with heap := out.heap}
@@ -122,8 +123,8 @@ private def callAt (invoke : Nat → List Val → Heap → Option Result)
   | .trapped t => modify fun s => {s with control := .trapped t}
   | .returned v =>
     match target,v with
-    | 0,.owned _ => putVal dst v
-    | 1,.unit =>
+    | 1,.owned _ => putVal dst v
+    | 3,.unit =>
       modify fun s => {s with heap := {s.heap with version := s.heap.version + 1}}
       putVal dst .unit
     | 2,.word w _ => putVal dst (.word w (some ⟨out.heap.version, site⟩))
@@ -149,7 +150,7 @@ private def execOp (invoke : Nat → List Val → Heap → Option Result)
     putVal d (.owned s)
   | .assign a d => do
     let v ← take a
-    if site.function == 3 && d == 2 then
+    if site.function == probeSlot && d == 2 then
       let .owned s := v | failure
       let f ← get
       require (f.heap.receiver.isNone && loanCount f == 0)
@@ -173,7 +174,7 @@ private def execOp (invoke : Nat → List Val → Heap → Option Result)
     let f ← get
     let v ← peek a
     if again then require (v == .ref true false && ex && loanCount f == 1)
-    else require (v == .home && loanCount f == 0 && site.function == 3 && a == 2)
+    else require (v == .home && loanCount f == 0 && site.function == probeSlot && a == 2)
     let _ ← root
     putVal d (.ref ex again)
   | .binary d op a b => binary site d op a b
@@ -207,7 +208,7 @@ private def execOp (invoke : Nat → List Val → Heap → Option Result)
     let v ← take a
     let f ← get
     require (f.arms.isEmpty && f.locals.all Option.isNone &&
-      [20,0,3,3][site.function]? == some v.ty)
+      resultType site.function == some v.ty)
     set {f with control := .returned v}
   | _ => failure
 
@@ -277,7 +278,7 @@ def run (p : Program) : Nat → Nat → List Val → Heap → Option Result
   | 0,_,_,_ => none
   | depth+1,id,args,heap => do
     let fn ← p[id]?
-    guard (args.length == (if id == 3 then 0 else 1))
+    guard (args.length == (if id == probeSlot then 0 else 1))
     let init : Frame := ⟨fn.types,Array.replicate fn.types.size none,heap,[],.running,[]⟩
     let (_,f) ← (do for (v,i) in args.zipIdx do putVal i v).run init
     finishRows (run p depth) fn.code f

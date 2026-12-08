@@ -32,12 +32,12 @@ private def typeDecl (chunk : List String) : Option Decl := do
   let data := fun (mode : String) (sealed_ : Bool) (fs : List String) => do
     guard (flags mode || mode == "consume")
     guard body.isEmpty
-    return (⟨.record (← fields fs),if sealed_ || mode == "consume" then .local else .openType⟩ : Decl)
+    return (⟨.record (← fields fs),if sealed_ || mode == "consume" then .local [] else .openType⟩ : Decl)
   let sum := fun (mode : String) (sealed_ : Bool) => do
     guard (flags mode)
     let "endtype" :: rev := body.reverse | none
     let variants ← rev.reverse.mapM fun v => do let (_,fs) ← named "variant" v; fields fs
-    return (⟨.sum variants,if sealed_ then .local else .openType⟩ : Decl)
+    return (⟨.sum variants,if sealed_ then .local [] else .openType⟩ : Decl)
   match ts with
   | "struct" :: "sealed" :: flag :: fs => data flag true fs
   | "struct" :: flag :: fs => data flag false fs
@@ -120,10 +120,14 @@ private def rowOp (ls : List Nat) (tokens : List String) : Option Op := do
   | "intrinsic" :: d :: name :: args => do
     let _ ← slots args
     let dest ← ty d
-    let ["",spelling,""] := splitChar '"' name | none
+    let spelling ← match splitChar '"' name with
+      | ["",spelling,""] => some spelling
+      | ["disjoint_mut"] => some "disjoint_mut"
+      | _ => none
     if ["replace","clone","array_repeat","box_new","vec_new","vec_len","vec_push",
       "cell_new","cell_into_inner","cell_get","cell_replace"].contains spelling then return .whole
-    if ["vec_pop","refcell_try_borrow","refcell_try_borrow_mut"].contains spelling then return .outer .intrinsic dest
+    if ["vec_pop","disjoint_mut","refcell_try_borrow","refcell_try_borrow_mut"].contains spelling then
+      return .outer .intrinsic dest
     return .inspect .intrinsic dest
   | ["int",d,_] | ["text",d,_] | ["float",d,_] | ["unit",d] | ["return",d] | ["if",d] => whole [d]
   | ["unary",d,_,a] => whole [d,a]
@@ -210,12 +214,12 @@ private def function (types : List Decl) (id : Nat) (chunk : List String) : Opti
     return (⟨⟨id,i,token⟩,← rowOp ls ws⟩ : Row)
   guard (!ops.isEmpty || ls.length == params)
   let sig := (header :: leaves,ls.take params)
-  if ops.isEmpty then return ⟨sig,⟨[]⟩⟩
+  if ops.isEmpty then return ⟨sig,⟨id,[]⟩⟩
   let paths ← if leaves.isEmpty && wholeOrigin types sig.2 result origin then pure []
     else contractPaths types sig.2 result header origin leaves
   let selectors := paths.zipIdx.map fun ((text,p),i) =>
     (⟨⟨id,i,text⟩,.place .contract p⟩ : Row)
-  return ⟨sig,⟨selectors ++ ops⟩⟩
+  return ⟨sig,⟨id,selectors ++ ops⟩⟩
 
 private structure RawFile where
   declarations : List (List String)
@@ -224,6 +228,7 @@ private structure RawFile where
 
 private def file (lines : List String) (imported : Option (String × RawFile)) : Option RawFile := do
   let "lkjscript-ir 1" :: rows := lines | none
+  let (members, rows) := rows.partition (fun row => kind row == some "seal-members")
   let (decls,fns) := rows.span fun s => kind s != some "fn"
   let (typeRows, witnesses) := decls.span (fun r => kind r != some "witness")
   let chunks ← typeChunks typeRows
@@ -237,8 +242,27 @@ private def file (lines : List String) (imported : Option (String × RawFile)) :
     | some (provider,a) => do
       guard (chunks.take a.types.length == a.declarations)
       pure (raw.zipIdx.map fun (d,i) =>
-        if i < a.types.length && d.authority == .local then {d with authority := .imported ⟨provider,i⟩} else d)
-  let fs ← (← fnChunks [] [] fns).zipIdx.mapM fun (rs,i) => function ts i rs
+        match d.authority with
+        | .local _ => if i < a.types.length then {d with authority := .imported ⟨provider,i⟩} else d
+        | _ => d)
+  let chunksOfFunctions ← fnChunks [] [] fns
+  let mut ts := ts
+  let mut declared : List Nat := []
+  for row in members do
+    let "seal-members" :: nominal :: slots := words row | none
+    let id ← n nominal
+    let some d := ts[id]? | none
+    let .local _ := d.authority | none
+    guard (!declared.contains id)
+    let definitions ← slots.mapM n
+    guard (definitions.all (· < chunksOfFunctions.length)
+      && (definitions.zip (definitions.drop 1)).all (fun (a,b) => a < b))
+    declared := id :: declared
+    ts := ts.set id {d with authority := .local definitions}
+  let fs ← chunksOfFunctions.zipIdx.mapM fun (rs,i) => function ts i rs
+  for id in declared do
+    let some ⟨_,.local definitions⟩ := ts[id]? | none
+    guard (definitions.all fun i => (fs[i]?.map (fun f => !f.body.rows.isEmpty)).getD false)
   for w in witnesses do
     let "witness" :: "borrowed" :: interface :: payload :: "none" :: methods := words w | none
     let some interfaceDecl := ts[← n interface]? | none
@@ -341,17 +365,23 @@ inductive Verdict
   | denied (site : Site) (access : Use) (owner : Nominal)
   deriving DecidableEq, Repr
 
-def verdict (p c : String) (a b : List String) : Verdict := Id.run do
-  let some units := pair p c a b | return .malformed
+private def imageVerdict (units : List UnitView) : Verdict := Id.run do
   for u in units do
     for f in u.definitions do
       for r in f.rows do
         let some uses := requirements u.scope r.op | return .malformed
         for access in uses do
-          if !permitted u.scope access then
+          if !permitted u.scope f.definition access then
             let some owner := u.scope.owner access.ty | return .malformed
             return .denied r.atSite access owner
   return .admitted
+
+def verdict (p c : String) (a b : List String) : Verdict :=
+  ((pair p c a b).map imageVerdict).getD .malformed
+
+def standaloneVerdict (principal : String) (rows : List String) : Verdict :=
+  ((file rows none).map fun parsed => imageVerdict [⟨⟨principal,parsed.types⟩,
+    parsed.functions.map (·.body)⟩]).getD .malformed
 
 def checked (p c : String) (a b : List String) : Bool :=
   ((pair p c a b).map admitImage).getD false
@@ -361,7 +391,7 @@ theorem file_owner_only (ok : checked p c a b = true) (decoded : pair p c a b = 
     (access : Accesses u.scope r.op use) (sealedAt : u.scope.owner use.ty = some decl) :
     u.scope.principal = decl.principal := by
   have admitted : admitImage image = true := by simpa [checked,decoded] using ok
-  exact owner_only admitted unitIn bodyIn rowIn access sealedAt
+  exact (member_only admitted unitIn bodyIn rowIn access sealedAt).1
 
 #print axioms file_owner_only
 end UnitSealRows

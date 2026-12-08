@@ -19,3 +19,4 @@ local "again" 7 let
 @13:1 drop 3
 @14:1 return 2
 endfn
+seal-members 8 0

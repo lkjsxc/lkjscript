@@ -30,8 +30,8 @@ for module in Scalar Native Input Calls Bundle CallInput CallRules SealedOwners 
 done
 
 src=formal/examples/sealed/mutable-counter.lkj
-sed 's/let mut s = make(255i64)/let mut s = make(256i64)/' "$src" > "$tmp/full.lkj"
-sed 's/let next = make(s.cache + 1i64);/let n = s.cache + 1i64;\
+sed 's/Counter::make(255i64)/Counter::make(256i64)/' "$src" > "$tmp/full.lkj"
+sed 's/let next = Self::make(s.cache + 1i64);/let n = s.cache + 1i64;\
     let next = Counter { low: n as u8, carry: s.carry, cache: n };/' "$src" > "$tmp/lost.lkj"
 sed 's/if s.cache == 256i64 { panic!("counter full"); }/if s.cache == 256i64 {\
         s.low = 1u8;\
@@ -100,7 +100,7 @@ import CounterGood
 open Lkj.CounterIR
 set_option maxRecDepth 32768
 set_option maxHeartbeats 0
-theorem q$q : Cover (point Good.program ⟨⟨1,22,"@12:5"⟩,⟨1,6,"@10:28"⟩⟩) $((64*q)) 6 := by
+theorem q$q : Cover (point Good.program ⟨⟨incrementSlot,22,"@12:5"⟩,⟨incrementSlot,6,"@10:28"⟩⟩) $((64*q)) 6 := by
   repeat' apply And.intro
   all_goals (change _ = true; decide +kernel)
 #print axioms q$q

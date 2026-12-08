@@ -165,7 +165,11 @@ fn concrete_contracts(world: &mut World, owner: &CheckedUnit, previous: &Checked
 fn runtime_caps(world: &mut World) {
     for (fixture, representation) in vec![("runtime-other-family".to_string(), 7usize),
         ("runtime-parameter-field".to_string(), 8usize)] {
-        let program = load(world, &fixture); check::check(program.clone()).unwrap();
+        let program = load(world, &fixture);
+        let mut standalone = program.clone();
+        standalone.types[representation].seal_members = Some(vec![0usize, 1usize]);
+        if representation == 7usize { standalone.types[8usize].seal_members = Some(vec![0usize]); }
+        check::check(standalone).unwrap();
         let mut origins: Vec<Option<usize>> = Vec::new();
         for _ in &program.types { origins.push(None); }
         origins[representation] = Some(0usize);
@@ -191,9 +195,11 @@ fn forged(world: &mut World, owner: &CheckedUnit) {
     let mut revised = templates(world); revised[0].program = load(world, "template-make-edited");
     let revised_owner = make_owner(world, "edited-for-literal", &revised);
     let wrong = load(world, "wrong-instruction");
-    check::check(wrong.clone()).unwrap();
+    let mut standalone = wrong.clone();
+    standalone.types[7usize].seal_members = Some(vec![0usize, 1usize]);
+    check::check(standalone.clone()).unwrap();
     let mut host: Vec<u8> = Vec::new();
-    let changed = interpreter::run(&wrong, 2usize, &[0u64; 0], &mut host).unwrap();
+    let changed = interpreter::run(&standalone, 2usize, &[0u64; 0], &mut host).unwrap();
     assert!(matches!(changed.value, interpreter::Scalar::Int { value: 42, .. }));
     refused(world, wrong, &revised_owner, &requests, "E_PACKAGE");
     let mut changed = load(world, "client-i64");
@@ -469,7 +475,9 @@ fn option_schema(world: &mut World) {
         kind: ir::TypeKind::Ref { inner: 10usize, mutable: true } });
     program.functions.push(auxiliary_drop);
     program.destructors.push((10usize, 4usize));
-    check::check(program.clone()).unwrap();
+    let mut standalone = program.clone();
+    standalone.types[8usize].seal_members = Some(vec![0usize, 1usize]);
+    check::check(standalone).unwrap();
     let errors = admit("client", program, &owner, &request, None).err().unwrap();
     assert_eq!(errors[0usize].code, "E_PACKAGE");
     assert_eq!(errors[0usize].message, "package representation or auxiliary may not acquire custom Drop");

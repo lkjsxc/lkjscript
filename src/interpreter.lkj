@@ -652,6 +652,7 @@ struct Interpreter<'a, H: Host> {
     flow: Vec<Option<Flow>>,
     texts: BTreeMap<(usize, Vec<u8>), Location>,
     images: BTreeMap<String, (usize, Vec<u8>, Location)>,
+    has_seals: bool,
     authority_operations: Vec<Vec<String>>,
     site: Site,
     result: Option<Scalar>,
@@ -671,23 +672,30 @@ impl<H: Host> Interpreter<'_, H> {
     fn invalid(&self, message: &str) -> RunError {
         self.error(InterpreterError::InvalidIr, message)
     }
+    fn seal_permitted(&self, function: usize, ty: usize) -> Result<bool, RunError> {
+        let declared = self.program.types.get(ty).ok_or_else(|| self.invalid("missing type declaration"))?;
+        if !declared.sealed() { return Ok(true); }
+        if let Some(origins) = &self.origins {
+            let principal = origins.functions.get(function).ok_or_else(|| self.invalid("missing function principal"))?;
+            let owner = origins.types.get(ty).ok_or_else(|| self.invalid("missing type origin"))?;
+            if owner != &Some(*principal) { return Ok(false); }
+            if origins.families.get(function).and_then(|family| family.as_ref())
+                .is_some_and(|frame| frame.representation == ty) { return Ok(true); }
+        }
+        Ok(declared.seal_member(function))
+    }
     fn require_representation(&self, function: usize, ty: usize) -> Result<(), RunError> {
         if let Some(origins) = &self.origins {
             let family = origins.families.get(function).ok_or_else(|| self.invalid("missing package frame restriction"))?;
-            if let Some(allowed) = family {
-                if allowed.representation != ty && !allowed.options.contains(&ty) {
-                    return Err(self.error(InterpreterError::SealedRepresentation,
-                        "representation access outside the certified family and its option envelopes"));
-                }
+            if family.as_ref().is_some_and(|frame| frame.representation != ty && !frame.options.contains(&ty)) {
+                return Err(self.error(InterpreterError::SealedRepresentation,
+                    "representation access outside the certified family and its option envelopes"));
             }
-            let principal = origins.functions.get(function).ok_or_else(|| self.invalid("missing function principal"))?;
-            let owner = origins.types.get(ty).ok_or_else(|| self.invalid("missing type origin"))?;
-            if let Some(owner) = owner {
-                if owner != principal {
-                    return Err(self.error(InterpreterError::SealedRepresentation,
-                        "only the defining unit may access a sealed representation"));
-                }
-            }
+        }
+        if self.has_seals && !self.seal_permitted(function, ty)? {
+            return Err(self.error(InterpreterError::SealedRepresentation,
+                &format!("only the defining unit may access a sealed representation through a declared member of {} in {}",
+                    self.program.types[ty].name, self.program.functions[function].name)));
         }
         Ok(())
     }
@@ -695,7 +703,7 @@ impl<H: Host> Interpreter<'_, H> {
     // records, including elements of a Vec. Validate before host effects and
     // before image interning, which can return an existing immutable object.
     fn require_initializer(&self, function: usize, root: usize) -> Result<(), RunError> {
-        if self.origins.is_none() { return Ok(()); }
+        if !self.has_seals && self.origins.is_none() { return Ok(()); }
         let mut seen = BTreeSet::new();
         let mut pending = vec![root];
         while let Some(ty) = pending.pop() {
@@ -745,7 +753,9 @@ impl<H: Host> Interpreter<'_, H> {
         match source {
             ir::ReturnSource::Leaves(leaves) => {
                 for leaf in leaves {
-                    self.check_origin_projection(id, result, &leaf.projections)?;
+                    if self.seal_permitted(id, result)? {
+                        self.check_origin_projection(id, result, &leaf.projections)?;
+                    }
                     if let ir::LeafOrigin::Inputs { inputs, .. } = &leaf.origin {
                         for input in inputs {
                             let ty = params.get(input.index).ok_or_else(|| self.invalid("invalid origin parameter"))?;
@@ -756,22 +766,20 @@ impl<H: Host> Interpreter<'_, H> {
             }
             ir::ReturnSource::Parameter { index, projections } => {
                 let mut ty = *params.get(*index).ok_or_else(|| self.invalid("invalid origin parameter"))?;
-                if projections.is_empty() && ty == result {
-                    if let Some(origins) = &self.origins {
-                        if let Some(Some(owner)) = origins.types.get(result) {
-                            if *owner != origins.functions[id] { return Ok(()); }
-                        }
-                    }
-                }
+                if projections.is_empty() && ty == result && !self.seal_permitted(id, result)? { return Ok(()); }
                 for step in projections {
                     if *step != Projection::Deref { return Err(self.invalid("invalid parameter origin dereference")); }
                     ty = self.reference_type(ty)?.0;
                 }
                 for (path, _) in self.dyn_leaves(ty)? { self.check_origin_projection(id, ty, &path)?; }
-                for (path, _) in self.dyn_leaves(result)? { self.check_origin_projection(id, result, &path)?; }
+                if self.seal_permitted(id, result)? {
+                    for (path, _) in self.dyn_leaves(result)? { self.check_origin_projection(id, result, &path)?; }
+                }
             }
             ir::ReturnSource::Static => {
-                for (path, _) in self.dyn_leaves(result)? { self.check_origin_projection(id, result, &path)?; }
+                if self.seal_permitted(id, result)? {
+                    for (path, _) in self.dyn_leaves(result)? { self.check_origin_projection(id, result, &path)?; }
+                }
             }
         }
         Ok(())
@@ -799,6 +807,10 @@ impl<H: Host> Interpreter<'_, H> {
                 }
             }
         }
+        Ok(())
+    }
+    fn validate_seal_contracts(&mut self) -> Result<(), RunError> {
+        if !self.has_seals && self.origins.is_none() { return Ok(()); }
         let entry = self.site;
         for (id, function) in self.program.functions.iter().enumerate() {
             if let Some(source) = &function.return_source {
@@ -3087,6 +3099,7 @@ fn run_inner<'a, H: Host>(
     let mut interpreter = Interpreter {
         origins,
         program,
+        has_seals: program.types.iter().any(|ty| ty.sealed()),
         host,
         runtime,
         cells: Vec::new(),
@@ -3108,6 +3121,7 @@ fn run_inner<'a, H: Host>(
         result: None,
     };
     interpreter.validate_unit_origins()?;
+    interpreter.validate_seal_contracts()?;
     interpreter.validate_specifications()?;
     interpreter.validate_dyn_objects()?;
     let function = program
@@ -3388,6 +3402,7 @@ pub(crate) fn assert_reference_reuse() {
     let mut interpreter = Interpreter {
         origins: None,
         program: &program,
+        has_seals: false,
         host: &mut host,
         runtime: None,
         cells: Vec::new(),

@@ -130,6 +130,7 @@ enum PendingFunction {
 struct Compiler<'a> {
     source: &'a a::Program,
     file_paths: Vec<String>,
+    unit_prefix: Option<String>,
     names: crate::resolve::Resolver<'a>,
     implementations: crate::generics::ImplementationIndex,
     field_positions: Vec<BTreeMap<String, usize>>,
@@ -382,6 +383,7 @@ pub(crate) fn infer_resolved_report_with_source_paths<'source>(
         std::result::Result::Err(error) => return std::result::Result::Err(vec![error]),
     };
     compiler.file_paths = paths.to_vec();
+    compiler.unit_prefix = unit_prefix.map(|prefix| prefix.to_string());
     if let std::result::Result::Err(error) = compiler.check_associated_constants(all_library) {
         return std::result::Result::Err(vec![error]);
     }
@@ -597,7 +599,7 @@ fn validate_seal(attrs: &[a::Attribute], generic: bool) -> Result<()> {
     let mut seen = false;
     for attr in attrs {
         if attr.name == "sealed" {
-            if seen || !attr.args.is_empty() {
+            if seen || attr.args.len() > 1usize {
                 return Err(err(attr.span, "E_SEAL", "expected one sealed declaration modifier"));
             }
             seen = true;
@@ -607,6 +609,101 @@ fn validate_seal(attrs: &[a::Attribute], generic: bool) -> Result<()> {
         }
     }
     Ok(())
+}
+
+impl Compiler<'_> {
+    fn seal_companion(&self, owner: a::DeclarationId, attribute: &a::Attribute) -> Result<Option<a::DeclarationId>> {
+        let Some(name) = attribute.args.first() else { return Ok(None); };
+        let scope = self.source.declarations[owner].scope;
+        let path = crate::resolve::semantic_type_path(&self.names, scope, name, attribute.span)?;
+        let root = self.source.scopes[crate::resolve::module_scope(self.source, scope)].crate_root;
+        let mut companion = path.declaration;
+        let mut seen = BTreeSet::new();
+        while let Some(id) = companion {
+            if !seen.insert(id) { break; }
+            let declaration = &self.source.declarations[id];
+            match declaration.item {
+                a::Item::Struct(_) | a::Item::Enum(_) => {
+                    let module = crate::resolve::module_scope(self.source, declaration.scope);
+                    if self.source.scopes[module].crate_root == root { return Ok(Some(id)); }
+                    break;
+                }
+                a::Item::Alias(index) => {
+                    let ty = &self.source.types[self.source.aliases[index].ty];
+                    let a::Type::Path(target) = &ty.kind else { break; };
+                    companion = target.declaration;
+                }
+                _ => break,
+            }
+        }
+        Err(err(attribute.span, "E_SEAL", "sealed companion must resolve to a nominal declaration in the same unit"))
+    }
+
+    fn seal_members(&mut self) -> Result<()> {
+        let mut companions = BTreeMap::new();
+        for (id, declaration) in self.source.declarations.iter().enumerate() {
+            let attrs = match declaration.item {
+                a::Item::Struct(index) => &self.source.structs[index].attrs,
+                a::Item::Enum(index) => &self.source.enums[index].attrs,
+                _ => continue,
+            };
+            if let Some(attribute) = attrs.iter().find(|attribute| attribute.name == "sealed") {
+                if let Some(companion) = self.seal_companion(id, attribute)? { companions.insert(id, companion); }
+            }
+        }
+        if !self.types.iter().any(|ty| ty.sealed()) { return Ok(()); }
+        let mut methods = self.closures.seal_receivers();
+        let mut receivers = Vec::new();
+        for (function, pending) in &self.pending_functions {
+            match pending {
+                PendingFunction::Source(instance) => {
+                    if let Some(receiver) = instance.substitutions.get(&"Self".to_string()) {
+                        methods.push((*function, instance.source, *receiver));
+                    }
+                }
+                PendingFunction::Derived(instance) => receivers.push((*function, instance.receiver)),
+            }
+        }
+        for (function, source, receiver) in methods {
+            let a::FunctionOwner::Implementation(id) = self.source.function_owner(a::FunctionId { index: source }) else { continue; };
+            let Some(nominal) = self.nominal_declaration(receiver) else { continue; };
+            let implementation = &self.source.impls[id.index];
+            let scope = crate::resolve::module_scope(self.source, self.source.declarations[nominal].scope);
+            if self.source.files[implementation.span.file].crate_root == self.source.scopes[scope].crate_root {
+                receivers.push((function, receiver));
+            }
+        }
+        let mut by_receiver: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+        let mut by_nominal: BTreeMap<a::DeclarationId, Vec<usize>> = BTreeMap::new();
+        for (function, receiver) in receivers {
+            if self.functions[function].body.is_empty() { continue; }
+            if !by_receiver.contains_key(&receiver) { by_receiver.insert(receiver, Vec::new()); }
+            by_receiver.get_mut(&receiver).unwrap().push(function);
+            if let Some(nominal) = self.nominal_declaration(receiver) {
+                if !by_nominal.contains_key(&nominal) { by_nominal.insert(nominal, Vec::new()); }
+                by_nominal.get_mut(&nominal).unwrap().push(function);
+            }
+        }
+        for ty in 0usize..self.types.len() {
+            if !self.types[ty].sealed() { continue; }
+            let Some(owner) = self.nominal_declaration(ty) else { continue; };
+            let file = match self.source.declarations[owner].item {
+                a::Item::Struct(index) => self.source.structs[index].span.file,
+                a::Item::Enum(index) => self.source.enums[index].span.file,
+                _ => continue,
+            };
+            if self.unit_prefix.as_ref().is_some_and(|prefix| !self.source.files[file].path.starts_with(prefix)) { continue; }
+            let mut members = BTreeSet::new();
+            if let Some(own) = by_receiver.get(&ty) {
+                for function in own { members.insert(*function); }
+            }
+            if let Some(extra) = companions.get(&owner).and_then(|id| by_nominal.get(id)) {
+                for function in extra { members.insert(*function); }
+            }
+            self.types[ty].seal_members = Some(members.into_iter().collect());
+        }
+        Ok(())
+    }
 }
 
 fn direct_package_parameter(source: &a::Program, ty: usize, parameter: &str) -> bool {
@@ -826,6 +923,7 @@ fn elaborate_definitions(
     for problem in scoped_problems {
         problems.push(problem);
     }
+    c.seal_members()?;
     if catalog.is_some() { *catalog = Some(incremental::catalog(&c)); }
     *footprint = container_replay::finish(&mut c);
     *structural = semantic::finish(&mut c);
@@ -890,6 +988,7 @@ impl<'a> Compiler<'a> {
         let mut c = Compiler {
             source,
             file_paths: source.files.iter().map(|file| file.path.clone()).collect(),
+            unit_prefix: None,
             names,
             implementations,
             field_positions,

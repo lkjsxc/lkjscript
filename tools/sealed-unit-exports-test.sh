@@ -17,8 +17,9 @@ const ENTRY: &str = "app::main";
 LKJ
 cat > "$work/src/state.lkj" <<'LKJ'
 pub sealed struct Count { value: i64 }
-#[authority()] fn private_factory(x: i64) -> Count { Count { value: x } }
+#[authority()] fn private_factory(x: i64) -> Count { Count::create(x) }
 impl Count {
+    #[authority()] fn create(x: i64) -> Count { Count { value: x } }
     #[authority()] fn private_read(&self) -> i64 { self.value }
     #[authority()] pub fn read(&self) -> i64 { self.private_read() }
 }

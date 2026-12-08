@@ -28,3 +28,4 @@ local "byte" 5 let
 @56:1 drop 0
 @57:1 return 2
 endfn
+seal-members 9 0 1

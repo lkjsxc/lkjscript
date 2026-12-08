@@ -34,14 +34,14 @@ for scenario in old-read good-read broken-read broken-unread old-overflow good-o
         deferred-*) sed 's/spare: half + half/spare: 0i64/' "$src" > "$tmp/provider.lkj"; owner=deferred;;
     esac
     case $scenario in
-        *-overflow) sed -e 's/let s = make(21i64)/let _s = make(9223372036854775807i64)/' \
-            -e 's/^    read(\&s)$/    1i64/' "$tmp/provider.lkj" > "$tmp/input.lkj";;
-        *-unread) sed -e 's/let s = make/let _s = make/' -e 's/^    read(\&s)$/    1i64/' \
+        *-overflow) sed -e 's/let s = Even::make(21i64)/let _s = Even::make(9223372036854775807i64)/' \
+            -e 's/^    Even::read(\&s)$/    1i64/' "$tmp/provider.lkj" > "$tmp/input.lkj";;
+        *-unread) sed -e 's/let s = Even::make/let _s = Even::make/' -e 's/^    Even::read(\&s)$/    1i64/' \
             "$tmp/provider.lkj" > "$tmp/input.lkj";;
         *) cp "$tmp/provider.lkj" "$tmp/input.lkj";;
     esac
     case $scenario in
-        broken-read) expected=overflow; site=$(awk '/^pub fn read/{print NR}' "$tmp/input.lkj");;
+        broken-read) expected=overflow; site=$(awk '/^pub fn read/{print NR; exit}' "$tmp/input.lkj");;
         old-overflow|good-overflow) expected=overflow; site=$(awk '/^    Even \{/{print NR}' "$tmp/input.lkj");;
         deferred-overflow|broken-unread) expected=1;;
         *) expected=42;;

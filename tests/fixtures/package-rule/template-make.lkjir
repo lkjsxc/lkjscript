@@ -16,3 +16,4 @@ local "$" 8 let
 @11:1 struct 2 1
 @12:1 return 2
 endfn
+seal-members 8 0

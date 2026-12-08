@@ -24,7 +24,7 @@ fn clone_is_read(kind: &ir::TypeKind) -> bool {
 
 #[derive(Clone)]
 pub(super) struct DerivedInstance {
-    receiver: usize,
+    pub(super) receiver: usize,
     method: BuiltinMethod,
     span: a::Span,
 }

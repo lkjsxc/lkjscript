@@ -8,6 +8,7 @@ type "u8" int 8 unsigned
 type "f64" f64
 type "Vec<i64>" vec 3
 type "Pending" struct consume "request" 7
+seal-members 8 0
 type "[i64]" slice shared 3
 type "&[i64]" ref shared 9
 type "&mut [i64]" ref mut 9

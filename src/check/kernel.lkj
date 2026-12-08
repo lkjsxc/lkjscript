@@ -2190,11 +2190,11 @@ fn check_intrinsic(
     }
 }
 
-// A unit admits only its own bodies. The denied bitmap is derived from
-// authenticated imports after resolving type slots, never from body names.
-fn require_seal_access(denied: &[bool], ty: usize, line: usize) -> Result<(), Diagnostic> {
+// Access is bound to the selected definition and its declaration slots.
+fn require_seal_access(types: &[Type], denied: &[bool], ty: usize, line: usize) -> Result<(), Diagnostic> {
     if *denied.get(ty).ok_or_else(|| error(line, "E_IR", "missing type origin"))? {
-        return Err(error(line, "E_SEAL", "only the defining unit may access a sealed representation"));
+        return Err(error(line, "E_SEAL",
+            &format!("only the defining unit may access a sealed representation through a declared member of {}", types[ty].name)));
     }
     Ok(())
 }
@@ -2204,7 +2204,7 @@ fn seal_initializer(types: &[Type], denied: &[bool], root: usize, line: usize) -
     let mut seen = BTreeSet::new();
     while let Some(ty) = pending.pop() {
         if !seen.insert(ty) { continue; }
-        require_seal_access(denied, ty, line)?;
+        require_seal_access(types, denied, ty, line)?;
         pending.extend_from_slice(&declared_children(&types[ty].kind));
     }
     Ok(())
@@ -2214,7 +2214,7 @@ fn seal_contract_path(types: &[Type], denied: &[bool], mut ty: usize,
     path: &[Projection], line: usize) -> Result<(), Diagnostic> {
     for at in 0usize..path.len() {
         if matches!(path[at], Projection::Field(_) | Projection::VariantField(_, _)) {
-            require_seal_access(denied, ty, line)?;
+            require_seal_access(types, denied, ty, line)?;
         }
         ty = projected_type(types, ty, &path[at..at + 1usize])
             .ok_or_else(|| error(line, "E_BORROW", "invalid returned-view projection"))?;
@@ -2251,16 +2251,25 @@ fn seal_signature(types: &[Type], f: &Function, denied: &[bool], line: usize) ->
     Ok(())
 }
 
+fn seal_denials(program: &Program, function: usize) -> Vec<bool> {
+    program.types.iter().map(|ty| ty.sealed() && !ty.seal_member(function)).collect()
+}
+
+fn seal_problem(f: &Function, mut problem: Diagnostic) -> Diagnostic {
+    if problem.code == "E_SEAL" { problem.message.push_str(&format!(" in {}", f.name)); }
+    problem
+}
+
 fn check_sealed_function(program: &Program, f: &Function, denied: &[bool]) -> Result<(), Diagnostic> {
     seal_signature(&program.types, f, denied, 1).map_err(|mut problem| {
         problem.file = f.file;
-        problem
+        seal_problem(f, problem)
     })?;
     for inst in &f.body {
         if let Err(mut problem) = seal_instruction(program, f, denied, inst) {
             problem.file = inst.file.unwrap_or(f.file);
             problem.column = inst.column;
-            return Err(problem);
+            return Err(seal_problem(f, problem));
         }
     }
     Ok(())
@@ -2271,11 +2280,11 @@ fn seal_instruction(program: &Program, f: &Function, denied: &[bool], inst: &Ins
     let line = inst.line;
     let local = |index: usize| local_type(f, index, line);
     let tag = |ty: usize| match types[ty].kind {
-        TypeKind::Ref { inner, .. } => require_seal_access(denied, inner, line),
-        _ => require_seal_access(denied, ty, line),
+        TypeKind::Ref { inner, .. } => require_seal_access(types, denied, inner, line),
+        _ => require_seal_access(types, denied, ty, line),
     };
     match &inst.op {
-        Op::Struct { dst, .. } | Op::Variant { dst, .. } => require_seal_access(denied, local(*dst)?, line),
+        Op::Struct { dst, .. } | Op::Variant { dst, .. } => require_seal_access(types, denied, local(*dst)?, line),
         Op::Discriminant { src, .. } => tag(local(*src)?),
         Op::Read { place, .. } | Op::Borrow { place, .. } | Op::SliceBorrow { place, .. }
         | Op::ViewRange { place, .. } | Op::Assign { place, .. } | Op::Drop { place }
@@ -2283,7 +2292,7 @@ fn seal_instruction(program: &Program, f: &Function, denied: &[bool], inst: &Ins
             let mut ty = local(place.local)?;
             for step in &place.projections {
                 if matches!(step, Projection::Field(_) | Projection::VariantField(_, _)) {
-                    require_seal_access(denied, ty, line)?;
+                    require_seal_access(types, denied, ty, line)?;
                 }
                 ty = place_step(types, f, ty, step).ok_or_else(|| error(line, "E_TYPE", "invalid place projection"))?;
             }
@@ -2306,7 +2315,7 @@ fn seal_instruction(program: &Program, f: &Function, denied: &[bool], inst: &Ins
             // element loans or a builtin guard.
             IntrinsicOp::VecPop | IntrinsicOp::DisjointMut
             | IntrinsicOp::RefCellTryBorrow | IntrinsicOp::RefCellTryBorrowMut =>
-                require_seal_access(denied, local(*dst)?, line),
+                require_seal_access(types, denied, local(*dst)?, line),
             // Includes host-produced nested records and the UTF-8 error.
             _ => seal_initializer(types, denied, local(*dst)?, line),
         },
@@ -4509,7 +4518,8 @@ fn check_structure(program: &Program) -> Result<(), Diagnostic> {
         let mut previous: Option<usize> = None;
         if !ty.sealed() { return Err(error(1, "E_IR", "seal-members requires a sealed declaration")); }
         for member in members {
-            if *member >= program.functions.len() || previous.is_some_and(|slot| slot >= *member) {
+            if *member >= program.functions.len() || program.functions[*member].body.is_empty() ||
+                previous.is_some_and(|slot| slot >= *member) {
                 return Err(error(1, "E_IR", &format!("invalid member slot {member} for {}", ty.name)));
             }
             previous = Some(*member);
@@ -4873,9 +4883,13 @@ pub fn check_all(program: Program) -> Result<CheckedProgram, Vec<Diagnostic>> {
     check_structure(&program).map_err(|problem| vec![problem])?;
     let mut problems = Vec::new();
     let facts = TypeFacts::new(&program);
-    for function in &program.functions {
+    let restricted = program.types.iter().any(|ty| ty.sealed());
+    for (index, function) in program.functions.iter().enumerate() {
         if let Err(problem) = check_function(&program, function, &facts) {
             problems.push(problem);
+        } else if restricted {
+            let denied = seal_denials(&program, index);
+            if let Err(problem) = check_sealed_function(&program, function, &denied) { problems.push(problem); }
         }
     }
     if problems.is_empty() {
@@ -4937,6 +4951,7 @@ fn check_reusing_proof(
     let facts = TypeFacts::new(&program);
     let mut problems = Vec::new();
     let mut reused = 0usize;
+    let restricted = program.types.iter().any(|ty| ty.sealed());
     for (index, function) in program.functions.iter().enumerate() {
         let unchanged = match &prior {
             Some(prior) => prior.functions[index] == *function,
@@ -4946,9 +4961,11 @@ fn check_reusing_proof(
             reused += 1;
             continue;
         }
-        match check_function(&program, function, &facts) {
-            Ok(()) => {}
-            Err(problem) => { problems.push(problem); }
+        if let Err(problem) = check_function(&program, function, &facts) {
+            problems.push(problem);
+        } else if restricted {
+            let denied = seal_denials(&program, index);
+            if let Err(problem) = check_sealed_function(&program, function, &denied) { problems.push(problem); }
         }
     }
     if problems.is_empty() {

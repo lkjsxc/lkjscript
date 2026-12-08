@@ -129,9 +129,17 @@ pub fn link_provider_with_packages(name: &str, mut client: ir::Program, provider
     if owner.sources.is_empty() { client.sources.push(interface.name().to_string()); }
     else { client.sources.extend_from_slice(&owner.sources); }
     for index in 0usize..types.len() {
-        if types[index].unwrap() >= client_types {
-            client.types.push(units::mapped_type(&owner.types[index], &types)?);
+        let target = types[index].unwrap();
+        let mut value = units::mapped_type(&owner.types[index], &types)?;
+        if let Some(members) = &mut value.seal_members {
+            for at in 0usize..members.len() { members[at] = functions[members[at]].unwrap(); }
+            members.sort();
+        }
+        if target >= client_types {
+            client.types.push(value);
             type_units.push(provider.type_seal(index).map(|_| 0usize));
+        } else {
+            client.types[target].seal_members = value.seal_members;
         }
     }
     let witness_base = client.dyn_witnesses.len();

@@ -18,3 +18,4 @@ local "count" 4 let
 @10:1 struct 1 0 2
 @11:1 return 1
 endfn
+seal-members 8 0

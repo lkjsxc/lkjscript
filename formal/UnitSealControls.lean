@@ -37,6 +37,7 @@ private def observed (manifest : List String) (files : List (String × List Stri
 private def expected : List Expected := [
   ⟨"even","honest",.admitted⟩,
   ⟨"even","foreign_construct",.denied ⟨3,1,"@12:11"⟩ ⟨.construct,7⟩ ⟨"even",7⟩⟩,
+  ⟨"sealed_pair","foreign_split",.denied ⟨1,6,"@7:1"⟩ ⟨.intrinsic,18⟩ ⟨"sealed_pair",18⟩⟩,
   ⟨"obligation","honest_discharge",.admitted⟩,
   ⟨"obligation","foreign_extract",.denied ⟨2,1,"@21:2"⟩ ⟨.destructure,8⟩ ⟨"obligation",8⟩⟩,
   ⟨"obligation","foreign_issuance",.denied ⟨2,1,"@32:2"⟩ ⟨.construct,8⟩ ⟨"obligation",8⟩⟩,
@@ -70,6 +71,16 @@ theorem no_self_import :
     (do let a ← UnitSealCases.files.lookup "even"; let b ← UnitSealCases.files.lookup "honest"
         return verdict "even" "even" a b) = some .malformed := by decide +kernel
 
+private def swapped (row : String) : String :=
+  if row == "@20:2 read 1 copy 0 deref field 0" then "@30:2 int 1 42"
+  else if row == "@30:2 int 1 42" then "@20:2 read 1 copy 0 deref field 0"
+  else row
+
+theorem member_and_sibling :
+    standaloneVerdict "member" UnitSealFile_membership.rows = .admitted ∧
+    standaloneVerdict "member" (UnitSealFile_membership.rows.map swapped) =
+      .denied ⟨2,0,"@20:2"⟩ ⟨.project,7⟩ ⟨"member",7⟩ := by decide +kernel
+
 /-- Production loan checking rejects the returned second parameter. A whole-root
 transfer with that unrelated origin has no instruction-level field access. -/
 theorem wrong_origin_is_a_distinct_check :
@@ -78,5 +89,6 @@ theorem wrong_origin_is_a_distinct_check :
 
 #print axioms wrong_origin_is_a_distinct_check
 #print axioms all_manifest_cases
+#print axioms member_and_sibling
 #print axioms no_self_import
 end UnitSealControls

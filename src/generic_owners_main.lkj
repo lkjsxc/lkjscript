@@ -44,19 +44,27 @@ fn execute(owner: &CheckedUnit, client: ir::Program) -> Result<interpreter::RunR
     let mut host: Vec<u8> = Vec::new();
     image.run(entry, &[0u64; 0], &mut host)
 }
-fn collapsed(world: &mut World, owner: &CheckedUnit, client: ir::Program) {
+fn collapsed(world: &mut World, owner: &CheckedUnit, client: ir::Program, opener: &str) {
     let binding = imported(owner, &client);
     let entry = client.functions.iter().position(|f| f.name == "probe").unwrap();
     let image = unit_interpreter::link_provider("client", client, owner,
         binding.types, binding.functions).unwrap();
-    if let Err(errors) = units::check_unit("collapsed", "collapsed", image.program().clone(), &no_imports()) {
+    let mut program = image.program().clone();
+    let errors = units::check_unit("collapsed", "collapsed", program.clone(), &no_imports()).err().unwrap();
+    assert!(errors[0].code == "E_SEAL");
+    let slot = program.functions.iter().position(|function: &ir::Function| -> bool { function.name == opener }).unwrap();
+    let ty = program.types.iter().position(|ty: &ir::Type| -> bool { ty.sealed() }).unwrap();
+    let members = program.types[ty].seal_members.as_mut().unwrap();
+    members.push(slot);
+    members.sort();
+    if let Err(errors) = units::check_unit("collapsed", "declared", program.clone(), &no_imports()) {
         for error in &errors {
             world.stderr().write(format!("{} at {}: {}\n", error.code, error.line, error.message).as_bytes());
         }
         panic!("collapsed admission failed");
     }
     let mut host: Vec<u8> = Vec::new();
-    let result = interpreter::run(image.program(), entry, &[0u64; 0], &mut host).unwrap();
+    let result = interpreter::run(&program, entry, &[0u64; 0], &mut host).unwrap();
     assert!(matches!(result.value, interpreter::Scalar::Int { value: 42, .. }));
 }
 fn main(mut world: World) {
@@ -102,19 +110,18 @@ fn main(mut world: World) {
             &[imported(&facade, &forged)]).err().unwrap();
         assert!(errors[0].code == "E_SEAL" && errors[0].line == 30usize);
     }
-    // Collapsing the cycle into one ordinary principal admits these same
-    // representation accesses and loses the requested boundary. This does not
-    // test a future group-admission rule that preserves distinct principals.
+    // The accesses are structurally valid. Even within one principal, only
+    // the explicit grant to the body that opens the representation admits it.
     world.stdout().write(b"checking collapsed principal\n");
-    collapsed(&mut world, &owner, forged.clone());
+    collapsed(&mut world, &owner, forged.clone(), "owner::adapt<u8>");
     let construction = load(&mut world, "forged-construct");
-    collapsed(&mut world, &owner, construction);
+    collapsed(&mut world, &owner, construction, "probe");
     let destructure = load(&mut world, "forged-destructure");
-    collapsed(&mut world, &owner, destructure);
+    collapsed(&mut world, &owner, destructure, "probe");
     let enum_raw = load(&mut world, "enum-owner");
     let enum_owner = units::check_unit("owner", "enum", enum_raw, &no_imports()).unwrap();
     let matching = load(&mut world, "forged-match");
-    collapsed(&mut world, &enum_owner, matching);
+    collapsed(&mut world, &enum_owner, matching, "probe");
 
     world.stdout().write(b"checking independent interpreter refusal\n");
     let error = execute(&owner, forged).err().unwrap();

@@ -64,9 +64,9 @@ done
 
 "$compiler" ir "$fixtures/vector_facts.lkj" --no-store -o "$work/vector.lkjir"
 "$compiler" check "$work/vector.lkjir" --no-store
-sed -E '/^fn "settle"/,/^endfn$/ s/(read [0-9]+) move ([0-9]+ field 0)$/\1 copy \2/' \
+sed -E '/^fn "settle\$/, /^endfn$/ s/(read [0-9]+) move ([0-9]+ field 0)$/\1 copy \2/' \
     "$work/vector.lkjir" > "$work/scalar-copy.lkjir"
-refuse scalar-copy E_OBLIGATION 'cannot drop ticket: live must-consume obligation' \
+refuse scalar-copy E_OBLIGATION 'cannot drop self: live must-consume obligation' \
     "$compiler" check "$work/scalar-copy.lkjir" --no-store
 
 sed 's/struct consume/struct move/' "$fixtures/captured_queue.lkjir" > "$work/ordinary-capture.lkjir"

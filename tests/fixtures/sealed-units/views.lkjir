@@ -35,3 +35,4 @@ local "answer" 3 let
 @21 drop 0
 @22 return 5
 endfn
+seal-members 9 0 1 2

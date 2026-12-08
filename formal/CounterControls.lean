@@ -12,13 +12,13 @@ namespace Lkj.CounterIR.Replay
 open Calls Sealed.Mutation.Counter
 set_option maxRecDepth 32768
 
-def goodSites : Sites := ⟨⟨1,22,"@12:5"⟩,⟨1,6,"@10:28"⟩⟩
-def lostSites : Sites := ⟨⟨1,27,"@13:5"⟩,⟨1,6,"@10:28"⟩⟩
-def partialSites : Sites := ⟨⟨1,26,"@15:5"⟩,⟨1,10,"@12:9"⟩⟩
+def goodSites : Sites := ⟨⟨incrementSlot,22,"@12:5"⟩,⟨incrementSlot,6,"@10:28"⟩⟩
+def lostSites : Sites := ⟨⟨incrementSlot,27,"@13:5"⟩,⟨incrementSlot,6,"@10:28"⟩⟩
+def partialSites : Sites := ⟨⟨incrementSlot,26,"@15:5"⟩,⟨incrementSlot,10,"@12:9"⟩⟩
 
 theorem admitted : Admitted Good.program goodSites :=
   ⟨⟨⟨q0,q1⟩,⟨q2,q3⟩⟩, by decide +kernel,
-    fun w h => ⟨⟨0,17,"@4:41"⟩,CounterRange.outside w h⟩⟩
+    fun w h => ⟨⟨makeSlot,17,"@4:41"⟩,CounterRange.outside w h⟩⟩
 
 theorem goodProvider : ProviderLaw Good.rows goodSites := ⟨_,Good.decoded,admitted⟩
 
@@ -27,22 +27,22 @@ theorem goodEvidence : Sealed.Mutation.Evidence (owner Good.program) (contract a
 
 theorem lostState :
     method Lost.program (pack 255) = some ⟨.returned .unit,
-      {receiver := some overflowPost, lastWrite := some ⟨1,27,"@13:5"⟩}, []⟩ ∧
+      {receiver := some overflowPost, lastWrite := some ⟨incrementSlot,27,"@13:5"⟩}, []⟩ ∧
     reader Lost.program overflowPost = some ⟨.returned (.word 0), {receiver := some overflowPost}, []⟩ ∧
     advance 255 = some overflowPost.cache := by decide +kernel
 
 theorem partialState :
-    method Partial.program (pack 256) = some ⟨.trapped (.explicit ⟨1,10,"@12:9"⟩ "counter full"),
-      {receiver := some partialPost, lastWrite := some ⟨1,7,"@11:9"⟩}, []⟩ ∧
+    method Partial.program (pack 256) = some ⟨.trapped (.explicit ⟨incrementSlot,10,"@12:9"⟩ "counter full"),
+      {receiver := some partialPost, lastWrite := some ⟨incrementSlot,7,"@11:9"⟩}, []⟩ ∧
     partialPost.valid ∧ partialPost.cache = (pack 256).cache ∧ partialPost ≠ pack 256 := by
   exact ⟨by decide +kernel,partialWitness.2⟩
 
 theorem lostRefused : ¬ ProviderLaw Lost.rows lostSites :=
-  refusedProvider Lost.decoded (witnessRefuses (site := ⟨1,27,"@13:5"⟩) (packValid (w := 255) (by decide))
+  refusedProvider Lost.decoded (witnessRefuses (site := ⟨incrementSlot,27,"@13:5"⟩) (packValid (w := 255) (by decide))
     (by decide +kernel))
 
 theorem partialRefused : ¬ ProviderLaw Partial.rows partialSites :=
-  refusedProvider Partial.decoded (witnessRefuses (site := ⟨1,7,"@11:9"⟩) (packValid (w := 256) (by decide))
+  refusedProvider Partial.decoded (witnessRefuses (site := ⟨incrementSlot,7,"@11:9"⟩) (packValid (w := 256) (by decide))
     (by decide +kernel))
 
 /-- No replacement pair of site labels can rescue either bad method. -/
@@ -63,21 +63,21 @@ theorem partialAnySites (c : Sites) : ¬ ProviderLaw Partial.rows c := by
   exact partialWitness.2.2.2 (Option.some.inj hr)
 
 /-- The next row shares the emitted source token in each pair. -/
-theorem wrongTrapRow : ¬ ProviderLaw Good.rows {goodSites with full := ⟨1,7,"@10:28"⟩} :=
+theorem wrongTrapRow : ¬ ProviderLaw Good.rows {goodSites with full := ⟨incrementSlot,7,"@10:28"⟩} :=
   refusedProvider Good.decoded (witnessRefuses (site := goodSites.full) (packValid (w := 256) (by decide))
     (by decide +kernel))
 
-theorem wrongPublishRow : ¬ ProviderLaw Good.rows {goodSites with publish := ⟨1,23,"@12:5"⟩} :=
+theorem wrongPublishRow : ¬ ProviderLaw Good.rows {goodSites with publish := ⟨incrementSlot,23,"@12:5"⟩} :=
   refusedProvider Good.decoded (witnessRefuses (site := goodSites.publish) (packValid (w := 255) (by decide))
     (by decide +kernel))
 
-def fresh : Claim := ⟨⟨3,12,"@23:5"⟩,⟨3,10,"@23:5"⟩,false⟩
-def stale : Claim := ⟨⟨3,12,"@23:5"⟩,⟨3,4,"@21:15"⟩,true⟩
+def fresh : Claim := ⟨⟨probeSlot,12,"@23:5"⟩,⟨probeSlot,10,"@23:5"⟩,false⟩
+def stale : Claim := ⟨⟨probeSlot,12,"@23:5"⟩,⟨probeSlot,4,"@21:15"⟩,true⟩
 
 /-- The old operand still has its read provenance after the copy. The
     exclusive call advanced the receiver epoch, and the reread used the new one. -/
-theorem observedOperands : (run Good.program 3 3 [] {}).map Result.uses =
-    some [⟨⟨3,12,"@23:5"⟩,2,some ⟨2,⟨3,10,"@23:5"⟩⟩,some ⟨1,⟨3,4,"@21:15"⟩⟩⟩] := by
+theorem observedOperands : (run Good.program 3 probeSlot [] {}).map Result.uses =
+    some [⟨⟨probeSlot,12,"@23:5"⟩,2,some ⟨2,⟨probeSlot,10,"@23:5"⟩⟩,some ⟨1,⟨probeSlot,4,"@21:15"⟩⟩⟩] := by
   decide +kernel
 
 theorem freshClient : ClientLaw Good.rows goodSites fresh :=
@@ -87,15 +87,15 @@ theorem staleClient : ¬ ClientLaw Good.rows goodSites stale :=
   refusedClient Good.decoded (by decide +kernel)
 
 private def returnedWord (p : Program) : Option Control :=
-  (run p 3 3 [] {}).map Result.control
+  (run p 3 probeSlot [] {}).map Result.control
 
 theorem probeResults :
     returnedWord Good.program = some (.returned (.word 1)) ∧
     returnedWord Lost.program = some (.returned (.word (-255))) ∧
-    run Full.program 3 3 [] {} = some ⟨.trapped (.explicit goodSites.full "counter full"),
+    run Full.program 3 probeSlot [] {} = some ⟨.trapped (.explicit goodSites.full "counter full"),
       {receiver := some (pack 256), version := 1}, []⟩ ∧
-    run Partial.program 3 3 [] {} = some ⟨.trapped (.explicit partialSites.full "counter full"),
-      {receiver := some partialPost, version := 1, lastWrite := some ⟨1,7,"@11:9"⟩}, []⟩ := by
+    run Partial.program 3 probeSlot [] {} = some ⟨.trapped (.explicit partialSites.full "counter full"),
+      {receiver := some partialPost, version := 1, lastWrite := some ⟨incrementSlot,7,"@11:9"⟩}, []⟩ := by
   decide +kernel
 
 #print axioms goodProvider

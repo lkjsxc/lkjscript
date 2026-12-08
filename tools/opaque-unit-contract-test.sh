@@ -38,7 +38,8 @@ const ENTRY: &str = "app::main";
 LKJ
 cat > "$work/src/owner.lkj" <<'LKJ'
 pub struct Word { pub value: i64 }
-pub fn make() -> Word { Word { value: 42i64 } }
+impl Word { pub fn make() -> Word { Word { value: 42i64 } } }
+pub fn make() -> Word { Word::make() }
 LKJ
 cat > "$work/src/app.lkj" <<'LKJ'
 pub fn main(mut out: Stdout) {
@@ -57,7 +58,8 @@ sed -i '1s/^pub struct /pub sealed struct /' "$work/src/owner.lkj"
 refuse 'app.lkj:[0-9]+:[0-9]+: E_SEAL'
 # The owner is the only reader now. Removing its seal still changes the contract.
 cat >> "$work/src/owner.lkj" <<'LKJ'
-pub fn read(word: &Word) -> i64 { word.value }
+impl Word { pub fn value(word: &Word) -> i64 { word.value } }
+pub fn read(word: &Word) -> i64 { Word::value(word) }
 LKJ
 cat > "$work/src/app.lkj" <<'LKJ'
 pub fn main(mut out: Stdout) {
@@ -77,13 +79,14 @@ build "$work/store" 42
 sed -i '1s/^/#[derive(Clone, Copy)] /' "$work/src/owner.lkj"
 build "$work/store" 42
 checked app
-sed -i 's/fn read(word: \&Word) -> i64 { word.value }/fn read(word: \&Word) -> u64 { word.value as u64 }/' "$work/src/owner.lkj"
+sed -i 's/fn value(word: \&Word) -> i64 { word.value }/fn value(word: \&Word) -> u64 { word.value as u64 }/; s/fn read(word: \&Word) -> i64/fn read(word: \&Word) -> u64/' "$work/src/owner.lkj"
 build "$work/store" 42
 checked app
 # Adding a destructor changes cleanup even though the value size and API stay fixed.
 cat > "$work/src/owner.lkj" <<'LKJ'
 pub sealed struct Ticket { out: Stdout }
-pub fn issue(out: Stdout) -> Ticket { Ticket { out } }
+impl Ticket { pub fn issue(out: Stdout) -> Ticket { Ticket { out } } }
+pub fn issue(out: Stdout) -> Ticket { Ticket::issue(out) }
 LKJ
 cat > "$work/src/app.lkj" <<'LKJ'
 pub fn main(out: Stdout) {
@@ -103,8 +106,10 @@ const ENTRY: &str = "app::main";
 LKJ
 cat > "$work/src/owner.lkj" <<'LKJ'
 pub sealed struct Word { pub value: i64 }
-pub fn make() -> Word { Word { value: 42i64 } }
-pub fn read(word: &Word) -> i64 { word.value }
+impl Word { pub fn make() -> Word { Word { value: 42i64 } } }
+pub fn make() -> Word { Word::make() }
+impl Word { pub fn value(word: &Word) -> i64 { word.value } }
+pub fn read(word: &Word) -> i64 { Word::value(word) }
 LKJ
 cat > "$work/src/facade.lkj" <<'LKJ'
 pub use crate::owner::Word as Value;
@@ -163,8 +168,12 @@ const ENTRY: &str = "app::main";
 LKJ
 cat > "$work/src/owner.lkj" <<'LKJ'
 pub linear struct Pending { payload: Vec<i64> }
-pub fn new() -> Pending { Pending { payload: vec![42i64] } }
-pub fn settle(token: Pending) -> i64 { let words = token.payload; words[0] }
+impl Pending {
+    pub fn new() -> Pending { Pending { payload: vec![42i64] } }
+    pub fn settle(token: Pending) -> i64 { let words = token.payload; words[0] }
+}
+pub fn new() -> Pending { Pending::new() }
+pub fn settle(token: Pending) -> i64 { Pending::settle(token) }
 LKJ
 cat > "$work/src/app.lkj" <<'LKJ'
 fn pass(value: crate::owner::Pending) -> crate::owner::Pending { value }
@@ -191,8 +200,12 @@ pub fn main(mut out: Stdout) {
 LKJ
 cat > "$work/src/owner.lkj" <<'LKJ'
 pub sealed struct Word { storage: i64 }
-pub fn make() -> Word { Word { storage: 42i64 } }
-pub fn read(word: &Word) -> i64 { word.storage }
+impl Word {
+    pub fn make() -> Word { Word { storage: 42i64 } }
+    pub fn read(word: &Word) -> i64 { word.storage }
+}
+pub fn make() -> Word { Word::make() }
+pub fn read(word: &Word) -> i64 { Word::read(word) }
 LKJ
 build "$work/wrapper-store" 42
 app_object_key() {
@@ -217,8 +230,12 @@ check_private_edit() {
 cat > "$work/src/owner.lkj" <<'LKJ'
 pub sealed struct Word { storage: PrivateWord }
 struct PrivateWord { x: i64 }
-pub fn make() -> Word { Word { storage: PrivateWord { x: 42i64 } } }
-pub fn read(word: &Word) -> i64 { word.storage.x }
+impl Word {
+    pub fn make() -> Word { Word { storage: PrivateWord { x: 42i64 } } }
+    pub fn read(word: &Word) -> i64 { word.storage.x }
+}
+pub fn make() -> Word { Word::make() }
+pub fn read(word: &Word) -> i64 { Word::read(word) }
 LKJ
 check_private_edit nested
 sed -i -e 's/struct PrivateWord { x: i64 }/struct PrivateWord { spare: i64, x: i64 }/' \
@@ -237,10 +254,14 @@ pub fn main(mut out: Stdout) {
 LKJ
 cat > "$work/src/owner.lkj" <<'LKJ'
 pub sealed enum Value { Empty, Word(i64) }
-pub fn make() -> Value { Value::Word(42i64) }
-pub fn read(value: &Value) -> i64 {
-    match value { Value::Empty => 0i64, Value::Word(word) => *word }
+impl Value {
+    pub fn make() -> Value { Value::Word(42i64) }
+    pub fn read(value: &Value) -> i64 {
+        match value { Value::Empty => 0i64, Value::Word(word) => *word }
+    }
 }
+pub fn make() -> Value { Value::make() }
+pub fn read(value: &Value) -> i64 { Value::read(value) }
 LKJ
 build "$work/enum-store" 42
 before_enum=$(app_object_key)
@@ -248,10 +269,14 @@ before_enum_bytes=$(sed -n 's/^LKJSCRIPT_UNIT_DETAIL name=app .* object_code_byt
 [[ -n $before_enum && -n $before_enum_bytes ]]
 cat > "$work/src/owner.lkj" <<'LKJ'
 pub sealed enum Value { Empty, Word(i64), Wide(i64, i64, i64) }
-pub fn make() -> Value { Value::Wide(7i64, 42i64, 9i64) }
-pub fn read(value: &Value) -> i64 {
-    match value { Value::Empty => 0i64, Value::Word(word) => *word, Value::Wide(_, word, _) => *word }
+impl Value {
+    pub fn make() -> Value { Value::Wide(7i64, 42i64, 9i64) }
+    pub fn read(value: &Value) -> i64 {
+        match value { Value::Empty => 0i64, Value::Word(word) => *word, Value::Wide(_, word, _) => *word }
+    }
 }
+pub fn make() -> Value { Value::make() }
+pub fn read(value: &Value) -> i64 { Value::read(value) }
 LKJ
 build "$work/enum-store" 42
 grep -Fxq 'LKJSCRIPT_UNITS checked=1 reused=1 emitted=2 total=2' "$work/log"

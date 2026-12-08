@@ -54,7 +54,7 @@ fn identity_controls(provider: &CheckedUnit, client: &ir::Program, provider_name
     let mut changed = provider.program().clone();
     for id in 0usize..changed.types.len() {
         let ty = &mut changed.types[id];
-        if let ir::TypeKind::Struct { sealed, .. } = &mut ty.kind { *sealed = false; }
+        if let ir::TypeKind::Struct { sealed, .. } = &mut ty.kind { *sealed = false; ty.seal_members = None; }
     }
     let open = units::check_unit(provider_name, "fixed-raw-owner", changed, &no_imports()).unwrap();
     let altered = open.interface();
@@ -138,6 +138,42 @@ fn enum_view_receipts(world: &mut World) {
     enum_view_receipt_control(world, previous.interface(), "mutable", false);
 }
 
+fn membership_receipts(world: &mut World) {
+    let original = load(world, "membership");
+    let exported = vec![3usize];
+    let types = vec![7usize];
+    let (previous, _) = units::check_unit_with_receipt("member", "original", original.clone(),
+        &no_imports(), &exported, &types, None).unwrap();
+    let mut swapped = original.clone();
+    swapped.functions[1].body = original.functions[2].body.clone();
+    swapped.functions[2].body = original.functions[1].body.clone();
+    swapped.functions[3].body[2].op = ir::Op::Bind { dst: 2, function: 2, environment: 1 };
+    for restored in [false, true] {
+        let receipt = if restored { Some(previous.interface()) } else { None };
+        let errors = units::check_unit_with_receipt("member", "swapped", swapped.clone(),
+            &no_imports(), &exported, &types, receipt).err().unwrap();
+        assert_eq!(errors[0].code, "E_SEAL");
+        assert_eq!(errors[0].line, 20usize);
+        assert!(errors[0].message.contains("Token") && errors[0].message.contains("sibling"));
+    }
+    let mut host: Vec<u8> = Vec::new();
+    let error = interpreter::run(&swapped, 3, &[0u64; 0], &mut host).err().unwrap();
+    assert_eq!(error.code(), "M_SEAL");
+    assert_eq!(error.function, 2usize);
+    assert_eq!(error.line, 20usize);
+    let mut expanded = original.clone();
+    expanded.types[7].seal_members = Some(vec![0usize, 1usize, 2usize, 3usize]);
+    let (changed, reused) = units::check_unit_with_receipt("member", "membership-only", expanded,
+        &no_imports(), &exported, &types, Some(previous.interface())).unwrap();
+    assert!(!reused);
+    assert!(previous.interface().identity() != changed.interface().identity());
+    for invalid in [vec![0usize, 0usize], vec![1usize, 0usize], vec![4usize]] {
+        let mut malformed = original.clone();
+        malformed.types[7].seal_members = Some(invalid);
+        assert!(units::check_unit("member", "invalid", malformed, &no_imports()).is_err());
+    }
+}
+
 fn run(world: &mut World, provider_name: &str, fixture: &str, line: usize) -> Result<(), String> {
     let raw = load(world, provider_name);
     let provider = units::check_unit(provider_name, "fixed-raw-owner", raw, &no_imports())
@@ -159,7 +195,10 @@ fn run(world: &mut World, provider_name: &str, fixture: &str, line: usize) -> Re
         }
         _ => {}
     }
-    if provider_name == "even" && fixture == "honest" { identity_controls(&provider, &client, provider_name); }
+    if provider_name == "even" && fixture == "honest" {
+        identity_controls(&provider, &client, provider_name);
+        membership_receipts(world);
+    }
     let image = unit_interpreter::link_provider("client", client, &provider, import.types, import.functions)
         .map_err(|error: Diagnostic| describe(&error))?;
     let mut host: Vec<u8> = Vec::new();

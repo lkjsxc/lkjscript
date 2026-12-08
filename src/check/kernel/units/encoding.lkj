@@ -394,7 +394,7 @@ pub(super) fn decode(
         let program = ir_binary::read(&data[begin..end])?;
         let template = ir::PackageTemplate { family, operation, parameter, representation, function, program };
         super::packages::structure(&template).ok()?; super::packages::contract(&template).ok()?;
-        if super::packages::no_drop(&template) { super::packages::check_body(&template).ok()?; }
+        super::packages::check_body(&template).ok()?;
         if let Some(previous) = packages.last() {
             if previous.template.operation >= template.operation { return None; }
         }

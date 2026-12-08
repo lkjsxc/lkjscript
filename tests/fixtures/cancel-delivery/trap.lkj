@@ -6,13 +6,11 @@ impl Drop for Traced {
 }
 impl Pending {
     fn new(request: i64) -> Self { Self { request: Box::new(request) } }
-    fn observe(&self) -> i64 { *self.request }
 }
 pub fn main(mut world: World) {
     let mut out = world.stdout();
     let _cleanup = Traced { out: world.stdout() };
-    let pending = Pending::new(41i64);
-    assert_eq!(pending.observe(), 41i64);
+    let _pending = Pending::new(41i64);
     out.write(b"A before trap\n");
     panic!("trap at cancellation cut");
 }

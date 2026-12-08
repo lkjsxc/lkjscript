@@ -732,9 +732,9 @@ A concrete nominal declaration can choose `struct sealed move`, `struct sealed c
 `enum sealed move` or `enum sealed copy`. The binary struct and enum tags are
 48 and 49. Tag 47 (`struct consume`) also denotes a sealed declaration.
 An optional `seal-members TYPE [FUNCTION ...]` row follows the complete type
-declaration. Its function slots are strictly increasing. A row with no
-function slots names the empty set. Binary marker 50 precedes the member slot
-vector and the ordinary type tag.
+declaration. Its local definition slots are strictly increasing. An absent or
+empty row grants no access. Binary marker 50 precedes the member slot vector
+and the ordinary type tag.
 The unit binder assigns a local sealed declaration its manifest principal
 and original type-table slot. It binds member slots to local function
 identities. The authenticated `LKJUNIT5` interface carries this identity and
@@ -746,10 +746,11 @@ prefix or type name. A standalone IR input describes a single checking unit.
 A client can move, pass, return, and borrow an intact value and use the
 type's ordinary whole-value operations. Constructing a struct or variant,
 borrowing or reading through a field, destructuring, and inspecting a tag
-require the defining principal. Every field step in a place has its own
+require a member definition of the defining principal. Every field step in a place has its own
 enclosing type. The same rule applies inside image initializers and to
-intrinsics that synthesize records from data. An indirect call executes
-under the selected callee's principal. A function returning an intact sealed
+intrinsics that synthesize records from data. An indirect call checks the
+selected callee's membership. Admission reports `E_SEAL` and the independent
+interpreter traps with `M_SEAL` at unauthorized operations. A function returning an intact sealed
 value may carry its checked result loan metadata. It still needs owner access
 to select a hidden input reference leaf.
 

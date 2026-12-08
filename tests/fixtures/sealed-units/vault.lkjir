@@ -22,3 +22,4 @@ local "result" 3 let
 @21 drop 0
 @22 return 1
 endfn
+seal-members 7 0 1

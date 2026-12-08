@@ -65,3 +65,4 @@ local "$" 3 let
 @9:9 drop 0
 @9:9 return 1
 endfn
+seal-members 7 0 1 2

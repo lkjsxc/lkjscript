@@ -115,6 +115,43 @@ pub(super) fn provider_surface(store: &mut store::Store, records: &mut Records, 
                     return Err(error("reader provider fields must be private"));
                 }
             }
+            ast::Item::Impl(index) if private_fields => {
+                let implementation = &source.impls[index];
+                let ast::Type::Path(target) = &source.types[implementation.target].kind else {
+                    return Err(error("reader provider requires a nominal inherent implementation"));
+                };
+                if implementation.trait_ty.is_some() || !implementation.associated.is_empty()
+                    || !implementation.constants.is_empty() || target.name.contains("::") {
+                    return Err(error("reader provider requires a nominal inherent implementation"));
+                }
+                for parameter in &implementation.generics {
+                    if !parameter.lifetime {
+                        return Err(error("reader provider requires a nominal inherent implementation"));
+                    }
+                }
+                let mut defined = false;
+                for item in &source.structs {
+                    if item.name == target.name { defined = true; break; }
+                }
+                if !defined { return Err(error("reader provider requires a nominal inherent implementation")); }
+                let nominal = crate::elaborate::semantic::source_type_name(&source, implementation.target);
+                for member in &implementation.methods {
+                    let function = &source.functions[*member];
+                    if function.public == ast::Visibility::Private { continue; }
+                    let method = syntax::identifier_name(&function.name);
+                    let name = format!("{principal}::{nominal}::{method}");
+                    // The role's full instance binding is checked against the admitted unit.
+                    let applied = format!("{name}<");
+                    for parameter in &function.generics {
+                        if !parameter.lifetime { return Err(error(&format!("extra provider export {name}"))); }
+                    }
+                    let mut admitted = false;
+                    for role in roles {
+                        if role.as_str() == name.as_str() || role.starts_with(&applied) { admitted = true; break; }
+                    }
+                    if !admitted { return Err(error(&format!("extra provider export {name}"))); }
+                }
+            }
             ast::Item::Use(index) if source.uses[index].public == ast::Visibility::Private => {}
             _ => return Err(error("unsupported declaration on v1 provider surface")),
         }

@@ -8,7 +8,7 @@ open Calls
 
 def device : Principal := ⟨1, 1⟩
 def app : Principal := ⟨1, 2⟩
-def surface : Surface := ⟨device, 0, 3, 4, 5, 6, 0, 1⟩
+def surface : Surface := ⟨device, 0, 5, 6, 7, 8, 0, 1⟩
 def edge : Edge := ⟨app, 0, surface⟩
 def laws (_ : Surface) : Meaning := ⟨fun _ => some 50⟩
 
@@ -38,8 +38,10 @@ private def instructions (block : List String) (header : String) (tys : List Nat
   ops.mapM Bundle.opWords
 
 private def view (block : List String) (name : String) : Option Nat := do
+  let head ← block.head?
+  guard (Bundle.memberHeader head name " 1 3")
   let [["read","1","copy","0","deref","field","0"], ["call","2",idx,"1"],
-       ["drop","0"], ["return","2"]] ← instructions block ("fn \"" ++ name ++ "\" 1 3") [21,3,3]
+       ["drop","0"], ["return","2"]] ← instructions block head [21,3,3]
     | none
   let n ← Input.decimal idx.toList
   guard (n < 3)
@@ -49,21 +51,23 @@ def parse (rows : List String) : Option File := do
   let table ← Bundle.parse rows
   guard (table.types[20]? == some "type \"Snapshot\" struct sealed move \"word\" 3" &&
     table.types[21]? == some "type \"&t20\" ref shared 20")
-  let [l,r,d,o,lv,rv,mv,probe] := table.bodies | none
+  let [l,r,d,probe,modelExport,o,lv,rv,mv] := table.bodies | none
+  guard (table.members == [(20,[5,6,7,8])] && Bundle.wordViewForwarder modelExport "model" 8)
   guard (l.head? == some "fn \"left\" 1 3" && r.head? == some "fn \"right\" 1 3" &&
     d.head? == some "fn \"decode\" 1 3")
   let kernels := ["lkjscript-ir 1"] ++ table.types ++ [l,r,d].flatMap (· ++ ["endfn"])
   let fs ← parseProgram kernels
-  let [["int","0",n], ["struct","1","0"], ["return","1"]] ←
-    instructions o "fn \"open\" 0 20" [3,20] | none
+  let head ← o.head?
+  guard (Bundle.memberHeader head "open" " 0 20")
+  let [["int","0",n], ["struct","1","0"], ["return","1"]] ← instructions o head [3,20] | none
   let initial ← Input.decimal n.toList
   guard (initial < 2^63)
   let leftTarget ← view lv "left_view"
   let rightTarget ← view rv "right_view"
   let modelTarget ← view mv "model"
   let ops ← instructions probe "fn \"probe\" 0 3" [20,20,21,3,21,3,3]
-  guard (ops == [["call","0","3"], ["assign","0","1"], ["borrow","2","shared","1"],
-    ["call","3","4","2"], ["borrow","4","shared","1"], ["call","5","5","4"],
+  guard (ops == [["call","0","5"], ["assign","0","1"], ["borrow","2","shared","1"],
+    ["call","3","6","2"], ["borrow","4","shared","1"], ["call","5","7","4"],
     ["binary","6","\"^\"","3","5"], ["drop","1"], ["return","6"]])
   return ⟨kernels, fs, BitVec.ofNat 64 initial, leftTarget, rightTarget, modelTarget⟩
 

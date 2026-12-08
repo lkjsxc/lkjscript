@@ -35,38 +35,43 @@ for pair in 'missing_rollback Missing' 'early_return Early'; do
     read -r src name <<<"$pair"
     sed 's/^linear struct /struct /' "$fixtures/$src.lkj" > "$tmp/$src.lkj"
     "$compiler" ir "$tmp/$src.lkj" --no-store -o "$tmp/$name-unmarked.lkjir"
-    sed 's/type "Pending" struct move/type "Pending" struct consume/' "$tmp/$name-unmarked.lkjir" > "$tmp/$name.lkjir"
+    sed '/^type "Pending" struct move/ {
+        s/struct move/struct consume/
+        a\
+seal-members 24 4 5
+    }' "$tmp/$name-unmarked.lkjir" > "$tmp/$name.lkjir"
 done
 # Forge a direct projected drop, and separately leave the whole moved local
 # in the frame until Return. They exercise different guards.
-sed 's/^@29:19 read 2 move 0 field 0$/@29:19 drop 0 field 0/' "$tmp/Good.lkjir" > "$tmp/Drop.lkjir"
-sed '/^@38:9 drop 16$/d' "$tmp/Missing.lkjir" > "$tmp/Omitted.lkjir"
+sed 's/^@31:23 read 2 move 0 field 0$/@31:23 drop 0 field 0/' "$tmp/Good.lkjir" > "$tmp/Drop.lkjir"
+sed '/^@41:9 drop 15$/d' "$tmp/Missing.lkjir" > "$tmp/Omitted.lkjir"
 # Make the receiver mutable and use a correctly typed replacement value so
 # shape/permission validation reaches the marked payload's Assign rule. The
-# read and assign share @29:19. Lean identifies ordinal 1; the compiler also
+# read and assign share @31:23. Lean identifies ordinal 1; the compiler also
 # needs its exact replacement reason to distinguish the second instruction.
-sed '/^fn "compensate"/,/^endfn$/ {
+sed '/^fn "compensate\$origin_50656e64696e673a3a636f6d70656e73617465\$f4</,/^endfn$/ {
     s/^local "pending" 24 let$/local "pending" 24 mut/
-    /^@29:19 read 2 move 0 field 0$/a\
-@29:19 assign 2 0 field 0
+    /^@31:23 read 2 move 0 field 0$/a\
+@31:23 assign 2 0 field 0
 }' "$tmp/Good.lkjir" > "$tmp/Replace.lkjir"
 # This loan's result is a real &mut Box<i64> local. Its complete unmarked
 # twin must pass ordinary checking, including the loan's explicit drop.
-sed -e '/^fn "complete"/i\
-type "&mut t25" ref mut 25' -e '/^fn "compensate"/,/^endfn$/ {
+sed -e '/^fn "deliver"/i\
+type "&mut t25" ref mut 25' -e '/^fn "compensate\$origin_50656e64696e673a3a636f6d70656e73617465\$f4</,/^endfn$/ {
     s/^local "pending" 24 let$/local "pending" 24 mut/
-    /^@29:19 read 2 move 0 field 0$/i\
+    /^@31:23 read 2 move 0 field 0$/i\
 local "$" 70 let\
-@29:18 borrow 8 mut 0 field 0\
-@29:18 drop 8
+@31:22 borrow 8 mut 0 field 0\
+@31:22 drop 8
 }' "$tmp/Good.lkjir" > "$tmp/Loan.lkjir"
-sed 's/type "Pending" struct consume/type "Pending" struct move/' "$tmp/Loan.lkjir" > "$tmp/loan-unmarked.lkjir"
+sed -e 's/type "Pending" struct consume/type "Pending" struct move/' \
+    -e '/^seal-members 24 /d' "$tmp/Loan.lkjir" > "$tmp/loan-unmarked.lkjir"
 "$compiler" check "$tmp/loan-unmarked.lkjir" --no-store
-sed 's/^@29:19 read 2 move 0 field 0$/@29:19 intrinsic 2 "box_new" 0/' "$tmp/Good.lkjir" > "$tmp/Intrinsic.lkjir"
+sed 's/^@31:23 read 2 move 0 field 0$/@31:23 intrinsic 2 "box_new" 0/' "$tmp/Good.lkjir" > "$tmp/Intrinsic.lkjir"
 # Box still lies outside the checked storage rule. Insert one unused type
 # declaration to isolate the indirection from any function-body fault.
 boxed_type=$(grep -c '^type ' "$tmp/Good.lkjir")
-sed '/^fn "complete"/i\
+sed '/^fn "deliver"/i\
 type "box t24" box 24' "$tmp/Good.lkjir" > "$tmp/Boxed.lkjir"
 
 # Lower a well-typed Box<Cell<i64>> delivery. Its marked twin differs only
@@ -115,15 +120,15 @@ for caseName in Good Missing Early Drop Omitted Replace Loan Intrinsic Boxed Cel
     # Function ID, instruction ordinal within the body, and source token.
     case "$caseName" in
         Good)
-            expected='.ok [⟨0,12,"@24:1"⟩,⟨1,10,"@28:1"⟩,⟨2,25,"@40:9"⟩,⟨2,42,"@33:1"⟩]'
+            expected='.ok [⟨4,4,"@25:5"⟩,⟨6,12,"@26:5"⟩,⟨5,10,"@30:5"⟩,⟨0,24,"@43:9"⟩,⟨0,41,"@36:1"⟩]'
             ;;
-        Missing) fid=2; ord=13; pos=38:9; diag=E_OBLIGATION; reason='live must-consume obligation' ;;
-        Early) fid=2; ord=17; pos=40:9; diag=E_OBLIGATION; reason='live must-consume obligation' ;;
-        Drop) fid=1; ord=0; pos=29:19; diag=E_OBLIGATION; reason='live must-consume obligation' ;;
-        Omitted) fid=2; ord=24; pos=40:9; diag=E_IR; reason='return leaves a value without an explicit drop' ;;
-        Replace) fid=1; ord=1; pos=29:19; diag=E_OBLIGATION; reason='cannot replace an obligation payload' ;;
-        Loan) fid=1; ord=0; pos=29:18; diag=E_OBLIGATION; reason='cannot mutably borrow an obligation payload' ;;
-        Intrinsic) fid=1; ord=0; pos=29:19; diag=E_OBLIGATION; reason='intrinsics cannot transfer or discharge an obligation' ;;
+        Missing) fid=0; ord=12; pos=41:9; diag=E_OBLIGATION; reason='live must-consume obligation' ;;
+        Early) fid=0; ord=16; pos=43:9; diag=E_OBLIGATION; reason='live must-consume obligation' ;;
+        Drop) fid=5; ord=0; pos=31:23; diag=E_OBLIGATION; reason='live must-consume obligation' ;;
+        Omitted) fid=0; ord=23; pos=43:9; diag=E_IR; reason='return leaves a value without an explicit drop' ;;
+        Replace) fid=5; ord=1; pos=31:23; diag=E_OBLIGATION; reason='cannot replace an obligation payload' ;;
+        Loan) fid=5; ord=0; pos=31:22; diag=E_OBLIGATION; reason='cannot mutably borrow an obligation payload' ;;
+        Intrinsic) fid=5; ord=0; pos=31:23; diag=E_OBLIGATION; reason='intrinsics cannot transfer or discharge an obligation' ;;
         Cell)
             expected='.error (.atType 24 "type \"Pending\" struct consume \"request\" 26")'
             pos=1:1; diag=E_OBLIGATION; reason='must-consume payload cannot contain Cell or RefCell'

@@ -38,3 +38,4 @@ local "result" 3 let
 @38 trap "missing view"
 @39 end
 endfn
+seal-members 8 0 2

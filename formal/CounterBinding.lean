@@ -9,12 +9,12 @@ structure Sites where
   deriving Repr, DecidableEq
 
 def method (p : Program) (s : Cached) :=
-  run p 2 1 [.ref true false] {receiver := some s}
+  run p 2 incrementSlot [.ref true false] {receiver := some s}
 
 def reader (p : Program) (s : Cached) :=
-  run p 1 2 [.ref false false] {receiver := some s}
+  run p 1 readSlot [.ref false false] {receiver := some s}
 
-def factory (p : Program) (w : Word) := run p 1 0 [.word w] {}
+def factory (p : Program) (w : Word) := run p 1 makeSlot [.word w] {}
 
 def expected (cert : Sites) (s : Cached) : Result :=
   match increment s with
@@ -161,7 +161,7 @@ inductive Verdict where
   deriving DecidableEq, Repr
 
 private def methodReturn (p : Program) : Option RowSite := do
-  let fn ← p[1]?
+  let fn ← p[incrementSlot]?
   let row ← fn.code.getLast?
   let .ret _ := row.op | none
   return row.site
@@ -204,7 +204,7 @@ structure Claim where
 /-- The probe must execute the named use and return normally. A lookup on an
     absent row or an old epoch cannot discharge this client-owned claim. -/
 def clientCheck (p : Program) (c : Claim) : Bool :=
-  match run p 3 3 [] {} with
+  match run p 3 probeSlot [] {} with
   | some ⟨.returned (.word ..),_,uses⟩ => currentAt uses c.useSite c.readSite c.right
   | _ => false
 

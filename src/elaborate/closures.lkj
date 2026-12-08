@@ -124,6 +124,19 @@ struct Closure {
     plans: Option<Vec<CapturePlan>>,
     function: Option<usize>,
 }
+
+impl Catalog {
+    pub(super) fn seal_receivers(&self) -> Vec<(usize, usize, usize)> {
+        let mut receivers = Vec::new();
+        for entry in self.entries.values() {
+            if let (Some(_), Some(function), Some(receiver)) =
+                (entry.expression, entry.function, entry.substitutions.get(&"Self".to_string())) {
+                receivers.push((function, entry.source_function, *receiver));
+            }
+        }
+        receivers
+    }
+}
 #[derive(Clone)]
 pub(super) struct RegionBound {
     pub(super) scope: usize,
