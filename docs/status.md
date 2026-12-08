@@ -23,6 +23,8 @@
 - `disjoint_mut(i, j)` creates checked owner-bound element loans for Vec, arrays
   and slices. Affine `swap_remove` and `insert` use checked source operations.
   [Qualification](../tests/disjoint-loans/README.md)
+- Source BinaryHeap and stable Vec sort_by_key preserve affine payloads.
+  [Ordering, permutation and cleanup](../tests/collection-ordering/README.md)
 - The checker partition rechecks after a private body edit and reuses both
   neighbors. Persistent body claims cannot establish admission.
   [Checker partition](units.md#real-compiler-checker-partition)

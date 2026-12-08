@@ -17,6 +17,8 @@ pub(super) fn library_fallback(source: &a::Program, implementation: usize, name:
         "$std::slice::Join"
     } else if matches!(name, "remove" | "swap_remove" | "insert") && owner.module == "$std::sequence" {
         "$std::sequence::VecRemove"
+    } else if name == "sort_by_key" && owner.module == "$std::sequence" {
+        "$std::sequence::VecSortByKey"
     } else if name == "split_ascii_whitespace" && owner.module == "$std::str" {
         "$std::str::SplitAsciiWhitespaceSource"
     } else {

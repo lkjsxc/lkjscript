@@ -1373,9 +1373,32 @@ Only borrowed_closure_escape remains pending; concurrency uses isolated processe
 | Option<&T>/Option<&mut T> | copied uses Copy without Clone; cloned invokes Clone once for Some, never None. | Owned clones may be independent, but nested views retain external origins. |
 | Vec/slice access | is_empty/get/first/last and mutable slice counterparts; invalid get returns None, including usize::MAX. contains borrows query/elements and uses eq in order without copying/consuming. | Returned references retain collection footprints. |
 | Collection copying/equality | extend_from_slice/to_vec clone in order; empty input does no clones. Vec Clone requires Clone; equality requires only PartialEq, checks length then element ==, and Vec ne negates the whole result. Nested types/floats/custom implementations follow selected traits. | Inherent clone/ne cannot replace generic contracts. Arrays use array[..].to_vec(); helper signatures and element constraints check independently. |
-| Slice/Vec helpers | starts_with borrows. copy_from_slice needs Copy and equal lengths, with array receivers written as array[..].copy_from_slice(source). Predicate split retains empty groups at delimiters. clear/truncate destroy removed elements forward. `Vec::remove` transfers the indexed element, shifts the tail in order and traps if the index is out of bounds. Stable sort, retain and remove use ordinary checked source. | Further primitive conversions, Sum/FromIterator and exclusive iter_mut need their own contracts. |
+| Slice/Vec helpers | starts_with borrows. copy_from_slice needs Copy and equal lengths, with array receivers written as array[..].copy_from_slice(source). Predicate split retains empty groups at delimiters. clear/truncate destroy removed elements forward. `Vec::remove` transfers the indexed element, shifts the tail in order and traps if the index is out of bounds. Stable sort/sort_by_key, retain and remove use ordinary checked source. sort_by_key requires only an ordered key, and keeps equal-key elements in their input order. | Further primitive conversions, Sum/FromIterator and exclusive iter_mut need their own contracts. |
 | Ordered maps/sets | BTreeMap uses an indexed AVL arena/free slots with logarithmic lookup/insertion/removal; BTreeSet reuses it. Sorted shared/owned iteration, map keys/values/first_key_value/pop_first/retain and set first/pop_first. Clear/drop and partially consumed iterators destroy in key order; Clone/Default/equality ignore arena shape. | Entirely source algorithms over existing storage, not new trusted primitives. |
 | Generational arenas | `std::arena::Arena<T, Kind>::new()` mints a nonzero execution-local incarnation; Copy value handles retain the nominal Kind, incarnation, slot and generation. get/get_mut lend temporary checked views, remove moves the value, and each lookup/removal validates all three runtime coordinates; removal increments the generation or retires an exhausted slot. | Distinct Kind is rejected statically. Same-Kind arena mismatch returns None (or false); IDs and handles are not durable across executions. Generic field privacy is source-checked, not an opaque checked-IR seal. [Million-node specimen](../examples/object_graph/README.md). |
+
+### Heap and stable key ordering
+
+`std::collections::BinaryHeap<T>` provides `new`, `len`, `is_empty`, `peek`,
+`clear`, `into_vec`, `Default` and conditional `Clone`. With `T: Ord`,
+`push` and `pop` maintain a max-heap. Empty `peek`/`pop` return `None`;
+`peek` borrows the actual owner. Equal elements have no stable pop order.
+`into_vec` transfers every value in unspecified heap order. Ordinary owning
+cleanup destroys the remaining values on normal scope exit or early return.
+
+`Vec<T>::sort_by_key<K: Ord, F: FnMut(&T) -> K>` sorts ascending and preserves
+input order within each equal-key class. T needs neither ordering nor copying.
+The key must describe a consistent order; the number of calls is unspecified.
+This Vec surface uses stable checked source merge sorting with O(n log n) key
+calls and O(n) auxiliary storage. Heap push/pop use logarithmic comparison
+paths, with existing amortized Vec growth for push. These are algorithmic
+bounds, not a measured speed claim.
+
+Both operations transfer existing affine owners without cloning payloads.
+[Collection qualification](../tests/collection-ordering/README.md) defines the
+permutation, ordering, stability and normal-exit drop laws and their independent
+mutants. They are tested laws, not additional facts trusted by the IR checker.
+Slice/array key sorting and custom ordering traits remain separate work.
 
 ### Copy on write and double-ended collections
 

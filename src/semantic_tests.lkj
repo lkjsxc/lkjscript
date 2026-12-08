@@ -54,6 +54,7 @@ fn complete_library(files: &mut Vec<source::SourceInput>) {
         "$std/hash_map.lkj".to_string(),
         "$std/hash_set.lkj".to_string(),
         "$std/vec_deque.lkj".to_string(),
+        "$std/binary_heap.lkj".to_string(),
         "$std/core.lkj".to_string(),
         "$std/borrow.lkj".to_string(),
         "$std/cell.lkj".to_string(),

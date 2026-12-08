@@ -178,59 +178,77 @@ pub trait VecSort<T: Ord> {
     fn sort(&mut self);
 }
 impl<T: Ord> VecSort<T> for Vec<T> {
-    #[allow(clippy::mem_replace_with_default)]
     fn sort(&mut self) {
-        let mut remaining = crate::iter::owned(std::mem::replace(self, Vec::new()));
-        let mut values: Vec<Option<T>> = Vec::new();
-        while let Option::Some(value) = crate::iter::__lkjscript_next(&mut remaining) {
-            values.push(Option::Some(value));
-        }
-        let count = values.len();
-        let mut width = 1usize;
-        while width < count {
-            let mut merged: Vec<Option<T>> = Vec::new();
-            let mut start = 0usize;
-            while start < count {
-                let left_count = if width < count - start {
-                    width
+        stable_sort(self, |left: &T, right: &T| *left <= *right);
+    }
+}
+
+/// Stable ordering by an owned key; T needs no ordering or copying contract.
+/// The key function must describe a consistent order. Its call count is not
+/// specified. Equal keys retain the original relative order of their owners.
+pub trait VecSortByKey<T> {
+    fn sort_by_key<K: Ord, F: FnMut(&T) -> K>(&mut self, key: F);
+}
+impl<T> VecSortByKey<T> for Vec<T> {
+    fn sort_by_key<K: Ord, F: FnMut(&T) -> K>(&mut self, mut key: F) {
+        stable_sort(self, |left: &T, right: &T| key(left) <= key(right));
+    }
+}
+
+// The boolean includes equality: selecting the left run on a tie is the
+// stability rule. Each take transfers one owner; empty slots own nothing.
+#[allow(clippy::mem_replace_with_default)]
+fn stable_sort<T, F: FnMut(&T, &T) -> bool>(target: &mut Vec<T>, mut before: F) {
+    let mut remaining = crate::iter::owned(std::mem::replace(target, Vec::new()));
+    let mut values: Vec<Option<T>> = Vec::new();
+    while let Option::Some(value) = crate::iter::__lkjscript_next(&mut remaining) {
+        values.push(Option::Some(value));
+    }
+    let count = values.len();
+    let mut width = 1usize;
+    while width < count {
+        let mut merged: Vec<Option<T>> = Vec::new();
+        let mut start = 0usize;
+        while start < count {
+            let left_count = if width < count - start {
+                width
+            } else {
+                count - start
+            };
+            let middle = start + left_count;
+            let right_count = if width < count - middle {
+                width
+            } else {
+                count - middle
+            };
+            let end = middle + right_count;
+            let mut left = start;
+            let mut right = middle;
+            while left < middle || right < end {
+                let use_left = if left == middle {
+                    false
+                } else if right == end {
+                    true
                 } else {
-                    count - start
+                    before(values[left].as_ref().unwrap(), values[right].as_ref().unwrap())
                 };
-                let middle = start + left_count;
-                let right_count = if width < count - middle {
-                    width
+                if use_left {
+                    merged.push(values[left].take());
+                    left = left + 1;
                 } else {
-                    count - middle
-                };
-                let end = middle + right_count;
-                let mut left = start;
-                let mut right = middle;
-                while left < middle || right < end {
-                    let use_left = if left == middle {
-                        false
-                    } else if right == end {
-                        true
-                    } else {
-                        *values[left].as_ref().unwrap() <= *values[right].as_ref().unwrap()
-                    };
-                    if use_left {
-                        merged.push(values[left].take());
-                        left = left + 1;
-                    } else {
-                        merged.push(values[right].take());
-                        right = right + 1;
-                    }
+                    merged.push(values[right].take());
+                    right = right + 1;
                 }
-                start = end;
             }
-            values = merged;
-            width = if width > count / 2 { count } else { width * 2 };
+            start = end;
         }
-        let mut index = 0usize;
-        while index < count {
-            self.push(values[index].take().unwrap());
-            index = index + 1;
-        }
+        values = merged;
+        width = if width > count / 2 { count } else { width * 2 };
+    }
+    let mut index = 0usize;
+    while index < count {
+        target.push(values[index].take().unwrap());
+        index = index + 1;
     }
 }
 

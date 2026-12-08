@@ -26,6 +26,7 @@ pub fn standard_library() -> Vec<SourceInput> {
         ("$std/hash_map.lkj", include_str!("../../library/hash_map.lkj")),
         ("$std/hash_set.lkj", include_str!("../../library/hash_set.lkj")),
         ("$std/vec_deque.lkj", include_str!("../../library/vec_deque.lkj")),
+        ("$std/binary_heap.lkj", include_str!("../../library/binary_heap.lkj")),
         ("$std/integer.lkj", include_str!("../../library/integer.lkj")),
         ("$std/io.lkj", include_str!("../../library/io.lkj")),
         (

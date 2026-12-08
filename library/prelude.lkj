@@ -5,7 +5,7 @@ pub use crate::integer::{ByteAscii, CheckedArithmetic, SaturatingArithmetic, Sca
 pub use crate::iter::{FromIterator, Extend, DoubleEndedIterator, DoubleEndedIteratorExt, ExactSizeIterator, IntoIterator, IterSource, Iterator, IteratorExt};
 pub use crate::sequence::{
     SequencePrefix, SliceClone, SliceCopy, SliceSplitSource, VecAccess, VecAccessMut, VecClear,
-    VecContains, VecExtend, VecMutate, VecRemove, VecSort,
+    VecContains, VecExtend, VecMutate, VecRemove, VecSort, VecSortByKey,
 };
 pub use crate::str::{ParseInteger, SplitAsciiWhitespaceSource, TextView};
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]

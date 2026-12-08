@@ -1,9 +1,26 @@
 # Programmer expressiveness gap census — 2026-12-07
 
-Baseline: `fc41b8a15d81d22ea1ec83bb3ec5fd689c3a883d`. Branch: `work/lkjscript-gap-census-20261207`.
+Original census baseline: `fc41b8a15d81d22ea1ec83bb3ec5fd689c3a883d`. Branch: `work/lkjscript-gap-census-20261207`.
 Fresh `LKJSCRIPT_GATE_JOBS=4 sh tools/bootstrap.sh` reached the stored-seed bridge fixed point, exit 0.
 Compiler SHA-256: `1a67439b6de3215eac3701fde2319ea61959d8a0354abf5992a48c9ae0a0b1f3`.
-The compiler, runtime, seed, library and production gates are unchanged.
+The initial census left the compiler, runtime, seed, library and production gates unchanged.
+
+## Collection ordering follow-up — 2026-12-07
+
+The current observation tables include the checked collection slice built on
+`e96d0009a`. The original desired sources are unchanged. Against a fresh
+bootstrap of that parent, only desired 06-priority-scheduler and 30-sort-records,
+and the minimized binary-heap/sort-by-key rows, change from refusal to
+`ok/ok/ok/ok`. Both engines return 42. All other corpus/minimal rows and the
+marker, authenticated-unit and Rust tables remain identical.
+
+The older pinned swap-remove and vec-insert rows are also updated to the
+passing behavior already present on the parent; this slice does not claim
+those as new successes. Minimized details have been refreshed against the
+candidate. [Collection qualification](../collection-ordering/README.md)
+defines the separate content, ordering, stability and drop oracles, admitted
+algorithm mutants, and the exact boundary between tested and proved laws.
+
 
 ## Wrong results and crashes — separate from feature counts
 
