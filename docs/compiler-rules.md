@@ -110,7 +110,8 @@ records project decisions.
  concerns method-name selection only; overlapping source and library trait implementations
  remain coherence errors.
 - Bind whole and partial array moves to the incoming edges of each conditional
- cleanup. Whole-array replacement starts a fresh owner generation.
+ scope cleanup. The builder pairs old-value destruction with whole-array
+ replacement, which starts a fresh owner generation.
 
 ## Macros and tokens
 

@@ -553,9 +553,10 @@ replacement starts a fresh drop order; only preceding partial moves count. Condi
 use checked `drop-if`; the remaining owner shell is still retired. This matches
 the measured Rust 1.97 drop elaboration
 ([array qualification](../tests/affine-arrays/README.md)).
-Elaboration refuses a shared fixed-array cleanup with `E_UNSUPPORTED` when
-one incoming path moves the whole owner and another moves only part of it.
-Keep the owner present at shared cleanup or move it wholly on every branch.
+At scope exit, elaboration refuses a shared fixed-array cleanup with
+`E_UNSUPPORTED` when one incoming path moves the whole owner and another moves
+only part of it. Keep the owner present at shared cleanup or move it wholly on
+every branch.
 Owned temporaries last through their statement; loop and `if` condition
 temporaries end before the body, branch or exit, including indexed locals and
 owned receivers. Traps bypass all cleanup.

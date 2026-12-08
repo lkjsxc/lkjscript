@@ -74,6 +74,16 @@ pub(super) fn refuse_optional_drop(types: &[ir::Type], function: &ir::Function) 
             if place.projections.is_empty()
                 && matches!(types[function.locals[place.local].ty].kind, ir::TypeKind::Array { .. })
             {
+                // The builder emits old-value destruction immediately before
+                // a whole-owner assignment. That replacement begins a fresh
+                // owner generation and keeps its existing cleanup behavior.
+                if let Some(next) = function.body.get(at + 1) {
+                    if matches!(&next.op, Op::Assign { place: target, .. }
+                        if target.local == place.local && target.projections.is_empty())
+                    {
+                        continue;
+                    }
+                }
                 cleanups.push((at, place.local));
             }
         }
