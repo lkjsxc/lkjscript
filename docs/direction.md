@@ -33,11 +33,11 @@ Specify ownership, effects, failures, execution refinement and trust boundaries.
 
 ## Interface-sufficient checking
 
-Check interfaces for type, ownership, views, destruction, authority, target,
-producer and linkage. Check units independently at the active frontier. Prove authority ceilings from bodies and replay client-pinned laws before
-publication. Verify finite-owner abstractions and exported operations, including
-write exclusion on failure. For sealed readers, check the concrete call closure
-against the client model for loan origin, interval and frame on each exit.
+Check interface types, ownership, views, destruction, authority, target, producer
+and linkage. Check units independently at the active frontier. Prove ceilings from
+bodies. Verify finite owners, exported operations and write exclusion on failure.
+Before publication, replay authored client models with the entry's exact checked imports.
+Check sealed Reader call closures against the model for loan origin, interval and frame on each exit.
 Keep whole-program checks and graph packs. Measure units and ranges.
 Add an IR seed or target on demand.
 

@@ -10,7 +10,7 @@ pub(crate) enum Argument {
 pub(crate) struct Outcome {
     pub result: Vec<u64>,
     pub receiver: Vec<u64>,
-    pub failure: Option<String>,
+    pub failure: Option<RunError>,
     pub wrote: bool,
 }
 
@@ -99,7 +99,7 @@ pub(crate) fn invoke(program: &Program, entry: usize, argument: Argument, trace_
         };
         if let Err(problem) = outcome {
             if matches!(problem.kind, ErrorKind::Trap(code) if code >= 16u64) {
-                failure = Some(problem.message);
+                failure = Some(problem);
                 break;
             }
             return Err(problem);
