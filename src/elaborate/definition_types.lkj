@@ -584,6 +584,7 @@ struct Infer<'a, 'b> {
     obligations: Vec<Option<Obligation>>,
     queue: Vec<usize>,
     fallback: Vec<usize>,
+    ambiguous_operators: BTreeMap<usize, a::Span>,
     queued: Vec<bool>,
     field_types: BTreeMap<a::DeclarationId, BTreeMap<String, a::TypeId>>,
     variant_fields: BTreeMap<a::DeclarationId, BTreeMap<String, Vec<a::Field>>>,
@@ -3021,6 +3022,9 @@ impl Infer<'_, '_> {
                 }
             }
         }
+        if let Some(span) = self.ambiguous_operators.values().next() {
+            return Err(err(*span, "E_TRAIT", "ambiguous operator RHS type; annotate the right operand"));
+        }
         // All known source constraints get a chance to propagate before numeric
         // defaults. A blocked operation supplies no guessed method signature.
         let span = a::Span::default();
@@ -3081,6 +3085,7 @@ pub(super) fn infer(
         obligations: Vec::new(),
         queue: Vec::new(),
         fallback: Vec::new(),
+        ambiguous_operators: BTreeMap::new(),
         queued: Vec::new(),
         field_types: BTreeMap::new(),
         variant_fields: BTreeMap::new(),
@@ -3244,6 +3249,7 @@ pub(super) fn assert_reference_capture_deferred(source: &a::Program, index: usiz
             obligations: Vec::new(),
             queue: Vec::new(),
             fallback: Vec::new(),
+            ambiguous_operators: BTreeMap::new(),
             queued: Vec::new(),
             field_types: BTreeMap::new(),
             variant_fields: BTreeMap::new(),

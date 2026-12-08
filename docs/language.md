@@ -124,7 +124,8 @@ The source operator family in `std::ops` provides these contracts:
 
 | Syntax | Trait | RHS and result |
 | --- | --- | --- |
-| `+ - * % \| & ^` | `Add Sub Mul Rem BitOr BitAnd BitXor` | RHS is `Self`; result is associated `Output`. |
+| `+` | `Add<Rhs = Self>` | RHS defaults to the left operand's type. The result is associated `Output`. |
+| `- * % \| & ^` | `Sub Mul Rem BitOr BitAnd BitXor` | RHS is `Self`; result is associated `Output`. |
 | `/ << >>` | `Div<Rhs> Shl<Rhs> Shr<Rhs>` | Explicit RHS type; result is associated `Output`. |
 | Unary `- !` | `Neg Not` | Associated `Output`; it need not equal `Self`. |
 | `+= -= *= /= %= \|= &= ^= <<= >>=` | Corresponding `*Assign` traits | Exclusive `&mut Self`, a `Self` RHS and unit result. |
@@ -132,6 +133,9 @@ The source operator family in `std::ops` provides these contracts:
 A user type may implement these ordinary traits. For example,
 `fn total<T: Add<Output = T>>(left: T, right: T) -> T { left + right }`
 uses the exact `Add` implementation selected for `T`.
+An `impl Add<Meters> for Feet` can coexist with `impl Add for Feet` and
+declare its own `Output`. The operands select the application. When more
+than one RHS fits an untyped operand, annotate the operand to select it.
 Generic bodies must establish the canonical library
 trait and its exact RHS and output types even when unused. A same-spelled local
 trait or inherent method cannot grant the operator. Primitive operations use
@@ -156,14 +160,14 @@ implementations cover addition, subtraction, multiplication, division, their
 assignments and negation; `f32` also supports remainder and its assignment.
 Boolean implementations cover bitwise operations, their assignments and `Not`.
 Integer `Neg` implementations cover the signed types; `Not` covers all integer types.
-General trait parameter defaults, bare `Div`/`Shl`/`Shr`, and heterogeneous RHS
-arguments for the new binary or assignment traits remain located source
-boundaries. Explicit reference-bearing RHS trait arguments still require a
-source region recipe and are refused; their identity cannot be reconstructed
-from erased reference types. A shared reference can be `Self`, as in
-`impl Add for &Number`; this can preserve non-Copy owners and return an owned
-value or a checked view. Returned views use ordinary call-origin checking.
-`Add` never supplies `AddAssign`; each operation needs its own implementation.
+Bare `Div`, `Shl` and `Shr` require a positional RHS argument. Each
+assignment operation requires its own implementation with a `Self` RHS.
+A shared reference can be `Self`, as in `impl Add for &Number`.
+An explicit borrowed RHS can carry its own region, as in
+`impl<'left, 'right> Add<&'right Meters> for &'left Feet`. The implementation
+can give `Output` the type `&'right Meters`. Both `&a + &b` and `a + &b`
+use ordinary calls whose checked return origins govern how long the result
+can be used. [Borrowed addition case](../tests/conformance/operator_traits/borrowed_rhs.lkj).
 Primitive shared-reference forwarding and primitive shift-count widths retain
 their scalar semantics. Source coherence reserves all-primitive operator domains
 for the library, including primitive aliases, one shared-reference layer and
@@ -695,7 +699,7 @@ is added. See the two-recipient pipe specimen in
 
 ## Inference, generics and traits
 
-**Default type arguments.** Named structs, enums, and type aliases may give
+**Default type arguments.** Named structs, enums, type aliases, and traits may give
 trailing type parameters defaults, including earlier parameter references:
 `struct Pair<T = i64, U = T> { left: T, right: U }`. Omitted arguments expand in
 the declaration's scope before type interning, alias normalization, inference,
@@ -722,9 +726,10 @@ existing checked types and calls; the independent IR checker is unchanged.
 On structs and enums, type defaults may follow const usize parameters and refer
 to them: `struct DefaultArray<const N: usize, T = [u8; N]> { value: T }`.
 Authored and macro-generated declarations use the same substitution rules.
-Default syntax on functions, implementations, traits, or associated families,
+Default syntax on functions, implementations, or associated families,
 const/lifetime defaults, and named defaults combined with lifetime binders or
-nonparameter where predicates remain explicit `E_UNSUPPORTED` boundaries.
+nonparameter where predicates on structs, enums or aliases remain explicit
+`E_UNSUPPORTED` boundaries.
 Dependent defaults that require deferred nested well-formedness and bounded or
 unsized alias defaults also retain located `E_UNSUPPORTED` boundaries.
 [Default argument cases](../tests/conformance/pass/type_defaults_nominal.lkj).
@@ -753,6 +758,15 @@ qualified members, inherited contracts, associated equalities, and opaque
 implementation can bind a parameter through the trait argument as well as through
 its receiver. Trait type parameters check their declared bounds and implicit
 `Sized` requirement; `?Sized` permits an explicitly unsized argument.
+
+Trait defaults may refer to the receiver as `Self` and to earlier
+type parameters, as in `trait Blend<Rhs = Self, Pair = (Rhs, i64)> { }`.
+Bounds, impl headers, and qualified paths fill omissions in the trait
+declaration's scope using the actual receiver and preceding arguments.
+For a receiver `T`, `T: Blend` and `T: Blend<T, (T, i64)>` establish the same
+application. Defaults that introduce a written region require a source
+region recipe and receive `E_UNSUPPORTED`.
+[Trait default case](../tests/conformance/operator_traits/trait_defaults.lkj).
 
 Generic bodies are checked with rigid argument identities, including unused
 bodies. Sibling associated equalities refine applied arguments independently of
@@ -1282,10 +1296,12 @@ routes run the resulting ordinary checked calls.
 
 Supported regional arguments occur at most once as a direct input in each
 required, nongeneric method. The referent and other trait arguments cannot
-contain views. Region-dependent results, associated members, supertraits,
-implementation prerequisites requiring region substitution, tied receiver
-regions, nested or shared binders, and higher-ranked outlives predicates remain
-located refusals. [Regional trait cases](../tests/conformance/trait_regions).
+contain views. The standard `Add` contract permits an associated `Output`
+with a checked return origin. Other regional contracts refuse region-dependent
+results and associated members. Supertraits, implementation prerequisites
+requiring region substitution, tied receiver regions, nested or shared binders,
+and higher-ranked outlives predicates remain located refusals.
+[Regional trait cases](../tests/conformance/trait_regions).
 
 Named lifetime predicates such as `where 'long: 'short + 'other` on free
 functions and inherent methods use the same region edges as inline lifetime

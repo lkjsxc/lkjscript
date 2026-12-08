@@ -7,6 +7,7 @@ pub(crate) fn parameters(source: &Program, declaration: DeclarationId) -> Vec<Ge
         Item::Struct(index) => source.structs[index].generics.clone(),
         Item::Enum(index) => source.enums[index].generics.clone(),
         Item::Alias(index) => source.aliases[index].generics.clone(),
+        Item::Trait(index) => source.traits[index].generics.clone(),
         _ => Vec::new(),
     }
 }
@@ -87,7 +88,7 @@ pub(super) fn application(source: &Program, first: TypeId) -> bool {
 // coherence and signatures, then matched without forgetting nominal identity.
 pub(super) fn impl_arguments(source: &Program, types: &[crate::ir::Type],
     applications: &BTreeMap<usize, (String, Vec<usize>)>, implementation: &Impl,
-    patterns: &[(TypeId, usize)]) -> Option<BTreeMap<String, usize>> {
+    patterns: &[(TypeId, usize)], applied: Option<(TypeId, &[usize])>) -> Option<BTreeMap<String, usize>> {
     use crate::ir::TypeKind;
     let mut terms = Vec::new();
     let mut symbolic = BTreeMap::new();
@@ -102,8 +103,26 @@ pub(super) fn impl_arguments(source: &Program, types: &[crate::ir::Type],
         let normalized = signature_type(source, *pattern, &symbolic, &mut terms).ok()?;
         pending.push((normalized, *actual));
     }
+    if let Some((trait_type, arguments)) = applied {
+        let receiver = pending[0usize].0;
+        let bound = bound_type(source, trait_type, receiver, &symbolic, &mut terms).ok()?;
+        let Term::DeclaredTrait(_, parameters) = &terms[bound] else { return None; };
+        if parameters.len() != arguments.len() { return None; }
+        for (pattern, actual) in parameters.iter().zip(arguments) {
+            let pattern = match &terms[*pattern] {
+                Term::Named(name, inner) if name.starts_with("$trait-region:") => inner[0usize],
+                _ => *pattern,
+            };
+            pending.push((pattern, *actual));
+        }
+    }
+    let mut matching = BTreeMap::new();
     let mut environment = BTreeMap::new();
     while let Some((pattern, actual)) = pending.pop() {
+        if let Some(previous) = matching.insert(pattern, actual) {
+            if previous != actual { return None; }
+            continue;
+        }
         let actual_type = types.get(actual)?;
         match terms[pattern].clone() {
             Term::Variable(index) | Term::ConstantVariable(index) => {
@@ -171,7 +190,7 @@ fn unsupported(parameters: &[GenericParam]) -> Result<(), Diagnostic> {
     for parameter in parameters {
         if parameter.default.is_some() {
             return Err(Diagnostic::new(parameter.span, "E_UNSUPPORTED",
-                "type argument defaults are supported only on named structs, enums, and type aliases"));
+                "type argument defaults are supported only on named structs, enums, type aliases, and traits"));
         }
     }
     Ok(())
@@ -232,7 +251,6 @@ pub(super) fn validate(source: &Program) -> Result<(), Diagnostic> {
         for member in &implementation.associated { unsupported(&member.generics)?; }
     }
     for declaration in &source.traits {
-        unsupported(&declaration.generics)?;
         for member in &declaration.associated { unsupported(&member.generics)?; }
     }
     let mut roots: Vec<TypeId> = Vec::new();
@@ -241,7 +259,8 @@ pub(super) fn validate(source: &Program) -> Result<(), Diagnostic> {
     for declaration in 0..source.declarations.len() {
         let parameters = parameters(source, declaration);
         header(source, &parameters)?;
-        if parameters.iter().any(|parameter| parameter.default.is_some()) {
+        if parameters.iter().any(|parameter| parameter.default.is_some())
+            && !matches!(source.declarations[declaration].item, Item::Trait(_)) {
             if matches!(source.declarations[declaration].item, Item::Alias(_)) {
                 if let Some(parameter) = parameters.iter().find(|parameter| !parameter.bounds.is_empty()) {
                     return Err(Diagnostic::new(parameter.span, "E_UNSUPPORTED",
@@ -261,6 +280,11 @@ pub(super) fn validate(source: &Program) -> Result<(), Diagnostic> {
         }
         for position in 0..parameters.len() {
             if let Some(default) = parameters[position].default {
+                if matches!(source.declarations[declaration].item, Item::Trait(_))
+                    && crate::resolve::trait_regions::trait_argument_regions(source, default).0 {
+                    return Err(Diagnostic::new(source.types[default].span, "E_UNSUPPORTED",
+                        "lifetime-bearing trait defaults require a source region recipe"));
+                }
                 defaults.insert((declaration, position), roots.len());
                 roots.push(default);
             }

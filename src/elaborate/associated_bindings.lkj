@@ -16,7 +16,7 @@ impl Compiler<'_> {
             if self.resolve_if_known(*argument, substitutions)?.is_none() { return Ok(()); }
         }
         let span = self.source.types[bound].span;
-        let identity = self.trait_identity(&path, substitutions, span)?;
+        let identity = self.trait_identity(receiver, &path, substitutions, span)?;
         if !self.satisfies_identity(receiver, &identity) { return Ok(()); }
         for binding in &path.bindings {
             let identity = self.binding_identity(receiver, &path, binding, substitutions)?;
@@ -45,7 +45,7 @@ impl Compiler<'_> {
         // opaque results and scoped call requirements prove it separately.
         if path.name.starts_with('\'') { return Ok(()); }
         if self.callable_bound(ty, bound, &path, substitutions, span)? { return Ok(()); }
-        let identity = self.trait_identity(&path, substitutions, node.span)?;
+        let identity = self.trait_identity(ty, &path, substitutions, node.span)?;
         self.trait_argument_contract(ty, &identity, node.span)?;
         if !self.satisfies_identity(ty, &identity) {
             return Err(err(span, "E_TRAIT", &format!("{} does not implement {}",

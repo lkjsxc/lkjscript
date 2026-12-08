@@ -108,7 +108,7 @@ impl Compiler<'_> {
 
     pub(super) fn binding_identity(&mut self, receiver: usize, path: &a::Path,
         binding: &a::AssociatedBinding, substitutions: &BTreeMap<String, usize>) -> Result<TraitIdentity> {
-        let first = self.trait_identity(path, substitutions, binding.span)?;
+        let first = self.trait_identity(receiver, path, substitutions, binding.span)?;
         let mut pending = vec![first]; let mut seen: BTreeSet<TraitIdentity> = BTreeSet::new(); let mut selected: Option<TraitIdentity> = None;
         while let Some(identity) = pending.pop() {
             if !seen.insert(identity.clone()) { continue; }
@@ -122,14 +122,14 @@ impl Compiler<'_> {
             for parent in &declaration.bounds {
                 if let a::Type::Path(path) = self.source.types[*parent].kind.clone() {
                     let span = self.source.types[*parent].span;
-                    pending.push(self.trait_identity(&path, &environment, span)?);
+                    pending.push(self.trait_identity(receiver, &path, &environment, span)?);
                 }
             }
         }
         selected.ok_or_else(|| err(binding.span, "E_TRAIT", "associated-type equality binding names unknown member"))
     }
 
-    pub(super) fn trait_identity(&mut self, path: &a::Path,
+    pub(super) fn trait_identity(&mut self, receiver: usize, path: &a::Path,
         substitutions: &BTreeMap<String, usize>, span: a::Span) -> Result<TraitIdentity> {
         let identity = crate::generics::bound_identity(self.source, path);
         let Some(owner) = identity.declaration() else {
@@ -144,7 +144,7 @@ impl Compiler<'_> {
         if parameters.iter().any(|parameter: &a::GenericParam| parameter.lifetime || parameter.constant) {
             return Err(err(span, "E_UNSUPPORTED", "trait lifetime and const arguments require a separate source contract"));
         }
-        if parameters.len() != path.args.len() {
+        if path.args.len() > parameters.len() {
             return Err(err(span, "E_TRAIT", "trait type argument count differs"));
         }
         let mut arguments = Vec::new();
@@ -159,12 +159,34 @@ impl Compiler<'_> {
             }
             arguments.push(ty);
         }
+        if arguments.len() < parameters.len() {
+            let mut defaults = BTreeMap::new();
+            defaults.insert("Self".to_string(), receiver);
+            defaults.insert(format!("$family::trait:{owner}"), receiver);
+            let written = arguments.len();
+            for (index, parameter) in parameters.iter().enumerate() {
+                if index < written {
+                    defaults.insert(parameter.name.clone(), arguments[index]);
+                } else {
+                    let default = parameter.default.ok_or_else(||
+                        err(span, "E_TRAIT", "trait type argument count differs"))?;
+                    let value = self.resolve(default, &defaults)?;
+                    if crate::resolve::trait_regions::trait_argument_regions(self.source, default).1
+                        && self.has_view(value) {
+                        return Err(err(self.source.types[default].span, "E_UNSUPPORTED",
+                            "lifetime-bearing trait defaults require a source region recipe"));
+                    }
+                    arguments.push(value);
+                    defaults.insert(parameter.name.clone(), value);
+                }
+            }
+        }
         self.check_regional_arguments(&arguments, region.as_ref(), span)?;
         if region.is_some() { Ok(TraitIdentity::Applied(owner, arguments, region)) }
         else { Ok(TraitIdentity::application(owner, arguments)) }
     }
 
-    fn check_regional_arguments(&self, arguments: &[usize], regional: Option<&crate::generics::trait_regions::Argument>,
+    pub(super) fn check_regional_arguments(&self, arguments: &[usize], regional: Option<&crate::generics::trait_regions::Argument>,
         span: a::Span) -> Result<()> {
         let Some(regional) = regional else { return Ok(()); };
         for (position, argument) in arguments.iter().enumerate() {

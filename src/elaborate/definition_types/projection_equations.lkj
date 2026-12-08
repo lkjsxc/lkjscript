@@ -95,7 +95,7 @@ impl Infer<'_, '_> {
         let Some(declaration) = path.declaration else { return Ok(None); };
         let a::Item::Trait(owner) = self.source.declarations[declaration].item else { return Ok(None); };
         let parameters = self.source.traits[owner].generics.clone();
-        if parameters.len() != path.args.len() || parameters.iter().any(|p: &a::GenericParam| p.lifetime || p.constant) {
+        if path.args.len() > parameters.len() || parameters.iter().any(|p: &a::GenericParam| p.lifetime || p.constant) {
             return Ok(None);
         }
         let mut arguments = Vec::new();
@@ -103,7 +103,11 @@ impl Infer<'_, '_> {
         substitutions.insert("Self".to_string(), receiver);
         substitutions.insert(format!("$family::trait:{owner}"), receiver);
         for index in 0..parameters.len() {
-            let value = self.source_type(path.args[index], environment)?;
+            let value = if let Some(written) = path.args.get(index) {
+                self.source_type(*written, environment)?
+            } else if let Some(default) = parameters[index].default {
+                self.source_type(default, &substitutions)?
+            } else { return Ok(None); };
             arguments.push(value);
             substitutions.insert(parameters[index].name.clone(), value);
         }

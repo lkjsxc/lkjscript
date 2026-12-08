@@ -31,9 +31,9 @@ pub trait Div<Rhs>: Sized {
     fn div(self, rhs: Rhs) -> Self::Output;
 }
 
-pub trait Add: Sized {
+pub trait Add<Rhs = Self>: Sized {
     type Output;
-    fn add(self, rhs: Self) -> Self::Output;
+    fn add(self, rhs: Rhs) -> Self::Output;
 }
 pub trait Sub: Sized {
     type Output;

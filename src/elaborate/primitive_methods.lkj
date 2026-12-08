@@ -282,7 +282,7 @@ impl Builder<'_, '_> {
                     let target = if matches!(self.compiler.source.function_owner(a::FunctionId { index: candidate }), a::FunctionOwner::Trait(_)) {
                         let bound = implementation.trait_ty.unwrap();
                         let a::Type::Path(path) = self.compiler.source.types[bound].kind.clone() else { unreachable!() };
-                        let identity = self.compiler.trait_identity(&path, &application, span)?;
+                        let identity = self.compiler.trait_identity(owner, &path, &application, span)?;
                         self.compiler.bound_method_target(&identity, &self.sub, span)?
                     } else { MethodTarget::Source(candidate) };
                     let previous_rank = match &selected { Some((previous, _, _, _)) => Some(*previous), None => None };

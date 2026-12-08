@@ -118,7 +118,7 @@ impl Compiler<'_> {
             if !inherited.is_empty() {
                 let ty = implementation.trait_ty.unwrap();
                 let a::Type::Path(path) = self.source.types[ty].kind.clone() else { unreachable!(); };
-                let identity = self.trait_identity(&path, &substitutions, implementation.span)?;
+                let identity = self.trait_identity(receiver, &path, &substitutions, implementation.span)?;
                 let environment = self.trait_environment(receiver, &identity);
                 for method in inherited { self.instantiate_call(method, environment.clone())?; }
             }

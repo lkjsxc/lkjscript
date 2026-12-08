@@ -364,7 +364,7 @@ impl Compiler<'_> {
                 }
                 Work::Qualified { qualification, name, args, span, environment } => {
                     let receiver = work.values.pop().expect("qualified path receiver");
-                    let identity = self.qualified_trait(&qualification, &work.environments[environment], span)?;
+                    let identity = self.qualified_trait(receiver, &qualification, &work.environments[environment], span)?;
                     let arguments = self.family_arguments(&args, &work.environments[environment])?;
                     let ty = self.associated_family_for_identity(receiver, &identity, &name, &arguments, qualification.member_span)?;
                     work.values.push(ty);

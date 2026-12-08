@@ -845,7 +845,7 @@ impl Compiler<'_> {
                 self.assume_type_outlives(ty, &path.name);
                 continue;
             }
-            let identity = self.trait_identity(&path, &inherited_substitutions, node.span)?;
+            let identity = self.trait_identity(ty, &path, &inherited_substitutions, node.span)?;
             if !seen.insert(identity.clone()) { continue; }
             let inserted = self
                 .contracts
@@ -1120,7 +1120,7 @@ impl Compiler<'_> {
                 };
                 if crate::generics::bound_identity(self.source, &path).declaration().is_none() { continue; }
                 let span = self.source.types[bound].span;
-                let identity = self.trait_identity(&path, &environment, span)?;
+                let identity = self.trait_identity(ty, &path, &environment, span)?;
                 let Some(trait_index) = identity.declaration() else {
                     continue;
                 };
@@ -1762,7 +1762,7 @@ impl super::Builder<'_, '_> {
             } else {
                 self.compiler.method_selections.remove(&expression);
             }
-            let result = self.source_method(target, base, instance?, types, args, span)?;
+            let result = self.source_method(target, base, instance?, types, args, span, identity.region().cloned())?;
             self.record_trait_input_region(identity.declaration().unwrap(), identity.region(), &name);
             return Ok(result);
         }
@@ -1783,6 +1783,7 @@ impl super::Builder<'_, '_> {
                     types,
                     args,
                     span,
+                    None,
                 );
             }
         }
@@ -1852,6 +1853,7 @@ impl super::Builder<'_, '_> {
             args,
             span,
             substitutions,
+            None,
         )
     }
 
@@ -1877,8 +1879,9 @@ impl super::Builder<'_, '_> {
         types: &[usize],
         args: &[usize],
         span: a::Span,
+        region: Option<crate::generics::trait_regions::Argument>,
     ) -> Result<(usize, usize)> {
-        self.source_method_with_application(target, base, instance, types, args, span, BTreeMap::new())
+        self.source_method_with_application(target, base, instance, types, args, span, BTreeMap::new(), region)
     }
 
     pub(super) fn source_method_with_application(
@@ -1890,6 +1893,7 @@ impl super::Builder<'_, '_> {
         args: &[usize],
         span: a::Span,
         application: BTreeMap<String, usize>,
+        region: Option<crate::generics::trait_regions::Argument>,
     ) -> Result<(usize, usize)> {
         let index = instance.source;
         let mut substitutions = instance.substitutions;
@@ -1956,7 +1960,7 @@ impl super::Builder<'_, '_> {
             .compiler
             .instantiate_call(index, substitutions.clone())
             .map_err(|problem| super::at_use_site(problem, span))?;
-        self.compiler.record_static_contract(called, index, substitutions, None);
+        self.compiler.record_static_contract(called, index, substitutions, region);
         let result = self.compiler.functions[called].result;
         let dst = self.temp(result);
         self.emit(

@@ -132,7 +132,7 @@ impl Compiler<'_> {
                 let Some(parent_owner) = crate::generics::bound_identity(self.source, &path).declaration() else { continue; };
                 if !crate::generics::self_member_reachable(self.source, parent_owner, member) { continue; }
                 let bound_span = self.source.types[bound].span;
-                let parent = self.trait_identity(&path, &environment, bound_span)?;
+                let parent = self.trait_identity(receiver, &path, &environment, bound_span)?;
                 pending.push((parent, ancestors.clone()));
             }
         }
@@ -147,7 +147,7 @@ impl Compiler<'_> {
             if !environment.contains_key(&format!("$family::implementation:{index}")) { continue; }
             let Some(bound) = self.source.impls[index].trait_ty else { return Ok(None); };
             let a::Type::Path(path) = self.source.types[bound].kind.clone() else { return Ok(None); };
-            let identity = self.trait_identity(&path, environment, span)?;
+            let identity = self.trait_identity(receiver, &path, environment, span)?;
             return Ok(Some(self.self_member_identity(identity, receiver, member, span, environment)?));
         }
         for owner in 0..self.source.traits.len() {
@@ -240,7 +240,7 @@ impl Compiler<'_> {
                 let a::Type::Path(path) = self.source.types[bound].kind.clone() else { continue; };
                 if crate::generics::bound_identity(self.source, &path).declaration().is_none() { continue; }
                 let span = self.source.types[bound].span;
-                let identity = self.trait_identity(&path, &declared, span)?;
+                let identity = self.trait_identity(*result, &path, &declared, span)?;
                 if !seen.insert(identity.clone()) { continue; }
                 self.record_family_bound(&result_alias, *result, &identity, environment);
                 let declared = self.trait_environment(*result, &identity);
@@ -284,7 +284,8 @@ impl Compiler<'_> {
         let Some(bound) = implementation.trait_ty else { return Ok(()); };
         let a::Type::Path(path) = self.source.types[bound].kind.clone() else { return Ok(()); };
         let span = self.source.types[bound].span;
-        let identity = self.trait_identity(&path, environment, span)?;
+        let receiver = *environment.get(&"Self".to_string()).unwrap();
+        let identity = self.trait_identity(receiver, &path, environment, span)?;
         let Some(owner) = identity.declaration() else { return Ok(()); };
         let declaration = self.source.traits[owner].clone();
         for member in &implementation.associated {

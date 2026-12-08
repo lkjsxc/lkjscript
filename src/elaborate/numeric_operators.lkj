@@ -93,7 +93,7 @@ impl Operator {
         matches!(self, Self::AddAssign | Self::SubAssign | Self::MulAssign | Self::DivAssign | Self::RemAssign | Self::BitOrAssign | Self::BitAndAssign | Self::BitXorAssign | Self::ShlAssign | Self::ShrAssign)
     }
     pub(super) fn unary(&self) -> bool { matches!(self, Self::Neg | Self::Not) }
-    pub(super) fn rhs_parameter(&self) -> bool { matches!(self, Self::Shl | Self::Shr | Self::Div | Self::Index) }
+    pub(super) fn rhs_parameter(&self) -> bool { matches!(self, Self::Add | Self::Shl | Self::Shr | Self::Div | Self::Index) }
     pub(super) fn shift(&self) -> bool { matches!(self, Self::Shl | Self::Shr | Self::ShlAssign | Self::ShrAssign) }
 }
 
@@ -130,6 +130,35 @@ impl Builder<'_, '_> {
             }
         }
         false
+    }
+
+    fn operator_identity(&mut self, owner: usize, operation: Operator, receiver: usize,
+        right: usize, span: a::Span) -> Result<TraitIdentity> {
+        let arguments = vec![right];
+        let ordinary = TraitIdentity::application(owner, arguments.clone());
+        if operation != Operator::Add || !self.operator_arguments_have_regions(&arguments) {
+            return Ok(ordinary);
+        }
+        let mut selected = None;
+        if let Some(contracts) = &self.compiler.contracts {
+            for (base, identity) in contracts.traits.keys() {
+                if *base != receiver || identity.declaration() != Some(owner)
+                    || identity.arguments() != arguments { continue; }
+                if selected.is_some() {
+                    return Err(err(span, "E_TRAIT", "ambiguous operator RHS region contract"));
+                }
+                selected = Some(identity.clone());
+            }
+        }
+        if let Some(identity) = selected { return Ok(identity); }
+        if self.compiler.satisfies_identity(receiver, &ordinary) { return Ok(ordinary); }
+        let region = crate::generics::trait_regions::Argument { position: 0, region: a::TraitRegion::Fresh };
+        let identity = TraitIdentity::Applied(owner, arguments.clone(), Some(region));
+        if self.compiler.satisfies_identity(receiver, &identity) { return Ok(identity); }
+        let region = crate::generics::trait_regions::Argument { position: 0, region: a::TraitRegion::Static };
+        let fixed = TraitIdentity::Applied(owner, arguments, Some(region));
+        if self.compiler.satisfies_identity(receiver, &fixed) { return Ok(fixed); }
+        Ok(identity)
     }
 
     fn numeric_scalar(&self, ty: usize) -> bool {
@@ -185,12 +214,13 @@ impl Builder<'_, '_> {
         } else if !operation.rhs_parameter() { TraitIdentity::Declared(owner) }
         else {
             let right = right_type.ok_or_else(|| err(span, "E_TYPE", "operator right operand needs a type annotation"))?;
-            TraitIdentity::application(owner, vec![right])
+            self.operator_identity(owner, operation, base, right, span)?
         };
-        if self.operator_arguments_have_regions(&identity.arguments()) {
+        if operation != Operator::Add && self.operator_arguments_have_regions(&identity.arguments()) {
             return Err(err(span, "E_UNSUPPORTED",
                 "reference-bearing operator trait arguments require a source region recipe"));
         }
+        self.compiler.check_regional_arguments(&identity.arguments(), identity.region(), span)?;
         if identity.declaration() != Some(owner) {
             return Err(err(span, "E_GENERIC", "operator witness names a different source-library trait"));
         }
@@ -215,7 +245,8 @@ impl Builder<'_, '_> {
         // incidental equality and changing later instances of this expression.
         if let Some(saved) = saved { self.compiler.method_selections.insert(expression, saved); }
         let arguments = if let Some(right) = right { vec![right] } else { Vec::new() };
-        let value = self.source_method(&target, base, instance?, &[0usize; 0], &arguments, span)?;
+        let value = self.source_method(&target, base, instance?, &[0usize; 0], &arguments, span, identity.region().cloned())?;
+        self.record_trait_input_region(owner, identity.region(), operation.method_name());
         if operation.compound() && value.1 != ir::UNIT {
             return Err(err(span, "E_TYPE", "compound operator must return unit"));
         }

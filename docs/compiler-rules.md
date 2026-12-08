@@ -48,6 +48,9 @@ records project decisions.
  Verify concrete closure origins against that bound after ordinary return-contract refinement.
 - Retain source region evidence for declared trait applications through proof and
  specialization. Independently quantified implementations can prove fresh inputs.
+- Complete omitted trait arguments in declaration scope with the use-site receiver
+ and preceding arguments. Use the same application in coherence, inference and
+ recorded calls.
 - Verify fixed-call input regions with ordinary loan origins before monomorphic IR admission.
 - Find declaring branches before evaluating parent arguments for inherited `Self`. Select the
  unique applied owner in signatures, inference and concrete contexts. Preserve own-member

@@ -62,6 +62,31 @@ fn self_projection_key(source: &Program, path: &Path) -> Option<String> {
     Some(format!("$self-projection:{index}:{}", path.name))
 }
 
+fn complete_trait_terms(source: &Program, owner: usize, receiver: usize,
+    arguments: &mut Vec<usize>, terms: &mut Vec<Term>) {
+    let parameters = &source.traits[owner].generics;
+    if arguments.len() >= parameters.len() { return; }
+    let mut environment = BTreeMap::new();
+    environment.insert("Self".to_string(), receiver);
+    let written = arguments.len();
+    for (position, parameter) in parameters.iter().enumerate() {
+        let value = if position < written { arguments[position] }
+        else if let Some(default) = parameter.default {
+            let value = type_term(source, default, &environment, terms);
+            arguments.push(value);
+            value
+        } else { return; };
+        environment.insert(parameter.name.clone(), value);
+    }
+}
+
+fn bound_type(source: &Program, id: TypeId, receiver: usize, env: &BTreeMap<String, usize>,
+    terms: &mut Vec<Term>) -> Result<usize, Diagnostic> {
+    let mut environment = env.clone();
+    environment.insert("$bound-self".to_string(), receiver);
+    signature_type(source, id, &environment, terms)
+}
+
 fn type_term(
     source: &Program,
     id: TypeId,
@@ -117,6 +142,17 @@ fn type_term(
                 done.insert(ty, value); continue;
             }
         }
+        if let Type::Path(path) = &source.types[ty].kind {
+            if path.qualification.is_some() && values.len() >= 2usize {
+                if let Term::DeclaredTrait(owner, mut arguments) = terms[values[1]].clone() {
+                    let written = arguments.len();
+                    complete_trait_terms(source, owner, values[0], &mut arguments, terms);
+                    if arguments.len() != written {
+                        values[1] = push(terms, Term::DeclaredTrait(owner, arguments));
+                    }
+                }
+            }
+        }
         // A concrete spelling of the current receiver uses the same recorded
         // implementation equation as Self. Only structural receiver equality
         // and the exact declared trait/member key permit this substitution.
@@ -143,9 +179,14 @@ fn type_term(
                 if p.qualification.is_some() {
                     Term::Named(projection_name(&p.name), values)
                 } else if !p.bindings.is_empty() {
-                    let args = values[..p.args.len()].to_vec();
+                    let mut args = values[..p.args.len()].to_vec();
                     let base = match bound_identity(source, p) {
-                        TraitIdentity::Declared(index) => Term::DeclaredTrait(index, args),
+                        TraitIdentity::Declared(index) => {
+                            if let Some(receiver) = env.get(&"$bound-self".to_string()).or_else(|| env.get(&"Self".to_string())) {
+                                complete_trait_terms(source, index, *receiver, &mut args, terms);
+                            }
+                            Term::DeclaredTrait(index, args)
+                        }
                         _ => Term::Named(p.name.clone(), args),
                     };
                     let base = push(terms, base);
@@ -170,6 +211,11 @@ fn type_term(
                     if let Some(regional) = trait_regions::argument(source, p) {
                         let argument = values[regional.position];
                         values[regional.position] = push(terms, Term::Named(trait_regions::key(&regional.region), vec![argument]));
+                    }
+                    if ty == id {
+                        if let Some(receiver) = env.get(&"$bound-self".to_string()).or_else(|| env.get(&"Self".to_string())) {
+                            complete_trait_terms(source, declaration, *receiver, &mut values, terms);
+                        }
                     }
                     Term::DeclaredTrait(declaration, values)
                 } else {
@@ -376,7 +422,13 @@ fn parameter_projection_terms(
         let receiver = match env.get(&parameter.name) { Some(receiver) => Some(*receiver), None => None };
         let Some(receiver) = receiver else { continue; };
         let mut pending = Vec::new();
-        for bound in &parameter.bounds { pending.push(type_term(source, *bound, env, terms)); }
+        if !parameter.bounds.is_empty() {
+            let mut bound_environment = env.clone();
+            bound_environment.insert("$bound-self".to_string(), receiver);
+            for bound in &parameter.bounds {
+                pending.push(type_term(source, *bound, &bound_environment, terms));
+            }
+        }
         let mut seen: Vec<usize> = Vec::new();
         let mut owners: BTreeMap<String, Option<usize>> = BTreeMap::new();
         while let Some(bound) = pending.pop() {
@@ -679,7 +731,8 @@ fn coherence(source: &Program) -> Result<(), Diagnostic> {
         operator_domains::validate(source, implementation, &identity)?;
         let environment = variables(source, &implementation.generics, &mut terms, &mut next);
         let a = signature_type(source, implementation.target, &environment, &mut terms)?;
-        let at = signature_type(source, trait_ty, &environment, &mut terms)?;
+        let at = bound_type(source, trait_ty, a, &environment, &mut terms)?;
+        let at = operator_domains::coherence_bound(source, &identity, at, &mut terms);
         let mut sized = Vec::new();
         for parameter in &implementation.generics {
             if parameter_requires_sized(source, parameter) {
@@ -1616,7 +1669,7 @@ fn impl_arguments(
     use crate::ir::TypeKind;
     for (pattern, _) in &work {
         if defaults::application(source, *pattern) {
-            return defaults::impl_arguments(source, types, applications, implementation, &work);
+            return defaults::impl_arguments(source, types, applications, implementation, &work, None);
         }
     }
     let mut env = BTreeMap::new();
@@ -2196,7 +2249,7 @@ pub(crate) fn select_implementation(
         for argument in &path.args {
             if !matches!(&source.types[*argument].kind, Type::Path(path) if path.name.starts_with('\'')) { written.push(*argument); }
         }
-        if written.len() != arguments.len() { continue; }
+        if written.len() > arguments.len() { continue; }
         let nominal = if !implementation.constants.is_empty() {
             constant_receiver_nominal(source, implementation.target)
         } else { operator_domains::receiver_nominal(source, implementation, bound) };
@@ -2211,9 +2264,13 @@ pub(crate) fn select_implementation(
             if actual.is_some_and(|actual| actual != nominal) { continue; }
         }
         let mut pairs = vec![(implementation.target, ty)];
-        for index in 0..written.len() { pairs.push((written[index], arguments[index])); }
-        if let Some(substitutions) = impl_arguments(source, types, applications, implementation, pairs)
-        {
+        let substitutions = if written.len() < arguments.len() {
+            defaults::impl_arguments(source, types, applications, implementation, &pairs, Some((trait_type, &arguments[..])))
+        } else {
+            for index in 0..written.len() { pairs.push((written[index], arguments[index])); }
+            impl_arguments(source, types, applications, implementation, pairs)
+        };
+        if let Some(substitutions) = substitutions {
             // Coherence admits disjoint Sized and unsized implementations.
             // Filter that same impossible substitution before selecting a witness.
             let mut impossible = false;
@@ -2979,7 +3036,7 @@ fn prove_where_bounds(
     for predicate in predicates {
         let receiver = signature_type(source, predicate.target, env, terms)?;
         for bound in &predicate.bounds {
-            let bound = signature_type(source, *bound, env, terms)?;
+            let bound = bound_type(source, *bound, receiver, env, terms)?;
             if !signature_bounds::prove(source, index, terms, receiver, bound, known)? {
                 return Err(Diagnostic::new(predicate.span, "E_TRAIT", message));
             }
@@ -3208,18 +3265,22 @@ fn signatures(source: &Program) -> Result<(), Diagnostic> {
         actual_env.insert("Self".to_string(), target);
         let mut expected_env = BTreeMap::new();
         expected_env.insert("Self".to_string(), target);
-        if path.args.len() != declaration.generics.len() {
+        let implemented = signature_type(source, trait_id, &actual_env, &mut terms)?;
+        let Term::DeclaredTrait(_, arguments) = terms[implemented].clone() else { unreachable!(); };
+        if arguments.len() != declaration.generics.len() {
             return Err(Diagnostic::new(
                 implementation.span,
                 "E_TRAIT",
                 "trait type argument count differs",
             ));
         }
-        for i in 0..path.args.len() {
-            let t = signature_type(source, path.args[i], &actual_env, &mut terms)?;
-            expected_env.insert(declaration.generics[i].name.clone(), t);
+        for (generic, argument) in declaration.generics.iter().zip(arguments) {
+            let argument = match &terms[argument] {
+                Term::Named(name, inner) if name.starts_with("$trait-region:") => inner[0usize],
+                _ => argument,
+            };
+            expected_env.insert(generic.name.clone(), argument);
         }
-        let implemented = signature_type(source, trait_id, &actual_env, &mut terms)?;
         actual_env.insert(format!("$self-trait:{trait_index}"), implemented);
         expected_env.insert(format!("$self-trait:{trait_index}"), implemented);
         actual_env.insert("$self-owner".to_string(), implemented);
@@ -3243,7 +3304,7 @@ fn signatures(source: &Program) -> Result<(), Diagnostic> {
             }
             for bound in &generic.bounds {
                 if source.relaxed_bounds.contains(bound) { continue; }
-                let b = signature_type(source, *bound, &expected_env, &mut terms)?;
+                let b = bound_type(source, *bound, concrete, &expected_env, &mut terms)?;
                 if !signature_bounds::prove(
                     source,
                     &implementations,

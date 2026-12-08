@@ -205,8 +205,8 @@ impl Compiler<'_> {
             let bound = self.source.impls[index].trait_ty.unwrap();
             let a::Type::Path(path) = self.source.types[bound].kind.clone() else { unreachable!() };
             let span = self.source.types[bound].span;
-            let identity = self.trait_identity(&path, &environment, span)?;
             let receiver = *environment.get(&"Self".to_string()).unwrap();
+            let identity = self.trait_identity(receiver, &path, &environment, span)?;
             let mut declared = self.trait_environment(receiver, &identity);
             for (name, value) in &environment {
                 if name.starts_with("Self::") { declared.insert(name.clone(), *value); }

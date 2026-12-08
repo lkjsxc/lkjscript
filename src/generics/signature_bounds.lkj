@@ -158,7 +158,7 @@ fn prerequisites(
             }
         }
         let target = signature_type(source, implementation.target, &environment, terms)?;
-        let mut implemented = signature_type(source, trait_ty, &environment, terms)?;
+        let mut implemented = bound_type(source, trait_ty, target, &environment, terms)?;
         let Type::Path(path) = &source.types[trait_ty].kind else { continue; };
         let region = trait_regions::argument(source, path);
         let mut query = selected_bound;
@@ -221,7 +221,7 @@ fn prerequisites(
                     {
                         continue;
                     }
-                    let pattern = signature_type(source, *constraint, &current, terms)?;
+                    let pattern = bound_type(source, *constraint, value, &current, terms)?;
                     let mut found: Option<BTreeMap<usize, usize>> = None;
                     let mut ambiguous = false;
                     for (known_ty, known_bound) in known {
@@ -317,26 +317,26 @@ fn prerequisites(
                 if source.relaxed_bounds.contains(constraint) { continue; }
                 children.push((
                     value,
-                    signature_type(source, *constraint, &environment, terms)?,
+                    bound_type(source, *constraint, value, &environment, terms)?,
                 ));
             }
         }
         for constraint in &source.traits[declaration].bounds {
             children.push((
                 ty,
-                signature_type(source, *constraint, &declared, terms)?,
+                bound_type(source, *constraint, ty, &declared, terms)?,
             ));
         }
         for predicate in &implementation.predicates {
             let receiver = signature_type(source, predicate.target, &environment, terms)?;
             for bound in &predicate.bounds {
-                children.push((receiver, signature_type(source, *bound, &environment, terms)?));
+                children.push((receiver, bound_type(source, *bound, receiver, &environment, terms)?));
             }
         }
         for predicate in &source.traits[declaration].predicates {
             let receiver = signature_type(source, predicate.target, &declared, terms)?;
             for bound in &predicate.bounds {
-                children.push((receiver, signature_type(source, *bound, &declared, terms)?));
+                children.push((receiver, bound_type(source, *bound, receiver, &declared, terms)?));
             }
         }
         for parameter in &source.traits[declaration].generics {
@@ -345,7 +345,7 @@ fn prerequisites(
                 let sized = push(terms, Term::Named("Sized".to_string(), Vec::new())); children.push((value, sized));
             }
             for bound in &parameter.bounds {
-                if !source.relaxed_bounds.contains(bound) { children.push((value, signature_type(source, *bound, &declared, terms)?)); }
+                if !source.relaxed_bounds.contains(bound) { children.push((value, bound_type(source, *bound, value, &declared, terms)?)); }
             }
         }
         if let Some((member, bound)) = projection {
@@ -390,7 +390,7 @@ pub(super) fn inherited_projection_terms(source: &Program, index: &Implementatio
             }
         }
         let target = signature_type(source, implementation.target, &environment, terms)?;
-        let implemented = signature_type(source, trait_type, &environment, terms)?;
+        let implemented = bound_type(source, trait_type, target, &environment, terms)?;
         let Some(substitutions) = match_terms(terms, vec![(target, receiver), (implemented, bound)],
             &flexible, BTreeMap::new()) else { continue; };
         let mut resolved = BTreeMap::<String, usize>::new();
@@ -474,7 +474,7 @@ fn declared_projection_bound(source: &Program, terms: &mut Vec<Term>, goal: Goal
     environment.insert("$bound-self".to_string(), goal.0);
     for constraint in bounds {
         if source.relaxed_bounds.contains(&constraint) { continue; }
-        let bound = signature_type(source, constraint, &environment, terms)?;
+        let bound = bound_type(source, constraint, goal.0, &environment, terms)?;
         for inherited in bound_closure(source, bound, goal.0, terms)? {
             if equivalent(terms, goal.1, inherited) { return Ok(true); }
         }

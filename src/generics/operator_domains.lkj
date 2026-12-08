@@ -1,6 +1,6 @@
 //! Primitive operator domains retain their intrinsic owner, including the
 //! shared-reference forwarding recognized by primitive expression lowering.
-use super::{BTreeMap, BTreeSet, Diagnostic, Impl, Item, Program, TraitIdentity, Type, TypeId};
+use super::{BTreeMap, BTreeSet, Diagnostic, Impl, Item, Program, Term, TraitIdentity, Type, TypeId};
 
 // Follow the resolved receiver head through declaration-scoped alias frames.
 // Approximate coherence term names cannot distinguish a primitive from a root
@@ -93,7 +93,7 @@ pub(super) fn validate(source: &Program, implementation: &Impl, identity: &Trait
     if !primitive_operand(source, implementation, implementation.target) { return Ok(()); }
     // Existing explicit RHS contracts permit a nominal RHS on a primitive LHS,
     // such as Shl<Count> for u64. They do not reopen the all-primitive domain.
-    if matches!(source.traits[owner].name.as_str(), "Div" | "Shl" | "Shr") {
+    if matches!(source.traits[owner].name.as_str(), "Add" | "Div" | "Shl" | "Shr") {
         let Some(trait_ty) = implementation.trait_ty else { return Ok(()); };
         let Type::Path(path) = &source.types[trait_ty].kind else { return Ok(()); };
         if let Some(rhs) = path.args.first() {
@@ -131,4 +131,19 @@ pub(super) fn disjoint(source: &Program, left: &Impl, right: &Impl, identity: &T
     // overlap. Aliases, generic headers and projections keep ordinary unification.
     matches!((nominal_head(source, left), nominal_head(source, right)),
         (Some(true), Some(false)) | (Some(false), Some(true)))
+}
+
+pub(super) fn coherence_bound(source: &Program, identity: &TraitIdentity, bound: usize, terms: &mut Vec<Term>) -> usize {
+    let Some(owner) = operator(source, identity) else { return bound; };
+    if source.traits[owner].name != "Add" { return bound; }
+    // A defaulted reference Self and an independently quantified reference
+    // both apply when their regions coincide.
+    let rhs = {
+        let Term::DeclaredTrait(_, arguments) = &terms[bound] else { return bound; };
+        if arguments.len() != 1usize { return bound; }
+        let Term::Named(region, argument) = &terms[arguments[0usize]] else { return bound; };
+        if !region.starts_with("$trait-region:") { return bound; }
+        argument[0usize]
+    };
+    super::push(terms, Term::DeclaredTrait(owner, vec![rhs]))
 }

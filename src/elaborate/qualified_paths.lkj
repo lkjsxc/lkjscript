@@ -141,7 +141,7 @@ impl Compiler<'_> {
         Ok(())
     }
 
-    pub(super) fn qualified_trait(&mut self, qualification: &a::QualifiedPath,
+    pub(super) fn qualified_trait(&mut self, receiver: usize, qualification: &a::QualifiedPath,
         substitutions: &BTreeMap<String, usize>, span: a::Span) -> Result<TraitIdentity> {
         let Some(trait_ty) = qualification.trait_ty else {
             return Err(err(span, "E_UNSUPPORTED", "associated type projections require an explicit declared trait"));
@@ -154,7 +154,7 @@ impl Compiler<'_> {
                 "associated-type equality bindings are not allowed in a qualified as-clause"));
         }
         let span = self.source.types[trait_ty].span;
-        let identity = self.trait_identity(&path, substitutions, span)?;
+        let identity = self.trait_identity(receiver, &path, substitutions, span)?;
         if identity.declaration().is_none() {
             return Err(err(span, "E_TRAIT", "fully qualified path requires a declared trait"));
         }
@@ -169,7 +169,7 @@ impl Compiler<'_> {
         span: a::Span,
         substitutions: &BTreeMap<String, usize>,
     ) -> Result<usize> {
-        let identity = self.qualified_trait(qualification, substitutions, span)?;
+        let identity = self.qualified_trait(receiver, qualification, substitutions, span)?;
         self.associated_type_for_identity(receiver, &identity, name, qualification.member_span)
     }
 
@@ -212,7 +212,7 @@ impl Compiler<'_> {
         span: a::Span,
         substitutions: &BTreeMap<String, usize>,
     ) -> Result<Instance> {
-        let identity = self.qualified_trait(qualification, substitutions, span)?;
+        let identity = self.qualified_trait(receiver, qualification, substitutions, span)?;
         self.declared_associated_method(receiver, &identity, name, expression, qualification.member_span, span, substitutions)
     }
 
@@ -483,7 +483,7 @@ impl super::Builder<'_, '_> {
             if matches!(self.compiler.source.function_owner(a::FunctionId { index: source }), a::FunctionOwner::Trait(_)) {
                 let bound = self.compiler.source.impls[implementation].trait_ty.unwrap();
                 let a::Type::Path(path) = self.compiler.source.types[bound].kind.clone() else { unreachable!() };
-                let identity = self.compiler.trait_identity(&path, &substitutions, span)?;
+                let identity = self.compiler.trait_identity(receiver, &path, &substitutions, span)?;
                 let instance = self.compiler.declared_associated_method(receiver, &identity, name, expression, span, span, &self.sub)?;
                 return Ok(Some(instance));
             }
