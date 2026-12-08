@@ -26,13 +26,18 @@ Cases: [scalar bits](../tests/reference/scalar_bits.lkj), [evaluation order](../
 ### Overflow at direct calls
 
 A straight-line direct call with exact integer arguments can fail source
-checking with `E_OVERFLOW`, even in unreachable code. The diagnostic locates the call and identifies the
-callee operation, its operand values and its result type. The check follows
-literals, constant items, local copies, casts and exact integer arithmetic into available
-scalar bodies, and follows the selected arm of a comparison guard. It covers
-checked addition, subtraction and multiplication on integers up to 64 bits.
-An unsupported operation ends caller facts. Callees with preconditions, loops,
-further calls or non-scalar storage are outside the checked fragment.
+checking with `E_OVERFLOW`. The diagnostic locates the call and identifies the
+callee operation, its operand values and its result type. Literals, const
+items, local copies, integer casts and exact arithmetic can supply those
+values. The check follows the selected arm of a comparison guard in an
+available scalar body. It covers checked addition, subtraction and
+multiplication on integers up to 64 bits.
+
+An unsupported operation clears the caller's known values. The check treats
+earlier calls as potentially returning, so it can diagnose a later call even
+when an earlier one always traps or diverges. It also checks lowered bodies
+of unused functions. Callees with preconditions, loops, further calls or
+non-scalar storage are outside the checked fragment.
 Independent IR admission and runtime `R0001` apply as before, including to
 calls inside caller branches and loops or with unknown arguments.
 
