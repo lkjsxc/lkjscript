@@ -13,10 +13,11 @@ digest=$(
     {
         awk '/^fn disjoint_partitions\(/,/^}/; /^fn overlaps_sources\(/,/^}/; /^                if \*name == IntrinsicOp::DisjointMut \{/,/^                } else if /' src/check/kernel.lkj
         awk '/^    pub\(super\) fn has_partition\(/,/^    }/' src/check/kernel/scoped.lkj
+        awk '/^pub\(super\) fn fresh_site\(/,/^}/' src/check/kernel/separation.lkj
     } | sha256sum
 )
 case "$digest" in
-    "76cb39e4f6bf8f651fed1b0f0cc1e8af04eb684047f18fcd1eb5958938f92bbf  -") ;;
+    "f21e605f78dd528e43a5edd1e44f0906503ea7d40c82e5e829994343a58e4a3d  -") ;;
     *) echo "modeled partition rules changed; review correspondence before replay" >&2; exit 1 ;;
 esac
 
