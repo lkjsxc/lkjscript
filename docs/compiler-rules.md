@@ -55,6 +55,16 @@ records project decisions.
  predicates. See the [measured trait controls](language.md#inference-generics-and-traits).
 - Establish trait premises independently of constructor bodies and return-origin checks.
  Inherited associated normalization must prove the selected implementation's prerequisites.
+- Compiler producer: preserve canonical operator identity and the definition-site call
+ recipe, including reference `Self` and independently selected assignment traits. Keep
+ primitive forwarding distinct from source receiver borrowing. Reserve primitive
+ domains by resolved declaration identity, not only duplicate library impls. Direct
+ nominal/primitive heads are disjoint in coherence and concrete selection; symbolic
+ heads cannot be classified by intrinsic spelling. For Self-RHS primitive inference,
+ connect both operands/result when either input is known; do not default a literal chain across a still-unresolved method result.
+- Library producer: partial declaration replay reparses authored impl spans. Keep
+ replayed library impls as ordinary declarations until that replay reconstructs
+ macro expansions explicitly.
 - Keep holder liveness conservative. Name the lexical-scope rewrite on refusal.
 - Const dimensions retain parameter kind and exact nominal arguments independently
  of layout. Normalize products consistently in inference, specialization and

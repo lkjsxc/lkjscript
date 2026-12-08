@@ -1934,6 +1934,13 @@ impl Infer<'_, '_> {
                         span,
                     });
                     result
+                } else if let Some(operation) = super::numeric_operators::Operator::parse_unary(&op) {
+                    let input = self.operation_type();
+                    self.obligation(Obligation::Unary { source: value, result: input, span });
+                    let result = self.operation_type();
+                    self.obligation(Obligation::Operator { operation, left: value, right: value,
+                        left_value: input, right_value: input, result, span });
+                    result
                 } else {
                     let result = self.operation_type();
                     self.obligation(Obligation::Unary {
@@ -2001,16 +2008,14 @@ impl Infer<'_, '_> {
                 let value = self.expr(value)?;
                 if let Some(operation) = super::numeric_operators::Operator::parse(&op) {
                     let result = self.operation_type();
+                    let right_value = if operation.shift() {
+                        let input = self.operation_type();
+                        self.obligation(Obligation::Unary { source: value, result: input, span });
+                        input
+                    } else { value };
                     self.obligation(Obligation::Operator { operation, left: place, right: value,
-                        left_value: place, right_value: value, result, span });
+                        left_value: place, right_value, result, span });
                     result
-                } else if matches!(op.as_str(), "<<=" | ">>=")
-                    && self.shape(place).is_some_and(|shape| shape.integer()) {
-                    // A scalar compound shift keeps the RHS integer type, as
-                    // ordinary shifts do; lowering validates its full value.
-                    let amount = self.operation_type();
-                    self.obligation(Obligation::Unary { source: value, result: amount, span });
-                    self.atom("()")
                 } else {
                     self.coerce(value, place, span)?;
                     self.atom("()")

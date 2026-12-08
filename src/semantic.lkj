@@ -1280,7 +1280,7 @@ fn catalog_mode(program: &a::Program, inputs: &[(String, Vec<u8>)], checked: &cr
                         add_reference(&mut result, &files, owner.clone(), name.clone(), span, name, "typed-field", false);
                     }
                 }
-                a::Expr::Binary { .. } | a::Expr::Assign { .. } => {
+                a::Expr::Binary { .. } | a::Expr::Assign { .. } | a::Expr::Unary { .. } => {
                     if let Some(evidence) = &evidence {
                         operator_member(&mut result, &files, program, evidence, expression, &owner);
                     }
@@ -1498,7 +1498,7 @@ fn generated_expression_owned(catalog: &mut Catalog, files: &[SourceText], progr
             catalog.items[index].type_resolved = ty.is_some();
             catalog.items[index].body_digest = epoch;
         }
-        a::Expr::Binary { .. } | a::Expr::Assign { .. } => {
+        a::Expr::Binary { .. } | a::Expr::Assign { .. } | a::Expr::Unary { .. } => {
             if let Some(evidence) = evidence {
                 if let Some(target) = operator_target(program, evidence, expression) {
                     generated_reference(catalog, files, &owner, Some(target), node.span, "operator-contract");

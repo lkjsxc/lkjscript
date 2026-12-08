@@ -1,0 +1,6 @@
+// expect: trap R0001
+// witness: {}
+// entry: main
+fn increment(value: i8) -> i8 { value + 1i8 }
+pub fn main(_world: World) { let _ = increment(127i8); }
+// runtime-message: integer overflow

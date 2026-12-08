@@ -120,8 +120,19 @@ interface, and competing blanket candidates remain unresolved. Trait function
 items written without their receiver type, such as `Into::into` in a higher-order
 argument, remain a separate located inference boundary.
 
-`std::ops::{Shl<Rhs>, Shr<Rhs>, Div<Rhs>, AddAssign}` provide source contracts for
-`<<`, `>>`, `/`, and `+=`. Generic bodies must establish the canonical library
+The source operator family in `std::ops` provides these contracts:
+
+| Syntax | Trait | RHS and result |
+| --- | --- | --- |
+| `+ - * % \| & ^` | `Add Sub Mul Rem BitOr BitAnd BitXor` | RHS is `Self`; result is associated `Output`. |
+| `/ << >>` | `Div<Rhs> Shl<Rhs> Shr<Rhs>` | Explicit RHS type; result is associated `Output`. |
+| Unary `- !` | `Neg Not` | Associated `Output`; it need not equal `Self`. |
+| `+= -= *= /= %= \|= &= ^= <<= >>=` | Corresponding `*Assign` traits | Exclusive `&mut Self`, a `Self` RHS and unit result. |
+
+A user type may implement these ordinary traits. For example,
+`fn total<T: Add<Output = T>>(left: T, right: T) -> T { left + right }`
+uses the exact `Add` implementation selected for `T`.
+Generic bodies must establish the canonical library
 trait and its exact RHS and output types even when unused. A same-spelled local
 trait or inherent method cannot grant the operator. Primitive operations use
 the scalar lowering selected above; admitted source operators become ordinary
@@ -138,16 +149,35 @@ editable method name. Checked body edits must prove the replacement contract.
 Macro-generated operator dependencies retain their expansion origin and
 invocation anchor, with the ordinary generated-source edit refusal.
 
-The source primitive implementations cover all twelve integer types for
-`Shl<usize>`, `Shr<usize>`, same-type `Div`, and same-type `AddAssign`, plus floating-point
-division and addition assignment. This slice admits bare `AddAssign` with its
-standard `Self` RHS. General trait parameter defaults, bare `Div`/`Shl`/`Shr`,
-explicit heterogeneous `AddAssign<Rhs>`, and additional primitive conversion or
-operator trait applications remain located source boundaries. Reference-bearing
-operator trait arguments also require a source region recipe and are explicitly
-refused until that proof is available; their identity cannot be reconstructed
-from erased reference types. Primitive shared-reference forwarding and the
-existing primitive shift-count widths retain their ordinary scalar semantics.
+Primitive implementations cover the existing scalar operations: all twelve
+integer types support arithmetic, bitwise and assignment contracts; shifts use
+`usize` for the existing binary trait and `Self` for assignment. Floating-point
+implementations cover addition, subtraction, multiplication, division, their
+assignments and negation; `f32` also supports remainder and its assignment.
+Boolean implementations cover bitwise operations, their assignments and `Not`.
+Integer `Neg` implementations cover the signed types; `Not` covers all integer types.
+General trait parameter defaults, bare `Div`/`Shl`/`Shr`, and heterogeneous RHS
+arguments for the new binary or assignment traits remain located source
+boundaries. Explicit reference-bearing RHS trait arguments still require a
+source region recipe and are refused; their identity cannot be reconstructed
+from erased reference types. A shared reference can be `Self`, as in
+`impl Add for &Number`; this can preserve non-Copy owners and return an owned
+value or a checked view. Returned views use ordinary call-origin checking.
+`Add` never supplies `AddAssign`; each operation needs its own implementation.
+Primitive shared-reference forwarding and primitive shift-count widths retain
+their scalar semantics. Source coherence reserves all-primitive operator domains
+for the library, including primitive aliases, one shared-reference layer and
+generic implementations that could overlap them. Unsupported primitive/operator
+pairs cannot gain new meanings through user implementations. An explicit nominal
+RHS such as `Shl<Count> for u64` remains an ordinary source extension. Public trait
+implementations have no independent
+private visibility; a private same-spelled provider trait does not implement
+the standard operator. Existing coherence rejects overlapping implementations.
+Direct, nongeneric nominal receivers remain distinct from primitives even when
+they share a name such as i64, in both coherence and concrete selection. Alias,
+generic and projected headers retain the
+ordinary conservative overlap checks.
+Operator traits assert no algebraic laws; see the [future client-law design](operator-laws.md).
 Constant blocks retain the existing primitive operand checks even when the RHS
 has no definition-wide inferred type. A known nominal RHS still requires its
 exact source operator application; generic recipes never become primitive

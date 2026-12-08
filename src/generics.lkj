@@ -2,6 +2,7 @@
 //! The executable IR checker still checks concrete function and witness types.
 mod bound_solver;
 mod signature_bounds;
+mod operator_domains;
 mod associated_bindings;
 mod type_families;
 pub(crate) mod defaults;
@@ -675,6 +676,7 @@ fn coherence(source: &Program) -> Result<(), Diagnostic> {
             Type::Path(path) => bound_identity(source, path),
             _ => continue,
         };
+        operator_domains::validate(source, implementation, &identity)?;
         let environment = variables(source, &implementation.generics, &mut terms, &mut next);
         let a = signature_type(source, implementation.target, &environment, &mut terms)?;
         let at = signature_type(source, trait_ty, &environment, &mut terms)?;
@@ -689,6 +691,7 @@ fn coherence(source: &Program) -> Result<(), Diagnostic> {
             for j in previous.matching(optional_name(&head)) {
                 let (b, bt, previous_index) = normalized[j];
                 let previous = &source.impls[previous_index];
+                if operator_domains::disjoint(source, implementation, previous, &identity) { continue; }
                 if !implementation.constants.is_empty() && !previous.constants.is_empty() {
                     if let (Some(left), Some(right)) = (constant_receiver_nominal(source, implementation.target),
                         constant_receiver_nominal(source, previous.target)) {
@@ -2192,16 +2195,18 @@ pub(crate) fn select_implementation(
             if !matches!(&source.types[*argument].kind, Type::Path(path) if path.name.starts_with('\'')) { written.push(*argument); }
         }
         if written.len() != arguments.len() { continue; }
-        if !implementation.constants.is_empty() {
-            if let Some(nominal) = constant_receiver_nominal(source, implementation.target) {
-                // Nominal applications take priority over their storage representation.
-                let actual = if applications.contains_key(&ty) { Some(true) }
-                    else if types.get(ty).is_some_and(|value| matches!(value.kind,
-                        crate::ir::TypeKind::Int { .. } | crate::ir::TypeKind::Bool
-                        | crate::ir::TypeKind::Char | crate::ir::TypeKind::F32 | crate::ir::TypeKind::F64)) { Some(false) }
-                    else { None };
-                if actual.is_some_and(|actual| actual != nominal) { continue; }
-            }
+        let nominal = if !implementation.constants.is_empty() {
+            constant_receiver_nominal(source, implementation.target)
+        } else { operator_domains::receiver_nominal(source, implementation, bound) };
+        if let Some(nominal) = nominal {
+            // Nominal applications take priority over their storage representation.
+            // Operator selection preserves the same direct-head distinction as coherence.
+            let actual = if applications.contains_key(&ty) { Some(true) }
+                else if types.get(ty).is_some_and(|value| matches!(value.kind,
+                    crate::ir::TypeKind::Int { .. } | crate::ir::TypeKind::Bool
+                    | crate::ir::TypeKind::Char | crate::ir::TypeKind::F32 | crate::ir::TypeKind::F64)) { Some(false) }
+                else { None };
+            if actual.is_some_and(|actual| actual != nominal) { continue; }
         }
         let mut pairs = vec![(implementation.target, ty)];
         for index in 0..written.len() { pairs.push((written[index], arguments[index])); }

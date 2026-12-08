@@ -5,19 +5,96 @@ use super::generic_check::{MethodSelection, MethodTarget};
 use crate::generics::TraitIdentity;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Operator { Shl, Shr, Div, AddAssign, Index }
+pub(crate) enum Operator { Add, Sub, Mul, Div, Rem, BitOr, BitAnd, BitXor, Shl, Shr, AddAssign, SubAssign, MulAssign, DivAssign, RemAssign, BitOrAssign, BitAndAssign, BitXorAssign, ShlAssign, ShrAssign, Neg, Not, Index }
 impl Operator {
     pub(crate) fn parse(operation: &str) -> Option<Self> {
-        match operation { "<<" => Some(Self::Shl), ">>" => Some(Self::Shr),
-            "/" => Some(Self::Div), "+=" => Some(Self::AddAssign), _ => None }
+        match operation {
+            "+" => Some(Self::Add),
+            "-" => Some(Self::Sub),
+            "*" => Some(Self::Mul),
+            "/" => Some(Self::Div),
+            "%" => Some(Self::Rem),
+            "|" => Some(Self::BitOr),
+            "&" => Some(Self::BitAnd),
+            "^" => Some(Self::BitXor),
+            "<<" => Some(Self::Shl),
+            ">>" => Some(Self::Shr),
+            "+=" => Some(Self::AddAssign),
+            "-=" => Some(Self::SubAssign),
+            "*=" => Some(Self::MulAssign),
+            "/=" => Some(Self::DivAssign),
+            "%=" => Some(Self::RemAssign),
+            "|=" => Some(Self::BitOrAssign),
+            "&=" => Some(Self::BitAndAssign),
+            "^=" => Some(Self::BitXorAssign),
+            "<<=" => Some(Self::ShlAssign),
+            ">>=" => Some(Self::ShrAssign),
+            _ => None,
+        }
+    }
+    pub(crate) fn parse_unary(operation: &str) -> Option<Self> {
+        match operation { "-" => Some(Self::Neg), "!" => Some(Self::Not), _ => None }
     }
     pub(super) fn trait_name(&self) -> &str {
-        match self { Self::Shl => "Shl", Self::Shr => "Shr", Self::Div => "Div", Self::AddAssign => "AddAssign", Self::Index => "Index" }
+        match self {
+            Self::Add => "Add",
+            Self::Sub => "Sub",
+            Self::Mul => "Mul",
+            Self::Div => "Div",
+            Self::Rem => "Rem",
+            Self::BitOr => "BitOr",
+            Self::BitAnd => "BitAnd",
+            Self::BitXor => "BitXor",
+            Self::Shl => "Shl",
+            Self::Shr => "Shr",
+            Self::AddAssign => "AddAssign",
+            Self::SubAssign => "SubAssign",
+            Self::MulAssign => "MulAssign",
+            Self::DivAssign => "DivAssign",
+            Self::RemAssign => "RemAssign",
+            Self::BitOrAssign => "BitOrAssign",
+            Self::BitAndAssign => "BitAndAssign",
+            Self::BitXorAssign => "BitXorAssign",
+            Self::ShlAssign => "ShlAssign",
+            Self::ShrAssign => "ShrAssign",
+            Self::Neg => "Neg",
+            Self::Not => "Not",
+            Self::Index => "Index",
+        }
     }
     pub(crate) fn method_name(&self) -> &str {
-        match self { Self::Shl => "shl", Self::Shr => "shr", Self::Div => "div", Self::AddAssign => "add_assign", Self::Index => "index" }
+        match self {
+            Self::Add => "add",
+            Self::Sub => "sub",
+            Self::Mul => "mul",
+            Self::Div => "div",
+            Self::Rem => "rem",
+            Self::BitOr => "bitor",
+            Self::BitAnd => "bitand",
+            Self::BitXor => "bitxor",
+            Self::Shl => "shl",
+            Self::Shr => "shr",
+            Self::AddAssign => "add_assign",
+            Self::SubAssign => "sub_assign",
+            Self::MulAssign => "mul_assign",
+            Self::DivAssign => "div_assign",
+            Self::RemAssign => "rem_assign",
+            Self::BitOrAssign => "bitor_assign",
+            Self::BitAndAssign => "bitand_assign",
+            Self::BitXorAssign => "bitxor_assign",
+            Self::ShlAssign => "shl_assign",
+            Self::ShrAssign => "shr_assign",
+            Self::Neg => "neg",
+            Self::Not => "not",
+            Self::Index => "index",
+        }
     }
-    pub(super) fn compound(&self) -> bool { *self == Self::AddAssign }
+    pub(super) fn compound(&self) -> bool {
+        matches!(self, Self::AddAssign | Self::SubAssign | Self::MulAssign | Self::DivAssign | Self::RemAssign | Self::BitOrAssign | Self::BitAndAssign | Self::BitXorAssign | Self::ShlAssign | Self::ShrAssign)
+    }
+    pub(super) fn unary(&self) -> bool { matches!(self, Self::Neg | Self::Not) }
+    pub(super) fn rhs_parameter(&self) -> bool { matches!(self, Self::Shl | Self::Shr | Self::Div | Self::Index) }
+    pub(super) fn shift(&self) -> bool { matches!(self, Self::Shl | Self::Shr | Self::ShlAssign | Self::ShrAssign) }
 }
 
 pub(super) fn declaration(source: &a::Program, names: &crate::resolve::Resolver<'_>,
@@ -27,7 +104,7 @@ pub(super) fn declaration(source: &a::Program, names: &crate::resolve::Resolver<
     let a::Item::Trait(owner) = source.declarations[declaration].item else {
         return Err(err(span, "E_TRAIT", "operator source-library contract is not a trait"));
     };
-    let count = if operation.compound() { 0usize } else { 1usize };
+    let count = if operation.rhs_parameter() { 1usize } else { 0usize };
     if source.traits[owner].generics.len() != count {
         return Err(err(span, "E_TRAIT", "operator source-library trait has the wrong argument count"));
     }
@@ -63,7 +140,7 @@ impl Builder<'_, '_> {
     /// Returning None emits nothing: the existing primitive path evaluates both
     /// operands. A selected generic trait remains a call even on scalar instances.
     pub(super) fn numeric_operator(&mut self, expression: a::ExprId, operation: Operator,
-        left: a::ExprId, right: a::ExprId, span: a::Span) -> Result<Option<(usize, usize)>> {
+        left: a::ExprId, right: Option<a::ExprId>, span: a::Span) -> Result<Option<(usize, usize)>> {
         let saved = if self.compiler.contracts.is_none() {
             self.compiler.method_selections.get(&expression).cloned()
         } else { None };
@@ -72,8 +149,8 @@ impl Builder<'_, '_> {
         if operation.compound() { left_type = Some(self.assignment_type(left)?); }
         else if left_type.is_none() { left_type = self.hint(left); }
         let Some(base) = left_type else { return Ok(None); };
-        let mut right_type = self.inferred.expressions.get(&right).copied();
-        if right_type.is_none() { right_type = self.hint(right); }
+        let mut right_type = right.and_then(|right| self.inferred.expressions.get(&right).copied());
+        if right_type.is_none() { right_type = right.and_then(|right| self.hint(right)); }
         // A constant initializer may expose its scalar receiver before its RHS
         // block is typed. Ordinary primitive lowering still evaluates and checks
         // both actual operand types; it cannot accept a nominal RHS as an integer.
@@ -105,7 +182,7 @@ impl Builder<'_, '_> {
                 }
                 _ => return Err(err(span, "E_GENERIC", "operator witness is not an applied trait")),
             }
-        } else if operation.compound() { TraitIdentity::Declared(owner) }
+        } else if !operation.rhs_parameter() { TraitIdentity::Declared(owner) }
         else {
             let right = right_type.ok_or_else(|| err(span, "E_TYPE", "operator right operand needs a type annotation"))?;
             TraitIdentity::application(owner, vec![right])
@@ -137,7 +214,8 @@ impl Builder<'_, '_> {
         // the definition's exact recipe, rather than rebuilding it from that
         // incidental equality and changing later instances of this expression.
         if let Some(saved) = saved { self.compiler.method_selections.insert(expression, saved); }
-        let value = self.source_method(&target, base, instance?, &[0usize; 0], &[right], span)?;
+        let arguments = if let Some(right) = right { vec![right] } else { Vec::new() };
+        let value = self.source_method(&target, base, instance?, &[0usize; 0], &arguments, span)?;
         if operation.compound() && value.1 != ir::UNIT {
             return Err(err(span, "E_TYPE", "compound operator must return unit"));
         }

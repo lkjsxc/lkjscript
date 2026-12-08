@@ -3385,6 +3385,9 @@ impl Builder<'_, '_> {
                     let place = self.place(id)?;
                     return self.read(place, line);
                 }
+                if let Some(operation) = numeric_operators::Operator::parse_unary(&op) {
+                    if let Some(value) = self.numeric_operator(id, operation, value, None, node.span)? { return Ok(value); }
+                }
                 let (src, ty) = self.primitive_operand(value, expected, node.span)?;
                 if op == "-" && !self.compiler.source.configuration.debug_assertions
                     && matches!(self.compiler.types[ty].kind, ir::TypeKind::Int { bits: 128, signed: true }) {
@@ -3407,7 +3410,7 @@ impl Builder<'_, '_> {
             }
             a::Expr::Binary { op, left, right } => {
                 if let Some(operation) = numeric_operators::Operator::parse(&op) {
-                    if let Some(value) = self.numeric_operator(id, operation, left, right, node.span)? { return Ok(value); }
+                    if let Some(value) = self.numeric_operator(id, operation, left, Some(right), node.span)? { return Ok(value); }
                 }
                 if op == "<<" || op == ">>" {
                     return self.shift_expr(&op, left, right, expected, node.span);
@@ -3454,7 +3457,7 @@ impl Builder<'_, '_> {
             }
             a::Expr::Assign { op, place, value } => {
                 if let Some(operation) = numeric_operators::Operator::parse(&op) {
-                    if let Some(value) = self.numeric_operator(id, operation, place, value, node.span)? { return Ok(value); }
+                    if let Some(value) = self.numeric_operator(id, operation, place, Some(value), node.span)? { return Ok(value); }
                 }
                 self.assignment_expr(&op, place, value, node.span)
             }
