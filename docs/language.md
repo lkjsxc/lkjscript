@@ -1301,6 +1301,19 @@ reference input, `F: Fn(&T) -> &U` and `f: impl Fn(&T) -> &U` elide the binder.
 Monomorphized closures use the existing return-origin contracts for identities
 and descendants such as slice elements.
 
+An ordinary nongeneric free function can also be used as a callable value:
+`values.iter().map(twice)`, `let f = twice; f(&value)`, or a generic
+`Fn`, `FnMut` or `FnOnce` argument. The value has an empty, Copy
+environment and retains the resolved declaration identity: two different
+functions with identical signatures are distinct types, while aliases of the
+same declaration denote the same type. Specialization uses an ordinary checked
+call to the declaration, not a new unchecked indirect-call instruction.
+The call consumes the original function's authority and return-origin
+contracts; no capture or source spelling grants additional access.
+This slice admits elided reference input regions, including lending results.
+Explicitly named/static input regions and generic function applications remain
+separate callable-region/application work, rather than erasing their contracts.
+
 Keep a lent result within the actual argument's lifetime, and end an exclusive
 result's loan before lending that referent again. Returning closure captures or
 local storage, placing views in heap containers, and declaring static lending
@@ -2108,8 +2121,8 @@ state. Module ceilings and effect-polymorphic bounds remain separate work.
 
 ### Shared erased callable signatures
 
-A shared closure reference can be coerced when a borrowed callable type is
-expected:
+A shared closure or named function item reference can be coerced when a borrowed
+callable type is expected:
 
 ```rust
 #[authority(stdout_write)]
@@ -2126,8 +2139,8 @@ the complete advertised set, so a smaller current target body does not narrow
 caller facts. Distinct erased contracts require exact type agreement; this
 slice introduces no erased-contract subtyping.
 
-The closure environment stays borrowed and must outlive every use. Only shared
-closures coerce; mutable/once environments and mutable erased references retain
+The callable environment stays borrowed and must outlive every use. Only shared
+callable environments coerce; mutable/once environments and mutable erased references retain
 explicit refusals. Arguments are sized and results are owned, sized values
 without views. A function may return the borrowed descriptor under its ordinary
 input-derived loan contract. Generic `Fn`, `FnMut` and `FnOnce` uses remain

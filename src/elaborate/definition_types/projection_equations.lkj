@@ -51,6 +51,7 @@ impl Infer<'_, '_> {
                 }
                 (Some(Shape::Nominal(ld, left)), Some(Shape::Nominal(rd, right)))
                 | (Some(Shape::Closure(ld, left)), Some(Shape::Closure(rd, right)))
+                | (Some(Shape::FunctionItem(ld, left)), Some(Shape::FunctionItem(rd, right)))
                     if ld == rd && left.len() == right.len() => {
                     for index in 0..left.len() { pending.push((left[index], right[index])); }
                 }
@@ -393,7 +394,8 @@ impl Infer<'_, '_> {
                     for index in 0..ap.len() { pending.push((ap[index], bp[index])); }
                     pending.push((ar, br));
                 }
-                (Some(Shape::Nominal(ad, a)), Some(Shape::Nominal(bd, b)))
+                (Some(Shape::FunctionItem(ad, a)), Some(Shape::FunctionItem(bd, b)))
+                | (Some(Shape::Nominal(ad, a)), Some(Shape::Nominal(bd, b)))
                     if ad == bd && a.len() == b.len() =>
                 {
                     for index in 0..a.len() {

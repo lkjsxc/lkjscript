@@ -114,7 +114,9 @@ impl Evidence {
 }
 #[derive(Clone)]
 struct Closure {
-    expression: a::ExprId,
+    // None denotes an empty function-item environment, owned by the resolved
+    // source declaration rather than a closure expression site.
+    expression: Option<a::ExprId>,
     source_function: usize,
     substitutions: BTreeMap<String, usize>,
     variables: Vec<VariableCapture>,
@@ -144,6 +146,7 @@ pub(super) struct Catalog {
     // not the root-wide expression arena or diagnostic byte coordinates.
     site_ordinals: BTreeMap<usize, BTreeMap<a::ExprId, usize>>,
     entries: BTreeMap<usize, Closure>,
+    item_types: BTreeMap<usize, usize>,
     pub(super) assumptions: BTreeMap<usize, Signature>,
     pub(super) assumed_functions: BTreeMap<usize, usize>,
     lending_assumptions: BTreeMap<usize, ir::ReturnLeaf>,
@@ -302,7 +305,7 @@ impl Compiler<'_> {
         self.closures.entries.insert(
             ty,
             Closure {
-                expression,
+                expression: Some(expression),
                 source_function,
                 substitutions: substitutions.clone(),
                 variables,
@@ -316,6 +319,108 @@ impl Compiler<'_> {
             },
         );
         ty
+    }
+
+    /// A named item is a distinct zero-field nominal value. Its checked
+    /// callable entry forwards to the resolved declaration with no captures.
+    /// Neither the type name nor the helper name is a checker premise.
+    pub(super) fn function_item_type(&mut self, source: usize, values: &[usize], span: a::Span) -> Result<usize> {
+        let declaration = self.source.functions[source].clone();
+        let name = format!("$fn-item:d{source}");
+        if let Some(ty) = self.closures.item_types.get(&source).copied() {
+            let entry = self.closures.entries.get(&ty).unwrap();
+            if entry.signature.arguments.as_slice() != &values[..values.len() - 1]
+                || entry.signature.result != *values.last().unwrap() {
+                return Err(err(span, "E_TYPE", "named function item signature differs from its declaration"));
+            }
+            return Ok(ty);
+        }
+        let target = self.instantiate_call(source, BTreeMap::new())?;
+        // A direct returned reference may have a legacy broad parameter
+        // contract. Express the same bound with a leaf so ordinary body
+        // observation can establish exactness before checking lending use.
+        // Never infer exactness merely from the source signature or item name.
+        if let Some(ir::ReturnSource::Parameter { index, projections }) = self.functions[target].return_source.clone() {
+            let parameter = self.functions[target].locals[index].ty;
+            let result = self.functions[target].result;
+            if projections.is_empty() {
+                if let (ir::TypeKind::Ref { mutable: input_mutable, .. },
+                        ir::TypeKind::Ref { mutable: output_mutable, .. }) =
+                    (&self.types[parameter].kind, &self.types[result].kind) {
+                    if !*output_mutable || *input_mutable {
+                        let leaves = vec![ir::ReturnLeaf {
+                            separated: false,
+                            projections: Vec::new(),
+                            origin: ir::LeafOrigin::Inputs {
+                                inputs: vec![ir::InputLeaf { index, projections: Vec::new() }],
+                                exact: false,
+                            },
+                        }];
+                        self.functions[target].return_source = Some(ir::ReturnSource::Leaves(leaves));
+                        self.return_inference.insert(target);
+                    }
+                }
+            }
+        }
+        let contract = self.functions[target].clone();
+        let arguments = values[..values.len() - 1].to_vec();
+        let result = *values.last().unwrap();
+        if contract.params != arguments.len() || contract.result != result {
+            return Err(err(span, "E_TYPE", "named function item signature differs from its declaration"));
+        }
+        for index in 0usize..arguments.len() {
+            if contract.locals[index].ty != arguments[index] {
+                return Err(err(span, "E_TYPE", "named function item parameter differs from its declaration"));
+            }
+        }
+        // A fixed source region cannot be erased into an ordinary callable.
+        // This slice admits ordinary elided inputs; named and static source
+        // input regions need a callable-region proof before they can be erased.
+        for (index, parameter) in declaration.params.iter().enumerate() {
+            for leaf in self.region_leaves(source, parameter.ty, arguments[index]) {
+                if matches!(leaf.label, super::origins::Label::Static | super::origins::Label::Lifetime(_)) {
+                    return Err(err(span, "E_BORROW", "named function item has a fixed input region"));
+                }
+            }
+        }
+        let ty = self.types.len();
+        let layout = ir::TypeKind::Struct { sealed: false, must_consume: false, fields: Vec::new(), copy: true };
+        self.types.push(ir::Type { name: name.clone(), kind: layout });
+        let receiver = self.reference(ty, false);
+        let mut locals = vec![ir::Local { name: "$self".to_string(), ty: receiver, mutable: false }];
+        locals.extend_from_slice(&contract.locals[..contract.params]);
+        let output = locals.len();
+        locals.push(ir::Local { name: "$result".to_string(), ty: result, mutable: false });
+        let mut args = Vec::new();
+        for index in 1usize..output { args.push(index); }
+        let mut return_source = contract.return_source.clone();
+        match &mut return_source {
+            Some(ir::ReturnSource::Parameter { index, .. }) => *index += 1,
+            Some(ir::ReturnSource::Leaves(leaves)) => {
+                for leaf_index in 0usize..leaves.len() {
+                    if let ir::LeafOrigin::Inputs { inputs, .. } = &mut leaves[leaf_index].origin {
+                        for input_index in 0usize..inputs.len() { inputs[input_index].index += 1; }
+                    }
+                }
+            }
+            _ => {}
+        }
+        let function = self.register_closure_function(ir::Function {
+            requires: Vec::new(), ensures: Vec::new(), authority: contract.authority,
+            file: declaration.span.file, name: format!("{name}:Fn"), params: output,
+            locals, result, return_source, test: false,
+            body: instructions(vec![ir::Op::Call { dst: output, function: target, args },
+                ir::Op::Drop { place: ir::Place::local(0) },
+                ir::Op::Return { src: output }], declaration.span),
+        }, declaration.span)?;
+        self.closures.checked_functions.insert(function);
+        self.closures.item_types.insert(source, ty);
+        self.closures.entries.insert(ty, Closure {
+            expression: None, source_function: source, substitutions: BTreeMap::new(),
+            variables: Vec::new(), signature: Signature { kind: Kind::Shared, arguments, result },
+            plans: Some(Vec::new()), function: Some(function),
+        });
+        Ok(ty)
     }
 
     fn register_closure_function(&mut self, function: ir::Function, span: a::Span) -> Result<usize> {
@@ -438,13 +543,12 @@ impl Compiler<'_> {
                 return bounds.clone();
             }
             if let Some(closure) = self.closures.entries.get(&ty) {
-                let a::Expr::Closure { params, .. } = &self.source.exprs[closure.expression].kind
-                else {
-                    unreachable!()
-                };
                 let mut arguments = Vec::new();
-                for parameter in params {
-                    arguments.push(parameter.ty);
+                if let Some(expression) = closure.expression {
+                    let a::Expr::Closure { params, .. } = &self.source.exprs[expression].kind else { unreachable!() };
+                    for parameter in params { arguments.push(parameter.ty); }
+                } else {
+                    for parameter in &self.source.functions[closure.source_function].params { arguments.push(parameter.ty); }
                 }
                 return vec![RegionBound {
                     scope: closure.source_function,
@@ -1117,6 +1221,18 @@ impl Builder<'_, '_> {
         Ok(Some((dst, target)))
     }
 
+    pub(super) fn function_item_expression(&mut self, expression: a::ExprId, source: usize, span: a::Span) -> Result<(usize, usize)> {
+        let ty = self.inferred.expressions.get(&expression).copied()
+            .ok_or_else(|| err(span, "E_TYPE", "named function item needs a concrete signature"))?;
+        let entry = self.compiler.closures.entries.get(&ty)
+            .filter(|entry| entry.expression.is_none() && entry.source_function == source)
+            .ok_or_else(|| err(span, "E_TYPE", "stale named function declaration identity"))?;
+        if entry.function.is_none() { return Err(err(span, "E_TYPE", "named function item has no callable entry")); }
+        let dst = self.local(ty, "$", true);
+        self.emit(ir::Op::Struct { dst, fields: Vec::new() }, span.line);
+        Ok((dst, ty))
+    }
+
     pub(super) fn closure_expression(
         &mut self,
         expression: a::ExprId,
@@ -1211,13 +1327,14 @@ impl Builder<'_, '_> {
         if entry.plans.is_some() {
             return Ok(());
         }
+        let expression = entry.expression.unwrap();
         let a::Expr::Closure {
             moved,
             params,
             patterns,
             result: declared_result,
             body,
-        } = self.compiler.source.exprs[entry.expression].kind.clone()
+        } = self.compiler.source.exprs[expression].kind.clone()
         else {
             unreachable!()
         };
@@ -1387,14 +1504,14 @@ impl Builder<'_, '_> {
             .closures
             .evidence
             .plans
-            .contains_key(&entry.expression)
+            .contains_key(&expression)
         {
             let proved = self
                 .compiler
                 .closures
                 .evidence
                 .plans
-                .get(&entry.expression)
+                .get(&expression)
                 .unwrap();
             kind = proved.0;
             plans = proved.1.clone();
@@ -1403,7 +1520,7 @@ impl Builder<'_, '_> {
                 .closures
                 .evidence
                 .plans
-                .insert(entry.expression, (kind, plans.clone()));
+                .insert(expression, (kind, plans.clone()));
         }
         let mut fields = Vec::new();
         for (index, plan) in plans.iter().enumerate() {

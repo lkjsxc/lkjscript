@@ -3321,6 +3321,10 @@ impl Builder<'_, '_> {
                     let t = self.compiler.resolve(constant.ty, &self.sub)?;
                     return self.expr(constant.value, Some(t));
                 }
+                if let Some(a::Item::Function(source)) = self.compiler.declaration_item(&path) {
+                    container_replay::path(&mut self.compiler.container_evidence, self.source_function, id, &path);
+                    return self.function_item_expression(id, source, node.span);
+                }
                 let empty_fields: Vec<(String, usize)> = Vec::new();
                 if let Some(value) = self.construct_variant(
                     &path,

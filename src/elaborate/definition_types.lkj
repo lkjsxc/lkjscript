@@ -43,6 +43,7 @@ enum Shape {
     Tuple(Vec<Variable>),
     Nominal(a::DeclarationId, Vec<Variable>),
     Closure(a::ExprId, Vec<Variable>),
+    FunctionItem(usize, Vec<Variable>),
     Never,
 }
 impl Shape {
@@ -58,7 +59,8 @@ impl Shape {
             Self::Projection(_, _, receiver, arguments) => {
                 let mut children = vec![*receiver]; children.extend_from_slice(arguments); children
             }
-            Self::ConstantProduct(v) | Self::Tuple(v) | Self::Nominal(_, v) | Self::Closure(_, v) | Self::Opaque(_, _, v) => v.clone(),
+            Self::ConstantProduct(v) | Self::Tuple(v) | Self::Nominal(_, v)
+            | Self::Closure(_, v) | Self::FunctionItem(_, v) | Self::Opaque(_, _, v) => v.clone(),
             _ => Vec::new(),
         }
     }
@@ -426,6 +428,7 @@ impl DefinitionTypes {
                 Shape::Nominal(declaration, _) => {
                     Some(compiler.nominal_type(declaration, values, span)?)
                 }
+                Shape::FunctionItem(source, _) => Some(compiler.function_item_type(source, &values, span)?),
                 Shape::Closure(expression, _) => {
                     let closure = self.closures.get(&expression).unwrap();
                     let capture_count = closure.captures.len();
@@ -723,6 +726,7 @@ impl Infer<'_, '_> {
                 _ => "declared type".to_string(),
             },
             Some(Shape::Closure(..)) => "closure".to_string(),
+            Some(Shape::FunctionItem(index, _)) => format!("function item {}", self.source.functions[index].name),
             Some(Shape::Never) => "!".to_string(),
         }
     }
@@ -894,7 +898,8 @@ impl Infer<'_, '_> {
                     }
                     true
                 }
-                (Some(Shape::Nominal(nx, xs)), Some(Shape::Nominal(ny, ys)))
+                (Some(Shape::FunctionItem(nx, xs)), Some(Shape::FunctionItem(ny, ys)))
+                | (Some(Shape::Nominal(nx, xs)), Some(Shape::Nominal(ny, ys)))
                     if nx == ny && xs.len() == ys.len() =>
                 {
                     for index in 0..xs.len() {
@@ -906,6 +911,9 @@ impl Infer<'_, '_> {
                     if nx == ny && names_x == names_y && xs.len() == ys.len() => {
                     for index in 0..xs.len() { pending.push((xs[index], ys[index])); }
                     true
+                }
+                (Some(Shape::FunctionItem(left, _)), Some(Shape::FunctionItem(right, _))) if left != right => {
+                    return Err(err(span, "E_TYPE", "distinct named function declaration identities"));
                 }
                 (Some(Shape::Nominal(left, _)), Some(Shape::Nominal(right, _)))
                     if left != right =>
@@ -1865,6 +1873,8 @@ impl Infer<'_, '_> {
                                     let environment = if constant.owner.is_some() { BTreeMap::new() }
                                         else { self.environment.clone() };
                                     self.source_type(ty, &environment)?
+                                } else if let a::Item::Function(index) = self.source.declarations[declaration].item {
+                                    self.function_item(index, &path.args, span)?
                                 } else {
                                     let no_fields: Vec<(String, Variable)> = Vec::new();
                                     self.constructor(&path, &no_fields, span)?

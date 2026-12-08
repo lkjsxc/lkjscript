@@ -21,6 +21,20 @@ pub(super) struct Frame {
 }
 
 impl Infer<'_, '_> {
+    // Function items have a declaration identity, not a signature-only identity.
+    pub(super) fn function_item(&mut self, index: usize, type_args: &[a::TypeId], span: a::Span) -> Result<Variable> {
+        let function = self.source.functions[index].clone();
+        if !type_args.is_empty() || function.generics.iter().any(|parameter: &a::GenericParam| !parameter.lifetime) {
+            return Err(err(span, "E_UNSUPPORTED", "generic named function items require a concrete application"));
+        }
+        let environment = BTreeMap::new();
+        let mut children = Vec::new();
+        for parameter in &function.params {
+            children.push(self.source_type(parameter.ty, &environment)?);
+        }
+        children.push(self.source_type(function.result, &environment)?);
+        Ok(self.shaped(Shape::FunctionItem(index, children)))
+    }
     pub(super) fn capture_path(&mut self, expression: a::ExprId, name: &str) {
         let Some((entry, value)) = self.bindings.entry(name) else {
             return;
@@ -174,6 +188,10 @@ impl Infer<'_, '_> {
                 }
                 let closure = self.definition.closures.get(&expression).unwrap();
                 Some((closure.arguments.clone(), closure.result))
+            }
+            Shape::FunctionItem(_, mut children) => {
+                let result = children.pop().unwrap();
+                Some((children, result))
             }
             Shape::Function(params, result, _) if produced => Some((params, result)),
             Shape::Rigid(name) => self.callable_parameters.get(&name).cloned(),

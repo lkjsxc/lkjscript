@@ -52,7 +52,7 @@
 Bind constrained callees and witnesses before library-scale packages. Measure
 definition-only replay and unspecialized bodies.
 
-Follow with named function values.
+Nongeneric free functions are callable values. Generic items follow.
 Lending `Fn` and `FnMut` use checked argument origins on both engines.
 [Declared regions and closures](language.md#declared-regions-and-closures)
 

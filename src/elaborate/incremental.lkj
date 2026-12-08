@@ -478,6 +478,10 @@ pub fn resume<F: FnMut(&str)>(source: &a::Program, fingerprint: &Fingerprint, da
     let saved = input.bytes()?;
     let original = ir_binary::read(&input.bytes()?)?;
     if !original.dyn_witnesses.is_empty() || original.types.iter().any(|ty| matches!(ty.kind, ir::TypeKind::Dyn { .. })) { return None; }
+    // The declaration-indexed item catalog is reconstructed from fresh source.
+    // Until its keys are part of the authenticated checkpoint, do not replay
+    // a partial frontend with any existing function item identity.
+    if original.types.iter().any(|ty: &ir::Type| ty.name.starts_with("$fn-item:")) { return None; }
     if !input.done() { return None; }
     let original_types = original.types.clone();
     let original_destructors = original.destructors.clone();
