@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 
 mod inputs;
+mod law;
 mod review;
 pub(super) mod certificate;
 const RECORDS: &str = "unit-inputs";
@@ -667,6 +668,10 @@ fn run_selected(world: &mut World, options: &Options, stats: &mut Stats, memo: &
     let mut plan = crate::units::plan_disk::Plan::open(manifest, plan_file, &manifest_path, &private_source_digest)?;
     let manifest_fingerprint = plan.fingerprint();
     let build = options.command == "build-units";
+    let requirement = match &options.unit_law {
+        Some(path) => Some(law::Requirement::read(world, path, plan.entry())?),
+        None => None,
+    };
     let runtime: Option<runtime::Runtime> = if build { Some(load_runtime_configured(world, &options.runtime_source, options.configuration)?) } else { None };
     let context: Option<crate::native::units::Context<'_>> = match runtime.as_ref() {
         Some(runtime) => Some(crate::native::units::Context::new(runtime)), None => None,
@@ -737,7 +742,10 @@ fn run_selected(world: &mut World, options: &Options, stats: &mut Stats, memo: &
         if let Some((interface, record, _, _)) = &ready {
             if build {
                 let context = context.as_ref().unwrap();
-                object = stored_object(memo.store.as_mut().unwrap(), interface, context, source_base, &record.sources);
+                let store = memo.store.as_mut().unwrap();
+                if requirement.is_none() || law::reusable(store, record, interface) {
+                    object = stored_object(store, interface, context, source_base, &record.sources);
+                }
             }
         }
         if build && object.is_none() { ready = None; }
@@ -764,18 +772,20 @@ fn run_selected(world: &mut World, options: &Options, stats: &mut Stats, memo: &
                 if let Some(rows) = bodies { rows.insert(record.name.clone(), body); }
                 if build {
                     let context = context.as_ref().unwrap();
+                    let store = memo.store.as_mut().unwrap();
                     // Object authentication and the complete current native key
                     // govern code reuse independently of semantic body reuse.
-                    object = stored_object(memo.store.as_mut().unwrap(), unit.interface(), context, source_base, &record.sources);
+                    object = stored_object(store, unit.interface(), context, source_base, &record.sources);
                     if object.is_none() {
                         let generated = match crate::native::units::emit(&unit, context, source_base) {
                             Ok(generated) => generated,
                             Err(error) => return Err(report(&manifest_path, error)),
                         };
-                        memo.store.as_mut().unwrap().put(crate::native::units::namespace(), generated.key(), &generated.encode());
+                        store.put(crate::native::units::namespace(), generated.key(), &generated.encode());
                         object = Some(generated);
                         emitted += 1usize;
                     }
+                    if requirement.is_some() { law::remember(store, &record, &unit); }
                 }
                 if options.stats {
                     let mut checked_bodies = 0usize;
@@ -826,6 +836,9 @@ fn run_selected(world: &mut World, options: &Options, stats: &mut Stats, memo: &
         linked_image = Some(output);
         stats.count("emitted_bytes", bytes);
     }
+    if let Some(requirement) = &requirement {
+        law::replay(world, options, requirement, memo.store.as_mut().unwrap(), &mut records)?;
+    }
     // Publication is bound to one coherent source snapshot. No stored interface
     // can silently stand for a source file changed since its unit was visited.
     if !final_inputs_match(world, &mut snapshot, &private_source_digest)? { return Err(problem("source changed after unit checking; linked output was not published")); }
@@ -841,6 +854,7 @@ fn run_selected(world: &mut World, options: &Options, stats: &mut Stats, memo: &
     if crate::units::plan_disk::fingerprint(manifest, &manifest_path, &private_source_digest)? != manifest_fingerprint {
         return Err(problem("unit manifest changed during checking"));
     }
+    if let Some(requirement) = &requirement { requirement.validate_input(world)?; }
     if let Some(output) = linked_image {
         publication.as_mut().unwrap().finish(output)?;
         stats.mark("unit_publish")?;

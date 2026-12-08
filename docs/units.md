@@ -86,6 +86,40 @@ walks the selected-claim index in key order, authenticating each row and
 rereading its corresponding source input. The walk retains only ancestor
 locators, the previous key and one current row.
 
+## Required scalar import laws
+
+`build-units --require-unit-law FILE --unit-law-tool TOOL` makes publication
+conditional on replaying a client requirement. Keep the requirement and replayer
+configuration under the client's control. A requirement can name an imported
+target or a local scalar function that uses the named imports.
+
+```text
+lkjscript-unit-law 1
+entry client::main
+target sel::pick
+proposition first-argument
+import sel::pick sel sel::pick
+```
+
+`entry` pins the manifest entry and its unit. Each `import` row gives the checked
+name of the consumer slot, the provider unit, and that provider's fully qualified
+export. `first-argument` asserts that a binary scalar function returns its first
+argument for every pair of input words. `zero` asserts that a unary scalar
+function returns zero for every input word. A `zero` law can name a local target
+such as `client::audit` and provide one row per import the proof uses.
+
+The driver projects the target's acyclic scalar call closure from the exact
+checked bodies selected by the linker. A warm build binds each restored body
+to the same selected interface and body identity used to open the native object.
+The trusted external replayer receives a generated Lean module on standard input
+and proves the selected proposition using `formal/ImportLaw.lean`. Pass the
+replayer's arguments with repeatable `--unit-law-arg` options. For example, select
+`/usr/bin/env` as the tool and pass `LEAN_PATH=/absolute/modules`, the absolute
+pinned Lean executable, `--stdin`, and `-DwarningAsError=true` as separate
+arguments. Compile `ImportLaw` and its imports into the module directory. A
+failed replay or a changed requirement refuses publication and preserves the
+previous executable. The proof covers the checked IR call closure.
+
 ## What an interface proves
 
 `CheckedUnit` and `Interface` are separate from `CheckedProgram`. A bodyless

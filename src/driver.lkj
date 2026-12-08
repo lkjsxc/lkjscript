@@ -47,6 +47,9 @@ struct Options {
     store_key: Option<String>,
     image_key: Option<String>,
     image_admission: Option<String>,
+    unit_law: Option<String>,
+    unit_law_tool: Option<String>,
+    unit_law_arguments: Vec<Vec<u8>>,
     store_bytes: usize,
     no_library: bool,
     arguments: Vec<Vec<u8>>,
@@ -119,6 +122,7 @@ fn options(bytes: Vec<Vec<u8>>) -> Result<Options, String> {
         store_directory: None,
         store_key: None,
         image_key: None, image_admission: None,
+        unit_law: None, unit_law_tool: None, unit_law_arguments: Vec::new(),
         store_bytes: 256usize * 1024usize * 1024usize,
         no_library: false,
         arguments,
@@ -157,13 +161,23 @@ fn options(bytes: Vec<Vec<u8>>) -> Result<Options, String> {
             "--no-store" => { out.store_directory = None; out.store_key = None; },
             "--entry" | "--artifact" | "-o" | "--engine" | "--engines" | "--source-dir" | "--macro-provider" | "--macro-provider-dependency" | "--macro-provider-generated" | "--macro-provider-env" | "--library-dir"
             | "--runtime-source" | "--debug-assertions" | "--jobs" | "--witness" | "--grant" | "--store" | "--store-key" | "--store-bytes" | "--inline-limit" | "--image-key" | "--admission"
-            | "--unit-provider" | "--kind" | "--id" | "--depth" | "--limit" | "--bytes" | "--snapshot" | "--cursor" | "--profile-ir" => {
+            | "--unit-provider" | "--kind" | "--id" | "--depth" | "--limit" | "--bytes" | "--snapshot" | "--cursor" | "--profile-ir"
+            | "--require-unit-law" | "--unit-law-tool" | "--unit-law-arg" => {
                 at += 1;
                 if at == values.len() {
                     return Err(format!("E_USAGE {option} needs a value"));
                 }
                 let value = values[at].clone();
                 match option.as_str() {
+                    "--require-unit-law" => {
+                        if out.unit_law.is_some() { return Err("E_USAGE duplicate --require-unit-law".to_string()); }
+                        out.unit_law = Some(value);
+                    }
+                    "--unit-law-tool" => {
+                        if out.unit_law_tool.is_some() { return Err("E_USAGE duplicate --unit-law-tool".to_string()); }
+                        out.unit_law_tool = Some(value);
+                    }
+                    "--unit-law-arg" => out.unit_law_arguments.push(value.into_bytes()),
                     "--kind" => out.query.kind = value,
                     "--id" => out.query.identity = value,
                     "--depth" => out.query.depth = inline_limit(&value)?,
@@ -328,6 +342,11 @@ fn options(bytes: Vec<Vec<u8>>) -> Result<Options, String> {
         }
         if out.command == "check-units" && out.output.is_some() {
             return Err("E_USAGE -o requires build-units; check-units stores authenticated interfaces".to_string());
+        }
+    }
+    if out.unit_law.is_some() || out.unit_law_tool.is_some() || !out.unit_law_arguments.is_empty() {
+        if out.command != "build-units" || out.unit_law.is_none() || out.unit_law_tool.is_none() {
+            return Err("E_USAGE required import laws use build-units with --require-unit-law FIXTURE and --unit-law-tool TOOL".to_string());
         }
     }
     if out.command == "test" && out.path.is_empty() { out.path = "tests/conformance".to_string(); }

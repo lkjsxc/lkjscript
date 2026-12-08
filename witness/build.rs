@@ -140,6 +140,7 @@ fn rust_bindings(input: &Path, text: String) -> String {
         ("src/native/records.lkj", "File, World"),
         ("src/native/units/image_tables.lkj", "File"),
         ("src/driver/units/inputs_disk.lkj", "File"),
+        ("src/driver/units/law.lkj", "World"),
         ("src/driver/units/retained.lkj", "File"),
         ("src/units/plan_disk.lkj", "File, World"),
         ("src/store/budget.lkj", "Clock, File, World"),
@@ -163,7 +164,7 @@ fn rust_bindings(input: &Path, text: String) -> String {
     if input.ends_with("src/driver/units.lkj") {
         out = out.replace("\npub(super) mod certificate;\n",
             "\n#[path = \"units/certificate.rs\"]\npub(super) mod certificate;\n");
-        for module in ["inputs", "inputs_disk", "retained", "review"] {
+        for module in ["inputs", "inputs_disk", "law", "retained", "review"] {
             out = out.replace(&format!("\nmod {module};\n"),
                 &format!("\n#[path = \"units/{module}.rs\"]\nmod {module};\n"));
         }

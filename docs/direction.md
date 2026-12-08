@@ -34,10 +34,10 @@ Specify ownership, effects, failures, execution refinement and trust boundaries.
 Use the edited body and its dependencies' checked interfaces for checking and
 invalidation. Interfaces bind type, ownership, returned views, destruction,
 authority, target, producer and linkage. Check authenticated units independently
-and keep the active frontier in memory. A declared authority ceiling is the stable
-unit contract after independently proving its body fits. Keep exact whole-program checking and
-graph packs available. Decide on checking-unit sizing and additional range facts
-from measurements. A checked-IR seed and a second target follow demonstrated need.
+and keep the active frontier in memory. Prove authority ceilings from bodies and
+replay client-pinned laws on selected unit bodies before publication. Keep
+whole-program checking and graph packs. Measure unit sizes and range facts.
+A checked-IR seed and second target follow demonstrated need.
 
 Keep source claims and checked instances labelled. Queries are bounded, edits are
 checked transactions and meaning comparisons use checked identities. Publish

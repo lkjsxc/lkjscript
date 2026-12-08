@@ -2,6 +2,8 @@
 
 ## Compiler
 
+- `build-units` replays pinned scalar laws before publication.
+  [Import contract](units.md#required-scalar-import-laws)
 - Trait type defaults and heterogeneous operators lower to checked calls.
   [Operator cases](../tests/conformance/operator_traits/)
 
@@ -49,7 +51,7 @@
 Bind constrained callees and witnesses before library-scale packages. Measure
 definition-only replay and unspecialized bodies.
 
-Follow with a client-owned scalar import law and named function values.
+Follow with named function values.
 Lending `Fn` and `FnMut` use checked argument origins on both engines.
 [Declared regions and closures](language.md#declared-regions-and-closures)
 
