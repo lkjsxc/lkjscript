@@ -946,6 +946,38 @@ impl Body<'_> {
             }
             IntrinsicOp::VecPush => self.intrinsic_vec_push(dst, args),
             IntrinsicOp::VecPop => self.intrinsic_vec_pop(dst, args)?,
+            IntrinsicOp::DisjointMut => {
+                let slice = match self.program.types[self.ty(args[0])].kind {
+                    TypeKind::Ref { inner, .. } => inner,
+                    _ => return Err(self.problem("disjoint_mut input is not a reference")),
+                };
+                let element = match self.program.types[slice].kind {
+                    TypeKind::Slice { inner, .. } => inner,
+                    _ => return Err(self.problem("disjoint_mut input is not a slice")),
+                };
+                let stride = self.layout.stride(element);
+                let left_offset = self.layout.field_offset(self.ty(dst), None, 0);
+                let right_offset = self.layout.field_offset(self.ty(dst), None, 1);
+                self.read(args[1], A);
+                self.read(args[2], C);
+                self.check_compare(A, C, 4, 3);
+                self.read_word(args[0], 1, R9);
+                self.check_compare(A, R9, 3, 3);
+                self.check_compare(C, R9, 3, 3);
+                // Check logical indices before address arithmetic: distinct
+                // zero-sized elements may have identical pointer bits.
+                self.read_word(args[0], 0, R8);
+                self.a.immediate(C, stride);
+                self.a.imul(A, C);
+                self.a.rr(0x01, A, R8, true);
+                self.local_address(dst, DI);
+                self.a.store(DI, left_offset as i64, A);
+                self.read(args[2], A);
+                self.a.imul(A, C);
+                self.a.rr(0x01, A, R8, true);
+                self.a.store(DI, right_offset as i64, A);
+                self.mark(dst);
+            }
             IntrinsicOp::VecLen => {
                 let inner = match self.program.types[self.ty(args[0])].kind {
                     TypeKind::Ref { inner, .. } => inner,

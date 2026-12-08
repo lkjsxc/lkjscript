@@ -77,6 +77,9 @@ records project decisions.
  [measured mutation fixtures](../src/semantic_tests/source_cases.lkj).
 - Keep collection algorithms in checked source. Preserve primitive index inference and source
  method precedence when adding trait indexing.
+- The checker owns dynamic separation: retain owner-bound nested partition paths and separate
+ alternatives at joins; reject static-site reuse while a loan or scoped effect retains that
+ partition. See `tools/disjoint-loans-test.sh`.
 - Offer lending mutable traversal when escaping elements cannot prove disjoint origins.
  Preserve applicable source receiver selection when extending the library.
 

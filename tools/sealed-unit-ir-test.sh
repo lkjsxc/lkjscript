@@ -32,6 +32,7 @@ refused() {
     grep -F "$client:$physical: M_SEAL" "$work/diagnostic"
 }
 refused even foreign_construct 12:11
+refused sealed_pair foreign_split 7:1
 refused obligation foreign_extract 21:2
 pair views whole_view_relay
 # A bounded whole-input contract still must establish provenance in the body.

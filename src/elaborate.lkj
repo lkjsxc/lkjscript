@@ -5035,6 +5035,39 @@ impl Builder<'_, '_> {
                 );
                 Ok((dst, ty))
             }
+            Some(methods::Direct::Disjoint) => {
+                if args.len() != 2 || !_types.is_empty() {
+                    return Err(err(span, "E_TYPE", "disjoint_mut takes two indices and no type arguments"));
+                }
+                let inner = match self.compiler.types[base].kind {
+                    ir::TypeKind::Vec { inner } | ir::TypeKind::Array { inner, .. }
+                    | ir::TypeKind::Slice { inner, .. } => inner,
+                    _ => return Err(err(span, "E_TYPE", "disjoint_mut requires a collection")),
+                };
+                let left = self.expr(args[0], Some(ir::U64))?.0;
+                let right = self.expr(args[1], Some(ir::U64))?.0;
+                let receiver = if matches!(self.compiler.types[base].kind, ir::TypeKind::Slice { .. }) {
+                    self.borrow(target, true, span.line)?.0
+                } else {
+                    let slice = self.compiler.intern(String::new(), ir::TypeKind::Slice { inner, mutable: false });
+                    let reference = self.compiler.reference(slice, true);
+                    let receiver = self.temp(reference);
+                    self.emit(ir::Op::SliceBorrow { dst: receiver, place: target, mutable: true }, span.line);
+                    receiver
+                };
+                let reference = self.compiler.reference(inner, true);
+                let fields = vec![
+                    ir::Field { name: "0".to_string(), ty: reference },
+                    ir::Field { name: "1".to_string(), ty: reference },
+                ];
+                let ty = self.compiler.intern(String::new(), ir::TypeKind::Struct {
+                    fields, copy: false, sealed: false, must_consume: false,
+                });
+                let dst = self.temp(ty);
+                self.emit(ir::Op::Intrinsic { dst, name: ir::IntrinsicOp::DisjointMut,
+                    args: vec![receiver, left, right] }, span.line);
+                Ok((dst, ty))
+            }
             Some(methods::Direct::Length) => {
                 if !args.is_empty() {
                     return Err(err(span, "E_TYPE", "len takes no arguments"));

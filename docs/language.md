@@ -515,13 +515,44 @@ coercion; inferred type equality alone never converts a move to a reborrow.
 | --- | --- | --- |
 | Range indexing | start..end, ..end, start.., .., start..=end and ..=end on arrays, Vec, slices, str and canonical String. Base/start/end execute once in order; establish the source loan before bounds. Nested ranges compose extents. | Exclusive requires start <= end <= length. Inclusive checks end < length before addition, then start <= end+1. Invalid bounds or non-UTF-8 text endpoints trap R0003. |
 | Mutable ranges | Preserve owner/parent loans and conservative footprints, even when empty. | Numeric bounds do not prove two mutable ranges disjoint. Mutable text remains unsupported. |
+| `disjoint_mut(i, j)` | Vec, arrays and slices return a tuple of two mutable element references from one checked exclusive slice operation. Affine payloads need no Copy bound. | Equal or out-of-bounds indices trap R0003. The owner cannot relocate, rebind or be accessed through overlapping loans until both results and descendants end. |
 | Returned views | Every leaf declares possible input leaves or static origin; exact maps retain selected referents, bounded maps permit descendants. Complete unique coverage and every candidate check at calls/returns. | Concrete type equality does not establish generic T-to-T origin transport. Bounded footprints do not create exact storage identities. |
 | Reference-bearing replacement | Returns old provenance and installs new provenance; initialized borrowed/indexed storage stays initialized while the separate old owner is destroyed. | Reference-field writes must preserve enclosing source/exclusivity contracts. |
 | External parameter writes | May preserve each leaf's exact symbolic origin, including projections, or clear it. | Changing origins is E_BORROW until cross-parameter mutation contracts exist. Use explicit local views/owned values. |
 | Writes through opaque results | Reference-free writes preserve sibling leaves/tag facts. Reference-bearing writes require an exact destination identity. | A conservative alias footprint cannot authorize clearing sibling reference evidence; mutate through the original exact place. |
 | Holder lifetime | A reference stored in a live view aggregate may retain its loan despite its last apparent source use. Temporary source views also last through match arms or a self-slice assignment. | End the carrier's lexical scope before exclusive access. Evaluate an owned match scrutinee or to_vec copy as { let saved = expression; saved } to end its temporary source view first. Mutable method receivers borrow before arguments: read a scalar self.field argument into a local before calling the method. Before returning a sliced owner, compute a scalar result inside { let view = &owner.bytes[range]; view.len() }, then assign it outside that scope. |
 
-Cases: [ranges](../tests/reference/range_views.lkj), [UTF-8 trap](../tests/reference/text_boundary.lkj),
+For simultaneous dynamic updates, use a lexical scope for the returned loans:
+
+```rust
+let mut balances = vec![50i64, 2];
+{
+    let (from, to) = balances.disjoint_mut(0usize, 1);
+    *from -= 20;
+    *to += 20;
+}
+balances.push(0);
+```
+
+The tuple itself is live separation evidence, bound to its collection and loan
+lifetime. Changing index variables does not retarget the references. Lending
+one result through an ordinary helper preserves its origin; an opaque helper
+returning both newly split results needs a separate separation-return contract
+and currently refuses. Element moves still require replacement with another
+owner; borrowing never creates an uninitialized collection slot.
+
+`Vec::swap_remove(index)` transfers the selected value to the caller and moves
+the former last value into its slot, in constant time. `Vec::insert(index, value)`
+preserves existing order and shifts the suffix using owned replacements, in
+linear time. Both support affine elements without Copy, Clone or Default.
+Removal requires index < len; insertion permits index == len. Invalid indices
+panic before changing the vector. These are ordinary checked library methods
+over pop/replace/push; they add no ownership escape or runtime primitive.
+Consuming iteration or destructuring of an affine fixed array remains unsupported.
+
+Cases: [dynamic pairs](../tests/conformance/disjoint_loans/dynamic_pair.lkj),
+[affine cleanup](../tests/conformance/disjoint_loans/affine_normal.lkj),
+[ranges](../tests/reference/range_views.lkj), [UTF-8 trap](../tests/reference/text_boundary.lkj),
 [holder rejection](../tests/reference/holder_liveness.lkj), [scope rewrite](../tests/reference/holder_scope.lkj).
 
 Wholly static outputs, including aggregates, lower to Static result contracts

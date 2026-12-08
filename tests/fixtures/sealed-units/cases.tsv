@@ -1,6 +1,7 @@
 # Columns: defining unit, raw client, refused source line (0 returns 42).
 even honest 0
 even foreign_construct 12
+sealed_pair foreign_split 7
 obligation honest_discharge 0
 obligation foreign_extract 21
 obligation foreign_issuance 32

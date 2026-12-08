@@ -353,6 +353,9 @@ fn overlaps(a: &Origin, b: &Origin) -> bool {
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
 struct SourceBound {
     origin: Origin,
+    // Checker-minted, function-local split identities. Alternatives retain
+    // separate bounds; this path is a conjunction of nested partitions.
+    partitions: Vec<(usize, usize)>,
     exact: bool,
 }
 #[derive(Clone)]
@@ -611,7 +614,8 @@ fn normalize_sources(sources: &mut Vec<SourceBound>) {
     let original = std::mem::replace(sources, Vec::new());
     let mut distinct: Vec<SourceBound> = Vec::new();
     for source in original {
-        if distinct.is_empty() || distinct[distinct.len() - 1].origin != source.origin {
+        if distinct.is_empty() || distinct[distinct.len() - 1].origin != source.origin
+            || distinct[distinct.len() - 1].partitions != source.partitions {
             distinct.push(source);
         }
     }
@@ -626,9 +630,18 @@ fn source_origins(sources: &[SourceBound]) -> Vec<Origin> {
     dedup_adjacent(&mut origins);
     origins
 }
+fn disjoint_partitions(left: &[(usize, usize)], right: &[(usize, usize)]) -> bool {
+    for index in 0..left.len().min(right.len()) {
+        if left[index] != right[index] {
+            // The first different edges must be siblings of the same split.
+            return left[index].0 == right[index].0;
+        }
+    }
+    false
+}
 fn overlaps_sources(a: &[SourceBound], b: &[SourceBound]) -> bool {
-    a.iter()
-        .any(|a| b.iter().any(|b| overlaps(&a.origin, &b.origin)))
+    a.iter().any(|a| b.iter().any(|b| overlaps(&a.origin, &b.origin)
+        && !disjoint_partitions(&a.partitions, &b.partitions)))
 }
 fn source_overlaps(sources: &[SourceBound], target: &Origin) -> bool {
     sources
@@ -637,6 +650,7 @@ fn source_overlaps(sources: &[SourceBound], target: &Origin) -> bool {
 }
 fn resolve_origin(state: &State, place: &Place) -> ResolvedOrigin {
     let initial = SourceBound {
+        partitions: Vec::new(),
         origin: holder_origin(place),
         exact: true,
     };
@@ -1215,6 +1229,7 @@ fn mapped_call_provenance(
                 created: site_history(state.site),
                 holder,
                 sources: vec![SourceBound {
+                    partitions: Vec::new(),
                     origin: Origin {
                         root: Root::Static,
                         projections: Vec::new(),
@@ -1565,9 +1580,7 @@ fn access(
             continue;
         }
         if (write || loan.mutable)
-            && targets
-                .iter()
-                .any(|target| source_overlaps(&loan.sources, target))
+            && overlaps_sources(&loan.sources, &resolved.sources)
         {
             return Err(error(
                 line,
@@ -1998,6 +2011,22 @@ fn check_intrinsic(
                     _ => false,
                 }
         }
+        IntrinsicOp::DisjointMut => {
+            ts.len() == 3 && ts[1] == U64 && ts[2] == U64
+                && match types[ts[0]].kind {
+                    TypeKind::Ref { inner: slice, mutable: true } => match types[slice].kind {
+                        TypeKind::Slice { inner: element, .. } =>
+                            !matches!(types[element].kind, TypeKind::Slice { .. } | TypeKind::Str
+                                | TypeKind::Function { .. } | TypeKind::Dyn { .. })
+                            && matches!(&types[dt].kind, TypeKind::Struct { fields, copy: false, .. }
+                                if fields.len() == 2 && fields[0].ty == fields[1].ty && fields.iter().all(|field|
+                                    matches!(types[field.ty].kind, TypeKind::Ref { inner, mutable: true }
+                                        if inner == element))),
+                        _ => false,
+                    },
+                    _ => false,
+                }
+        }
         IntrinsicOp::Replace => {
             ts.len() == 2
                 && ts[1] == dt
@@ -2199,9 +2228,10 @@ fn seal_instruction(program: &Program, f: &Function, denied: &[bool], inst: &Ins
             | IntrinsicOp::BoxNew | IntrinsicOp::VecNew | IntrinsicOp::VecLen
             | IntrinsicOp::VecPush | IntrinsicOp::CellNew | IntrinsicOp::CellIntoInner
             | IntrinsicOp::CellGet | IntrinsicOp::CellReplace => Ok(()),
-            // VecPop wraps an existing element. Guard acquisition creates only
-            // the optional envelope and the language's builtin guard.
-            IntrinsicOp::VecPop | IntrinsicOp::RefCellTryBorrow | IntrinsicOp::RefCellTryBorrowMut =>
+            // These construct the destination envelope around existing elements,
+            // element loans or a builtin guard.
+            IntrinsicOp::VecPop | IntrinsicOp::DisjointMut
+            | IntrinsicOp::RefCellTryBorrow | IntrinsicOp::RefCellTryBorrowMut =>
                 require_seal_access(denied, local(*dst)?, line),
             // Includes host-produced nested records and the UTF-8 error.
             _ => seal_initializer(types, denied, local(*dst)?, line),
@@ -2889,6 +2919,7 @@ fn check_function_body(
                     projections: path,
                 },
                 sources: vec![SourceBound {
+                    partitions: Vec::new(),
                     origin: target.clone(),
                     exact: true,
                 }],
@@ -3071,6 +3102,7 @@ fn check_function_body(
                     created: site_history(state.site),
                     holder: Place::local(*dst),
                     sources: vec![SourceBound {
+                        partitions: Vec::new(),
                         origin: Origin {
                             root: Root::Static,
                             projections: Vec::new(),
@@ -3456,6 +3488,7 @@ fn check_function_body(
                         Some(ReturnSource::Static) => Some(ResolvedOrigin {
                             absent: false,
                             sources: vec![SourceBound {
+                                partitions: Vec::new(),
                                 origin: Origin {
                                     root: Root::Static,
                                     projections: Vec::new(),
@@ -3496,6 +3529,7 @@ fn check_function_body(
                                 let mut bounds = Vec::new();
                                 for source in &source.sources {
                                     let bound = SourceBound {
+                                        partitions: source.partitions.clone(),
                                         origin: source.origin.clone(),
                                         exact: false,
                                     };
@@ -3523,6 +3557,7 @@ fn check_function_body(
                                     created: site_history(state.site),
                                     holder,
                                     sources: vec![SourceBound {
+                                        partitions: Vec::new(),
                                         origin: target.clone(),
                                         exact: false,
                                     }],
@@ -3646,7 +3681,34 @@ fn check_function_body(
             Op::Intrinsic { dst, name, args } => {
                 let acquires = *name == IntrinsicOp::RefCellTryBorrow
                     || *name == IntrinsicOp::RefCellTryBorrowMut;
-                if *name == IntrinsicOp::StrAsBytes || *name == IntrinsicOp::StrFromUtf8 || *name == IntrinsicOp::ReadRegionBytes || acquires {
+                if *name == IntrinsicOp::DisjointMut {
+                    // A static site cannot refresh an older dynamic partition,
+                    // including a fixed source region retained after descriptor drop.
+                    if state.loans.values.values().any(|loan| loan.sources.iter().any(|source|
+                        source.partitions.iter().any(|part| part.0 == instruction_index)))
+                        || state.effects.has_partition(instruction_index)
+                    {
+                        return Err(error(line, "E_BORROW", "disjoint loan site still has an earlier live partition"));
+                    }
+                    call_borrows(&mut state, types, function, args, line)?;
+                    let place = Place { local: args[0], projections: vec![Projection::Deref] };
+                    let resolved = resolve_origin(&state, &place);
+                    for arg in args { consume(&mut state, types, function, *arg, line)?; }
+                    put(&mut state, *dst, line)?;
+                    for side in 0..2usize {
+                        let mut sources = resolved.sources.clone();
+                        for index in 0..sources.len() {
+                            sources[index].exact = false;
+                            sources[index].partitions.push((instruction_index, side));
+                        }
+                        state.loans.push(Loan {
+                            created: site_history(state.site),
+                            holder: Place { local: *dst, projections: vec![Projection::Field(side)] },
+                            sources, mutable: true, parents: resolved.parents.clone(),
+                            effects: resolved.effects.clone(),
+                        });
+                    }
+                } else if *name == IntrinsicOp::StrAsBytes || *name == IntrinsicOp::StrFromUtf8 || *name == IntrinsicOp::ReadRegionBytes || acquires {
                     let source = Place::local(args[0]);
                     let destination = Place {
                         local: *dst,

@@ -20,6 +20,9 @@
   [Package rule and proof scope](../formal/package-rule.md) · [D1 limits](../formal/generic-owners.md)
 - Const nominal types and checked array dimension products lower to monomorphic IR.
   [Contract](language.md#inference-generics-and-traits)
+- `disjoint_mut(i, j)` creates checked owner-bound element loans for Vec, arrays
+  and slices. Affine `swap_remove` and `insert` use checked source operations.
+  [Qualification](../tests/disjoint-loans/README.md)
 - The checker partition rechecks after a private body edit and reuses both
   neighbors. Persistent body claims cannot establish admission.
   [Checker partition](units.md#real-compiler-checker-partition)

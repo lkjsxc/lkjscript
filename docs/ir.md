@@ -154,7 +154,7 @@ operations even though they are not intrinsic instructions.
 The capability-free intrinsic set is `char_from_u32`, `f32_from_bits`,
 `f32_to_bits`, `f64_from_bits`, `f64_to_bits`, `array_repeat`, `str_len`,
 `str_as_bytes`, `str_from_utf8`, `assert`, `vec_new`, `vec_len`, `vec_push`,
-`vec_pop`, `replace`, `box_new`, `cast`, `clone`, `cell_new`, `cell_into_inner`,
+`vec_pop`, `disjoint_mut`, `replace`, `box_new`, `cast`, `clone`, `cell_new`, `cell_into_inner`,
 `cell_get`, `cell_replace`, `refcell_try_borrow` and `refcell_try_borrow_mut`.
 Their native and interpreter implementations have no user allocator or trap
 hooks; allocation and trapping remain outside host-authority accounting.
@@ -484,6 +484,7 @@ The intrinsic signatures are checked in `src/check/kernel.lkj` and `src/check/ke
 | --- | --- |
 | `array_repeat` | Copy one element into a declared array of length at least two. |
 | `vec_new vec_len vec_push vec_pop` | Typed array/slice/vector length and vector ownership operations; mutation requires an exclusive vector reference. |
+| `disjoint_mut` | Consume `(&mut [T], usize, usize)` and return a non-Copy two-field struct containing the same `&mut T` type in each field; T must be sized. Both indices must differ and be in bounds, otherwise R0003. The checker mints owner-bound sibling loans; no serialized separation claim is accepted. |
 | `box_new` | Consume one value into Box of that exact type. |
 | `arena_incarnation` | `() -> u64` (unsigned 64-bit scalar): mint the next nonzero execution-local incarnation. One counter shared by all functions and linked units, initially zero; exhaustion traps R0001 before returning or wrapping. No host operation or grant. |
 | `cell_new cell_into_inner` | Consume a payload into `cell` or `refcell` storage of that exact type, with an unused borrow word; or consume the owned storage and return its payload. |
@@ -961,6 +962,49 @@ identities retain all slot/drop sets, witness ownership modes and linkage.
 Canonical source/text set order and diagnostic movement do not change meaning.
 A changed witness cannot reuse
 an old body proof or table.
+
+## Dynamic disjoint element loans
+
+`intrinsic DST disjoint_mut SLICE_REF FIRST SECOND` is one checked operation.
+It consumes an exclusive slice reference and two usize locals. Its result is a
+non-Copy struct with exactly two fields of the same exclusive element-reference
+type. Slice, str, callable and dyn elements are unsized and refuse this signature.
+Both engines check inequality and both bounds before exposing either reference;
+zero-sized elements are distinguished by logical indices, not pointer bits.
+
+The checker first proves that the consumed slice has exclusive access to its
+actual owner footprint. It gives both result leaves that same conservative
+footprint, parent ancestry and scoped permissions, then appends opposite sides
+of one checker-private partition to their source bounds. Partition identity is
+the intrinsic's instruction position within the checked function, never a source
+coordinate, scalar comparison fact, type name or producer annotation. Two bounds
+are separated only when their first different partition edges are siblings of
+the same operation. Each bound's nested path is conjunctive; alternative bounds
+remain separate at joins. Ordinary owner/index access has no such partition and
+continues to overlap both leaves.
+
+Moves, reborrows, aggregates and parameter-derived lending retain this metadata.
+A static split site cannot execute again while its partition remains in a loan
+or retained source-region effect; loop backedges separately require unchanged
+loan state. Neither result nor any descendant may outlive its owner. Push, pop,
+replacement, movement and destruction of overlapping collection storage refuse
+while either result remains live. Ending both loans permits relocation, but a
+later operation must check fresh indices against its new exclusive input.
+There is no detached witness that can survive owner replacement.
+
+The independent interpreter instead checks actual element cells, occupant
+identities and parent loan tags. Native lowering uses guarded slice addresses
+and the existing element stride. Neither engine consumes checker partition data.
+Ordinary return contracts may preserve a caller's existing partition through a
+single-input lending helper; they cannot export a callee-minted split as a new
+separation promise. Returning a newly split pair through such an opaque contract
+remains conservatively refused. Indexed affine moves and consuming fixed arrays
+remain separate from this borrowing rule.
+
+Qualification: `bash tools/disjoint-loans-test.sh target/lkjscript` covers source
+and raw IR through admission, publication, both engines and unchecked independent
+interpretation, with exact payload identity/drop traces and conservative boundary
+controls. This is executable qualification, not a formal machine-code proof.
 
 ## Returned views
 
@@ -1629,6 +1673,7 @@ representation exhaustion in the interpreter.
 | Indexed `read`, `borrow`, `slice-borrow`, `view-range`, `assign`, `drop`, `drop-if`, `tag-test-place` | `index-bounds` | Any index projection fails during place resolution. |
 | `view-range` | `range-bounds` | Reversed/out-of-bounds range or unrepresentable inclusive endpoint. |
 | `view-range` on text | `utf8-boundary` | An endpoint is not a UTF-8 character boundary. |
+| Intrinsic `disjoint_mut` | `index-bounds` | Equal or out-of-bounds element indices (R0003). |
 | Intrinsic `assert` | `assert` | False condition. |
 | Intrinsics `world_arg_len`, `world_arg_copy` | `argument-bounds` | Invocation argument index is out of bounds. |
 | Intrinsics `stdout_write`, `stderr_write` | `host-write` | A strict output write fails. Other fallible host operations return error values. |

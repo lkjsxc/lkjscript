@@ -2071,7 +2071,8 @@ impl<H: Host> Interpreter<'_, H> {
         }
         let destination = self.local(frame, dst)?;
         match name {
-            ir::IntrinsicOp::VecPop | ir::IntrinsicOp::RefCellTryBorrow | ir::IntrinsicOp::RefCellTryBorrowMut =>
+            ir::IntrinsicOp::VecPop | ir::IntrinsicOp::DisjointMut
+            | ir::IntrinsicOp::RefCellTryBorrow | ir::IntrinsicOp::RefCellTryBorrowMut =>
                 self.require_representation(frame.function, destination.ty)?,
             ir::IntrinsicOp::Replace | ir::IntrinsicOp::Clone | ir::IntrinsicOp::BoxNew
             | ir::IntrinsicOp::VecNew | ir::IntrinsicOp::VecLen | ir::IntrinsicOp::VecPush
@@ -2251,6 +2252,48 @@ impl<H: Host> Interpreter<'_, H> {
                         }
                     }
                 }
+            }
+            ir::IntrinsicOp::DisjointMut if values.len() == 3 => {
+                let access = self.intrinsic_reference(&values, 0)?;
+                let (slice, exclusive) = self.reference_type(values[0].0)?;
+                if !exclusive || !access.writable || slice != access.ty
+                    || values[1].0 != ir::U64 || values[2].0 != ir::U64 {
+                    return Err(self.invalid("disjoint_mut requires an exclusive slice and two usize indices"));
+                }
+                let element = match self.kind(slice)? {
+                    TypeKind::Slice { inner, .. } => *inner,
+                    _ => return Err(self.invalid("disjoint_mut input is not a slice")),
+                };
+                if matches!(self.kind(element)?, TypeKind::Slice { .. } | TypeKind::Str
+                    | TypeKind::Function { .. } | TypeKind::Dyn { .. }) {
+                    return Err(self.invalid("disjoint_mut element must be sized"));
+                }
+                let reference = match self.kind(destination.ty)? {
+                    TypeKind::Struct { fields, copy: false, .. } if fields.len() == 2
+                        && fields[0].ty == fields[1].ty => fields[0].ty,
+                    _ => return Err(self.invalid("disjoint_mut result requires two mutable reference fields")),
+                };
+                if self.reference_type(reference)? != (element, true) {
+                    return Err(self.invalid("disjoint_mut result element type differs"));
+                }
+                self.access(&access, true, true)?;
+                let left = match values[1].1 { Value::Bits(value) => value as usize,
+                    _ => return Err(self.invalid("disjoint_mut index is not an integer")) };
+                let right = match values[2].1 { Value::Bits(value) => value as usize,
+                    _ => return Err(self.invalid("disjoint_mut index is not an integer")) };
+                let elements = self.sequence(&access)?;
+                if left == right || left >= elements.len() || right >= elements.len() {
+                    return Err(self.trap(3, "disjoint indices must differ and be in bounds"));
+                }
+                let selected = [elements[left], elements[right]];
+                let mut fields = Vec::new();
+                for child in selected.as_slice() {
+                    let place = Access { callable: None, witness: None, extent: None,
+                        cell: *child, ty: element, permissions: access.permissions.clone(), writable: true };
+                    let value = self.borrow(&place, element, true)?;
+                    fields.push(self.allocate(reference, Some(value), false)?);
+                }
+                Value::Aggregate { variant: None, fields }
             }
             ir::IntrinsicOp::Replace if values.len() == 2 => {
                 let access = self.intrinsic_reference(&values, 0)?;

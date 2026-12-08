@@ -126,11 +126,35 @@ impl<T> VecMutate<T> for Vec<T> {
     }
 }
 
-/// Transfer an element to the caller while preserving the order of the survivors.
+/// Rearrange elements by transferring each affine owner exactly once.
 pub trait VecRemove<T> {
     fn remove(&mut self, index: usize) -> T;
+    fn swap_remove(&mut self, index: usize) -> T;
+    fn insert(&mut self, index: usize, value: T);
 }
 impl<T> VecRemove<T> for Vec<T> {
+    /// Transfer the selected owner and move the last owner into its slot.
+    fn swap_remove(&mut self, index: usize) -> T {
+        let len = self.len();
+        if index >= len { panic!("removal index should be < len"); }
+        let last = self.pop().unwrap();
+        if index < len - 1 {
+            std::mem::replace(&mut self[index], last)
+        } else {
+            last
+        }
+    }
+    /// Carry one owner through the suffix without copying or empty slots.
+    fn insert(&mut self, index: usize, mut value: T) {
+        let len = self.len();
+        if index > len { panic!("insertion index should be <= len"); }
+        let mut position = index;
+        while position < len {
+            value = std::mem::replace(&mut self[position], value);
+            position += 1;
+        }
+        self.push(value);
+    }
     fn remove(&mut self, index: usize) -> T {
         let len = self.len();
         if index >= len {

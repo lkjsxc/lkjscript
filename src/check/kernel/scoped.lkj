@@ -113,6 +113,10 @@ pub(super) struct Effects {
     roots: BTreeMap<Root, BTreeSet<EffectId>>,
 }
 impl Effects {
+    pub(super) fn has_partition(&self, site: usize) -> bool {
+        self.values.values().any(|effect| effect.sources.iter().any(|source|
+            source.partitions.iter().any(|part| part.0 == site)))
+    }
     fn insert(&mut self, id: EffectId, mut effect: Effect) {
         if let Some(previous) = self.values.get(&id) {
             effect.sources.extend_from_slice(&previous.sources);

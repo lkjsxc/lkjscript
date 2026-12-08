@@ -164,6 +164,7 @@ fn local_sites(program: &Program, function: &Function) -> Vec<Site> {
                 Op::Intrinsic { name, .. } => {
                     match name {
                         IntrinsicOp::Assert => add(&mut sites, position, "assert", false),
+                        IntrinsicOp::DisjointMut => add(&mut sites, position, "index-bounds", false),
                         IntrinsicOp::WorldArgLen | IntrinsicOp::WorldArgCopy => add(&mut sites, position, "argument-bounds", false),
                         IntrinsicOp::StdoutWrite | IntrinsicOp::StderrWrite => add(&mut sites, position, "host-write", false),
                         _ => {}
