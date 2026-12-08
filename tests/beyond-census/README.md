@@ -36,6 +36,11 @@ output it prints).
 The real-program host check runs all 17 entries against the built compiler. The baseline
 has fourteen beyond, two gap and one unsupported verdicts.
 
+Run each supplemental probe with `target/lkjscript test PATH` to check both engines.
+
+- A conditionally selected short frame traps at the precondition. [Frame probe](09-static-preconditions/boundary-conditional-frame.lkj)
+- A call that passes a known foreign handle is refused. [Handle probe](15-arena-identity/boundary-selected-handle.lkj)
+
 ## Headers
 
 Every file uses the existing `// expect:` conventions plus a few corpus headers:
