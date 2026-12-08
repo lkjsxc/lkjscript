@@ -35,8 +35,7 @@
   [Return contracts](../tests/transport/README.md)
 - Source BinaryHeap and stable Vec sort_by_key preserve affine payloads.
   [Ordering, permutation and cleanup](../tests/collection-ordering/README.md)
-- Fixed arrays support consuming iteration, literal-slot moves and cleanup.
-  Shared scope cleanup after whole and partial moves on different branches is refused.
+- Fixed arrays support consuming iteration. Cleanup refuses mixed whole and partial moves.
   [Drop and refusal controls](../tests/affine-arrays/README.md)
 - Private checker body edits reuse both neighboring units.
   [Checker partition](units.md#real-compiler-checker-partition)
