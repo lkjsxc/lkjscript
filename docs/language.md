@@ -2109,7 +2109,10 @@ In a source unit, both locations use the physical files selected by the manifest
 
 The proof uses literals, fixed array lengths, copies, exclusive-end subview
 lengths, entry preconditions and postconditions of normally returning direct
-calls. Checked unsigned addition, subtraction and division supply order bounds.
+calls. Checked unsigned addition, subtraction and division supply order bounds;
+subtracting a literal also lowers a literal lower bound by that amount. A strict
+comparison with a literal equals the non-strict one offset by one, so `m > 3`
+establishes `m >= 4` and `m <= 8` establishes `m < 9`.
 A mutable loan of a local discards its earlier value. Proof stops at the first
 branch or loop. Path-dependent calls and returns, indirect calls, owned-container
 observations and compound predicates retain their runtime guards. Source
