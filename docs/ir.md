@@ -840,8 +840,9 @@ call with, or drop a live opaque owner. The checker propagates obligations
 through sealed structs, tuples, affine enums and vectors, including direct
 function parameters and results. It refuses unsupported storage edges,
 dynamic erasure, custom Drop and intrinsics other than the checked vector
-transfer operations. The checker refuses payload replacement and mutable
-borrowing into a linear payload. It follows the payload's declared type graph,
+transfer operations. Indirect signatures and captured environments also
+exclude loans that provide access to a linear owner. The checker refuses
+payload replacement and mutable borrowing into a linear payload. It follows the payload's declared type graph,
 including indirect and recursive edges. It rejects `cell` and `refcell` because
 a shared loan can replace their contents. It also rejects any reachable
 `dyn` type: a witness can hide such storage behind a shared receiver method.

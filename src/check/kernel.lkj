@@ -2712,6 +2712,9 @@ fn check_shape(
                 return Err(error(line, "E_TYPE", "binding destination is not a callable"));
             };
             let environment_ty = ty(*environment)?;
+            if facts.linear_access.at(environment_ty) {
+                return Err(error(line, "E_OBLIGATION", "a callable cannot capture access to a must-consume owner"));
+            }
             let TypeKind::Ref { inner, mutable: false } = types[environment_ty].kind else {
                 return Err(error(line, "E_TYPE", "binding requires a shared environment reference"));
             };
@@ -2751,8 +2754,8 @@ fn check_shape(
             function: called,
             args,
         } => {
-            if carries_obligation(types, &facts.opaque_linear, ty(*dst)?) || args.iter().any(|arg|
-                function.locals.get(*arg).is_some_and(|local| carries_obligation(types, &facts.opaque_linear, local.ty))) {
+            if facts.opaque_linear.at(ty(*dst)?) || args.iter().any(|arg|
+                function.locals.get(*arg).is_some_and(|local| facts.opaque_linear.at(local.ty))) {
                 return Err(error(line, "E_OBLIGATION", "opaque ?Drop owners cannot cross a call"));
             }
             if program.destructors.iter().any(|entry| entry.1 == *called) {
@@ -4134,6 +4137,7 @@ fn reference_containment(types: &[Type]) -> Facts {
 struct TypeFacts {
     views: Facts,
     linear: Facts,
+    linear_access: Facts,
     opaque_linear: Facts,
     destructors: Vec<bool>,
     release_shells: Vec<bool>,
@@ -4179,8 +4183,9 @@ impl TypeFacts {
         }
         Self {
             views: reference_containment(&program.types),
-            linear: obligation_containment(&program.types, false),
-            opaque_linear: obligation_containment(&program.types, true),
+            linear: obligation_containment(&program.types, false, false),
+            linear_access: obligation_containment(&program.types, false, true),
+            opaque_linear: obligation_containment(&program.types, true, true),
             destructors,
             release_shells,
         }
@@ -4195,11 +4200,9 @@ fn opaque_obligation(kind: &TypeKind) -> bool {
     matches!(kind, TypeKind::Struct { must_consume: true, fields, .. } if fields.is_empty())
 }
 
-fn carries_obligation(types: &[Type], facts: &Facts, ty: usize) -> bool {
-    facts.at(ty) || matches!(types[ty].kind, TypeKind::Ref { inner, .. } if facts.at(inner))
-}
-
-fn obligation_containment(types: &[Type], opaque_only: bool) -> Facts {
+// Cleanup follows owned edges. A callable boundary also follows loans that
+// give the callee access to an owner, including loans stored in a view.
+fn obligation_containment(types: &[Type], opaque_only: bool, loans: bool) -> Facts {
     let mut contains = Facts::new(types.len());
     let mut pending = Vec::new();
     for (index, ty) in types.iter().enumerate() {
@@ -4213,6 +4216,11 @@ fn obligation_containment(types: &[Type], opaque_only: bool) -> Facts {
     for (parent, ty) in types.iter().enumerate() {
         let mut children = direct_children(&ty.kind);
         if let TypeKind::Vec { inner } | TypeKind::Box { inner } = ty.kind { children.push(inner); }
+        if loans {
+            if let TypeKind::Ref { inner, .. } | TypeKind::Guard { reference: inner, .. } = ty.kind {
+                children.push(inner);
+            }
+        }
         for child in children { parents[child].push(parent); }
     }
     while let Some(child) = pending.pop() {
@@ -4345,12 +4353,17 @@ fn check_types(types: &[Type]) -> Result<(), Diagnostic> {
             }
         }
     }
-    let linear = obligation_containment(types, false);
+    let linear = obligation_containment(types, false, false);
     if let Some((_, reason)) = invalid_obligation_payload(types) {
         return Err(error(1, "E_OBLIGATION", reason));
     }
     let has_obligations = linear.any();
+    let linear_access = obligation_containment(types, false, true);
     for ty in types {
+        if has_obligations && matches!(ty.kind, TypeKind::Function { .. } | TypeKind::Dyn { .. })
+            && declared_children(&ty.kind).iter().any(|child| linear_access.at(*child)) {
+            return Err(error(1, "E_OBLIGATION", "an indirect call cannot transfer or access a must-consume owner"));
+        }
         let carries_child = has_obligations && declared_children(&ty.kind).iter().any(|child| linear.at(*child));
         if carries_child {
             let supported = match &ty.kind {
@@ -4562,7 +4575,7 @@ fn check_structure(program: &Program) -> Result<(), Diagnostic> {
             }
         }
     }
-    let linear = obligation_containment(&program.types, false);
+    let linear = obligation_containment(&program.types, false, false);
     let mut declared = Vec::new();
     for (ty, called) in &program.destructors {
         if *ty >= program.types.len() || *called >= program.functions.len() || declared.contains(ty)
@@ -4600,8 +4613,9 @@ fn check_structure(program: &Program) -> Result<(), Diagnostic> {
             ));
         }
     }
+    let linear_access = obligation_containment(&program.types, false, true);
     for witness in &program.dyn_witnesses {
-        if witness.payload < program.types.len() && linear.at(witness.payload) {
+        if witness.payload < program.types.len() && linear_access.at(witness.payload) {
             return Err(error(1, "E_OBLIGATION", "must-consume type cannot be erased"));
         }
     }

@@ -54,6 +54,16 @@ sed -E '/^fn "settle"/,/^endfn$/ s/(read [0-9]+) move ([0-9]+ field 0)$/\1 copy 
 refuse scalar-copy E_OBLIGATION 'cannot drop ticket: live must-consume obligation' \
     "$compiler" check "$work/scalar-copy.lkjir" --no-store
 
+sed 's/struct consume/struct move/' "$fixtures/captured_queue.lkjir" > "$work/ordinary-capture.lkjir"
+"$compiler" check "$work/ordinary-capture.lkjir" --no-store
+refuse captured-queue E_OBLIGATION 'a callable cannot capture access to a must-consume owner' \
+    "$compiler" check "$fixtures/captured_queue.lkjir" --no-store
+
+sed 's/struct consume/struct move/' "$fixtures/erased_queue.lkjir" > "$work/ordinary-dyn.lkjir"
+"$compiler" check "$work/ordinary-dyn.lkjir" --no-store
+refuse erased-queue E_OBLIGATION 'must-consume type cannot be erased' \
+    "$compiler" check "$fixtures/erased_queue.lkjir" --no-store
+
 umask 077
 head -c 32 /dev/urandom > "$work/key"
 mkdir "$work/src" "$work/store" "$work/cold-store"
