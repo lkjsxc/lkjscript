@@ -187,3 +187,25 @@ law and its behavioural reuse theorem run in the optional Lean model.
 The [emitted counter binding](sealed-binding.md) connects the mutation and
 located-trap rules to all four bodies of the mutable counter. Run
 `sh formal/check-sealed-binding.sh` with the same pinned tools.
+
+## Owner-bound split partitions
+
+Run `LEAN=/path/to/lean sh formal/check-split-partitions.sh` with Lean 4.19.0.
+`SplitPartitions.lean` transcribes the first-difference rule of the checker and
+models successful dynamic selections independently as disjoint subsets of logical
+owner cells. `reachable_sound` proves separation for every pair of admitted
+paths in a guarded live state; `unique_live_child` and `unique_live_prefix`
+prove uniqueness of a live site/side's child, not of all its descendants.
+The model permits arbitrary in-bounds unequal indices and nested regions.
+The checked controls show why prefixes, unrelated sites and live-site reuse
+cannot establish disjointness, including reversed flat indices across two
+incarnations. Retiring all paths allows reuse; retaining a descendant prevents it.
+
+The proof assumes successful runtime index checks, faithful owner and path
+provenance, minting only at the intrinsic (sides 0/1), empty paths for other
+origins, caller-local path transport and complete tracking of live loans and
+retained effects. It proves preservation under the modeled guarded acquisition
+and retention transitions, not correspondence of the full production checker,
+control flow, interpreter or machine code. The runner checks warnings as errors,
+audits the acceptance theorems and controls, and detects drift in the modeled
+source rule.
