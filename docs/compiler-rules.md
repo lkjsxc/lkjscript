@@ -406,6 +406,9 @@ admission and execution, and retain refusal controls for diagnostic changes.
 
 ## Authenticated reuse and units
 
+- Recheck source rules that depend on a callee against the reassembled program
+  after a body-only edit. Exercise changes to both caller and callee while
+  verifying that a refusal preserves the previous publication.
 - Qualify representation rules on the real compiler partition and a client
   instantiating a provider template. A whole-compiler fixed point uses one
   principal. Keep evidence of structural access separate from the body and

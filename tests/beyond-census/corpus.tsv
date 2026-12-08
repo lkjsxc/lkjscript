@@ -11,7 +11,7 @@ id	axis	baseline	queue
 10-must-consume-ticket	must-consume	beyond	-
 11-sealed-invariant	sealed-owner	gap	#11(step3)
 12-ticket-conservation	linear-conservation	unsupported	#12
-13-checked-arithmetic	checked-arithmetic	gap	new:static-range
+13-checked-arithmetic	checked-arithmetic	beyond	-
 14-client-pinned-law	client-pinned-law	gap	#10
 15-arena-identity	branded-handles	gap	new:static-brands
 16-disjoint-loans	disjoint-footprints	unsupported	#13(footprints)

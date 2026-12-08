@@ -23,6 +23,19 @@ then compound assignment reads the old value. Each operand executes once. Empty 
 Traps terminate without cleanup or recovery; there is no unwinding.
 Cases: [scalar bits](../tests/reference/scalar_bits.lkj), [evaluation order](../tests/reference/evaluation_order.lkj).
 
+### Overflow at direct calls
+
+A straight-line direct call with exact integer arguments can fail source
+checking with `E_OVERFLOW`, even in unreachable code. The diagnostic locates the call and identifies the
+callee operation, its operand values and its result type. The check follows
+literals, constant items, local copies, casts and exact integer arithmetic into available
+scalar bodies, and follows the selected arm of a comparison guard. It covers
+checked addition, subtraction and multiplication on integers up to 64 bits.
+An unsupported operation ends caller facts. Callees with preconditions, loops,
+further calls or non-scalar storage are outside the checked fragment.
+Independent IR admission and runtime `R0001` apply as before, including to
+calls inside caller branches and loops or with unknown arguments.
+
 ### Wide integers
 
 `i128` spans -2^127 through 2^127-1; `u128` spans zero through 2^128-1.

@@ -822,4 +822,40 @@ wait "${children[0]}"
 children=()
 (( observed == 1 )) || fail "disappearance test did not observe the open store"
 bash tools/parse-cache-test.sh "$compiler"
+
+# A checkpoint must reconsider direct calls when either the actuals or the
+# callee operation changes, before advancing the checkpoint or replacing an ELF.
+mkdir "$store"
+printf 'mod dependency;\npub fn probe() -> u16 { dependency::price(200, 200) }\n' > "$source_file"
+printf 'pub fn price(a: u16, b: u16) -> u16 { a * b }\n' > "$source_directory/dependency.lkj"
+cached_build range-product
+[[ $("$compiler" run main.lkj --source-dir "$source_directory" --no-store) == 40000 ]]
+
+reject_range_edit() {
+    local label=$1 route
+    cp "$test_directory/result" "$test_directory/range-published"
+    if cached_build "range-$label-warm"; then fail "$label edit was admitted from the checkpoint"; fi
+    local warm_log="$test_directory/range-$label-warm.log"
+    (( $(field "$warm_log" front_reused) > 0 )) || fail "$label edit did not resume the authenticated checkpoint"
+    (( $(field "$warm_log" front_definitions) == 1 )) || fail "$label edit did not isolate one definition"
+    cmp "$test_directory/result" "$test_directory/range-published"
+    if "$compiler" build main.lkj --source-dir "$source_directory" --no-store \
+        -o "$test_directory/result" > "$test_directory/range-$label-cold.out" \
+        2> "$test_directory/range-$label-cold.log"; then
+        fail "$label edit was admitted in cold elaboration"
+    fi
+    cmp "$test_directory/result" "$test_directory/range-published"
+    for route in warm cold; do
+        grep -E '^.*main\.lkj:2:.*: E_OVERFLOW .*dependency\.lkj:1:.*: 300 \* 300 does not fit u16$' \
+            "$test_directory/range-$label-$route.log" > "$test_directory/range-$route-diagnostic"
+    done
+    cmp "$test_directory/range-warm-diagnostic" "$test_directory/range-cold-diagnostic"
+}
+sed -i 's/200/300/g' "$source_file"
+reject_range_edit caller
+sed -i 's/\*/+/' "$source_directory/dependency.lkj"
+cached_build range-sum
+[[ $("$compiler" run main.lkj --source-dir "$source_directory" --no-store) == 600 ]]
+sed -i 's/+/\*/' "$source_directory/dependency.lkj"
+reject_range_edit callee
 printf 'ok authenticated store (identity, byte reproduction, rejection, hostile entries, unavailable storage, concurrent publication)\n'

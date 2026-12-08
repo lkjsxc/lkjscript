@@ -3,10 +3,11 @@
 ## Compiler
 
 - One opcode table generates scalar-fact invalidation and the Lean transfer decoder.
-  The gate checks 48 operand fields and models loans and array slots.
+  The gate checks 48 operand fields, loans and slots.
+- Source checks refuse provable overflow at direct calls.
 - Units replay pinned scalar and [finite transition laws](units.md#finite-transition-laws) before publication.
 - Nongeneric free functions are callable values.
-- Trait type defaults and heterogeneous operators lower to checked calls.
+- Trait defaults and mixed-type operators lower to checked calls.
   [Operator cases](../tests/conformance/operator_traits/)
 
 [Refusal yield](refusal-yield.md) · [Authenticated unit refusal yield](refusal-yield-units.md)
@@ -22,7 +23,7 @@
   A live must-consume token requires transfer or payload extraction.
   [Seals and obligations](language.md#sealed-structs-and-enums)
 - Sealed packages add borrowed Reader and Stack to Vault make/take.
-  Private edits preserve client admission. [Package rule](../formal/package-rule.md)
+  Private edits preserve clients. [Package rule](../formal/package-rule.md)
 - Const nominal types and checked array dimension products lower to monomorphic IR.
   [Contract](language.md#inference-generics-and-traits)
 - `disjoint_mut(i, j)` creates checked owner-bound element loans for Vec, arrays

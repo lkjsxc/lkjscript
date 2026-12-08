@@ -34,6 +34,10 @@ pub(crate) fn const_scalar_binary(kind: &TypeKind, op: ir::BinaryOp,
     }
 }
 
+pub(crate) fn const_scalar_cast(from: &TypeKind, to: &TypeKind, value: u64) -> Option<u64> {
+    scalar::cast(from, to, value).ok()
+}
+
 fn valid_foreign_path(path: &[u8]) -> bool {
     path.len() >= 2 && path[0] == b'/' && path[path.len() - 1] == 0
         && !path[..path.len() - 1].contains(&0u8)

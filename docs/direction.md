@@ -1,11 +1,10 @@
 # Direction
 
-lkjscript is an AI-native general-purpose language. An agent can directly query
-and change a program's semantic structure at the scale of Chromium. One
-self-reproducing executable, checked lkjscript IR and capabilities for every
-effect make the foundation independently verifiable. Applications are specimens.
-Text remains the stored, mergeable projection. Work on projection operations
-while a different stored representation remains the owner's decision.
+lkjscript is an AI-native general-purpose language. Agents query and change
+semantic structure at Chromium scale. One self-reproducing binary, checked
+IR and capabilities for every effect make this independently verifiable.
+Applications are specimens. Text is the mergeable projection. The owner decides
+whether to change representation.
 
 ## Semantic boundary
 
@@ -21,6 +20,8 @@ trusted semantics against an explicit model and real programs.
 
 Total scalar predicates and captured lengths belong in checked function interfaces;
 both engines enforce preconditions and normal-return postconditions.
+Diagnose inevitable overflow at direct source calls using exact operands, an
+available callee body and existing scalar semantics.
 Authority is explicit. Declared promises cover function calls, trait and erased
 dispatch, and owned dynamic cleanup. Prove each promise independently and retain
 it in interfaces and checked meaning. Views stay in locals, parameters, results
