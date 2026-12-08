@@ -51,6 +51,9 @@ mutate() {
     grep -Fq "$proposition" "$dir/failure.log"
     printf 'ownership mutant rejected %s\n' "$label"
 }
+mutate DisjointSelection inclusive-index-bounds \
+    's/left < n then/left < n + 1 then/; s/right < n then/right < n + 1 then/' \
+    '(select 3 1 3).isNone = true'
 mutate PairTransport incomplete-cross-product \
     's/left.all (fun a => right.all (different a))/(left.take 1).all (fun a => right.all (different a))/' \
     'admitted contract (outputs [field 0, field 1] [field 1, field 2]) = false'

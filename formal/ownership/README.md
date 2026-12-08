@@ -3,7 +3,7 @@
 Run `LEAN=/path/to/lean bash formal/check-ownership.sh` with Lean 4.19.0 and a
 bootstrapped compiler. Set `LKJSCRIPT_COMPILER` to select a different binary.
 The runner checks the proof axioms, exercises closed controls, and recompiles
-three altered decisions against their named counterexamples. It quotes the
+four altered decisions against their named counterexamples. It quotes the
 entire checked or refused fixture file and binds function-table index, numeric
 instruction offset, and operands for the modeled points. The production checker
 and both engines independently check the fixture verdicts. Logs and quoted
