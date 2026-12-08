@@ -234,7 +234,7 @@ fn kind_value(kind: &ir::TypeKind) -> i64 {
 
 fn model() -> ir::Program {
     let mut types = ir::primitives();
-    types.push(ir::Type {
+    types.push(ir::Type { seal_members: None,
         name: "record".to_string(),
         kind: ir::TypeKind::Struct { sealed: false, must_consume: false,
             fields: vec![ir::Field {
@@ -244,7 +244,7 @@ fn model() -> ir::Program {
             copy: false,
         },
     });
-    types.push(ir::Type {
+    types.push(ir::Type { seal_members: None,
         name: "choice".to_string(),
         kind: ir::TypeKind::Enum {
             sealed: false, variants: vec![
@@ -263,60 +263,60 @@ fn model() -> ir::Program {
             copy: false,
         },
     });
-    types.push(ir::Type {
+    types.push(ir::Type { seal_members: None,
         name: "reference".to_string(),
         kind: ir::TypeKind::Ref {
             inner: ir::I64,
             mutable: true,
         },
     });
-    types.push(ir::Type {
+    types.push(ir::Type { seal_members: None,
         name: "slice".to_string(),
         kind: ir::TypeKind::Slice {
             inner: ir::U8,
             mutable: false,
         },
     });
-    types.push(ir::Type {
+    types.push(ir::Type { seal_members: None,
         name: "array".to_string(),
         kind: ir::TypeKind::Array {
             inner: ir::BOOL,
             len: 17,
         },
     });
-    types.push(ir::Type {
+    types.push(ir::Type { seal_members: None,
         name: "vector".to_string(),
         kind: ir::TypeKind::Vec { inner: ir::I32 },
     });
-    types.push(ir::Type {
+    types.push(ir::Type { seal_members: None,
         name: "box".to_string(),
         kind: ir::TypeKind::Box { inner: ir::U64 },
     });
-    types.push(ir::Type {
+    types.push(ir::Type { seal_members: None,
         name: "str".to_string(),
         kind: ir::TypeKind::Str,
     });
-    types.push(ir::Type {
+    types.push(ir::Type { seal_members: None,
         name: "world".to_string(),
         kind: ir::TypeKind::World,
     });
-    types.push(ir::Type {
+    types.push(ir::Type { seal_members: None,
         name: "stdout".to_string(),
         kind: ir::TypeKind::Stdout,
     });
-    types.push(ir::Type {
+    types.push(ir::Type { seal_members: None,
         name: "stdin".to_string(),
         kind: ir::TypeKind::Stdin,
     });
-    types.push(ir::Type {
+    types.push(ir::Type { seal_members: None,
         name: "stderr".to_string(),
         kind: ir::TypeKind::Stderr,
     });
-    types.push(ir::Type {
+    types.push(ir::Type { seal_members: None,
         name: "directory".to_string(),
         kind: ir::TypeKind::Directory,
     });
-    types.push(ir::Type {
+    types.push(ir::Type { seal_members: None,
         name: "file".to_string(),
         kind: ir::TypeKind::File,
     });

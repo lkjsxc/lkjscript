@@ -84,14 +84,18 @@ cold_equal template-behavior-edit 49
 
 # The private helper negative control stays at the owner declaration.
 cp "$fixtures/source/adapter-owner.lkj" "$work/src/owner.lkj"
-sed -i 's/pub fn read(/fn read(/' "$work/src/owner.lkj"
-refuse_source private-helper 'owner.lkj:4:[0-9]+: E_SEAL generic function owner::adapt selects owner::read'
+sed -i 's/^pub fn read(/fn read(/' "$work/src/owner.lkj"
+refuse_source private-helper 'owner.lkj:[0-9]+:[0-9]+: E_SEAL generic function owner::adapt selects owner::read'
 
 # A private helper behind a generic call chain must still refuse.
 cat > "$work/src/owner.lkj" <<'LKJ'
 pub sealed struct Vault { value: i64 }
-pub fn make(value: i64) -> Vault { Vault { value } }
-fn read(value: &Vault) -> i64 { value.value }
+impl Vault {
+    pub fn make(value: i64) -> Self { Vault { value } }
+    pub fn read(value: &Self) -> i64 { value.value }
+}
+pub fn make(value: i64) -> Vault { Vault::make(value) }
+fn read(value: &Vault) -> i64 { Vault::read(value) }
 pub fn bridge<T>(value: &Vault, _tag: T) -> i64 { read(value) }
 pub fn adapt<T>(value: &Vault, tag: T) -> i64 { bridge(value, tag) }
 LKJ
@@ -117,7 +121,7 @@ mod owner; mod facade; mod app;
 fn main() -> i64 { app::answer() }
 LKJ
 build third-unit 42 "$work/third-store"
-sed -i 's/pub fn read(/fn read(/' "$work/src/owner.lkj"
+sed -i 's/^pub fn read(/fn read(/' "$work/src/owner.lkj"
 refuse_source third-private-helper 'E_SEAL.*private to its defining unit'
 
 # The checked package now admits the sealed family; retain its unsealed twin.

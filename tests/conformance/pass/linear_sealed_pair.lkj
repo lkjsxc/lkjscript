@@ -9,15 +9,18 @@ impl<T: ?Drop> Pair<T> {
     pub fn unpack(self) -> (T, T) { (self.left, self.right) }
 }
 
-fn settle(ticket: Ticket) -> i64 {
-    let Ticket { payload } = ticket;
-    *payload
+impl Ticket {
+    fn new(value: i64) -> Self { Self { payload: Box::new(value) } }
+    fn settle(self) -> i64 {
+        let Ticket { payload } = self;
+        *payload
+    }
 }
 fn verify(left: i64, right: i64, swap: bool) -> i64 {
-    let pair = Pair::pack(Ticket { payload: Box::new(left) }, Ticket { payload: Box::new(right) });
+    let pair = Pair::pack(Ticket::new(left), Ticket::new(right));
     let (first, second) = if swap { pair.swap().unpack() } else { pair.identity().unpack() };
-    let a = settle(first);
-    let b = settle(second);
+    let a = first.settle();
+    let b = second.settle();
     if swap { assert_eq!(a, right); assert_eq!(b, left); }
     else { assert_eq!(a, left); assert_eq!(b, right); }
     a + b

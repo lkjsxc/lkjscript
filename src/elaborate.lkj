@@ -962,14 +962,14 @@ impl Compiler<'_> {
                 _ => ("i16", 16, true),
             };
             let id = self.types.len();
-            self.types.push(ir::Type {
+            self.types.push(ir::Type { seal_members: None,
                 name: name.to_string(),
                 kind: ir::TypeKind::Int { bits, signed },
             });
             self.type_names.insert(name.to_string(), id);
         }
         let character = self.types.len();
-        self.types.push(ir::Type {
+        self.types.push(ir::Type { seal_members: None,
             name: "char".to_string(),
             kind: ir::TypeKind::Char,
         });
@@ -979,11 +979,11 @@ impl Compiler<'_> {
             let signed = width_index == 1;
             let name = if signed { "i128" } else { "u128" };
             let id = self.types.len();
-            self.types.push(ir::Type { name: name.to_string(), kind: ir::TypeKind::Int { bits: 128, signed } });
+            self.types.push(ir::Type { seal_members: None, name: name.to_string(), kind: ir::TypeKind::Int { bits: 128, signed } });
             self.type_names.insert(name.to_string(), id);
         }
         let single = self.types.len();
-        self.types.push(ir::Type { name: "f32".to_string(), kind: ir::TypeKind::F32 });
+        self.types.push(ir::Type { seal_members: None, name: "f32".to_string(), kind: ir::TypeKind::F32 });
         self.type_names.insert("f32".to_string(), single);
     }
 }
@@ -1191,7 +1191,7 @@ impl Compiler<'_> {
             return *id;
         }
         let id = self.types.len();
-        self.types.push(ir::Type { name, kind });
+        self.types.push(ir::Type { seal_members: None, name, kind });
         self.type_keys.insert(key, id);
         id
     }

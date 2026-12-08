@@ -4504,6 +4504,17 @@ fn check_structure(program: &Program) -> Result<(), Diagnostic> {
         if path.is_empty() { return Err(error(1, "E_IR", "source path is empty")); }
     }
     check_types(&program.types)?;
+    for ty in &program.types {
+        let Some(members) = &ty.seal_members else { continue; };
+        let mut previous: Option<usize> = None;
+        if !ty.sealed() { return Err(error(1, "E_IR", "seal-members requires a sealed declaration")); }
+        for member in members {
+            if *member >= program.functions.len() || previous.is_some_and(|slot| slot >= *member) {
+                return Err(error(1, "E_IR", &format!("invalid member slot {member} for {}", ty.name)));
+            }
+            previous = Some(*member);
+        }
+    }
     let mut function_names: BTreeSet<String> = BTreeSet::new();
     for function in &program.functions {
         if !program.sources.is_empty() {

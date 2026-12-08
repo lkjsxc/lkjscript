@@ -55,7 +55,7 @@ fn program(variant: usize) -> ir::Program {
         SpecOp::Binary { op: BinaryOp::Ge, left: 0, right: 1 }], 7));
     let mut types = ir::primitives();
     let shared = types.len();
-    types.push(ir::Type { name: "&usize".to_string(), kind: ir::TypeKind::Ref { inner: ir::U64, mutable: false } });
+    types.push(ir::Type { seal_members: None, name: "&usize".to_string(), kind: ir::TypeKind::Ref { inner: ir::U64, mutable: false } });
     let mut locals = vec![local("argument", ir::U64), local("answer", ir::I64)];
     let mut ops = Vec::new();
     match variant {

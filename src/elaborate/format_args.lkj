@@ -26,7 +26,7 @@ impl Compiler<'_> {
         let result = self.names.library_type("fmt", "Result", span)?;
         let result = self.named_type(&result, &BTreeMap::new(), span)?;
         let id = self.types.len();
-        self.types.push(ir::Type { name: self.source.declarations[declaration].name.clone(), kind: ir::TypeKind::Function { params: vec![parameter], result, authority: Vec::new() } });
+        self.types.push(ir::Type { seal_members: None, name: self.source.declarations[declaration].name.clone(), kind: ir::TypeKind::Function { params: vec![parameter], result, authority: Vec::new() } });
         self.type_keys.insert(key, id);
         self.applications.insert(id, (self.source.declarations[declaration].name.clone(), Vec::new()));
         Ok(id)

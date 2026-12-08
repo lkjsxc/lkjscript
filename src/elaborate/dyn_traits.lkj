@@ -32,7 +32,7 @@ impl Compiler<'_> {
         if let Some(ty) = self.dyns.interfaces.get(&owner) { return Ok(*ty); }
         let declaration = self.source.traits[owner].clone();
         let interface = self.types.len();
-        self.types.push(ir::Type {
+        self.types.push(ir::Type { seal_members: None,
             name: crate::generics::dyn_traits::interface_name(self.source, owner),
             kind: ir::TypeKind::Dyn { slots: Vec::new(), drop_authority: declaration.drop_authority.clone() },
         });

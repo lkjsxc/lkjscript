@@ -40,15 +40,15 @@ enum Case {
 fn program(case: Case) -> ir::Program {
     let mut types = ir::primitives();
     let slice = types.len();
-    types.push(ir::Type { name: "[i64]".to_string(), kind: TypeKind::Slice { inner: ir::I64, mutable: false } });
+    types.push(ir::Type { seal_members: None, name: "[i64]".to_string(), kind: TypeKind::Slice { inner: ir::I64, mutable: false } });
     let shared = types.len();
-    types.push(ir::Type { name: "&[i64]".to_string(), kind: TypeKind::Ref { inner: slice, mutable: false } });
+    types.push(ir::Type { seal_members: None, name: "&[i64]".to_string(), kind: TypeKind::Ref { inner: slice, mutable: false } });
     let double = types.len();
-    types.push(ir::Type { name: "&&[i64]".to_string(), kind: TypeKind::Ref { inner: shared, mutable: false } });
+    types.push(ir::Type { seal_members: None, name: "&&[i64]".to_string(), kind: TypeKind::Ref { inner: shared, mutable: false } });
     let long = types.len();
-    types.push(ir::Type { name: "[i64;4]".to_string(), kind: TypeKind::Array { inner: ir::I64, len: 4 } });
+    types.push(ir::Type { seal_members: None, name: "[i64;4]".to_string(), kind: TypeKind::Array { inner: ir::I64, len: 4 } });
     let short = types.len();
-    types.push(ir::Type { name: "[i64;1]".to_string(), kind: TypeKind::Array { inner: ir::I64, len: 1 } });
+    types.push(ir::Type { seal_members: None, name: "[i64;1]".to_string(), kind: TypeKind::Array { inner: ir::I64, len: 1 } });
     // 0 s, 1 other, 2 observation, 3 length, 4 threshold,
     // 5 comparison, 6 index, 7 result; remaining slots are case-specific.
     let mut locals = vec![local(shared), local(shared), local(shared), local(ir::U64),

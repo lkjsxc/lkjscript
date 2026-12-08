@@ -810,7 +810,7 @@ impl Compiler<'_> {
         };
         let id = self.types.len();
         self.type_keys.insert(key, id);
-        self.types.push(ir::Type {
+        self.types.push(ir::Type { seal_members: None,
             name: description,
             kind: ir::TypeKind::Unit,
         });

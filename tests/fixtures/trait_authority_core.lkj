@@ -35,7 +35,7 @@ fn base() -> ir::Program {
 }
 fn add_type(program: &mut ir::Program, name: &str, kind: TypeKind) -> usize {
     let index = program.types.len();
-    program.types.push(ir::Type { name: name.to_string(), kind });
+    program.types.push(ir::Type { seal_members: None, name: name.to_string(), kind });
     index
 }
 fn function_index(program: &ir::Program, name: &str) -> usize {
@@ -124,7 +124,7 @@ fn callable(invoke: bool, authority: Vec<String>, declared: Option<Vec<String>>)
 }
 fn dynamic(invoke: bool, authority: Vec<String>, declared: Option<Vec<String>>) -> ir::Program {
     let mut program = callable(invoke, authority.clone(), declared);
-    program.types[9] = ir::Type { name: "Value".to_string(), kind: TypeKind::Dyn {
+    program.types[9] = ir::Type { seal_members: None, name: "Value".to_string(), kind: TypeKind::Dyn {
         slots: vec![ir::DynSlot { requires: Vec::new(), ensures: Vec::new(), name: "value".to_string(), mutable: false, params: Vec::new(),
             result: ir::I64, return_source: None, authority }], drop_authority: Vec::new(),
     } };

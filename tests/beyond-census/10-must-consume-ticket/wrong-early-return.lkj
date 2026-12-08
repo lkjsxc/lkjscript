@@ -4,8 +4,12 @@
 // rust: accept (#[must_use] warns only about an unused expression, never a drop)
 // The out-of-stock path returns without releasing the hold.
 linear struct Hold { amount: Box<i64> }
-fn authorize(amount: i64) -> Hold { Hold { amount: Box::new(amount) } }
-fn capture(hold: Hold) -> i64 { let Hold { amount } = hold; *amount }
+impl Hold {
+    fn authorize(amount: i64) -> Hold { Hold { amount: Box::new(amount) } }
+    fn capture(hold: Hold) -> i64 { let Hold { amount } = hold; *amount }
+}
+fn authorize(amount: i64) -> Hold { Hold::authorize(amount) }
+fn capture(hold: Hold) -> i64 { Hold::capture(hold) }
 fn checkout(amount: i64, in_stock: bool) -> i64 {
     let hold = authorize(amount);
     if !in_stock { return 0i64; }

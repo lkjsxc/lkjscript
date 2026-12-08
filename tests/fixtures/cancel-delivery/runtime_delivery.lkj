@@ -4,24 +4,30 @@ mod recipient {
     pub linear struct InFlight { id: usize }
     pub sealed struct RolledBack { id: usize }
 
-    pub fn receive(state: &mut Vec<i64>, id: usize) -> InFlight {
-        assert_eq!(state[id], -1i64);
-        state[id] = 1i64;
-        InFlight { id }
+    impl InFlight {
+        pub fn receive(state: &mut Vec<i64>, id: usize) -> InFlight {
+            assert_eq!(state[id], -1i64);
+            state[id] = 1i64;
+            InFlight { id }
+        }
+
+        pub fn rollback(state: &mut Vec<i64>, ticket: InFlight) -> RolledBack {
+            let InFlight { id } = ticket;
+            assert_eq!(state[id], 1i64);
+            state[id] = 0i64;
+            RolledBack { id }
+        }
+
+        pub fn commit(state: &mut Vec<i64>, ticket: InFlight) {
+            let InFlight { id } = ticket;
+            assert_eq!(state[id], 1i64);
+            state[id] = 2i64;
+        }
     }
 
-    pub fn rollback(state: &mut Vec<i64>, ticket: InFlight) -> RolledBack {
-        let InFlight { id } = ticket;
-        assert_eq!(state[id], 1i64);
-        state[id] = 0i64;
-        RolledBack { id }
-    }
-
-    pub fn commit(state: &mut Vec<i64>, ticket: InFlight) {
-        let InFlight { id } = ticket;
-        assert_eq!(state[id], 1i64);
-        state[id] = 2i64;
-    }
+    pub fn receive(state: &mut Vec<i64>, id: usize) -> InFlight { InFlight::receive(state, id) }
+    pub fn rollback(state: &mut Vec<i64>, ticket: InFlight) -> RolledBack { InFlight::rollback(state, ticket) }
+    pub fn commit(state: &mut Vec<i64>, ticket: InFlight) { InFlight::commit(state, ticket); }
 
     impl RolledBack {
         pub fn recipient(&self) -> usize { self.id }

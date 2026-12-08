@@ -133,7 +133,7 @@ pub(super) fn check_structure(program: &Program) -> Result<(), Diagnostic> {
             // admitted type or a fabricated function body.
             let mut formals: Vec<Type> = program.types.clone();
             let receiver = formals.len();
-            formals.push(Type { name: String::new(), kind: TypeKind::Ref { inner: interface, mutable: slot.mutable } });
+            formals.push(Type { seal_members: None, name: String::new(), kind: TypeKind::Ref { inner: interface, mutable: slot.mutable } });
             let formal = signature(slot, receiver);
             let Some(leaves) = contract(&formals, &formal, false) else {
                 return Err(error(1, "E_DYN", "dynamic slot has no complete returned-loan contract"));

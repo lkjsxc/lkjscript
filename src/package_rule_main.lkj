@@ -416,17 +416,17 @@ fn stack_schema(world: &mut World, new: &ir::PackageTemplate, peek: &ir::Package
     refuses_stack_template(world, storage, "E_PACKAGE", "one owned parameter field");
 
     let mut field = new.clone();
-    field.program.types.push(ir::Type { name: "Box<T>".to_string(), kind: ir::TypeKind::Box { inner: 7usize } });
+    field.program.types.push(ir::Type { seal_members: None, name: "Box<T>".to_string(), kind: ir::TypeKind::Box { inner: 7usize } });
     if let ir::TypeKind::Struct { fields, .. } = &mut field.program.types[8usize].kind {
         fields[1usize].ty = 10usize;
     }
     refuses_stack_template(world, field, "E_PACKAGE", "one owned parameter field");
 
     let mut deep = new.clone();
-    deep.program.types.push(ir::Type { name: "reference0".to_string(),
+    deep.program.types.push(ir::Type { seal_members: None, name: "reference0".to_string(),
         kind: ir::TypeKind::Ref { inner: 7usize, mutable: false } });
     for inner in 10usize..15usize {
-        deep.program.types.push(ir::Type { name: format!("reference{inner}"),
+        deep.program.types.push(ir::Type { seal_members: None, name: format!("reference{inner}"),
             kind: ir::TypeKind::Ref { inner, mutable: false } });
     }
     refuses_stack_template(world, deep, "E_PACKAGE", "unsupported package auxiliary type");
@@ -465,7 +465,7 @@ fn option_schema(world: &mut World) {
     let mut auxiliary_drop = program.functions[3usize].clone();
     auxiliary_drop.name = "drop_option".to_string();
     auxiliary_drop.locals[0usize].ty = 11usize;
-    program.types.push(ir::Type { name: "&mut Option<Item>".to_string(),
+    program.types.push(ir::Type { seal_members: None, name: "&mut Option<Item>".to_string(),
         kind: ir::TypeKind::Ref { inner: 10usize, mutable: true } });
     program.functions.push(auxiliary_drop);
     program.destructors.push((10usize, 4usize));

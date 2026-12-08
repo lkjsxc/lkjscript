@@ -170,6 +170,8 @@ pub struct Variant {
 pub struct Type {
     pub name: String,
     pub kind: TypeKind,
+    /// Definition slots in the image that declares this nominal representation.
+    pub seal_members: Option<Vec<usize>>,
 }
 impl Type {
     pub fn sealed(&self) -> bool {
@@ -1115,43 +1117,43 @@ pub const U8: usize = 5;
 pub const F64: usize = 6;
 pub fn primitives() -> Vec<Type> {
     vec![
-        Type {
+        Type { seal_members: None,
             name: "()".to_string(),
             kind: TypeKind::Unit,
         },
-        Type {
+        Type { seal_members: None,
             name: "bool".to_string(),
             kind: TypeKind::Bool,
         },
-        Type {
+        Type { seal_members: None,
             name: "i32".to_string(),
             kind: TypeKind::Int {
                 bits: 32,
                 signed: true,
             },
         },
-        Type {
+        Type { seal_members: None,
             name: "i64".to_string(),
             kind: TypeKind::Int {
                 bits: 64,
                 signed: true,
             },
         },
-        Type {
+        Type { seal_members: None,
             name: "usize".to_string(),
             kind: TypeKind::Int {
                 bits: 64,
                 signed: false,
             },
         },
-        Type {
+        Type { seal_members: None,
             name: "u8".to_string(),
             kind: TypeKind::Int {
                 bits: 8,
                 signed: false,
             },
         },
-        Type {
+        Type { seal_members: None,
             name: "f64".to_string(),
             kind: TypeKind::F64,
         },

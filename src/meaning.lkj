@@ -266,7 +266,7 @@ pub(crate) mod verified {
                 layout(&mut bytes, &layouts[*original]);
             }
             // These are encoded dependency digests, not checked placeholder types.
-            for digest in external { projected.types.push(ir::Type { name: digest, kind: ir::TypeKind::Unit }); }
+            for digest in external { projected.types.push(ir::Type { seal_members: None, name: digest, kind: ir::TypeKind::Unit }); }
             bytes.extend_from_slice(&ir_binary::write(&projected));
             let component = sha256::hex_digest(&bytes);
             for at in 0usize..ordered.len() {

@@ -29,7 +29,7 @@ fn slot_clause(nodes: Vec<SpecOp>) -> SpecClause {
 }
 fn baseline() -> ir::Program {
     let mut types = ir::primitives();
-    types.push(ir::Type { name: "Component".to_string(), kind: ir::TypeKind::Dyn {
+    types.push(ir::Type { seal_members: None, name: "Component".to_string(), kind: ir::TypeKind::Dyn {
         slots: vec![ir::DynSlot { name: "edit".to_string(), mutable: true,
             params: vec![ir::I64], result: ir::I64, authority: Vec::new(), return_source: None,
             requires: vec![slot_clause(vec![SpecOp::Param(1), SpecOp::Int(0),

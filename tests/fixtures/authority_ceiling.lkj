@@ -62,7 +62,7 @@ fn encoded_controls() {
     let mut two = program.clone();
     two.functions.pop();
     let directory = two.types.len();
-    two.types.push(ir::Type { name: "Directory".to_string(), kind: ir::TypeKind::Directory });
+    two.types.push(ir::Type { seal_members: None, name: "Directory".to_string(), kind: ir::TypeKind::Directory });
     let release = &mut two.functions[0];
     release.authority.as_mut().unwrap().operations.clear();
     release.params = 2usize;

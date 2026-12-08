@@ -15,6 +15,13 @@ fn bytes(out: &mut Vec<u8>, value: &[u8]) {
     word(out, value.len()); out.extend_from_slice(value);
 }
 fn text(out: &mut Vec<u8>, value: &str) { bytes(out, value.as_bytes()); }
+fn members(out: &mut Vec<u8>, seal: &Seal) {
+    word(out, seal.members.is_some() as usize);
+    if let Some(names) = &seal.members {
+        word(out, names.len());
+        for name in names { text(out, name); }
+    }
+}
 fn dependencies(out: &mut Vec<u8>, values: &[Dependency]) {
     word(out, values.len());
     for value in values { text(out, &value.name); text(out, &value.identity); }
@@ -99,6 +106,7 @@ pub(super) fn body_keys(name: &str, program: &ir::Program, bindings: &super::Uni
             let Some(owner) = &bindings.seals[*source] else { continue; };
             text(&mut semantic, &owner.unit); word(&mut semantic, owner.slot);
             text(&mut semantic, &owner.family); word(&mut semantic, owner.argument.map_or(0usize, |value| value + 1usize));
+            members(&mut semantic, owner);
             if owner.unit.as_str() == name { continue; }
             word(&mut semantic, super::super::is_copy(&program.types, *source) as usize);
             word(&mut semantic, super::super::is_data(&program.types, *source) as usize);
@@ -122,6 +130,7 @@ pub(super) fn body_keys(name: &str, program: &ir::Program, bindings: &super::Uni
         if let Some(owner) = &bindings.seals[at] {
             word(&mut native, at); text(&mut native, &owner.unit); word(&mut native, owner.slot);
             text(&mut native, &owner.family); word(&mut native, owner.argument.map_or(0usize, |value| value + 1usize));
+            members(&mut native, owner);
         }
     }
     word(&mut semantic, bindings.imported.len()); word(&mut native, bindings.imported.len());
@@ -153,7 +162,7 @@ pub(super) fn body_keys(name: &str, program: &ir::Program, bindings: &super::Uni
     Ok((sha256::hex_digest(&semantic), sha256::hex_digest(&native), checked_projection))
 }
 pub(super) fn encode(interface: &Interface, semantic: bool) -> Vec<u8> {
-    let mut out = b"LKJUNIT4"[..].to_vec();
+    let mut out = b"LKJUNIT5"[..].to_vec();
     text(&mut out, TARGET_ABI); text(&mut out, &interface.name);
     if semantic { text(&mut out, ""); text(&mut out, ""); }
     else {
@@ -166,6 +175,7 @@ pub(super) fn encode(interface: &Interface, semantic: bool) -> Vec<u8> {
         if let Some(owner) = seal {
             text(&mut out, &owner.unit); word(&mut out, owner.slot); text(&mut out, &owner.family);
             word(&mut out, owner.argument.map_or(0usize, |value| value + 1usize));
+            members(&mut out, owner);
         }
     }
     word(&mut out, interface.defined.len());
@@ -256,7 +266,7 @@ fn digest(text: &str) -> bool {
 pub(super) fn decode(
     data: &[u8], expected_name: &str, expected_input: &str, expected_dependencies: &[Dependency],
 ) -> Option<Interface> {
-    if data.len() < 8usize || &data[..8usize] != b"LKJUNIT4" { return None; }
+    if data.len() < 8usize || &data[..8usize] != b"LKJUNIT5" { return None; }
     let mut reader = Reader { data, at: 8usize };
     if reader.text()? != TARGET_ABI { return None; }
     let name = reader.text()?;
@@ -277,6 +287,7 @@ pub(super) fn decode(
     let mut seals = Vec::new();
     let mut identities: std::collections::BTreeSet<(String, usize, String, Option<usize>)> = std::collections::BTreeSet::new();
     for ty in &program.types {
+        if ty.seal_members.is_some() { return None; }
         if ty.sealed() {
             let unit = reader.text()?; let slot = reader.word()?; let family = reader.text()?;
             let argument = reader.word()?;
@@ -287,7 +298,17 @@ pub(super) fn decode(
                 if !super::packages::family_shape(&program.types, ty, actual)
                     && !super::packages::pair_shape(ty, actual) { return None; }
             }
-            let seal = Seal { unit, slot, family, argument };
+            let members = if reader.boolean()? {
+                let count = reader.count(8usize)?;
+                let mut names: Vec<String> = Vec::new();
+                for _ in 0usize..count {
+                    let member = reader.text()?;
+                    if names.last().is_some_and(|previous| previous >= &member) { return None; }
+                    names.push(member);
+                }
+                Some(names)
+            } else { None };
+            let seal = Seal { unit, slot, family, argument, members };
             if seal.unit != name && !expected_dependencies.iter().any(|dependency| dependency.name == seal.unit) { return None; }
             if !identities.insert((seal.unit.clone(), seal.slot, seal.family.clone(), seal.argument)) { return None; }
             seals.push(Some(seal));

@@ -142,8 +142,12 @@ cold_equal facade 42
 cp "$fixtures/units.lkj" "$fixtures/whole.lkj" "$work/src/"
 cat >> "$work/src/owner.lkj" <<'LKJ'
 pub sealed struct Other<T> { value: T }
-pub fn other_make<T>(value: T) -> Other<T> { Other { value: value } }
-pub fn other_take<T>(value: Other<T>) -> T { value.value }
+impl<T> Other<T> {
+    pub fn make(value: T) -> Self { Other { value: value } }
+    pub fn take(value: Self) -> T { value.value }
+}
+pub fn other_make<T>(value: T) -> Other<T> { Other::make(value) }
+pub fn other_take<T>(value: Other<T>) -> T { Other::take(value) }
 LKJ
 cat > "$work/src/app.lkj" <<'LKJ'
 pub fn answer() -> i64 {

@@ -8,10 +8,10 @@ use interpreter::{Scalar, ErrorKind, InterpreterError};
 
 fn raw(locals: &[usize], result: usize, ops: Vec<Op>) -> Program {
     let mut types = ir::primitives();
-    types.push(Type { name: "u128".to_string(), kind: TypeKind::Int { bits: 128, signed: false } });
-    types.push(Type { name: "i128".to_string(), kind: TypeKind::Int { bits: 128, signed: true } });
-    types.push(Type { name: "char".to_string(), kind: TypeKind::Char });
-    types.push(Type { name: "&mut u128".to_string(), kind: TypeKind::Ref { inner: 7, mutable: true } });
+    types.push(Type { seal_members: None, name: "u128".to_string(), kind: TypeKind::Int { bits: 128, signed: false } });
+    types.push(Type { seal_members: None, name: "i128".to_string(), kind: TypeKind::Int { bits: 128, signed: true } });
+    types.push(Type { seal_members: None, name: "char".to_string(), kind: TypeKind::Char });
+    types.push(Type { seal_members: None, name: "&mut u128".to_string(), kind: TypeKind::Ref { inner: 7, mutable: true } });
     let mut slots = Vec::new();
     for ty in locals { slots.push(Local { name: String::new(), ty: *ty, mutable: true }); }
     let mut body = Vec::new();

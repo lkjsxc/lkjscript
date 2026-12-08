@@ -731,9 +731,15 @@ Instruction shapes and type indices are validated even on unreachable paths.
 A concrete nominal declaration can choose `struct sealed move`, `struct sealed copy`,
 `enum sealed move` or `enum sealed copy`. The binary struct and enum tags are
 48 and 49. Tag 47 (`struct consume`) also denotes a sealed declaration.
+An optional `seal-members TYPE [FUNCTION ...]` row follows the complete type
+declaration. Its function slots are strictly increasing. A row with no
+function slots names the empty set. Binary marker 50 precedes the member slot
+vector and the ordinary type tag.
 The unit binder assigns a local sealed declaration its manifest principal
-and original type-table slot. The authenticated `LKJUNIT4` interface carries
-this pair through export sorting, import remapping, reexport and restoration.
+and original type-table slot. It binds member slots to local function
+identities. The authenticated `LKJUNIT5` interface carries this identity and
+the member audit set through export sorting, import remapping, reexport and
+restoration. The audit set includes private members without exporting them.
 A client cannot select its principal with an instruction, source map, symbol
 prefix or type name. A standalone IR input describes a single checking unit.
 
@@ -809,7 +815,7 @@ actuals; references, guards, unsized values and dynamic views remain excluded.
 Correspondence is checked afresh before semantic reuse. The consumer receipt
 may replace certified instance bodies with their public signatures; native
 identity retains concrete code and layout. Complete template bytes remain
-authenticated in LKJUNIT4, separately from the public package contract.
+authenticated in LKJUNIT5, separately from the public package contract.
 The independent unit interpreter consumes validated instance bindings and
 still enforces every representation access dynamically. A certified frame is
 limited to its concrete family and the Option envelopes selected by its checked

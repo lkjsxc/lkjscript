@@ -43,6 +43,10 @@ fn fields(out: &mut Vec<u8>, values: &[ir::Field]) {
 }
 fn ty(out: &mut Vec<u8>, value: &ir::Type) {
     text(out, &value.name);
+    if let Some(members) = &value.seal_members {
+        out.push(50);
+        indices(out, members);
+    }
     match &value.kind {
         ir::TypeKind::Unit => out.push(0),
         ir::TypeKind::Bool => out.push(1),
@@ -314,7 +318,12 @@ impl<'a> Reader<'a> {
     }
     fn ty(&mut self) -> Option<ir::Type> {
         let name = self.text()?;
-        let tag = self.byte()?;
+        let mut tag = self.byte()?;
+        let seal_members = if tag == 50 {
+            let members = self.indices()?;
+            tag = self.byte()?;
+            Some(members)
+        } else { None };
         let kind = match tag {
             0 => ir::TypeKind::Unit,
             1 => ir::TypeKind::Bool,
@@ -379,7 +388,7 @@ impl<'a> Reader<'a> {
             34 => ir::TypeKind::ForeignSession,
             _ => return None,
         };
-        Some(ir::Type { name, kind })
+        Some(ir::Type { seal_members, name, kind })
     }
     fn returns(&mut self) -> Option<Option<ir::ReturnSource>> {
         Some(match self.byte()? {
