@@ -10,7 +10,8 @@ and cleanup effects are permitted. Ordinary sized owning capability leaves are
 allowed; references, guards, unsized types, callable values and dyn values are
 outside this first slice. Recursive aggregates must satisfy the same constraints.
 T is affine and opaque even to the owner.
-The sealed family has one private T field, is affine and has no custom Drop.
+The affine sealed family has one private T, Vec<T> or prelude Option<T> field
+and any number of private scalar fields. It has no custom Drop.
 Its brand (owner principal, family key) lies outside the parameter quantifier.
 Each application also binds its actual type. Reexports preserve this brand;
 distinct families of the same owner do not unify.
@@ -31,21 +32,25 @@ abstract transfer schedule directly, retaining move reads and exact cleanup
 rows even for a Copy actual. No read-mode or cleanup equivalence is assumed.
 Every nonparameter type definition is checked after substitution: primitives
 map to their canonical slots, scalar auxiliaries retain their definitions, and
-the concrete family retains its sealed, affine, one-field shape and no custom
-Drop. One application cannot occupy two nominal slots. Non-Copy duplication
+the concrete family retains its full sealed, affine declaration and has no custom
+Drop. Option<T> derives Copy for a Copy actual. One application cannot occupy two nominal slots. Non-Copy duplication
 is refused. Copy plus a custom destructor is refused by the ordinary structural
 checker before package binding, including on warm replay. Cleanup selects actual
 destructors and effects. Only certified
 operation frames get the owner's family privilege. Client and destructor
 bodies retain their own principals.
 
-The first slice admits closed make/take bodies with scalar auxiliaries and
-ordinary control/cleanup. It refuses calls, witnesses, reference operations,
-parameter construction/inspection and representation-dependent intrinsics.
-The explicit callee and loan graphs are empty; concrete cleanup may call the
-actual type's admitted destructor under its own principal. Ordinary ownership checking
-establishes abstract transfers; concrete ownership/effect guards complement
-correspondence. No abstract trap stub is evidence of an implemented method.
+Operations can move T, borrow the family, index its vector and return a shared
+reference inside Option. The ordinary checker validates every declared return
+origin and the concrete caller's loan. The optional direct callee is a single
+leaf body. Both abstract bodies pass the ordinary checker. The leaf runs with
+the parameter and family representations denied. Concrete correspondence
+checks the callee's complete substituted rows and every call target. Concrete
+cleanup can call the actual type's admitted destructor under its own principal.
+
+A lifetime-only sealed Reader uses the existing first-order unit and loan
+judgments. Its slice and cursor have a concrete layout, and its owner can
+mutate the cursor through an exclusive receiver.
 
 ## IR and unit API delta
 
@@ -87,7 +92,7 @@ preserve the family key and actual type through import and projection.
 Stored encoding authenticates complete template bodies. Public/link identity
 includes family and operation contracts, excluding private template bodies.
 The operation contract includes a syntactic cleanup(T) upper bound whenever
-a typed Drop or DropIf row can clean the parameter or its family shell. The
+a typed Drop or DropIf row can clean the parameter, its owning container or its family shell. The
 consumer semantic key binds that contract, actual Copy/Drop/cleanup facts and
 all ordinary client rows; full concrete effects are derived afresh.
 Every instance admission freshly checks representation, correspondence and
@@ -105,9 +110,9 @@ interpreter used by `src/package_rule_main.lkj` obtains its permission table fro
 `unit_bindings_with_packages`. This route runs correspondence and concrete
 instance-body checking before interpretation; it is not independent of those
 kernel checks. Each frame's function ID selects its principal and optional exact
-family application. A certified frame may access only that application, even
-when another family's owner is the same, and cannot inspect an unsealed actual
-T. Calls, destructor entry and reentry select the callee's metadata; return
+family application and concrete Option envelopes. The selected envelopes must
+be valid Option rows and cannot alias the opaque actual. The helper retains
+its local principal. Calls, destructor entry and reentry select the callee's metadata; return
 restores the caller frame. Whole-value structural cleanup needs no representation
 privilege. These permissions have focused executable controls, not a general
 recursive-call or unwinding proof.
@@ -179,15 +184,13 @@ forged provenance, changed instructions, non-Copy double use and family merging.
 Positives cover client Copy/Drop, third instantiation, facade reexport and both
 engines through the routes above. Stale warm code falsifies the implementation.
 
-The source driver currently requests package instances from imported packages.
-Mixing a concrete owner-local factory export with a consumer package instance of
-the same application is not qualified: the ordinary owner-local seal can conflict
-with the family application seal, producing a conservative refusal. Unifying
-those producer requests is a later interoperability step; it grants no extra
-representation authority.
+Concrete owner-local factories and imported operations use the same checked
+application identity. The source controls exercise a factory returning a
+specialized family through an authenticated interface and a consumer borrowing
+from the result. Private field additions exercise semantic admission reuse and
+native object selection against an empty-store build.
 
-Default trait methods on client types are unsupported today. The same future
-judgment would bind selected client methods/callbacks while preserving their
-principals. This first slice's empty callee graph does not claim that extension.
-Library-scale families, constrained calls/loans and unspecialized execution
-are subsequent slices.
+The decoded Lean theorem covers the original make/take transfers. Borrowed
+results, containers and helper correspondence currently have executable
+controls. Trait witnesses, explicit callbacks, dyn and unspecialized execution
+remain outside the production package rule.

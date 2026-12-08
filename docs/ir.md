@@ -771,17 +771,25 @@ See [unit boundary proofs](../formal/sealed-owners.md).
 The unit input extends ordinary Program rows with explicit PackageTemplate and
 PackageInstance records. A template supplies stable family/operation keys, one
 abstract parameter slot, its representation slot and a self-contained Program.
-An instance selects an authenticated imported interface and operation, binds
+An instance selects a locally admitted or authenticated imported operation, binds
 its actual argument/representation, maps every template type and names the
 concrete function. These descriptors are untrusted checker inputs. Ordinary
 .lkjir rows without a package descriptor remain concrete code.
 
-The first rule checks an affine, opaque T:Owned and a sealed affine family
-whose sole field is T. Owned is sized, contains no reference leaves or
-must-consume payload, and may have client-defined Drop. Closed operations may
-move T, construct/project the family, use scalar auxiliaries and perform typed
-cleanup. Calls, references, witnesses, arbitrary intrinsics and inspection or
-construction of T are refused. The family cannot have its own custom Drop.
+The checker admits one affine, opaque owned type parameter. Its actual must be
+sized and free of reference leaves and must-consume payloads. It may have a
+client-defined destructor. The affine sealed family stores one `T`, `Vec<T>`
+or prelude `Option<T>` field plus scalar fields. Own-family Drop is excluded.
+Operations can borrow the family, index a vector, return a view with a checked
+origin, and construct or inspect the selected Option envelope. The permitted
+vector intrinsics are new, len, push and pop. Reference and Option auxiliary
+types have a maximum nesting depth of five in the package schema.
+
+An operation can call one distinct leaf helper. The checker binds every call
+to the selected concrete body, checks its complete rows, and denies the
+abstract helper access to the family representation and the parameter.
+The concrete helper must be an ordinary local function. Dynamic dispatch,
+callable parameters and recursive package calls are outside this fragment.
 
 The producer specializes admitted abstract rows directly, preserving moves
 and cleanup even for a Copy actual. The checker requires exact correspondence
@@ -792,7 +800,7 @@ and destructor frames retain their principals. Distinct family keys do not
 unify, including within one owner and through reexports.
 
 The public package contract includes a conservative `cleanup(T)` bit for any
-parameter or whole-family cleanup row. Changing that obligation changes the
+drop of the parameter, its owning container or its family shell. Changing that obligation changes the
 contract. Every admission also recomputes concrete cleanup and host effects,
 including on a semantic receipt hit. Sized owning capability leaves may be
 actuals; references, guards, unsized values and dynamic views remain excluded.
@@ -803,9 +811,8 @@ identity retains concrete code and layout. Complete template bytes remain
 authenticated in LKJUNIT4, separately from the public package contract.
 The independent unit interpreter consumes validated instance bindings and
 still enforces every representation access dynamically. A certified frame is
-limited to its exact concrete application, so another family of the same owner
-and an unsealed actual T remain opaque. E_PACKAGE identifies
-an invalid descriptor or correspondence; E_SEAL/E_MOVE retain their ordinary
+limited to its concrete family and the Option envelopes selected by its checked
+type map. An envelope cannot alias the opaque actual. E_PACKAGE identifies an invalid descriptor or correspondence; E_SEAL/E_MOVE retain their ordinary
 access and ownership meanings. See [the bounded judgment](../formal/package-rule.md)
 and [unit admission](units.md#checked-generic-families).
 

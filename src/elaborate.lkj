@@ -606,6 +606,18 @@ fn validate_seal(attrs: &[a::Attribute], generic: bool) -> Result<()> {
     Ok(())
 }
 
+fn package_parameter_field(source: &a::Program, ty: usize, parameter: &str) -> bool {
+    let a::Type::Path(path) = &source.types[ty].kind else { return false; };
+    if path.name == parameter && path.args.is_empty() { return true; }
+    if path.args.len() != 1usize { return false; }
+    let name = match path.name.rfind("::") {
+        Some(at) => &path.name[at + 2usize..], None => path.name.as_str(),
+    };
+    if name != "Vec" && name != "Option" { return false; }
+    matches!(&source.types[path.args[0usize]].kind,
+        a::Type::Path(inner) if inner.name == parameter && inner.args.is_empty())
+}
+
 fn instantiate_type_headers(
     source: &a::Program,
     c: &mut Compiler<'_>,
@@ -614,15 +626,15 @@ fn instantiate_type_headers(
     let empty: BTreeMap<String, usize> = BTreeMap::new();
     for s in &source.structs {
         validate_seal(&s.attrs, !s.generics.is_empty())?;
-        if !s.generics.is_empty() && s.attrs.iter().any(|attr| attr.name == "sealed") {
-            let supported = s.generics.len() == 1usize && !s.generics[0usize].lifetime
-                && !s.generics[0usize].constant && s.generics[0usize].bounds.is_empty()
-                && s.fields.len() == 1usize && s.fields[0usize].public == a::Visibility::Private
-                && matches!(&source.types[s.fields[0usize].ty].kind,
-                    a::Type::Path(path) if path.name == s.generics[0usize].name && path.args.is_empty())
+        let mut parameters = s.generics.iter().filter(|param| !param.lifetime);
+        if let Some(parameter) = parameters.next().filter(|_| s.attrs.iter().any(|attr| attr.name == "sealed")) {
+            let supporting_fields = s.fields.iter().filter(|field|
+                package_parameter_field(source, field.ty, &parameter.name)).count();
+            let supported = parameters.next().is_none() && !parameter.constant && parameter.bounds.is_empty()
+                && supporting_fields == 1usize && s.fields.iter().all(|field| field.public == a::Visibility::Private)
                 && !s.attrs.iter().any(|attr| attr.name == "derive" && attr.args.iter().any(|name| name == "Copy"));
             if !supported {
-                return Err(err(s.span, "E_SEAL", "sealed generic family requires one owned type parameter and one private affine parameter field"));
+                return Err(err(s.span, "E_SEAL", "sealed type family requires one owned type parameter stored in one private affine field"));
             }
         }
         // Visibility belongs to the declaration, even for an unused generic.

@@ -21,8 +21,8 @@
 - Sealed types restrict representation access to the defining checking unit.
   A live must-consume token requires transfer or payload extraction.
   [Seals and obligations](language.md#sealed-structs-and-enums)
-- Packages specialize sealed `Vault<T>` make/take at opaque owning T.
-  Private edits preserve admission. [Package rule and Lean scope](../formal/package-rule.md)
+- Sealed packages add borrowed Reader and Stack to Vault make/take.
+  Private edits preserve client admission. [Package rule](../formal/package-rule.md)
 - Const nominal types and checked array dimension products lower to monomorphic IR.
   [Contract](language.md#inference-generics-and-traits)
 - `disjoint_mut(i, j)` creates checked owner-bound element loans for Vec, arrays

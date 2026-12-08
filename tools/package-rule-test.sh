@@ -156,4 +156,55 @@ LKJ
 build two-families 42 "$work/two-store"
 sed -i 's/crate::owner::other_take(second)/crate::owner::take(second)/' "$work/src/app.lkj"
 refuse mismatched-family 'E_TYPE'
+borrowed="$PWD/tests/fixtures/package-rule/borrowing"
+cp "$borrowed/"*.lkj "$work/src/"
+build borrowing-initial 42 "$work/borrowing-store"
+counts borrowing-initial 2 0 2
+build borrowing-unchanged 42 "$work/borrowing-store"
+counts borrowing-unchanged 0 2 0
+
+# Add a by-value machine word after the borrowed field. Existing return
+# origins keep the same leaf address while linked code uses the new layout.
+sed -i 's/^    at: usize,$/    at: usize, reserved: usize,/; s/Self { data, at: 0 }/Self { data, at: 0, reserved: 0 }/' "$work/src/owner.lkj"
+build reader-layout 42 "$work/borrowing-store"
+counts reader-layout 1 1 2
+[[ $(field reader-layout app checked_bodies) == 0 ]]
+[[ $(field reader-layout app admission) == "$(field borrowing-initial app admission)" ]]
+cold_equal reader-layout 42
+
+# The package family similarly changes layout and its constructor rows.
+sed -i 's/{ items: Vec<T> }/{ items: Vec<T>, reserved: usize }/; s/Self { items }/Self { items, reserved: 0 }/' "$work/src/owner.lkj"
+build stack-layout 42 "$work/borrowing-store"
+counts stack-layout 1 1 1
+[[ $(field stack-layout app checked_bodies) == 0 ]]
+[[ $(field stack-layout app admission) == "$(field reader-layout app admission)" ]]
+cold_equal stack-layout 42
+
+# A returned element keeps the stack borrowed through its final use.
+sed -i '/let item = stack.peek().unwrap();/a\    drop(stack);' "$work/src/app.lkj"
+refuse stack-borrow-escape 'E_BORROW.*stack conflicts with shared borrow held by item' "$work/borrowing-store"
+refuse stack-borrow-escape-cold 'E_BORROW.*stack conflicts with shared borrow held by item' "$work/escape-cold-store"
+# A concrete factory returns the same application the client specializes. Its
+# interface must restore from the store, including Vec and Option field rows.
+cp "$borrowed/owner.lkj" "$borrowed/app.lkj" "$work/src/"
+sed -i 's/self.items.last()/top(\&self.items)/' "$work/src/owner.lkj"
+cat >> "$work/src/owner.lkj" <<'LKJ'
+fn top<T>(items: &Vec<T>) -> Option<&T> {
+    if items.len() == 0 { None } else { Some(&items[items.len() - 1]) }
+}
+pub fn initial() -> Stack<i64> { Stack::new(vec![1i64, 11i64]) }
+
+#[sealed]
+pub struct Slot<T> { entry: Option<T> }
+impl<T> Slot<T> {
+    pub fn new(value: T) -> Self { Self { entry: Some(value) } }
+    pub fn entry(&self) -> &Option<T> { &self.entry }
+}
+pub fn slot() -> Slot<i64> { Slot::new(13i64) }
+LKJ
+sed -i 's/Stack::new(vec!\[1i64, 11i64\])/crate::owner::initial()/; /let item = stack.peek().unwrap();/a\    assert_eq!(*crate::owner::slot().entry(), Some(13i64));' "$work/src/app.lkj"
+build owner-factories 42 "$work/factory-store"
+counts owner-factories 2 0 2
+build owner-factories-restored 42 "$work/factory-store"
+counts owner-factories-restored 0 2 0
 printf 'ok package rule; evidence %s\n' "$work"

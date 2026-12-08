@@ -264,6 +264,10 @@ fn validate_selected(
         }
     }
 
+    if let Some(prefix) = unit_prefix {
+        super::packages::prepare_helpers(compiler, &templates, &mut checked_roots, prefix);
+    }
+
     // User destructors retain their ordinary IR obligations. Their definitions
     // were checked above; this declaration pass attaches concrete signatures to
     // the abstract nominal layouts created while checking those definitions.
@@ -428,7 +432,8 @@ fn validate_selected(
                     }
                 }
             }
-            let (captured, selected) = super::packages::capture(compiler, checked.program(), &templates);
+            let (captured, selected) = super::packages::capture(
+                compiler, checked.program(), &templates, unit_prefix.unwrap_or(""));
             packages = captured;
             let ordinary: Vec<(usize, String)> = templates.into_iter().filter(|(index, _)| !selected.contains(index)).collect();
             for mut problem in crate::check::units::template_seal_diagnostics(&checked, &ordinary) {

@@ -558,7 +558,7 @@ struct RuntimeState<'a> {
 struct UnitOrigins {
     functions: Vec<usize>,
     types: Vec<Option<usize>>,
-    families: Vec<Option<usize>>,
+    families: Vec<Option<ir::PackageFrame>>,
 }
 struct Interpreter<'a, H: Host> {
     origins: Option<UnitOrigins>,
@@ -602,9 +602,9 @@ impl<H: Host> Interpreter<'_, H> {
         if let Some(origins) = &self.origins {
             let family = origins.families.get(function).ok_or_else(|| self.invalid("missing package frame restriction"))?;
             if let Some(allowed) = family {
-                if *allowed != ty {
+                if allowed.representation != ty && !allowed.options.contains(&ty) {
                     return Err(self.error(InterpreterError::SealedRepresentation,
-                        "a certified operation may access only its selected family representation"));
+                        "representation access outside the certified family and its option envelopes"));
                 }
             }
             let principal = origins.functions.get(function).ok_or_else(|| self.invalid("missing function principal"))?;
@@ -715,9 +715,14 @@ impl<H: Host> Interpreter<'_, H> {
             }
         }
         for (function, family) in origins.families.iter().enumerate() {
-            if let Some(ty) = family {
-                if *ty >= origins.types.len() || origins.types[*ty] != Some(origins.functions[function]) {
+            if let Some(frame) = family {
+                if origins.types.get(frame.representation) != Some(&Some(origins.functions[function])) {
                     return Err(self.invalid("package frame does not match its selected family owner"));
+                }
+                for ty in &frame.options {
+                    if self.program.types.get(*ty).and_then(|ty| ir::package_option(ty)).is_none() {
+                        return Err(self.invalid("package frame requires a valid option envelope"));
+                    }
                 }
             }
         }
@@ -3482,18 +3487,18 @@ pub(crate) fn assert_reference_reuse() {
     reference_probe_checked(interpreter.reference_access(&other_reference));
 }
 
-/// Package frames restrict every representation inspection to the selected
-/// concrete application, including when the actual parameter is another family.
+/// Package frames may inspect their concrete family and the option envelopes
+/// selected by checked substitution. The argument's representation stays opaque.
 pub fn run_with_package_origins<H: Host>(
     program: &Program, entry: usize, args: &[u64], host: &mut H,
-    functions: &[usize], types: &[Option<usize>], families: &[Option<usize>],
+    functions: &[usize], types: &[Option<usize>], families: &[Option<ir::PackageFrame>],
 ) -> Result<RunResult, RunError> {
     let origins = UnitOrigins { functions: functions.to_vec(), types: types.to_vec(), families: families.to_vec() };
     run_inner(program, entry, args, host, None, None, Some(origins))
 }
 pub fn run_with_package_origins_and_grants<H: Host>(
     program: &Program, entry: usize, functions: &[usize], types: &[Option<usize>],
-    families: &[Option<usize>], grants: &[ir::EntryGrant], host: &mut H,
+    families: &[Option<ir::PackageFrame>], grants: &[ir::EntryGrant], host: &mut H,
 ) -> Result<RunResult, RunError> {
     let origins = UnitOrigins { functions: functions.to_vec(), types: types.to_vec(), families: families.to_vec() };
     run_inner(program, entry, &[0u64; 0], host, None, Some(grants), Some(origins))

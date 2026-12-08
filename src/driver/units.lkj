@@ -539,7 +539,7 @@ fn admit(
             name.as_str() == plan.entry() || !private.contains(name)
         });
     }
-    let package_instances = crate::units::packages::instances(&mut program, &imported)?;
+    let package_instances = crate::units::packages::instances(&unit.name, &mut program, &templates, &imported)?;
     let package_exports = crate::units::packages::exports(&unit.name, &source, &templates, &imported)?;
     drop(instances);
     drop(source);

@@ -170,7 +170,8 @@ fn runtime_caps(world: &mut World) {
         for _ in &program.types { origins.push(None); }
         origins[representation] = Some(0usize);
         if representation == 7usize { origins[8usize] = Some(0usize); }
-        let families = vec![Some(representation), Some(representation), None];
+        let frame = ir::PackageFrame { representation, options: Vec::new() };
+        let families = vec![Some(frame.clone()), Some(frame), None];
         let mut host: Vec<u8> = Vec::new();
         let error = interpreter::run_with_package_origins(&program, 2usize, &[0u64; 0], &mut host,
             &[0usize, 0usize, 1usize], &origins, &families).err().unwrap();
@@ -291,6 +292,150 @@ fn owner_family_agreement(world: &mut World, values: &[ir::PackageTemplate]) {
     assert_eq!(errors[0usize].message, "package operations disagree on family declaration");
     world.stdout().write(b"ok package owner family declaration disagreement refused\n");
 }
+
+// The fixture is otherwise identical to the accepted caller. Replace its
+// constructor call with a well-typed direct construction in the client frame.
+fn construct_in_client(body: &mut ir::Function, row: usize, count: usize, line: usize) {
+    let ir::Op::Call { dst, args, .. } = body.body[row].op.clone() else { panic!("expected constructor"); };
+    assert_eq!(args.len(), 1usize);
+    body.body[row].op = ir::Op::Struct { dst, fields: vec![args[0usize], count] };
+    body.body[row].line = line;
+}
+
+fn borrowed_reader(world: &mut World, context: &native::units::Context<'_>) {
+    let no_imports: Vec<Import> = Vec::new();
+    let owner = units::check_unit_with_exports("reader", "reader", load(world, "owner-reader"),
+        &no_imports, &[0usize, 1usize], &[9usize]).unwrap();
+    let program = load(world, "client-reader");
+    let imports = vec![unit_interpreter::named_import(&owner, &program).unwrap()];
+    let client = units::check_unit_with_exports("client", "reader-client", program.clone(),
+        &imports, &[2usize], &[0usize; 0]).unwrap();
+    let image = unit_interpreter::link_provider("client", program.clone(), &owner,
+        imports[0usize].types.clone(), imports[0usize].functions.clone()).unwrap();
+    let mut host: Vec<u8> = Vec::new();
+    assert!(matches!(image.run(2usize, &[0u64; 0], &mut host).unwrap().value, interpreter::Scalar::Int { value: 42, .. }));
+    let (status, bytes, _) = native(world, &owner, &client, context);
+    assert_eq!(status, 0i64); assert_value(&bytes, 42u64);
+    let mut forged = program;
+    construct_in_client(&mut forged.functions[2usize], 4usize, 6usize, 67usize);
+    let errors = units::check_unit_with_exports("client", "reader-forged", forged.clone(),
+        &imports, &[2usize], &[0usize; 0]).err().unwrap();
+    assert_eq!(errors[0usize].code, "E_SEAL"); assert_eq!(errors[0usize].line, 67usize);
+    let image = unit_interpreter::link_provider("client", forged, &owner,
+        imports[0usize].types.clone(), imports[0usize].functions.clone()).unwrap();
+    let error = image.run(2usize, &[0u64; 0], &mut host).err().unwrap();
+    assert_eq!(error.code(), "M_SEAL"); assert_eq!(error.line, 67usize);
+    world.stdout().write(b"ok borrowed Reader: native/interpreter 42, raw E_SEAL/M_SEAL\n");
+}
+
+fn refuses_stack_template(world: &mut World, value: ir::PackageTemplate, code: &str, message: &str) {
+    let values = vec![value];
+    let no_imports: Vec<Import> = Vec::new();
+    let no_requests: Vec<ir::PackageInstance> = Vec::new();
+    let errors = units::check_unit_with_packages("owner", "stack-template-mutant", load(world, "owner"),
+        &no_imports, &[0usize; 0], &[0usize; 0], &values, &no_requests,
+        &exports(&values), None).err().unwrap();
+    assert_eq!(errors[0usize].code, code);
+    assert!(errors[0usize].message.contains(message));
+}
+
+fn stack_frames(program: &ir::Program) {
+    let mut origins = vec![None; program.types.len()];
+    origins[7usize] = Some(0usize);
+    let frame = ir::PackageFrame { representation: 7usize, options: Vec::new() };
+    let mut frames = vec![Some(frame.clone()), Some(frame), None, None];
+    let principals = [0usize, 0usize, 1usize, 1usize];
+    let mut host: Vec<u8> = Vec::new();
+    let error = interpreter::run_with_package_origins(program, 3usize, &[0u64; 0], &mut host,
+        &principals, &origins, &frames).err().unwrap();
+    assert_eq!(error.code(), "M_SEAL");
+    frames[1usize].as_mut().unwrap().options.push(3usize);
+    let error = interpreter::run_with_package_origins(program, 3usize, &[0u64; 0], &mut host,
+        &principals, &origins, &frames).err().unwrap();
+    assert_eq!(error.code(), "M_INVALID_IR");
+}
+
+fn envelope_alias(world: &mut World) {
+    let mut make = templates(world)[0usize].clone();
+    let mut envelope = load(world, "client-stack").types[12usize].clone();
+    envelope.name = "std::prelude::Option<i64>".to_string();
+    if let ir::TypeKind::Enum { variants, .. } = &mut envelope.kind {
+        variants[1usize].fields[0usize].ty = 3usize;
+    }
+    let mut p = load(world, "client-item");
+    p.types[7usize] = envelope.clone();
+    p.functions.truncate(1usize);
+    let mut request = instances("owner", 7usize, 8usize);
+    request.truncate(1usize);
+    let owner = make_owner(world, "option-argument", &[make.clone()]);
+    let (previous, _) = admit("client", p.clone(), &owner, &request, None).unwrap();
+    make.program.types.push(envelope);
+    request[0usize].types.push(7usize);
+    let owner = make_owner(world, "option-alias", &[make]);
+    let errors = admit("client", p.clone(), &owner, &request, Some(previous.interface())).err().unwrap();
+    assert_eq!(errors[0usize].message, "package option envelope aliases the opaque argument");
+    refused_warm(p, &owner, &request, &previous);
+}
+
+fn borrowed_stack(world: &mut World, context: &native::units::Context<'_>) {
+    let values = vec![ir::PackageTemplate { family: "Stack".to_string(), operation: "owner::stack_new".to_string(),
+        parameter: 7usize, representation: 8usize, function: 0usize, program: load(world, "template-stack-new") },
+        ir::PackageTemplate { family: "Stack".to_string(), operation: "owner::peek".to_string(),
+        parameter: 7usize, representation: 8usize, function: 0usize, program: load(world, "template-stack-peek") }];
+    let owner = make_owner(world, "stack", &values);
+    let requests = vec![ir::PackageInstance { provider: "owner".to_string(), family: "Stack".to_string(),
+        operation: "owner::stack_new".to_string(), argument: 3usize, representation: 7usize, function: 0usize,
+        types: vec![0usize, 1usize, 2usize, 3usize, 4usize, 5usize, 6usize, 3usize, 7usize, 8usize] },
+        ir::PackageInstance { provider: "owner".to_string(), family: "Stack".to_string(),
+        operation: "owner::peek".to_string(), argument: 3usize, representation: 7usize, function: 1usize,
+        types: vec![0usize, 1usize, 2usize, 3usize, 4usize, 5usize, 6usize, 3usize, 7usize, 8usize, 9usize, 10usize, 11usize, 12usize] }];
+    let program = load(world, "client-stack");
+    stack_frames(&program);
+    envelope_alias(world);
+    let (client, _) = admit("client", program.clone(), &owner, &requests, None).unwrap();
+    assert!(matches!(execute(world, &owner, program.clone(), &requests).unwrap().value,
+        interpreter::Scalar::Int { value: 42, .. }));
+    let (status, bytes, _) = native(world, &owner, &client, context);
+    assert_eq!(status, 0i64); assert_value(&bytes, 42u64);
+    let mut forged = program.clone();
+    construct_in_client(&mut forged.functions[3usize], 5usize, 10usize, 47usize);
+    let errors = admit("client", forged.clone(), &owner, &requests, None).err().unwrap();
+    assert_eq!(errors[0usize].code, "E_SEAL"); assert_eq!(errors[0usize].line, 47usize);
+    let error = execute(world, &owner, forged, &requests).err().unwrap();
+    assert_eq!(error.code(), "M_SEAL"); assert_eq!(error.line, 47usize);
+
+    let mut wrong_origin = program.clone();
+    wrong_origin.functions[1usize].return_source = Some(ir::ReturnSource::Static);
+    refused_warm(wrong_origin, &owner, &requests, &client);
+    let mut wrong_callee = program.clone();
+    let mut other = wrong_callee.functions[2usize].clone();
+    other.name = "other_last".to_string();
+    if let ir::Op::Int { value, .. } = &mut other.body[0usize].op { *value = 1; }
+    wrong_callee.functions.push(other);
+    if let ir::Op::Call { function, .. } = &mut wrong_callee.functions[1usize].body[1usize].op { *function = 4usize; }
+    refused_warm(wrong_callee, &owner, &requests, &client);
+    let mut wrong_option = program.clone();
+    wrong_option.types[12usize].name = "WrongOption".to_string();
+    refused_warm(wrong_option, &owner, &requests, &client);
+    let mut wrong_vec = program.clone();
+    wrong_vec.types[8usize].kind = ir::TypeKind::Vec { inner: 2usize };
+    refused_warm(wrong_vec, &owner, &requests, &client);
+
+    let mut wrong_graph = values[1usize].clone();
+    if let ir::Op::Call { function, .. } = &mut wrong_graph.program.functions[0usize].body[1usize].op { *function = 0usize; }
+    refuses_stack_template(world, wrong_graph, "E_PACKAGE", "unsupported package callee");
+    let mut privileged_helper = values[1usize].clone();
+    privileged_helper.program.functions[0usize].locals[1usize].ty = 10usize;
+    if let ir::Op::Borrow { place, .. } = &mut privileged_helper.program.functions[0usize].body[0usize].op { place.projections.pop(); }
+    privileged_helper.program.functions[1usize].locals[0usize].ty = 10usize;
+    if let ir::Op::Borrow { place, .. } = &mut privileged_helper.program.functions[1usize].body[1usize].op {
+        place.projections = vec![ir::Projection::Deref, ir::Projection::Field(0usize),
+            ir::Projection::Index(1usize)];
+    }
+    refuses_stack_template(world, privileged_helper, "E_SEAL", "representation");
+    world.stdout().write(b"ok borrowed Stack: native/interpreter 42, raw E_SEAL/M_SEAL, six correspondence/schema controls, envelope alias and two frame controls\n");
+}
+
 fn main(mut world: World) {
     world.stdout().write(b"checking package template admission\n");
     let values = templates(&mut world); let provider = make_owner(&mut world, "owner-v1", &values);
@@ -298,6 +443,8 @@ fn main(mut world: World) {
     owner_family_agreement(&mut world, &values);
     let sealed = runtime(&mut world); let context = native::units::Context::new(&sealed);
     world.stdout().write(b"package runtime checked\n");
+    borrowed_reader(&mut world, &context);
+    borrowed_stack(&mut world, &context);
     let first = positive(&mut world, &provider, "client-i64", 3usize, 7usize, &context);
     positive(&mut world, &provider, "client-item", 7usize, 8usize, &context);
     positive(&mut world, &provider, "client-copy", 7usize, 8usize, &context);

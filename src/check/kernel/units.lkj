@@ -229,8 +229,8 @@ pub struct UnitBindings {
 }
 impl UnitBindings {
     pub fn imported(&self, function: usize) -> bool { self.imported[function] }
-    pub fn instance_representation(&self, function: usize) -> Option<usize> {
-        self.instances.get(function)?.as_ref().map(|value| value.representation)
+    pub fn instance_frame(&self, function: usize) -> Option<&ir::PackageFrame> {
+        self.instances.get(function)?.as_ref().map(|value| &value.frame)
     }
     pub fn instance_owner(&self, function: usize) -> Option<&str> {
         self.instances.get(function)?.as_ref().map(|value| value.owner.as_str())
@@ -246,11 +246,11 @@ pub struct CheckedUnit {
     layouts: Vec<Layout>,
     origins: Vec<Binding>,
     operations: Vec<Vec<String>>,
-    family_access: Vec<Option<usize>>,
+    family_access: Vec<Option<ir::PackageFrame>>,
     interface: Interface,
 }
 impl CheckedUnit {
-    pub fn family_access(&self, function: usize) -> Option<usize> { *self.family_access.get(function)? }
+    pub fn family_access(&self, function: usize) -> Option<&ir::PackageFrame> { self.family_access.get(function)?.as_ref() }
     pub fn type_seal(&self, ty: usize) -> Option<&Seal> { self.seals.get(ty)?.as_ref() }
     pub fn interface_type_index(&self, ty: usize) -> Option<usize> { *self.interface_types.get(ty)? }
     pub fn program(&self) -> &ir::Program { &self.program }
@@ -440,7 +440,7 @@ fn check_unit_inner(
         if !imported[index] {
             if restrict {
                 let mut permitted = denied.clone();
-                if let Some(instance) = &admitted_instances[index] { permitted[instance.representation] = false; }
+                if let Some(instance) = &admitted_instances[index] { permitted[instance.frame.representation] = false; }
                 if let Err(mut error) = super::check_sealed_function(&program, &program.functions[index], &permitted) {
                     if error.code == "E_SEAL" {
                         error.message.push_str(&format!(" (function {} emitted in unit {name})", program.functions[index].name));
@@ -505,9 +505,9 @@ fn check_unit_inner(
     let (projected, exported, layouts, interface_types) = projection::project(interface, function_exports, type_exports)?;
     interface = projected;
     interface.identity = sha256::hex_digest(&encoding::encode(&interface, true));
-    let mut family_access: Vec<Option<usize>> = Vec::new();
+    let mut family_access: Vec<Option<ir::PackageFrame>> = Vec::new();
     for value in &admitted_instances {
-        family_access.push(match value { Some(value) => Some(value.representation), None => None });
+        family_access.push(match value { Some(value) => Some(value.frame.clone()), None => None });
     }
     Ok((CheckedUnit { seals, interface_types, program, imported, exported, layouts, origins, operations, family_access, interface }, reused))
 }

@@ -334,14 +334,14 @@ every textual edit is constant time.
 
 ## Checked generic families
 
-A public sealed struct with one owned type parameter and one private field of
-that parameter can export checked package operations. The owner admits each
-closed operation at an opaque affine parameter. A dependent specializes those
-admitted IR rows into concrete local code and submits an untrusted type map
-and operation reference. The checker compares the entire specialization to the
-selected template, including signatures, instructions and cleanup. Moves remain
-moves for Copy actuals. An ordinary concrete ownership/effect check supplies
-additional guards; the producer does not acquire trust.
+A public sealed struct can store one owned type parameter directly, in a
+`Vec<T>` or in a prelude `Option<T>`, alongside private scalar fields.
+The owner admits each operation at an opaque affine parameter. A concrete
+owner-local factory and a dependent submit the same kind of instance request.
+Both bind the type map, family declaration, return origins and complete
+operation body. A direct call can select one fully checked leaf helper.
+Moves remain moves for Copy actuals. The concrete ownership and effect checks
+run on every admission.
 
 The original owner plus family key is stable through reexports. An application
 also binds its actual type. Only correspondence-certified operation frames get
@@ -350,17 +350,17 @@ keeps its own principal. A client-owned Drop type therefore needs no reverse
 owner-to-client unit edge: the package was checked at abstract T and its local
 instance uses the actual client's cleanup graph. Different families of one
 owner cannot be substituted for each other. The independent interpreter limits
-each certified frame to its exact application; another same-owner family and
-an unsealed actual parameter remain opaque.
+each certified frame to its exact family and mapped Option envelopes. The
+helper runs under its ordinary local principal.
 
-The first fragment excludes reference-bearing and must-consume actuals,
-multiple type parameters, family destructors, calls, witnesses and operations
-that inspect or manufacture T. Default trait methods on client types remain
-unsupported. General constrained calls and library-scale families are future
-extensions of the same judgment, not authority from source names.
+A returned view can borrow the receiver, as in `Stack<T>::peek(&self) ->
+Option<&T>`. A lifetime-only sealed struct such as `Reader<'a>` uses ordinary
+owner operations and the existing view-origin rules. The package fragment
+excludes reference-bearing and must-consume actuals, multiple type parameters,
+family destructors, explicit callbacks, dyn and trait witnesses.
 
 The public package contract includes a conservative `cleanup(T)` bit for any
-parameter or whole-family cleanup row. Changing that obligation changes the
+drop of the parameter, its owning container or its family shell. Changing that obligation changes the
 contract. Every admission also recomputes concrete cleanup and host effects,
 including on a semantic receipt hit. Sized owning capability leaves may be
 actuals; references, guards, unsized values and dynamic views remain excluded.

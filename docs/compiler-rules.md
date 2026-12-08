@@ -270,7 +270,9 @@ admission and execution, and retain refusal controls for diagnostic changes.
 - An ordinary client-emitted adapter keeps the client's principal. Only fresh
  correspondence to an authenticated abstract package grants an instance its
  family representation privilege. Preserve original family/argument identity
- through reexport, bind exact move/cleanup rows, and retain client principals
+ through reexport and authenticated interface restoration. Bind exact return
+ origins, move/cleanup rows, Option envelopes and the full selected leaf
+ helper. Use a concrete factory export to exercise the stored family shape. Retain client principals
  for callbacks and destructors. Erase certified bodies only from semantic
  receipts, never native keys (unit checker owner; [package rule](../formal/package-rule.md)).
 - Keep cancellation disposition separate from the joint protocol law. Observe the caller

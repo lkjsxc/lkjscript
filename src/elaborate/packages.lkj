@@ -1,48 +1,140 @@
 //! Untrusted extraction of the bounded owned-family template projection.
-use super::{a, ir, Compiler, PendingFunction};
-use std::collections::{BTreeMap, BTreeSet};
+use super::{a, ir, Compiler, Instance, PendingFunction};
+use std::collections::BTreeSet;
 
-fn scalar(kind: &ir::TypeKind) -> bool {
-    matches!(kind, ir::TypeKind::Unit | ir::TypeKind::Bool | ir::TypeKind::Char
-        | ir::TypeKind::Int { .. } | ir::TypeKind::F32 | ir::TypeKind::F64)
+// Keep the representation slot available before walking receivers. Auxiliary
+// rows are emitted with their dependencies first, so specialization can find
+// them without relying on arena-numbered names.
+fn collect(program: &ir::Program, ty: usize, types: &mut Vec<ir::Type>,
+    mapping: &mut [Option<usize>], depth: usize) -> Option<usize> {
+    if let Some(mapped) = mapping[ty] { return Some(mapped); }
+    if depth == 0usize { return None; }
+    let value = &program.types[ty];
+    let child = match value.kind {
+        ir::TypeKind::Ref { inner, .. } | ir::TypeKind::Slice { inner, .. }
+        | ir::TypeKind::Vec { inner } => Some(inner),
+        ir::TypeKind::Enum { .. } => Some(ir::package_option(value)?),
+        ir::TypeKind::Int { .. } => None,
+        _ => return None,
+    };
+    if let Some(child) = child { collect(program, child, types, mapping, depth - 1usize)?; }
+    let row = crate::check::units::mapped_type(value, mapping).ok()?;
+    let target = types.len();
+    types.push(row);
+    mapping[ty] = Some(target);
+    Some(target)
 }
 
-fn extract(compiler: &Compiler<'_>, program: &ir::Program, function: usize) -> Option<ir::PackageTemplate> {
-    let mut source = None;
-    let mut substitutions = BTreeMap::new();
-    for (index, pending) in &compiler.pending_functions {
-        if *index != function { continue; }
-        if let PendingFunction::Source(instance) = pending {
-            source = Some(instance.source);
-            substitutions = instance.substitutions.clone();
+fn owned_parameter(params: &[a::GenericParam]) -> Option<&a::GenericParam> {
+    let mut generics = params.iter().filter(|param| !param.lifetime);
+    let param = generics.next()?;
+    if generics.next().is_some() || param.constant || !param.bounds.is_empty() { return None; }
+    Some(param)
+}
+
+fn instance(compiler: &Compiler<'_>, function: usize) -> Option<Instance> {
+    let (_, PendingFunction::Source(instance)) = compiler.pending_functions.iter()
+        .find(|(index, _)| *index == function)? else { return None; };
+    Some(instance.clone())
+}
+
+fn helper(body: &ir::Function) -> Option<usize> {
+    let mut result = None;
+    for row in &body.body {
+        if let ir::Op::Call { function, .. } = row.op {
+            if result.is_some_and(|prior| prior != function) { return None; }
+            result = Some(function);
         }
     }
-    let source = source?;
+    result
+}
+
+fn helper_visible(compiler: &Compiler<'_>, source: usize, prefix: &str) -> bool {
     let declaration = &compiler.source.functions[source];
-    if compiler.source.function_owner(a::FunctionId { index: source }) != a::FunctionOwner::Free
-        || declaration.generics.len() != 1usize || !declaration.predicates.is_empty()
-        || !declaration.outlives.is_empty() { return None; }
-    let generic = &declaration.generics[0usize];
-    if generic.lifetime || generic.constant || !generic.bounds.is_empty() { return None; }
-    let parameter = *substitutions.get(&generic.name)?;
+    let path = &compiler.source.files[declaration.span.file].path;
+    declaration.body.is_some() && (path.starts_with("$std/")
+        || (path.starts_with(prefix) && declaration.public == a::Visibility::Private))
+}
+
+// The ordinary generic verifier stubs unneeded callees. Compile the one
+// source helper selected by a sealed generic operation at the same arguments.
+// The kernel will subsequently check its complete body without family access.
+pub(super) fn prepare_helpers(compiler: &mut Compiler<'_>, roots: &[(usize, String)],
+    checked: &mut BTreeSet<usize>, prefix: &str) {
+    if roots.is_empty() || !compiler.types.iter().any(|ty| ty.sealed()) { return; }
+    let methods = compiler.method_selections.clone();
+    let closures = compiler.closures.evidence.clone();
+    for (root, _) in roots {
+        let caller = &compiler.functions[*root];
+        let touches_family = |ty: usize| -> bool {
+            let ty = match compiler.types[ty].kind { ir::TypeKind::Ref { inner, .. } => inner, _ => ty };
+            compiler.types[ty].sealed()
+        };
+        if !touches_family(caller.result) && !caller.locals[..caller.params].iter().any(|local| touches_family(local.ty)) {
+            continue;
+        }
+        let Some(target) = helper(caller) else { continue; };
+        if checked.contains(&target) { continue; }
+        let Some(callee) = instance(compiler, target) else { continue; };
+        if !helper_visible(compiler, callee.source, prefix) { continue; }
+        let scope = compiler.contracts.as_ref().unwrap().active_scope;
+        compiler.contracts.as_mut().unwrap().active_scope = callee.source;
+        compiler.assume_input_type_outlives(callee.source, &callee.substitutions);
+        let body = compiler.compile_function(target, &callee);
+        compiler.contracts.as_mut().unwrap().active_scope = scope;
+        if let Ok(body) = body {
+            compiler.functions[target] = body;
+            checked.insert(target);
+        }
+    }
+    compiler.method_selections = methods;
+    compiler.closures.evidence = closures;
+}
+
+fn extract(compiler: &Compiler<'_>, program: &ir::Program, function: usize, prefix: &str) -> Option<ir::PackageTemplate> {
+    let definition = instance(compiler, function)?;
+    let source = definition.source;
+    let declaration = &compiler.source.functions[source];
+    if !declaration.predicates.is_empty() || !declaration.outlives.is_empty() { return None; }
+    let (receiver, generic) = match compiler.source.function_owner(a::FunctionId { index: source }) {
+        a::FunctionOwner::Free => (None, owned_parameter(&declaration.generics)?),
+        a::FunctionOwner::Implementation(id) => {
+            let implementation = &compiler.source.impls[id.index];
+            if implementation.trait_ty.is_some() || !implementation.predicates.is_empty()
+                || declaration.generics.iter().any(|param| !param.lifetime) {
+                return None;
+            }
+            (Some(*definition.substitutions.get(&"Self".to_string())?), owned_parameter(&implementation.generics)?)
+        }
+        _ => return None,
+    };
+    let parameter = *definition.substitutions.get(&generic.name)?;
     if !compiler.contracts.as_ref()?.rigid.contains_key(&parameter) { return None; }
     let body = program.functions.get(function)?;
-    if body.params != 1usize || !body.requires.is_empty() || !body.ensures.is_empty() { return None; }
-    let representation = if body.locals[0usize].ty == parameter { body.result }
-        else if body.result == parameter { body.locals[0usize].ty } else { return None; };
+    if !body.requires.is_empty() || !body.ensures.is_empty() { return None; }
+    let representation = if let Some(receiver) = receiver { receiver }
+        else {
+            let mut found = None;
+            for index in 0usize..=body.params {
+                let ty = if index == body.params { body.result } else { body.locals[index].ty };
+                let ty = match program.types[ty].kind { ir::TypeKind::Ref { inner, .. } => inner, _ => ty };
+                if !program.types[ty].sealed() { continue; }
+                if found.is_some_and(|previous| previous != ty) { return None; }
+                found = Some(ty);
+            }
+            found?
+        };
     let (family, arguments) = compiler.applications.get(&representation)?;
     if arguments.len() != 1usize || arguments[0usize] != parameter { return None; }
     let ir::TypeKind::Struct { sealed: true, must_consume: false, fields, copy: false } =
         &program.types.get(representation)?.kind else { return None; };
-    if fields.len() != 1usize || fields[0usize].ty != parameter { return None; }
     let nominal = compiler.nominal_declaration(representation)?;
     let a::Item::Struct(owner) = compiler.source.declarations[nominal].item else { return None; };
     let owner = &compiler.source.structs[owner];
-    if owner.fields.len() != 1usize || owner.fields[0usize].public != a::Visibility::Private { return None; }
+    if !compiler.source.files[owner.span.file].path.starts_with(prefix)
+        || owner.fields.iter().any(|field| field.public != a::Visibility::Private) { return None; }
     if program.destructors.iter().any(|(ty, _)| *ty == parameter || *ty == representation) { return None; }
 
-    // The template owns a small type table. Its parameter slot is explicit in
-    // the descriptor; no rigid name or empty nominal grants authority itself.
     let mut types = ir::primitives();
     let mut mapping = vec![None; program.types.len()];
     for index in 0usize..types.len() { mapping[index] = Some(index); }
@@ -52,39 +144,52 @@ fn extract(compiler: &Compiler<'_>, program: &ir::Program, function: usize) -> O
     types.push(parameter_type);
     mapping[parameter] = Some(abstract_parameter);
     let abstract_representation = types.len();
-    let mut representation_type = program.types[representation].clone();
-    representation_type.name = super::semantic::declaration_path(family);
-    if let ir::TypeKind::Struct { fields, .. } = &mut representation_type.kind {
-        fields[0usize].ty = abstract_parameter;
-    }
-    types.push(representation_type);
     mapping[representation] = Some(abstract_representation);
-    for local in &body.locals {
-        if mapping[local.ty].is_some() { continue; }
-        if !scalar(&program.types[local.ty].kind) { return None; }
-        mapping[local.ty] = Some(types.len());
-        types.push(program.types[local.ty].clone());
+    types.push(program.types[representation].clone());
+    for field in fields {
+        collect(program, field.ty, &mut types, &mut mapping, 5usize)?;
+    }
+    let mut row = crate::check::units::mapped_type(&program.types[representation], &mapping).ok()?;
+    row.name = super::semantic::declaration_path(family);
+    types[abstract_representation] = row;
+    let mut functions = vec![body.clone()];
+    if body.body.iter().any(|row| matches!(row.op, ir::Op::Call { .. })) {
+        let target = helper(body)?;
+        let helper = instance(compiler, target)?;
+        if !helper_visible(compiler, helper.source, prefix) { return None; }
+        let mut definition = program.functions[target].clone();
+        if definition.body.is_empty() { return None; }
+        for row in &definition.body {
+            if matches!(&row.op, ir::Op::Trap { message } if message == "abstract declared contract") { return None; }
+        }
+        definition.name = super::semantic::function_origin(compiler.source, helper.source);
+        functions.push(definition);
     }
     let operation = super::semantic::function_origin(compiler.source, source);
-    let mut body = body.clone();
-    body.name = operation.clone();
-    body.result = mapping[body.result]?;
-    for index in 0usize..body.locals.len() {
-        body.locals[index].ty = mapping[body.locals[index].ty]?;
+    functions[0usize].name = operation.clone();
+    for index in 0usize..functions.len() {
+        let function = &mut functions[index];
+        for at in 0usize..function.locals.len() {
+            function.locals[at].ty = collect(program, function.locals[at].ty, &mut types, &mut mapping, 5usize)?;
+        }
+        function.result = collect(program, function.result, &mut types, &mut mapping, 5usize)?;
+        for at in 0usize..function.body.len() {
+            if let ir::Op::Call { function, .. } = &mut function.body[at].op { *function = 1usize; }
+        }
     }
     let template = ir::Program { sources: program.sources.clone(), types,
-        functions: vec![body], destructors: Vec::new(), dyn_witnesses: Vec::new() };
+        functions, destructors: Vec::new(), dyn_witnesses: Vec::new() };
     Some(ir::PackageTemplate { family: super::semantic::declaration_path(family), operation,
         parameter: abstract_parameter, representation: abstract_representation,
         function: 0usize, program: template })
 }
 
 pub(super) fn capture(compiler: &Compiler<'_>, program: &ir::Program,
-    roots: &[(usize, String)]) -> (Vec<ir::PackageTemplate>, BTreeSet<usize>) {
+    roots: &[(usize, String)], prefix: &str) -> (Vec<ir::PackageTemplate>, BTreeSet<usize>) {
     let mut templates = Vec::new();
     let mut selected = BTreeSet::new();
     for (function, _) in roots {
-        if let Some(template) = extract(compiler, program, *function) {
+        if let Some(template) = extract(compiler, program, *function, prefix) {
             templates.push(template);
             selected.insert(*function);
         }

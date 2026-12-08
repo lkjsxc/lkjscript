@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 pub struct Image {
     program: ir::Program,
     function_units: Vec<usize>,
-    function_families: Vec<Option<usize>>,
+    function_families: Vec<Option<ir::PackageFrame>>,
     type_units: Vec<Option<usize>>,
     client_functions: usize,
 }
@@ -98,7 +98,7 @@ pub fn link_provider_with_packages(name: &str, mut client: ir::Program, provider
         type_units.push(origin);
     }
     for index in 0usize..client_functions {
-        function_families.push(bindings.instance_representation(index));
+        function_families.push(bindings.instance_frame(index).cloned());
         let original = bindings.instance_owner(index);
         if original.is_some_and(|owner| owner != interface.name() && owner != name) {
             return Err(problem("package operation has no selected defining unit"));
@@ -165,7 +165,10 @@ pub fn link_provider_with_packages(name: &str, mut client: ir::Program, provider
             }
         }
         let target = functions[index].unwrap();
-        let family = provider.family_access(index).map(|ty| types[ty].unwrap());
+        let family = provider.family_access(index).map(|frame| ir::PackageFrame {
+            representation: types[frame.representation].unwrap(),
+            options: frame.options.iter().map(|ty| types[*ty].unwrap()).collect(),
+        });
         if target < client_functions { client.functions[target] = value; function_families[target] = family; }
         else { client.functions.push(value); function_units.push(0usize); function_families.push(family); }
     }

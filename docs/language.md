@@ -662,7 +662,7 @@ Direct IR can express mixed per-leaf maps. [Static view](../tests/reference/stat
 
 ### Sealed structs and enums
 
-Use `#[sealed]` on a nongeneric struct or enum whose representation belongs
+Use `#[sealed]` on a struct or nongeneric enum whose representation belongs
 to its defining checking unit. Only that unit may construct it, inspect
 fields or variants, or borrow into its representation. Other units can hold
 the value, pass it through their own functions and call exported owner
@@ -675,9 +675,14 @@ same owner binding automatically.
 Field visibility continues to govern source modules. Ordinary generic
 functions, methods and derives can generate bodies in a dependent unit.
 An explicit seal makes the stronger unit boundary a declaration choice.
-A consumer-generated body that needs private fields must call an exported
-nongeneric owner operation. The defining and consuming functions of a
-standalone source program share one checking unit.
+A struct with only lifetime parameters, such as a reader over `&'a [u8]`,
+can keep borrowed data and a cursor behind ordinary owner methods.
+For a sealed struct with one owned type parameter, an owner operation can
+return a reference into its receiver. For example, `Stack<T>` can keep a
+private `Vec<T>` and expose `peek(&self) -> Option<&T>`. The stack stays
+borrowed until the caller's last use of the returned element. The defining
+and consuming functions of a standalone source program share one checking
+unit. [Checked generic families](units.md#checked-generic-families)
 
 ### Standalone must-consume obligations (D5 prototype)
 

@@ -143,7 +143,7 @@ pub(super) fn body_keys(name: &str, program: &ir::Program, bindings: &super::Uni
             word(&mut semantic, at); text(&mut semantic, &value.owner);
             text(&mut semantic, &value.family); text(&mut semantic, &value.operation);
             text(&mut semantic, &value.contract);
-            word(&mut semantic, value.argument); word(&mut semantic, value.representation);
+            word(&mut semantic, value.argument); word(&mut semantic, value.frame.representation);
         }
     }
     word(&mut native, exports.len());
@@ -284,8 +284,7 @@ pub(super) fn decode(
             if family.is_empty() != argument.is_none() { return None; }
             if let Some(actual) = argument {
                 if actual >= program.types.len() || slot != 0usize { return None; }
-                if !matches!(&ty.kind, ir::TypeKind::Struct { sealed: true, copy: false, must_consume: false, fields }
-                    if fields.len() == 1usize && fields[0usize].ty == actual) { return None; }
+                if !super::packages::family_shape(&program.types, ty, actual) { return None; }
             }
             let seal = Seal { unit, slot, family, argument };
             if seal.unit != name && !expected_dependencies.iter().any(|dependency| dependency.name == seal.unit) { return None; }
