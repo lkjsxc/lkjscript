@@ -1,0 +1,4 @@
+#[sealed] pub struct Vault { value: i64 }
+pub fn make(value: i64) -> Vault { Vault { value } }
+pub fn read(value: &Vault) -> i64 { value.value }
+pub fn adapt<T>(value: &Vault, _tag: T) -> i64 { read(value) }

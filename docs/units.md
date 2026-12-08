@@ -205,14 +205,20 @@ interface and object namespace.
 Dependents load authenticated declaration projections, not the original
 nongeneric bodies. Free functions and methods of nongeneric implementations
 have opaque declarations and exact internal linkage bindings. The defining unit
-lowers retained nongeneric methods even without a local call site. Private helpers
-can therefore be called by a generic instantiation without copying their bodies.
-Internal linkage is distinct from source visibility: the resolver still rejects
-a caller's illegal access to a private item.
+lowers retained nongeneric methods even without a local call site. Private helpers in ordinary unsealed units
+can be reached by a generic instantiation without copying their bodies. A unit
+exporting a sealed owner additionally withholds its private operations from
+consumer-emitted templates. Such an adapter must call a published owner
+operation. Internal linkage alone does not grant source or seal access.
 
 Generic functions, generic implementations and trait defaults remain untrusted
 source templates. The dependent elaborates and independently checks each
 demanded instance. Changing a template therefore invalidates affected consumers.
+The [generic-owner D1 probes](../formal/generic-owners.md) measure that boundary:
+a private generic instruction edit still reports two checked units and no
+consumer reuse. `#[sealed] Vault<T>` remains refused. The next proposed rule
+is checked type parameters and package introduction/elimination inside the one
+checker; this probe does not implement it.
 Includes inside retained templates are expanded to their exact original literal
 bytes before projection; including a source file cannot accidentally return its
 redacted declaration text. Source and include reads cannot expose the private

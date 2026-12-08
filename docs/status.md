@@ -4,49 +4,40 @@
 
 [Refusal yield](refusal-yield.md) · [Authenticated unit refusal yield](refusal-yield-units.md)
 
-- Scalar, view and owned Vec/String guards support entry snapshots and exact widened `usize` deltas.
-  Generic, inherent and trait guards run on both engines and survive authenticated units.
-  [Specifications](language.md#function-specifications)
-- Track D proves literal `usize` return bounds, direct-call preconditions and
-  constant indices into immutable slices under checked length guards.
-  [Proof rules](ir.md#function-specifications)
-- Authority ceilings cover functions, traits, dyn/shared callables and owned-dyn
-  cleanup. Unit ceilings preserve callers after in-ceiling host edits.
-  [Authority ceilings](language.md#declared-authority-ceilings)
-- World pipes and Unix listeners pass on both engines. [Contracts](language.md#world-and-capabilities)
-- Borrowed/owned dyn passes 5 IR refusals, 24 Rust drop-order comparisons and seed fixed point.
-  [Borrowed objects](language.md#borrowed-trait-objects), [owned objects](language.md#owned-trait-objects), [document revision](../examples/README.md#document-revision)
-- Checker admission rejects persistent body claims as evidence. The real checker
-  unit fixture rechecks and relinks the checker after a private body edit and
-  reuses both neighboring units. [Checker partition](units.md#real-compiler-checker-partition)
-- Units recheck `revision`, reuse `app`. Method edits: one definition/body,
-  42.03 to 9.52 s. Compact topology: -7.06% warm wall. Parse packs: 312/313
-  reused, parse 2.216 to 0.966 s, wall 7.828 to 6.803 s. Arithmetic and
-  renames replay one body. Shifted expression/pattern/block parse suffixes
-  relocate; other bases stay exact. Shifted frontend topology still misses.
-  [Unit contracts](units.md), [warm re-check](../bench/compiler-warm-check.md), [unit scale](../bench/unit-scale.md#at-fixed-checking-frontier)
-- `contracts-unchanged` guards checked edits. Moved guards pass and changed or deleted graphs refuse atomically.
-  [Checked editing](structure.md#inspecting-function-specifications)
-- Stranger had 51 submissions across 49 inputs. Luna repeated commands in 5/20
-  cases, all passing. The reverted change-surface query resolved 0/4 blockers;
-  checker passes fell from 5/14 to 3/14.
-  [Stranger benchmark](../bench/compiler-stranger.md#full-luna-commands-repeat)
-- Checked cells preserve 112 checked objects and 7,352 item identities in the unchanged-source census.
-  [Census](real-programs.md#checked-cells-in-the-pinned-census), [Compiler rules](compiler-rules.md#recovery-in-refused-roots)
-- Isolated copied harnesses derive their module closure; explicit roots refuse missing
-  compiler dependencies in the fast landing preflight.
-- Native gate, real-program host tools and advisory Rust witness passed on
-  main at `368f1e7fc`. [Hosted check](https://github.com/lkjsxc/lkjscript-archive/actions/runs/47630258842/attempts/1)
+- Function guards cover scalars, views and owned Vec/String snapshots. Generic,
+  inherent and trait guards run on both engines and survive authenticated units.
+  [Specifications and checked bounds](language.md#function-specifications)
+- Authority ceilings cover functions, traits, callable dispatch and owned-dyn
+  cleanup. In-ceiling host edits preserve callers. [Contracts](language.md#declared-authority-ceilings)
+- World pipes and Unix listeners run on both engines. [Capabilities](language.md#world-and-capabilities)
+- Borrowed and owned dyn passed five IR refusals, 24 Rust drop-order comparisons
+  and the seed fixed point. [Trait objects](language.md#owned-trait-objects)
+- The generic-owner D1 probe proves bound operation provenance and reproduces
+  the `Vault<T>` refusal. Private generic edits recheck consumers.
+  [Witness and ordinary generic limits](../formal/generic-owners.md)
+- The checker partition rechecks after a private body edit and reuses both
+  neighbors. Persistent body claims cannot establish admission.
+  [Checker partition](units.md#real-compiler-checker-partition)
+- Units recheck `revision` and reuse `app`. Method edits replay one body
+  (42.03 to 9.52 s). Warm parsing reuses 312/313 packs and relocates shifted
+  suffixes. [Warm recheck](../bench/compiler-warm-check.md) · [Unit scale](../bench/unit-scale.md)
+- `contracts-unchanged` accepts moved guards and refuses changed or deleted
+  graphs atomically. [Checked editing](structure.md#inspecting-function-specifications)
+- Checked cells preserve 112 checked objects and 7,352 item identities.
+  [Pinned census](real-programs.md#checked-cells-in-the-pinned-census)
+- Stranger recorded 51 submissions on 49 inputs. Five repeated commands passed.
+  [Benchmark](../bench/compiler-stranger.md#full-luna-commands-repeat)
+- Copied harnesses derive closure. Explicit roots check dependencies.
+- Checkpoint ea4ecd92e passed all 13 hosted jobs. [Archive check](https://github.com/lkjsxc/lkjscript-archive/actions/runs/47750906432/attempts/1)
 
 ## Next
 
-`Fn` and `FnMut` lending bounds use checked argument origins on both engines.
+Check a bounded generic parameter/package rule, with monomorphic demand units
+as the alternative.
+
+Follow with a client-owned scalar import law and named function values.
+Lending `Fn` and `FnMut` use checked argument origins on both engines.
 [Declared regions and closures](language.md#declared-regions-and-closures)
-Tracks D and E stop after this stack qualifies. Formal slice 2 follows, then a
-client-owned law on a scalar import and nongeneric sealed owners.
-Named functions as callable values remain the next producer-only language work.
-Revisit query/help growth, predicate syntax and large-body edits when an observed
-workload gives them priority.
 
 ## Programs
 

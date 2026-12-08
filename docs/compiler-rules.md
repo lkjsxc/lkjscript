@@ -232,6 +232,11 @@ admission and execution, and retain refusal controls for diagnostic changes.
 
 ## Interface authority
 
+- A client-emitted generic adapter keeps the client's principal. Bind calls and
+ reexports to the original authenticated owner operation; a name or source path
+ cannot grant representation access. A replaceable abstract type slot needs a
+ checked substitution rule (unit checker owner; [D1 controls](../formal/generic-owners.md)).
+
 - Prove specification fragment membership independently of source lowering and
  host-authority ceilings. Preserve observable contract guards through optimization,
  refactoring, residual reports and cached execution. Capture scalar, view-length and authenticated owned-container length
