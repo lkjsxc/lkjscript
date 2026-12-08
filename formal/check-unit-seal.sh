@@ -51,7 +51,7 @@ for phase in half pair open; do
     owner="$tmp/$phase/vault.lkjir"
     client="$tmp/$phase/probe.lkjir"
     if [[ $phase == open ]]; then
-        sed 's/struct sealed copy/struct copy/' "$fixtures/vault.lkjir" > "$owner"
+        sed -e 's/struct sealed copy/struct copy/' -e '/^seal-members /d' "$fixtures/vault.lkjir" > "$owner"
         source="$fixtures/nested_borrow.lkjir"
     else
         cp "formal/fixtures/opaque-reuse/$phase.lkjir" "$owner"

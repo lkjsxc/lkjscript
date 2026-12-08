@@ -28,7 +28,9 @@ private def first : List String → Option Source
   | _ => none
 
 private def factory (arity : Nat) (rows : List String) : Option Factory := do
-  match arity, ← block rows "fn \"make\" 1 20" with
+  let head ← rows.head?
+  guard (Bundle.memberHeader head "make" " 1 20")
+  match arity, ← block rows head with
   | 1, ([3,3,3,3,20], [["read","1","copy","0"], ["read","2","copy","0"],
       ["binary","3",op,"1","2"], ["struct","4","3"], ["drop","0"], ["return","4"]]) =>
     guard (Calls.checkedOperator op == some .add)
@@ -43,7 +45,9 @@ private def factory (arity : Nat) (rows : List String) : Option Factory := do
   | _, _ => none
 
 private def view (arity : Nat) (name : String) (rows : List String) : Option View := do
-  match ← block rows ("fn \"" ++ name ++ "\" 1 3") with
+  let head ← rows.head?
+  guard (Bundle.memberHeader head name " 1 3")
+  match ← block rows head with
   | ([21,3], [["read","1","copy","0","deref","field",i], ["drop","0"], ["return","1"]]) =>
     return .field (← field i arity)
   | ([21,3,3,3], [["read","1","copy","0","deref","field",i],
@@ -57,10 +61,10 @@ private def view (arity : Nat) (name : String) (rows : List String) : Option Vie
     argument and result slots. The second template drops the object unread. -/
 private def probe (rows : List String) : Option Code := do
   match ← block rows "fn \"probe\" 0 3" with
-  | ([3,20,20,21,3], [["int","0",n], ["call","1","0","0"], ["assign","1","2"],
-      ["borrow","3","shared","2"], ["call","4","1","3"], ["drop","2"], ["return","4"]]) =>
+  | ([3,20,20,21,3], [["int","0",n], ["call","1","5","0"], ["assign","1","2"],
+      ["borrow","3","shared","2"], ["call","4","3","3"], ["drop","2"], ["return","4"]]) =>
     return .make (.literal (← word n)) (.read .left 0 (.ret (.reg 0)))
-  | ([3,20,20,3], [["int","0",n], ["call","1","0","0"], ["assign","1","2"],
+  | ([3,20,20,3], [["int","0",n], ["call","1","5","0"], ["assign","1","2"],
       ["int","3",k], ["drop","2"], ["return","3"]]) =>
     return .make (.literal (← word n)) (.ret (.literal (← word k)))
   | _ => none
@@ -76,7 +80,9 @@ def parse (rows : List String) : Option File := do
     | some "type \"Even\" struct sealed move \"value\" 3" => some 1
     | some "type \"Even\" struct sealed move \"half\" 3 \"spare\" 3" => some 2
     | _ => none
-  let [mk, rd, mdl, app] := table.bodies | none
+  let [readExport, modelExport, app, rd, mdl, mk] := table.bodies | none
+  guard (table.members == [(20,[3,4,5])] &&
+    Bundle.wordViewForwarder readExport "read" 3 && Bundle.wordViewForwarder modelExport "model" 4)
   return ⟨⟨← factory arity mk, ← view arity "read" rd, ← view arity "model" mdl⟩, ← probe app⟩
 
 end Lkj.Sealed.Invariant.EvenIR

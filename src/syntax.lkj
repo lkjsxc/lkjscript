@@ -2393,16 +2393,30 @@ impl Parser {
     }
 
     fn seal_modifier(&self) -> bool {
-        (self.is("sealed") || self.is("linear"))
-            && self.tokens.get(self.at + 1usize).is_some_and(|token|
-                token.kind == TokenKind::Ident && matches!(token.text.as_str(), "struct" | "enum"))
+        if !self.is("sealed") && !self.is("linear") { return false; }
+        let mut at = self.at + 1usize;
+        if self.is("sealed") && self.tokens.get(at).is_some_and(|token| token.text == "(") {
+            at += 1usize;
+            while self.tokens.get(at).is_some_and(|token|
+                token.kind == TokenKind::Ident || token.text == "::") { at += 1usize; }
+            if !self.tokens.get(at).is_some_and(|token| token.text == ")") { return false; }
+            at += 1usize;
+        }
+        self.tokens.get(at).is_some_and(|token|
+            token.kind == TokenKind::Ident && matches!(token.text.as_str(), "struct" | "enum"))
     }
 
     fn item(&mut self, mut attrs: Vec<Attribute>, public: Visibility, start: Span) -> Result<Item, Diagnostic> {
         if self.seal_modifier() {
             let name = if self.is("linear") { "must_consume" } else { "sealed" };
-            attrs.push(Attribute { name: name.to_string(), args: Vec::new(), span: self.token().span });
+            let span = self.token().span;
             self.at += 1usize;
+            let mut args = Vec::new();
+            if self.take("(") {
+                args.push(self.value_path()?.name);
+                self.expect(")")?;
+            }
+            attrs.push(Attribute { name: name.to_string(), args, span });
         }
         check_seal_placement(&attrs, self.is("struct"), self.is("enum"))?;
         if !self.is("fn") && !(self.is("const") && self.tokens[self.at + 1usize].text == "fn") {

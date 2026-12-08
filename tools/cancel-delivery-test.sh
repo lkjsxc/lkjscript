@@ -95,7 +95,8 @@ fails_at child "$work/child.lkj" 'E_OBLIGATION only the defining module may acce
 cat > "$work/tuple.lkj" <<'SOURCE'
 mod provider {
     pub linear struct Pending(Box<i64>);
-    pub fn issue() -> Pending { Pending(Box::new(41i64)) }
+    impl Pending { pub fn issue() -> Pending { Pending(Box::new(41i64)) } }
+    pub fn issue() -> Pending { Pending::issue() }
 }
 fn main() -> i64 { let provider::Pending(request) = provider::issue(); *request }
 SOURCE
@@ -105,14 +106,14 @@ fails_at positional "$work/positional.lkj" 'E_TYPE type mismatch: expected (_), 
 # On the inline arm the root is an extracted shell. On the other arm the
 # root is absent. Each arm transferring the token gives the join one state.
 passes_scalar branches "$fixtures/branch_settlement.lkj" 31
-sed 's/^        compensate(pending)$/        let request = pending.request; -*request/' "$fixtures/branch_settlement.lkj" > "$work/join.lkj"
+sed 's/Pending::compensate(pending)/let request = pending.request; -*request/' "$fixtures/branch_settlement.lkj" > "$work/join.lkj"
 fails_at join "$work/join.lkj" 'cannot drop pending: live must-consume obligation'
-fails_at borrow "$fixtures/borrow_payload.lkj" '6:21: E_OBLIGATION cannot mutably borrow an obligation payload'
+fails_at borrow "$fixtures/borrow_payload.lkj" '7:25: E_OBLIGATION cannot mutably borrow an obligation payload'
 # Raw producers must obey the same rule at the granting borrow.
 sed 's/^linear struct /struct /' "$fixtures/borrow_payload.lkj" > "$work/borrow-unmarked.lkj"
 accept borrow-ir "$compiler" ir "$work/borrow-unmarked.lkj" --no-store -o "$work/borrow-unmarked.lkjir"
 sed 's/type "Pending" struct move/type "Pending" struct consume/' "$work/borrow-unmarked.lkjir" > "$work/borrow-raw.lkjir"
-fails_at borrow-raw "$work/borrow-raw.lkjir" '6:21: E_OBLIGATION cannot mutably borrow an obligation payload'
+fails_at borrow-raw "$work/borrow-raw.lkjir" '7:25: E_OBLIGATION cannot mutably borrow an obligation payload'
 # A shared Cell/RefCell reference can replace the request from another helper.
 for case in shared_cell shared_refcell; do
     fails_at "$case" "$fixtures/$case.lkj" '2:25: E_OBLIGATION must-consume payload cannot contain Cell or RefCell'
@@ -145,16 +146,17 @@ for storage in cell scalar; do
 done
 # Dynamic dispatch and its cell-bearing witness may coexist elsewhere in an
 # image that traffics in a concrete, marked Box<i64> obligation.
-sed -e '/^fn main()/,$d' -e 's/struct Pending { request: Box<dyn Store> }/struct Pending { request: Box<i64> }/' \
+sed -e '/^impl Pending/,$d' -e 's/struct Pending { request: Box<dyn Store> }/struct Pending { request: Box<i64> }/' \
     "$fixtures/dyn_payload.lkj" > "$work/dyn-unrelated.lkj"
 cat >> "$work/dyn-unrelated.lkj" <<'SOURCE'
-fn main() -> i64 {
+impl Pending { fn settle() -> i64 {
     let pending = Pending { request: Box::new(1i64) };
     let slot: Box<dyn Store> = Box::new(Slot { value: Cell::new(11i64) });
     swap_request(&slot);
     let request = pending.request;
     *request + slot.get()
-}
+} }
+fn main() -> i64 { Pending::settle() }
 SOURCE
 accept dyn-unrelated-check "$compiler" check "$work/dyn-unrelated.lkj" --no-store
 passes_scalar dyn-unrelated "$work/dyn-unrelated.lkj" 43
@@ -173,7 +175,7 @@ for projection in slice range; do
     sed -e "s/local \"$projection\" 10 let/local \"$projection\" 11 let/" \
         -e "s/$row shared/$row mut/" "$fixtures/payload_views.lkjir" > "$work/mut-$projection.lkjir"
     fails_at "mut-$projection" "$work/mut-$projection.lkjir" 'E_OBLIGATION cannot mutably borrow an obligation payload'
-    sed 's/struct consume/struct move/' "$work/mut-$projection.lkjir" > "$work/plain-$projection.lkjir"
+    sed -e 's/struct consume/struct move/' -e '/^seal-members /d' "$work/mut-$projection.lkjir" > "$work/plain-$projection.lkjir"
     passes_scalar "plain-$projection" "$work/plain-$projection.lkjir" 41
 done
 # An untrusted text producer must not bypass the flag by using ordinary drop.
@@ -222,8 +224,12 @@ const ENTRY: &str = "app::main";
 SOURCE
 cat > "$unit_root/provider.lkj" <<'SOURCE'
 pub linear struct Pending { request: Box<i64> }
-pub fn issue(request: i64) -> Pending { Pending { request: Box::new(request) } }
-pub fn settle(pending: Pending) -> i64 { let request = pending.request; *request }
+impl Pending {
+    pub fn issue(request: i64) -> Pending { Pending { request: Box::new(request) } }
+    pub fn settle(pending: Pending) -> i64 { let request = pending.request; *request }
+}
+pub fn issue(request: i64) -> Pending { Pending::issue(request) }
+pub fn settle(pending: Pending) -> i64 { Pending::settle(pending) }
 SOURCE
 cat > "$unit_root/app.lkj" <<'SOURCE'
 pub fn main() {

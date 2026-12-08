@@ -26,3 +26,4 @@ local "two" 3 let
 @22 drop 0
 @23 return 2
 endfn
+seal-members 7 0 1

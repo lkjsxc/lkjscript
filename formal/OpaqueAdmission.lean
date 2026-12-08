@@ -19,22 +19,22 @@ def erase (client : String) (d : Decl) : Decl :=
 
 def project (s : Scope) : Scope := {s with types := s.types.map (erase s.principal)}
 
-private structure Agreement (s t : Scope) : Prop where
+private structure Agreement (s t : Scope) (selected : Nat) : Prop where
   length : s.types.length = t.types.length
-  permit (u : Use) : permitted s u = permitted t u
-  step (why ty seg) (ok : seg.opens = true → permitted s ⟨why,ty⟩ = true) :
+  permit (u : Use) : permitted s selected u = permitted t selected u
+  step (why ty seg) (ok : seg.opens = true → permitted s selected ⟨why,ty⟩ = true) :
     child s ty seg = child t ty seg
-  descend (why ty) (ok : permitted s ⟨why,ty⟩ = true) : children s ty = children t ty
+  descend (why ty) (ok : permitted s selected ⟨why,ty⟩ = true) : children s ty = children t ty
   tag (ty) : tagType s ty = tagType t ty
 
-private theorem Agreement.symm (h : Agreement s t) : Agreement t s where
+private theorem Agreement.symm (h : Agreement s t selected) : Agreement t s selected where
   length := h.length.symm
   permit u := (h.permit u).symm
   step why ty seg ok := (h.step why ty seg (fun o => (h.permit _).trans (ok o))).symm
   descend why ty ok := (h.descend why ty ((h.permit _).trans ok)).symm
   tag ty := (h.tag ty).symm
 
-private theorem agrees_projection (s : Scope) : Agreement s (project s) := by
+private theorem agrees_projection (s : Scope) : Agreement s (project s) selected := by
   constructor
   · simp [project]
   · intro u
@@ -66,8 +66,7 @@ private theorem agrees_projection (s : Scope) : Agreement s (project s) := by
       cases a with
       | openType | «local» => simp [children, project, e, erase]
       | imported o =>
-        have k : (o.principal == s.principal) = true := by simpa [permitted,e] using h
-        simp [children, project, e, erase, k]
+        simp [permitted,e] at h
   · intro ty
     cases e : s.types[ty]? with
     | none => simp [tagType, project, e]
@@ -78,9 +77,9 @@ private theorem agrees_projection (s : Scope) : Agreement s (project s) := by
       | imported o =>
         cases h : (o.principal == s.principal) <;> cases sh <;> simp [tagType, project, e, erase,h]
 
-private theorem walk_transfer (g : Agreement s t) {action ty path last uses}
+private theorem walk_transfer (g : Agreement s t selected) {action ty path last uses}
     (ran : walk s action ty path = some (last,uses))
-    (allowed : ∀ u ∈ uses, permitted s u = true) :
+    (allowed : ∀ u ∈ uses, permitted s selected u = true) :
     walk t action ty path = some (last,uses) := by
   induction path generalizing ty uses with
   | nil => simpa only [walk] using ran
@@ -104,8 +103,8 @@ permitted, and all of its outgoing edges are consequently still known. -/
 private def grow (s : Scope) (seen : List Nat) : List Nat :=
   (seen ++ seen.flatMap (children s)).eraseDups
 
-private theorem grow_transfer (g : Agreement s t) (action : Action)
-    {seen : List Nat} (permit : ∀ i ∈ seen, permitted s ⟨action,i⟩ = true) :
+private theorem grow_transfer (g : Agreement s t selected) (action : Action)
+    {seen : List Nat} (permit : ∀ i ∈ seen, permitted s selected ⟨action,i⟩ = true) :
     grow s seen = grow t seen := by
   unfold grow
   congr 2
@@ -142,8 +141,8 @@ private theorem grow_in {seen bound : List Nat} (sub : ∀ i ∈ seen, i ∈ bou
     · exact closed j (sub j hm) i edge
   · simp
 
-private theorem rounds_transfer (g : Agreement s t) (action : Action) {bound : List Nat}
-    (permit : ∀ i ∈ bound, permitted s ⟨action,i⟩ = true)
+private theorem rounds_transfer (g : Agreement s t selected) (action : Action) {bound : List Nat}
+    (permit : ∀ i ∈ bound, permitted s selected ⟨action,i⟩ = true)
     (closed : ∀ i ∈ bound, ∀ j ∈ children s i, j ∈ bound)
     {seen : List Nat} (sub : ∀ i ∈ seen, i ∈ bound) (rounds : List Nat) :
     rounds.foldl (fun known _ => grow s known) seen =
@@ -155,9 +154,9 @@ private theorem rounds_transfer (g : Agreement s t) (action : Action) {bound : L
     rw [← grow_transfer g action (fun i hi => permit i (sub i hi))]
     exact ih (grow_in sub closed)
 
-private theorem footprint_transfer (g : Agreement s t) {root found action}
+private theorem footprint_transfer (g : Agreement s t selected) {root found action}
     (ran : footprint s root = some found)
-    (permit : ∀ i ∈ found, permitted s ⟨action,i⟩ = true) :
+    (permit : ∀ i ∈ found, permitted s selected ⟨action,i⟩ = true) :
     footprint t root = some found := by
   let nodes := List.range s.types.length
   let seen := nodes.foldl (fun known _ => grow s known) [root]
@@ -184,8 +183,8 @@ private theorem footprint_transfer (g : Agreement s t) {root found action}
     exact if_pos ok'
   · contradiction
 
-private theorem requirements_transfer (g : Agreement s t) {op uses}
-    (ran : requirements s op = some uses) (ok : ∀ u ∈ uses, permitted s u = true) :
+private theorem requirements_transfer (g : Agreement s t selected) {op uses}
+    (ran : requirements s op = some uses) (ok : ∀ u ∈ uses, permitted s selected u = true) :
     requirements t op = some uses := by
   cases op with
   | whole | construct | outer => exact ran
@@ -218,20 +217,20 @@ private theorem requirements_transfer (g : Agreement s t) {op uses}
       have ran' := footprint_transfer g h (action := action) (fun i hi => ok _ (List.mem_map_of_mem hi))
       simp [requirements,ran']
 
-private theorem admit_transfer (g : Agreement s t) (ok : admitRow s op = true) :
-    admitRow t op = true := by
+private theorem admit_transfer (g : Agreement s t selected) (ok : admitRow s selected op = true) :
+    admitRow t selected op = true := by
   cases ran : requirements s op with
   | none => simp [admitRow,ran] at ok
   | some us =>
-    have permit : us.all (permitted s) = true := by simpa [admitRow,ran] using ok
+    have permit : us.all (permitted s selected) = true := by simpa [admitRow,ran] using ok
     have r := requirements_transfer g ran (List.all_eq_true.mp permit)
     simpa only [admitRow,r] using
       (List.all_eq_true.mpr (fun u h => (g.permit u) ▸ List.all_eq_true.mp permit u h) :
-        us.all (permitted t) = true)
+        us.all (permitted t selected) = true)
 
 /-- Erasing the member lists of foreign nominals preserves the old, concrete
 row judgment in BOTH directions (including previously ill-formed field paths). -/
-theorem row_projection (s : Scope) (op : Op) : admitRow s op = admitRow (project s) op :=
+theorem row_projection (s : Scope) (selected : Nat) (op : Op) : admitRow s selected op = admitRow (project s) selected op :=
   Bool.eq_iff_iff.mpr ⟨admit_transfer (agrees_projection s),
     admit_transfer (agrees_projection s).symm⟩
 
@@ -242,7 +241,7 @@ theorem body_projection (s : Scope) (bodies : List CheckedBody) :
   funext body
   congr 1
   funext row
-  exact row_projection s row.op
+  exact row_projection s body.definition row.op
 
 /-- The semantic receipt carries a fixed locally numbered body and all of its
 other checking inputs. 'facts' is the remaining normalized input (including

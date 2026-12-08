@@ -181,9 +181,9 @@ checks and both execution routes.
 The same manifest field accepts a client model for a sealed reader over an
 immutable byte slice.
 
-```rust
-const TRANSITION_LAW: &str = "cursor-v1 client::initial client::step owner::make owner::take owner::byte owner::fixed owner::represent";
-```
+The [fixture manifest](../formal/examples/import-law/reader/units.lkj) lists
+the model, provider operations and abstraction in replay order. Its view read
+names the checked `Reader::take` instance, including its binding arguments.
 
 The manifest names four provider operations. Replay checks the operations
 that the selected entry can reach through authenticated imports, including
@@ -317,8 +317,9 @@ Interface restoration reads the framed IR directly from its bounded payload
 span. It still verifies structure, origins, layouts, effects, exact EOF and the
 complete canonical encoding. Each bounded row must advertise exactly its declared
 host ceiling. Restoration derives the linkage identity from the canonical public header.
-Interface version 4 retains the separate admission/native digests introduced
-in version 3 and adds authenticated package templates and application seals.
+Interface version 5 adds the sorted, authenticated definition identities that
+can open each sealed declaration. It retains separate admission and native
+digests, authenticated package templates and application seals.
 Its framing is `LKJUNIT5` and namespace `lkjscript-unit-interface-5`. Native
 objects retain `LKJUNITOBJECT3` and `unit-native-3`; their keys still bind the
 current compiler, concrete bodies, layouts and linkage. Old interface records

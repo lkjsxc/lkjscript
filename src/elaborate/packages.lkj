@@ -101,34 +101,16 @@ fn extract(compiler: &Compiler<'_>, program: &ir::Program, function: usize, pref
     let source = definition.source;
     let declaration = &compiler.source.functions[source];
     if !declaration.predicates.is_empty() || !declaration.outlives.is_empty() { return None; }
-    let (receiver, generic) = match compiler.source.function_owner(a::FunctionId { index: source }) {
-        a::FunctionOwner::Free => (None, owned_parameter(compiler.source, &declaration.generics)?),
-        a::FunctionOwner::Implementation(id) => {
-            let implementation = &compiler.source.impls[id.index];
-            if implementation.trait_ty.is_some() || !implementation.predicates.is_empty()
-                || declaration.generics.iter().any(|param| !param.lifetime) {
-                return None;
-            }
-            (Some(*definition.substitutions.get(&"Self".to_string())?), owned_parameter(compiler.source, &implementation.generics)?)
-        }
-        _ => return None,
-    };
+    let a::FunctionOwner::Implementation(id) = compiler.source.function_owner(a::FunctionId { index: source }) else { return None; };
+    let implementation = &compiler.source.impls[id.index];
+    if implementation.trait_ty.is_some() || !implementation.predicates.is_empty()
+        || declaration.generics.iter().any(|param| !param.lifetime) { return None; }
+    let representation = *definition.substitutions.get(&"Self".to_string())?;
+    let generic = owned_parameter(compiler.source, &implementation.generics)?;
     let parameter = *definition.substitutions.get(&generic.name)?;
     if !compiler.contracts.as_ref()?.rigid.contains_key(&parameter) { return None; }
     let body = program.functions.get(function)?;
     if !body.requires.is_empty() || !body.ensures.is_empty() { return None; }
-    let representation = if let Some(receiver) = receiver { receiver }
-        else {
-            let mut found = None;
-            for index in 0usize..=body.params {
-                let ty = if index == body.params { body.result } else { body.locals[index].ty };
-                let ty = match program.types[ty].kind { ir::TypeKind::Ref { inner, .. } => inner, _ => ty };
-                if !program.types[ty].sealed() { continue; }
-                if found.is_some_and(|previous| previous != ty) { return None; }
-                found = Some(ty);
-            }
-            found?
-        };
     let (family, arguments) = compiler.applications.get(&representation)?;
     if arguments.len() != 1usize || arguments[0usize] != parameter { return None; }
     let ir::TypeKind::Struct { sealed: true, must_consume: false, fields, copy: false } =
@@ -156,6 +138,7 @@ fn extract(compiler: &Compiler<'_>, program: &ir::Program, function: usize, pref
     }
     let mut row = crate::check::units::mapped_type(&program.types[representation], &mapping).ok()?;
     row.name = super::semantic::declaration_path(family);
+    row.seal_members = Some(vec![0usize]);
     types[abstract_representation] = row;
     let mut functions = vec![body.clone()];
     if body.body.iter().any(|row| matches!(row.op, ir::Op::Call { .. })) {

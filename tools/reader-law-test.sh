@@ -38,7 +38,7 @@ sample() {
 sed '/^pub fn fixed/,$d' "$offset" >"$provider"
 cat >>"$provider" <<'EOF'
 pub fn fixed<'a>(reader: &mut Reader<'a>) -> Option<usize> {
-    let bytes = take(reader, 8, true)?;
+    let bytes = Reader::take(reader, 8, true)?;
     let mut value = 0usize;
     let mut i = 0usize;
     loop {
@@ -88,7 +88,7 @@ refuse() {
         printf 'unexpected Reader publication (%s)\n' "${3:-$1}" >&2
         exit 1
     fi
-    grep -F "E_UNIT_LAW $1" "$tmp/log" >"$tmp/diagnostic" || { cat "$tmp/log"; exit 1; }
+    grep -F 'E_UNIT_LAW ' "$tmp/log" | grep -F "$1" >"$tmp/diagnostic" || { cat "$tmp/log"; exit 1; }
     if [ -n "${2:-}" ]; then
         grep -E "(^|/)$2: E_UNIT_LAW " "$tmp/diagnostic" || { cat "$tmp/log"; exit 1; }
     else
@@ -109,11 +109,11 @@ refuse_pair() {
 }
 
 sed 's/i < bytes.len()/i <= bytes.len()/' "$offset" >"$provider"
-refuse_pair read-past-end 'reader replay in owner::fixed: unproved input byte index' 'owner\.lkj:29:19'
+refuse_pair read-past-end 'reader replay in owner::fixed: unproved input byte index' 'owner\.lkj:31:19'
 sed 's/else if exact { return None; }/else if exact { reader.cursor = len; return None; }/' "$offset" >"$provider"
 refuse_pair consume-on-failure 'reader cursor differs'
-sed '/let bytes = take(reader, 8, true)?;/,$d' "$offset" >"$provider"
-printf '    let _ = take(reader, 8, true);\n    None\n}\n' >>"$provider"
+sed '/let bytes = Reader::take(reader, 8, true)?;/,$d' "$offset" >"$provider"
+printf '    let _ = Reader::take(reader, 8, true);\n    None\n}\n' >>"$provider"
 refuse_pair always-short 'reader success or failure differs'
 sed 's/{ at + n }/{ if exact { at + n } else { at } }/' "$offset" >"$provider"
 refuse_pair short-up-to 'reader cursor differs'
@@ -128,7 +128,7 @@ refuse_pair invalid-cursor 'reader cursor left its representation domain'
 sed 's/{ reader.cursor }/{ if reader.cursor < 1 { reader.cursor } else { reader.data.len() - reader.cursor } }/' "$offset" >"$provider"
 refuse_pair mixed-encoding 'reader abstraction changes its encoding across branches'
 cp "$offset" "$provider"
-printf '\npub fn rewind(reader: &mut Reader) { reader.cursor = 0; }\n' >>"$provider"
+printf '\npub fn rewind(reader: &mut Reader) { let _ = Reader::take(reader, 0usize, true); }\n' >>"$provider"
 refuse_pair extra-export 'extra provider export owner::rewind'
 cp "$offset" "$provider"
 sed 's/(true, left, len)/(true, left, p)/' "$fixtures/client.lkj" >"$tmp/src/client.lkj"
@@ -136,7 +136,7 @@ refuse_pair invalid-model 'client emitted an invalid successful reader interval'
 cp "$fixtures/client.lkj" "$tmp/src/client.lkj"
 # A different Reader's cursor is outside the selected receiver's frame.
 sed 's/    Reader { data, cursor: len - len }/    let mut reader = Reader { data, cursor: len };\n    reader.cursor = len - len;\n    reader/' "$offset" >"$provider"
-refuse_pair outside-frame 'reader replay in owner::make: write outside the receiver cursor'
+refuse_pair outside-frame 'write outside the receiver cursor' 'owner\.lkj:6:5'
 
 # Both exact projections still work when take's unused up-to mode is wrong.
 # Use the for-loop provider to isolate role selection.
@@ -151,7 +151,7 @@ cmp "$tmp/image" "$tmp/previous"
 "$compiler" run whole.lkj --source-dir "$tmp/src" --engine interpreter >"$tmp/actual"
 cmp "$tmp/expected" "$tmp/actual"
 sed -i 's/Some(bytes\[0\])/Some(42u8)/' "$provider"
-refuse_pair wrong-byte 'reader did not return the input octets' 'owner\.lkj:19:5'
+refuse_pair wrong-byte 'reader did not return the input octets' 'owner\.lkj:21:5'
 
 # Moving byte behind an authenticated adapter must preserve the obligation.
 cp "$tmp/src/units.lkj" "$tmp/original-units.lkj"
@@ -166,7 +166,7 @@ EOF
 sed -i 's/{byte, fixed, make};/{fixed, make};\nuse crate::adapter::byte;/' "$tmp/src/client.lkj"
 store="$tmp/adapter"
 mkdir "$store"
-refuse 'reader did not return the input octets' 'owner\.lkj:19:5'
+refuse 'reader did not return the input octets' 'owner\.lkj:21:5'
 sed -i 's/Some(42u8)/Some(bytes[0])/' "$provider"
 store="$tmp/adapter-pass"
 mkdir "$store"
@@ -182,7 +182,7 @@ mkdir "$store"
 sample bind-byte cold 'checked=2 reused=0 emitted=2' 2
 cp "$tmp/image" "$tmp/previous"
 sed 's/Some(bytes\[0\])/Some(42u8)/' "$fixtures/remaining.lkj" >"$provider"
-refuse_pair bind-wrong-byte 'reader did not return the input octets' 'owner\.lkj:19:5'
+refuse_pair bind-wrong-byte 'reader did not return the input octets' 'owner\.lkj:21:5'
 
 cp "$fixtures/client.lkj" "$tmp/src/client.lkj"
 cp "$fixtures/remaining.lkj" "$provider"

@@ -2,7 +2,7 @@
 // Only the recipient module constructs rollback receipts.
 mod recipient {
     pub linear struct InFlight { id: usize }
-    pub sealed struct RolledBack { id: usize }
+    pub sealed(InFlight) struct RolledBack { id: usize }
 
     impl InFlight {
         pub fn receive(state: &mut Vec<i64>, id: usize) -> InFlight {

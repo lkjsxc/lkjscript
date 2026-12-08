@@ -43,6 +43,8 @@ private def functions (lines : List String) : Option (List FunctionRows) := do
       result := result ++ [← finish (← current) body]
       current := none
       body := []
+    else if begins "seal-members " row then
+      guard current.isNone
     else
       guard current.isSome
       body := body ++ [row]

@@ -1,7 +1,7 @@
 import ObligationFacts
 
-/-! Decode the standalone ownership effects of the first three definitions in
-the delivery image. The kernel already checks the other locals, IO, loans,
+/-! Decode the standalone ownership effects of the delivery function and the
+Pending members in the image. The kernel already checks the other locals, IO, loans,
 slot initialization, and callee signatures. Unknown rows in these functions,
 including the suffix after an early return, fail the decoder. -/
 namespace DeliveryRows
@@ -74,11 +74,12 @@ private def typeRow : Tokens → Result TypeRow
       then pure .leaf else throw .format
   | _ => throw .format
 
-private def typeTable (rows : List String) : Result Unit := do
+private def typeTable (rows : List String) : Result (List Nat) := do
   let mut n := 0
   let mut rev : List TypeRow := []
   let mut owner := none
   let mut boxI64 := false
+  let mut members := none
   for line in rows do
     let mut children := []
     if begins line "type " then
@@ -93,6 +94,10 @@ private def typeTable (rows : List String) : Result Unit := do
       rev := row :: rev
       children := row.children
       n := n + 1
+    else if begins line "seal-members " then
+      let "seal-members" :: "24" :: slots := words line | throw .format
+      require (n == 25 && members.isNone)
+      members := some (← slots.mapM nat)
     else if begins line "variant " then
       let (_,fields) ← named "variant" line
       children ← fieldTypes fields
@@ -120,6 +125,7 @@ private def typeTable (rows : List String) : Result Unit := do
   let some (decl,payload) := owner | throw .format
   unless payloadTypesOK rev.reverse payload do throw (.atType 24 decl)
   require (payload == 25 && boxI64)
+  lift? members
 
 inductive RowOp where
   | exec (op : Op)
@@ -143,7 +149,8 @@ private def projections (slots : Nat) : Tokens → Result Unit
     projections slots rest
   | _ => throw .format
 
-private def operation (locals : Array Nat) (ws : Tokens) : Result RowOp := do
+private def operation (calls : List (Nat × (Nat × List Nat)))
+    (locals : Array Nat) (ws : Tokens) : Result RowOp := do
   let slot := fun s => do
     let i ← nat s
     require (i < locals.size)
@@ -202,11 +209,11 @@ private def operation (locals : Array Nat) (ws : Tokens) : Result RowOp := do
     ordinary (d :: args)
   | "call" :: d :: target :: args =>
     let ids ← args.mapM slot
-    let t ← nat target
-    let params ← lift? ([(0,[24,26,20]),(1,[24,26]),(5,[26,20,3,5]),(6,[26,3])].lookup t)
-    require (ty (← slot d) == 0 && ids.map ty == params)
+    let (result,params) ← lift? (calls.lookup (← nat target))
+    let dst ← slot d
+    require (ty dst == result && ids.map ty == params)
     match ids with
-    | a :: _ => return .exec (if tagged a then .callArg a else .nop)
+    | a :: _ => return .exec (if tagged a then .callArg a else if tagged dst then .fresh dst else .nop)
     | [] => throw .format
   | ["if",c] => require (ty (← slot c) == 1); return .branch
   | ["else"] => return .otherwise
@@ -220,26 +227,32 @@ structure Body where
   entry : State
   rows : List Row
 
-private def function (id : Nat) (block : List String) : Result Body := do
-  let h :: tail := block | throw .format
-  require (some h == ["fn \"complete\" 3 0", "fn \"compensate\" 2 0", "fn \"deliver\" 6 1"][id]?)
+private def function (id : Nat) (params : List Nat)
+    (calls : List (Nat × (Nat × List Nat))) (block : List String) : Result Body := do
+  let _ :: tail := block | throw .format
   let (decls, inst) := tail.span (fun s => begins s "local ")
   let locals ← decls.mapM fun line => do
     let (_, [ty,flag]) ← named "local" line | throw .format
     require (flag == "mut" || flag == "let")
     nat ty
-  let params ← lift? ([[24,26,20],[24,26],[1,3,20,20,26,26]][id]?)
   require (locals.take params.length == params)
   let code ← inst.zipIdx.mapM fun (line,k) => do
     let token :: ws := words line | throw .format
     require (begins token "@")
-    return (⟨⟨id,k,token⟩,← operation locals.toArray ws⟩ : Row)
+    return (⟨⟨id,k,token⟩,← operation calls locals.toArray ws⟩ : Row)
   return ⟨.entry ((params.zipIdx.filter (·.1 == 24)).map Prod.snd),code⟩
 
-private def readBody (id : Nat) (rows : List String) : Result (Body × List String) := do
-  let (b,r) := rows.span (· != "endfn")
-  let "endfn" :: tail := r | throw .format
-  return (← function id b, tail)
+private def functionBlocks (rows : List String) : Result (List (List String)) := do
+  let mut block := []
+  let mut blocks := []
+  for line in rows do
+    if line == "endfn" then
+      require (!block.isEmpty)
+      blocks := block.reverse :: blocks
+      block := []
+    else block := line :: block
+  require (block.isEmpty)
+  return blocks.reverse
 
 -- In the remaining dependency bodies ordinary checked-IR typing suffices:
 -- no local (including parameters) or function result can hold the sole marked type.
@@ -252,20 +265,45 @@ private def unmarkedTail (rows : List String) : Result Unit := do
       let (_, _ :: ret :: _) ← named "fn" line | throw .format
       require ((← nat ret) != 24)
     else
-      require (begins line "@" || line == "endfn" || begins line "return-leaf ")
+      require (begins line "@" || begins line "return-leaf ")
 
-private def bodies (rows : List String) : Result (List Body) := do
+private def signature (blocks : List (List String)) (id : Nat) (name : String)
+    (arity result : Nat) : Result (List String) := do
+  let block ← lift? blocks[id]?
+  let h ← lift? block.head?
+  require (h == s!"fn \"{name}\" {arity} {result}")
+  return block
+
+private def pendingName (name origin : String) (source : Nat) : String :=
+  s!"{name}$origin_{origin}$f{source}<$family::implementation:1$origin_50656e64696e67=t24;Self=t24;>"
+
+private def bodies (rows : List String) : Result (Body × Body × Option Body × Body) := do
   let "lkjscript-ir 1" :: tail := rows | throw .format
   let (sources, rest) := tail.span (fun s => begins s "source ")
   require (!sources.isEmpty)
   let (types, fns) := rest.span (fun s => !begins s "fn ")
-  typeTable types
-  let (complete,r) ← readBody 0 fns
-  let (compensate,r) ← readBody 1 r
-  let (deliver,r) ← readBody 2 r
-  require (r.head? == some "fn \"run_case\" 2 0")
-  unmarkedTail r
-  return [complete,compensate,deliver]
+  let members ← typeTable types
+  require (members == [4,5] || members == [4,5,6])
+  let blocks ← functionBlocks fns
+  let rollback := members == [4,5,6]
+  let completeId := if rollback then 6 else 5
+  let deliver ← signature blocks 0 "deliver" 6 1
+  let receive := "receive$origin_526563697069656e743a3a72656365697665$f0<$family::implementation:0$origin_526563697069656e74=t22;Self=t22;>"
+  let _ ← signature blocks 3 receive 4 0
+  let make ← signature blocks 4 (pendingName "new" "50656e64696e673a3a6e6577" 2) 1 24
+  let complete ← signature blocks completeId (pendingName "complete" "50656e64696e673a3a636f6d706c657465" 3) 3 0
+  let mut calls := [(3,(0,[26,20,3,5])),(4,(24,[3])),(completeId,(0,[24,26,20]))]
+  let mut compensate := none
+  if rollback then
+    let name := "rollback$origin_526563697069656e743a3a726f6c6c6261636b$f1<$family::implementation:0$origin_526563697069656e74=t22;Self=t22;>"
+    let _ ← signature blocks 23 name 2 0
+    calls := (5,(0,[24,26])) :: (23,(0,[26,3])) :: calls
+    let block ← signature blocks 5 (pendingName "compensate" "50656e64696e673a3a636f6d70656e73617465" 4) 2 0
+    compensate := some (← function 5 [24,26] calls block)
+  for (block,id) in blocks.zipIdx do
+    if id != 0 && !members.contains id then unmarkedTail block
+  return (← function 0 [1,3,20,20,26,26] calls deliver,
+    ← function 4 [3] calls make, compensate, ← function completeId [24,26,20] calls complete)
 
 abbrev Located := Site × Op
 abbrev Path := State × List Located
@@ -300,8 +338,10 @@ private def path (b : Body) (choice : Option Bool) : Result Path := do
   return (b.entry,rev.reverse)
 
 def paths (rows : List String) : Result (List Path) := do
-  let [a,b,c] ← bodies rows | throw .format
-  return [← path a none, ← path b none, ← path c (some true), ← path c (some false)]
+  let (deliver,make,compensate,complete) ← bodies rows
+  let rollback ← compensate.toList.mapM fun body => path body none
+  return [← path make none, ← path complete none] ++ rollback ++
+    [← path deliver (some true), ← path deliver (some false)]
 
 def runAt (s : State) : List Located → Result Site
   | [] => throw .format
@@ -320,7 +360,7 @@ def allChecked (rows : List String) : Bool :=
   | .error _ => false
   | .ok ps => ps.all fun (s,ops) => checkPath s (ops.map Prod.snd)
 
-/-- For every position reached on either delivery branch or in either handler,
+/-- For every position reached on either delivery branch or in a Pending member,
 the decoded suffix accounts for each token that was live at that position. -/
 def AccountedFile (rows : List String) : Prop :=
   ∀ ps, paths rows = .ok ps → ∀ p ∈ ps, ∀ pre tail t i,

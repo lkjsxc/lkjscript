@@ -25,7 +25,7 @@ src=formal/examples/sealed/mutable-counter.lkj
 for scenario in carry full; do
     case $scenario in
         carry) cp "$src" "$tmp/source.lkj";;
-        full) sed 's/let mut s = make(255i64)/let mut s = make(256i64)/' "$src" > "$tmp/source.lkj";;
+        full) sed 's/Counter::make(255i64)/Counter::make(256i64)/' "$src" > "$tmp/source.lkj";;
     esac
     "$compiler" ir "$tmp/source.lkj" --no-store -o "$tmp/program.lkjir"
     "$compiler" check "$tmp/program.lkjir" --no-store

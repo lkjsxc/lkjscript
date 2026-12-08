@@ -21,3 +21,4 @@ local "value" 7 let
 @21 drop 0
 @22 return 1
 endfn
+seal-members 8 0 1

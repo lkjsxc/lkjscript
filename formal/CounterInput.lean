@@ -37,6 +37,11 @@ structure Function where
   deriving Repr, DecidableEq
 
 abbrev Program := Array Function
+def probeSlot := 0
+def makeSlot := 1
+def readSlot := 2
+def incrementSlot := 3
+def resultType (id : Nat) : Option Nat := [3,20,3,0][id]?
 
 private def readOp (n : Nat) (ws : List String) : Option Op := do
   let idx := fun s => (slot n s).map Fin.val
@@ -77,23 +82,23 @@ private def typed (id : Nat) (types : Array Nat) : Op → Bool
   | .copy d a => types[d]? == types[a]? && [1,3,5].contains (types[a]?.getD 0)
   | .move d a => types[d]? == some 20 && types[a]? == some 20
   | .assign a d => types[d]? == types[a]? && [0,1,3,5,20].contains (types[a]?.getD 21)
-  | .field d r k => (id == 1 || id == 2) && r == 0 && k < 3 && types[d]? == [5,1,3][k]?
-  | .storeField a r k => id == 1 && r == 0 && k == 0 && types[a]? == some 5
+  | .field d r k => (id == incrementSlot || id == readSlot) && r == 0 && k < 3 && types[d]? == [5,1,3][k]?
+  | .storeField a r k => id == incrementSlot && r == 0 && k == 0 && types[a]? == some 5
   | .borrow d ex a again =>
-    types[d]? == some (if ex then 21 else 22) &&
-    (if again then id == 1 && a == 0 && ex else id == 3 && a == 2 && types[a]? == some 20)
+    types[d]? == some (if ex then 22 else 21) &&
+    (if again then id == incrementSlot && a == 0 && ex else id == probeSlot && a == 2 && types[a]? == some 20)
   | .binary d op a b => types[a]? == some 3 && types[b]? == some 3 &&
       types[d]? == some (if (checkedOperator op).isSome then 3 else 1)
   | .cast d a => (types[a]? == some 5 && types[d]? == some 3) ||
       (types[a]? == some 3 && types[d]? == some 5)
   | .build d a b c => types[d]? == some 20 && types[a]? == some 5 &&
       types[b]? == some 1 && types[c]? == some 3
-  | .replace d r a => id == 1 && types[d]? == some 20 && types[r]? == some 21 && types[a]? == some 20
-  | .call d t a => ((id == 3 && t < 3) || (id == 1 && t == 0)) &&
-      types[d]? == [20,0,3][t]? && types[a]? == [3,21,22][t]?
+  | .replace d r a => id == incrementSlot && types[d]? == some 20 && types[r]? == some 22 && types[a]? == some 20
+  | .call d t a => ((id == probeSlot && t > 0 && t <= 3) || (id == incrementSlot && t == makeSlot)) &&
+      types[d]? == resultType t && types[a]? == [0,3,21,22][t]?
   | .drop _ | .otherwise | .endIf | .panic _ => true
   | .branch a => types[a]? == some 1
-  | .ret a => types[a]? == [20,0,3,3][id]?
+  | .ret a => types[a]? == resultType id
 
 private def balanced (ops : List Row) : Bool := Id.run do
   let mut arms : List Bool := []
@@ -110,10 +115,10 @@ private def balanced (ops : List Row) : Bool := Id.run do
     | _ => pure ()
   return arms.isEmpty
 
-private def readFunction (id : Nat) (header : String) (param : Option Nat)
+private def readFunction (id : Nat) (header : String → Bool) (param : Option Nat)
     (block : List String) : Option Function := do
   let h :: tail := block | none
-  guard (h == header)
+  guard (header h)
   let (decls, instructions) := tail.span (fun s => (Bundle.localType s).isSome)
   let types ← decls.mapM Bundle.localType
   guard (types.all ([0,1,3,5,20,21,22].contains ·))
@@ -135,11 +140,12 @@ def decode (lines : List String) : Option Program := do
   guard (!path.isEmpty)
   let t ← Bundle.parse lines
   guard (t.types[20]? == some "type \"Counter\" struct sealed move \"low\" 5 \"carry\" 1 \"cache\" 3" &&
-    t.types[21]? == some "type \"&mut t20\" ref mut 20" && t.types[22]? == some "type \"&t20\" ref shared 20")
-  let [make, incr, read, probe] := t.bodies | none
-  return #[← readFunction 0 "fn \"make\" 1 20" (some 3) make,
-           ← readFunction 1 "fn \"increment\" 1 0" (some 21) incr,
-           ← readFunction 2 "fn \"read\" 1 3" (some 22) read,
-           ← readFunction 3 "fn \"probe\" 0 3" none probe]
+    t.types[21]? == some "type \"&t20\" ref shared 20" && t.types[22]? == some "type \"&mut t20\" ref mut 20")
+  let [probe, make, read, incr] := t.bodies | none
+  guard (t.members == [(20,[makeSlot,readSlot,incrementSlot])])
+  return #[← readFunction probeSlot (· == "fn \"probe\" 0 3") none probe,
+           ← readFunction makeSlot (Bundle.memberHeader · "make" " 1 20") (some 3) make,
+           ← readFunction readSlot (Bundle.memberHeader · "read" " 1 3") (some 21) read,
+           ← readFunction incrementSlot (Bundle.memberHeader · "increment" " 1 0") (some 22) incr]
 
 end Lkj.CounterIR

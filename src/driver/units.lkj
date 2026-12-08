@@ -362,7 +362,10 @@ fn imports(
             for local in &function.locals[..function.params] { pending.push(local.ty); }
         }
         let mut type_pairs = Vec::new();
-        for (source, target) in mapped_types { type_pairs.push((source, target)); }
+        for (source, target) in mapped_types {
+            program.types[target].seal_members = None;
+            type_pairs.push((source, target));
+        }
         let mut function_pairs = Vec::new();
         for (source, target) in mapped_functions {
             // A declaration-only producer cannot infer the returned-view
@@ -394,6 +397,17 @@ fn exported_types(source: &ast::Program, program: &ir::Program, name: &str) -> V
     for (index, value) in program.types.iter().enumerate() { if names.contains(&value.name) { result.push(index); } }
     result
 }
+fn located_failure(manifest: &str, sources: &[String], problems: Vec<ast::Diagnostic>) -> String {
+    let mut located = Vec::new();
+    for mut problem in problems {
+        if problem.path.is_empty() {
+            if let Some(path) = sources.get(problem.file) { problem.path = path.clone(); }
+        }
+        located.push(problem);
+    }
+    ir_failure(manifest, located)
+}
+
 fn display_path(
     plan: &mut crate::units::plan_disk::Plan, unit: &Definition,
     imported: &mut BTreeMap<String, Option<String>>, root: &str, path: &str, manifest: &str,
@@ -481,13 +495,13 @@ fn admit(
     }
     let mut definitions = elaborate::infer_resolved_report_with_source_paths(&source, false, false, &selected_paths,
         Some(&crate::units::virtual_prefix(&unit.name)))
-        .map_err(|problems: Vec<ast::Diagnostic>| -> String { ir_failure(manifest, problems) })?;
-    drop(selected_paths);
+        .map_err(|problems: Vec<ast::Diagnostic>| -> String { located_failure(manifest, &selected_paths, problems) })?;
     let template_calls = definitions.take_template_calls();
     let templates = definitions.take_packages();
     let methods = crate::units::method_roots(&unit.name, &source);
     let mut program = elaborate::lower_unit_definitions(definitions, &methods)
-        .map_err(|problems: Vec<ast::Diagnostic>| -> String { ir_failure(manifest, problems) })?;
+        .map_err(|problems: Vec<ast::Diagnostic>| -> String { located_failure(manifest, &selected_paths, problems) })?;
+    drop(selected_paths);
     // The same origin projection is used by whole-program review. Keep it
     // separate from manifest-specific linker names, and authenticate it
     // only after the unit's ordinary independent checker admits its IR.
@@ -550,16 +564,7 @@ fn admit(
     let diagnostic_sources = program.sources.clone();
     let (unit, reused) = match crate::check::units::check_unit_with_packages(&unit.name, &input, program, &imported, &exports, &types, &templates, &package_instances, &package_exports, previous) {
         Ok(unit) => unit,
-        Err(problems) => {
-            let mut located: Vec<ast::Diagnostic> = Vec::new();
-            for mut problem in problems {
-                if problem.path.is_empty() {
-                    if let Some(path) = diagnostic_sources.get(problem.file) { problem.path = path.clone(); }
-                }
-                located.push(problem);
-            }
-            return Err(ir_failure(manifest, located));
-        }
+        Err(problems) => return Err(located_failure(manifest, &diagnostic_sources, problems)),
     };
     stats.mark("unit_check")?;
     let origins = match crate::meaning::certificate_names::origin_names(unit.program(), labels) {

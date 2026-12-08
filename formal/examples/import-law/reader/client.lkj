@@ -1,4 +1,4 @@
-use crate::owner::{byte, fixed, make, take};
+use crate::owner::{byte, fixed, make, Reader};
 
 pub fn initial() -> usize { 0 }
 
@@ -14,18 +14,18 @@ pub fn main(mut out: Stdout) {
     let data = &bytes[1usize..11usize];
     let mut first = make(data);
     let mut second = make(data);
-    assert_eq!(take(&mut first, 0, true).unwrap().len(), 0);
-    assert!(take(&mut first, 11, true).is_none());
+    assert_eq!(Reader::take(&mut first, 0, true).unwrap().len(), 0);
+    assert!(Reader::take(&mut first, 11, true).is_none());
     assert_eq!(byte(&mut first), Some(1u8));
     assert_eq!(fixed(&mut first), Some(0x0908070605040302usize));
     assert!(fixed(&mut first).is_none());
-    let tail = take(&mut first, 4, false).unwrap();
+    let tail = Reader::take(&mut first, 4, false).unwrap();
     assert_eq!(tail.len(), 1);
     assert_eq!(tail[0], 10u8);
-    assert_eq!(take(&mut first, 4, false).unwrap().len(), 0);
-    assert_eq!(take(&mut first, 0, true).unwrap().len(), 0);
+    assert_eq!(Reader::take(&mut first, 4, false).unwrap().len(), 0);
+    assert_eq!(Reader::take(&mut first, 0, true).unwrap().len(), 0);
     assert_eq!(byte(&mut second), Some(1u8));
-    assert_eq!(take(&mut second, 2, false).unwrap().len(), 2);
+    assert_eq!(Reader::take(&mut second, 2, false).unwrap().len(), 2);
     let seven = &data[0usize..7usize];
     let mut short = make(seven);
     assert!(fixed(&mut short).is_none());

@@ -178,6 +178,9 @@ impl Type {
         matches!(self.kind, TypeKind::Struct { sealed: true, .. }
             | TypeKind::Struct { must_consume: true, .. } | TypeKind::Enum { sealed: true, .. })
     }
+    pub fn seal_member(&self, function: usize) -> bool {
+        self.seal_members.as_ref().is_some_and(|members| members.contains(&function))
+    }
 }
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Projection {

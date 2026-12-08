@@ -9,7 +9,7 @@ set_option maxHeartbeats 0
 
 namespace CounterRange
 
-def makeFn := (program[0]?).getD ⟨#[],[]⟩
+def makeFn := (program[makeSlot]?).getD ⟨#[],[]⟩
 def frame (arms : List Bool) (live : List (Nat × Val)) : Frame :=
   let slots := live.foldl (fun a (i,v) => a.set! i (some v)) (Array.replicate makeFn.types.size none)
   ⟨makeFn.types,slots,{},arms,.running,[]⟩
@@ -25,7 +25,7 @@ def sign (w : Word) (b : Bool) := frame [] [(0,.word w),(2,.word 0),(4,.bit b)]
 def limit (w : Word) (b : Bool) := frame [true] [(0,.word w),(2,.word 0),(8,.word 256),(10,.bit b)]
 def invalid (w : Word) := frame [] [(0,.word w),(2,.word 0),(5,.bit true)]
 def panicking (w : Word) := frame [true] [(0,.word w)]
-def err : Option Result := some ⟨.trapped (.explicit ⟨0,17,"@4:41"⟩ "counter input out of range"),{},[]⟩
+def err : Option Result := some ⟨.trapped (.explicit ⟨makeSlot,17,"@4:41"⟩ "counter input out of range"),{},[]⟩
 
 private theorem signCut (w : Word) : tailAt 0 (arg w) = tailAt 4 (sign w (decide (w.toInt < 0))) :=
   cut 0 4 _ _ (by rfl)

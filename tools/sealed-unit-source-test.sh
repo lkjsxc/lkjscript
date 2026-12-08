@@ -37,9 +37,11 @@ grep -Eq '^type "Wrap[^"]*" struct move' "$work/types.lkjir"
 # The bounded owned-family rule admits a sealed one-field generic struct.
 cat > "$work/src/generic.lkj" <<'LKJ'
 pub sealed struct Item<T> { value: T }
-pub fn make<T>(value: T) -> Item<T> { Item { value: value } }
-pub fn take<T>(value: Item<T>) -> T { value.value }
-pub fn main() -> i64 { take(make(42i64)) }
+impl<T> Item<T> {
+    pub fn make(value: T) -> Self { Item { value: value } }
+    pub fn take(value: Self) -> T { value.value }
+}
+pub fn main() -> i64 { Item::<i64>::take(Item::<i64>::make(42i64)) }
 LKJ
 "$compiler" check generic.lkj --source-dir "$work/src" --library-dir library
 [[ $("$compiler" run generic.lkj --source-dir "$work/src" --library-dir library --engine interpreter) == 42 ]]
@@ -60,11 +62,16 @@ const ENTRY: &str = "app::emit";
 LKJ
 cat > "$work/src/even.lkj" <<'LKJ'
 pub sealed struct Even { value: i64 }
-pub fn make(value: i64) -> Option<Even> {
-    if value % 2 == 0 { Some(Even { value }) } else { None }
+impl Even {
+    pub fn make(value: i64) -> Option<Even> {
+        if value % 2 == 0 { Some(Even { value }) } else { None }
+    }
+    pub fn half(e: &Even) -> i64 { e.value / 2 }
+    pub fn value(e: &Even) -> i64 { e.value }
 }
-pub fn half(e: &Even) -> i64 { e.value / 2 }
-pub fn value(e: &Even) -> i64 { e.value }
+pub fn make(value: i64) -> Option<Even> { Even::make(value) }
+pub fn half(e: &Even) -> i64 { Even::half(e) }
+pub fn value(e: &Even) -> i64 { Even::value(e) }
 LKJ
 cat > "$work/src/app.lkj" <<'LKJ'
 use crate::even::{Even, half, make, value};
@@ -148,11 +155,16 @@ expect check-unchanged 0 2 0 reused
 # P3: replace the stored even value with its half, keeping the ABI and client.
 cat > "$work/src/even.lkj" <<'LKJ'
 pub sealed struct Even { half: i64 }
-pub fn make(value: i64) -> Option<Even> {
-    if value % 2 == 0 { Some(Even { half: value / 2 }) } else { None }
+impl Even {
+    pub fn make(value: i64) -> Option<Even> {
+        if value % 2 == 0 { Some(Even { half: value / 2 }) } else { None }
+    }
+    pub fn half(e: &Even) -> i64 { e.half }
+    pub fn value(e: &Even) -> i64 { e.half * 2 }
 }
-pub fn half(e: &Even) -> i64 { e.half }
-pub fn value(e: &Even) -> i64 { e.half * 2 }
+pub fn make(value: i64) -> Option<Even> { Even::make(value) }
+pub fn half(e: &Even) -> i64 { Even::half(e) }
+pub fn value(e: &Even) -> i64 { Even::value(e) }
 LKJ
 run same-layout "$work/store"
 expect same-layout 1 1 1 reused
@@ -181,16 +193,24 @@ pub fn emit(mut out: Stdout) {
 LKJ
 cat > "$work/src/even.lkj" <<'LKJ'
 pub sealed struct Even { value: i64 }
-pub fn make(half: i64) -> Even { Even { value: half + half } }
-pub fn read(even: &Even) -> i64 { even.value }
+impl Even {
+    pub fn make(half: i64) -> Even { Even { value: half + half } }
+    pub fn read(even: &Even) -> i64 { even.value }
+}
+pub fn make(half: i64) -> Even { Even::make(half) }
+pub fn read(even: &Even) -> i64 { Even::read(even) }
 LKJ
 run by-value "$work/store"
 expect by-value 2 0 2 checked
 expect check-by-value 2 0 0 checked
 cat > "$work/src/even.lkj" <<'LKJ'
 pub sealed struct Even { half: i64, spare: i64 }
-pub fn make(half: i64) -> Even { Even { half: half, spare: 0i64 } }
-pub fn read(even: &Even) -> i64 { even.half + even.half }
+impl Even {
+    pub fn make(half: i64) -> Even { Even { half: half, spare: 0i64 } }
+    pub fn read(even: &Even) -> i64 { even.half + even.half }
+}
+pub fn make(half: i64) -> Even { Even::make(half) }
+pub fn read(even: &Even) -> i64 { Even::read(even) }
 LKJ
 run changed-layout "$work/store"
 expect changed-layout 1 1 2 reused
@@ -218,20 +238,32 @@ cmp "$work/warm-image" "$work/image"
 echo 'ok sealed unit source and native layouts'
 
 
-# An owner's ordinary templates can still be instantiated in the dependent.
-# With an explicit seal, a client-emitted instance must use an owner operation.
-cat > "$work/src/even.lkj" <<'LKJ'
+# Ordinary templates can be instantiated in the dependent. Test each
+# template separately so a declaration-site refusal cannot mask its peer.
+cat > "$work/even-template-base.lkj" <<'LKJ'
 pub struct Even { value: i64 }
-pub fn make(half: i64) -> Even { Even { value: half + half } }
+impl Even {
+    pub fn make(half: i64) -> Even { Even { value: half + half } }
+}
+pub fn make(half: i64) -> Even { Even::make(half) }
+LKJ
+for choice in scaled map; do
+    cp "$work/even-template-base.lkj" "$work/src/even.lkj"
+    case "$choice" in
+        scaled)
+            call='crate::even::scaled(&even, 7u8)'
+            cat >> "$work/src/even.lkj" <<'LKJ'
 pub fn scaled<T>(even: &Even, _tag: T) -> i64 { even.value }
+LKJ
+            ;;
+        map)
+            call='even.map(|word: i64| -> i64 { word })'
+            cat >> "$work/src/even.lkj" <<'LKJ'
 impl Even {
     pub fn map<F: Fn(i64) -> i64>(&self, f: F) -> i64 { f(self.value) }
 }
 LKJ
-for choice in scaled map; do
-    case "$choice" in
-        scaled) call='crate::even::scaled(&even, 7u8)' ;;
-        map) call='even.map(|word: i64| -> i64 { word })' ;;
+            ;;
     esac
     cat > "$work/src/app.lkj" <<LKJ
 pub fn emit(mut out: Stdout) {
@@ -244,15 +276,16 @@ LKJ
     sed -i '1s/^pub struct /pub sealed struct /' "$work/src/even.lkj"
     if "$compiler" check-units units.lkj --source-dir "$work/src" --library-dir library \
         --store "$work/store" --store-key "$work/key" > "$work/refusal.log" 2>&1; then exit 1; fi
-    grep -Eq "even.lkj:[0-9]+:[0-9]+: E_SEAL .*generic function .*$choice" "$work/refusal.log" || { cat "$work/refusal.log" >&2; exit 1; }
-    sed -i '1s/^pub sealed struct /pub struct /' "$work/src/even.lkj"
+    grep -Eq "even.lkj:[0-9]+:[0-9]+: E_SEAL .*$choice" "$work/refusal.log" || { cat "$work/refusal.log" >&2; exit 1; }
 done
 # A generic body can call an owner-defined operation on the sealed value.
 cat > "$work/src/even.lkj" <<'LKJ'
 pub sealed struct Even { value: i64 }
-pub fn make(half: i64) -> Even { Even { value: half + half } }
-pub fn value(e: &Even) -> i64 { e.value }
+pub fn make(half: i64) -> Even { Even::make(half) }
+pub fn value(e: &Even) -> i64 { Even::value(e) }
 impl Even {
+    pub fn make(half: i64) -> Even { Even { value: half + half } }
+    pub fn value(e: &Even) -> i64 { e.value }
     pub fn map<F: Fn(i64) -> i64>(&self, f: F) -> i64 { f(value(self)) }
 }
 LKJ
@@ -271,6 +304,35 @@ pub fn main() {}
 LKJ
 if "$compiler" check-units units.lkj --source-dir "$work/src" --library-dir library \
     --store "$work/store" --store-key "$work/key" > "$work/refusal.log" 2>&1; then exit 1; fi
-grep -Eq 'even.lkj:2:[0-9]+: E_SEAL .*generic function .*finish' "$work/refusal.log" || { cat "$work/refusal.log" >&2; exit 1; }
+grep -Eq 'even.lkj:2:[0-9]+: E_SEAL .*finish' "$work/refusal.log" || { cat "$work/refusal.log" >&2; exit 1; }
 echo 'ok ordinary generic owners, opaque generic calls and owner-site diagnostics'
+
+cat > "$work/src/even.lkj" <<'LKJ'
+pub sealed struct Even { value: i64 }
+impl Even {
+    pub fn make() -> Even { Even { value: 42i64 } }
+    pub fn read(e: &Even) -> i64 { e.value }
+}
+pub fn sibling(e: &Even) -> i64 { Even::read(e) }
+pub fn main(mut out: Stdout) {
+    let value = sibling(&Even::make());
+    out.write(format!("{value}\n").as_bytes());
+}
+LKJ
+build_member() {
+    "$compiler" build-units units.lkj --source-dir "$work/src" --library-dir library \
+        --store "$1" --store-key "$work/key" --grant out -o "$work/member-image" --stats
+}
+mkdir "$work/member-warm" "$work/member-cold"
+build_member "$work/member-warm"
+build_member "$work/member-warm" > "$work/member.log"
+grep -F 'checked=0 reused=1 emitted=0' "$work/member.log"
+[[ $("$work/member-image") == 42 ]]
+cp "$work/member-image" "$work/member-good"
+sed -i 's/{ e.value }/{ 42i64 }/;s/{ Even::read(e) }/{ e.value }/' "$work/src/even.lkj"
+for state in warm cold; do
+    if build_member "$work/member-$state" > "$work/member.log" 2>&1; then exit 1; fi
+    grep -E 'even.lkj:6:[0-9]+: E_SEAL .*member of .*Even.*sibling' "$work/member.log" || { cat "$work/member.log" >&2; exit 1; }
+    cmp "$work/member-good" "$work/member-image"
+done
 bash tools/opaque-unit-contract-test.sh "$compiler" "${2:-}"

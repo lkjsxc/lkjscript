@@ -87,6 +87,9 @@ pub(super) fn structure(t: &ir::PackageTemplate) -> Result<(), Diagnostic> {
         return Err(problem("parameter must be a fresh opaque affine placeholder"));
     }
     let family = p.types.get(t.representation).ok_or_else(|| problem("family out of range"))?;
+    if !family.seal_members.as_ref().is_some_and(|members| members.as_slice() == &[t.function]) {
+        return Err(problem("package family must declare its exact selected operation as a member"));
+    }
     if no_drop(t) {
         if !pair_shape(family, t.parameter) || p.functions.len() != 1usize {
             return Err(problem("?Drop packages require a closed operation and two opaque fields"));
@@ -162,6 +165,7 @@ fn family_declaration(t: &ir::PackageTemplate) -> Result<Vec<ir::Type>, Diagnost
     // The slots are bound variables; the owner's stable family key names them.
     // Preserve the entire declaration, including private field spellings.
     family.name = t.family.clone();
+    family.seal_members = None;
     declaration.push(family);
     Ok(declaration)
 }
@@ -317,7 +321,9 @@ fn correspondence(p: &ir::Program, package: &Package, r: &ir::PackageInstance,
         if no_drop(t) && pair_result(t, i) && super::super::is_copy(&p.types, r.argument) {
             if let ir::TypeKind::Struct { copy, .. } = &mut expected.kind { *copy = true; }
         }
-        if &expected != concrete { return Err(problem("package type differs from template")); }
+        if expected.name != concrete.name || expected.kind != concrete.kind {
+            return Err(problem("package type differs from template"));
+        }
     }
     if p.destructors.iter().any(|(ty, _)| *ty != r.argument && r.types.contains(ty)) {
         return Err(problem("package representation or auxiliary may not acquire custom Drop"));
@@ -356,8 +362,15 @@ pub(super) fn bind(name: &str, p: &ir::Program, imports: &[Import], local: &[Pac
         if bindings.imported[r.function] || bindings.instances[r.function].is_some() {
             return Err(problem("package operation must select one unique local body"));
         }
+        let previous = &bindings.seals[r.representation];
+        if package.owner != name && p.types[r.representation].seal_members.is_some() {
+            return Err(problem("imported family application cannot declare local seal members"));
+        }
+        // A concrete factory may already have established this family brand
+        // through an authenticated type import. Keep its declaring members.
+        let members = previous.as_ref().and_then(|seal| seal.members.clone());
         let seal = Seal { unit: package.owner.clone(), slot: 0usize,
-            family: r.family.clone(), argument: Some(r.argument), members: None };
+            family: r.family.clone(), argument: Some(r.argument), members };
         if let Some(previous) = &bindings.seals[r.representation] {
             if (!previous.family.is_empty() || previous.unit.as_str() != name) && previous != &seal {
                 return Err(problem("application conflicts with authenticated family brand"));

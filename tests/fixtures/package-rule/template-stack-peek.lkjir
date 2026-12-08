@@ -38,3 +38,4 @@ local "$" 13 let
 @28:1 drop 0
 @29:1 return 3
 endfn
+seal-members 8 0

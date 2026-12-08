@@ -13,7 +13,7 @@ structure Nominal where
 /-- A proven import may be reexported or renumbered. Its original nominal survives both. -/
 inductive Seal
   | openType
-  | local
+  | local (members : List Nat)
   | imported (origin : Nominal)
   deriving DecidableEq, Repr
 
@@ -41,7 +41,7 @@ structure Scope where
 def Scope.owner (s : Scope) (ty : Nat) : Option Nominal := do
   match (← s.types[ty]?).authority with
   | .openType => none
-  | .local => some ⟨s.principal, ty⟩
+  | .local _ => some ⟨s.principal, ty⟩
   | .imported origin => some origin
 
 inductive Segment
@@ -212,14 +212,15 @@ private theorem covered {s : Scope} {op : Op} {u : Use} {us : List Use}
       simp [requirements,h] at r
       simp [← r, footprint_covers h reach]
 
-def permitted (s : Scope) (u : Use) : Bool :=
+def permitted (s : Scope) (selected : Nat) (u : Use) : Bool :=
   match s.types[u.ty]? with
-  | some ⟨_,.imported origin⟩ => origin.principal == s.principal
-  | some _ => true
+  | some ⟨_,.local members⟩ => members.contains selected
+  | some ⟨_,.imported _⟩ => false
+  | some ⟨_,.openType⟩ => true
   | none => false
 
-def admitRow (s : Scope) (op : Op) : Bool :=
-  match requirements s op with | none => false | some us => us.all (permitted s)
+def admitRow (s : Scope) (selected : Nat) (op : Op) : Bool :=
+  match requirements s op with | none => false | some us => us.all (permitted s selected)
 
 structure Site where
   function : Nat
@@ -233,6 +234,7 @@ structure Row where
   deriving DecidableEq, Repr
 
 structure CheckedBody where
+  definition : Nat
   rows : List Row
   deriving Repr
 
@@ -244,7 +246,8 @@ structure UnitView where
 /-- Imported signature stubs have no admitted body here. Every definition occurs
 in its own originating unit view, including definitions reachable by indirect calls. -/
 def admitUnit (u : UnitView) : Bool :=
-  u.definitions.all fun f => f.rows.all fun r => admitRow u.scope r.op
+  u.definitions.all fun f =>
+    f.rows.all fun r => admitRow u.scope f.definition r.op
 
 def admitImage (units : List UnitView) : Bool := units.all admitUnit
 
@@ -260,17 +263,18 @@ theorem linked_admitted (link : Linked units) : admitImage units = true := by
   | empty => rfl
   | add _ checked ih => exact Bool.and_eq_true_iff.mpr ⟨checked,ih⟩
 
-theorem owner_only {units : List UnitView} (admitted : admitImage units = true)
+theorem member_only {units : List UnitView} (admitted : admitImage units = true)
     {u : UnitView} (unitIn : u ∈ units) {f : CheckedBody} (bodyIn : f ∈ u.definitions)
     {r : Row} (rowIn : r ∈ f.rows) {a : Use} (access : Accesses u.scope r.op a)
     {decl : Nominal} (sealedAt : u.scope.owner a.ty = some decl) :
-    u.scope.principal = decl.principal := by
+    u.scope.principal = decl.principal ∧
+      ∃ shape members, u.scope.types[a.ty]? = some ⟨shape,.local members⟩ ∧ f.definition ∈ members := by
   have ok := List.all_eq_true.mp (List.all_eq_true.mp
     (List.all_eq_true.mp admitted u unitIn) f bodyIn) r rowIn
   cases h : requirements u.scope r.op with
   | none => simp [admitRow, h] at ok
   | some uses =>
-    have all : uses.all (permitted u.scope) = true := by simpa [admitRow,h] using ok
+    have all : uses.all (permitted u.scope f.definition) = true := by simpa [admitRow,h] using ok
     have permit := List.all_eq_true.mp all a (covered access h)
     cases t : u.scope.types[a.ty]? with
     | none => simp [permitted,t] at permit
@@ -279,21 +283,30 @@ theorem owner_only {units : List UnitView} (admitted : admitImage units = true)
       | mk shape auth =>
         cases auth with
         | openType => simp [Scope.owner,t] at sealedAt
-        | «local» =>
+        | «local» members =>
           simp [Scope.owner,t] at sealedAt
-          exact congrArg Nominal.principal sealedAt
-        | imported origin =>
-          have same : origin = decl := by simpa [Scope.owner,t] using sealedAt
-          have equal : origin.principal = u.scope.principal := by simpa [permitted,t] using permit
-          exact same ▸ equal.symm
+          exact ⟨congrArg Nominal.principal sealedAt, shape, members, rfl,
+            by simpa [permitted,t] using permit⟩
+        | imported _ => simp [permitted,t] at permit
 
 theorem linked_forbids_foreign (link : Linked units) (unitIn : u ∈ units)
     (bodyIn : f ∈ u.definitions) (rowIn : r ∈ f.rows) (sealedAt : u.scope.owner a.ty = some decl)
     (foreign : u.scope.principal ≠ decl.principal) : ¬ Accesses u.scope r.op a := by
   intro accessed
-  exact foreign (owner_only (linked_admitted link) unitIn bodyIn rowIn accessed sealedAt)
+  exact foreign (member_only (linked_admitted link) unitIn bodyIn rowIn accessed sealedAt).1
+
+theorem linked_forbids_nonmember (link : Linked units) (unitIn : u ∈ units)
+    (bodyIn : f ∈ u.definitions) (rowIn : r ∈ f.rows)
+    (sealedAt : u.scope.owner a.ty = some decl)
+    (excluded : ∀ shape members, u.scope.types[a.ty]? = some ⟨shape,.local members⟩ →
+      f.definition ∉ members) : ¬ Accesses u.scope r.op a := by
+  intro accessed
+  obtain ⟨_,shape,members,defined,member⟩ :=
+    member_only (linked_admitted link) unitIn bodyIn rowIn accessed sealedAt
+  exact excluded shape members defined member
 
 #print axioms walk_covers
-#print axioms owner_only
+#print axioms member_only
+#print axioms linked_forbids_nonmember
 #print axioms linked_forbids_foreign
 end UnitSeal

@@ -435,15 +435,16 @@ fn check_unit_inner(
     };
     let mut transferable = true;
     let UnitBindings { seals, imported, origins, known_effects, dependencies, instances: admitted_instances } = bindings;
-    let mut denied = Vec::new();
-    for seal in &seals { denied.push(seal.as_ref().is_some_and(|owner| owner.unit.as_str() != name)); }
-    let restrict = denied.iter().any(|value| *value);
+    let restrict = seals.iter().any(|seal| seal.is_some());
     for index in 0usize..program.functions.len() {
         if !imported[index] {
             if restrict {
-                let mut permitted = denied.clone();
-                if let Some(instance) = &admitted_instances[index] { permitted[instance.frame.representation] = false; }
-                if let Err(mut error) = super::check_sealed_function(&program, &program.functions[index], &permitted) {
+                let mut denied = super::seal_denials(&program, index);
+                for (ty, seal) in seals.iter().enumerate() {
+                    if seal.as_ref().is_some_and(|owner| owner.unit.as_str() != name) { denied[ty] = true; }
+                }
+                if let Some(instance) = &admitted_instances[index] { denied[instance.frame.representation] = false; }
+                if let Err(mut error) = super::check_sealed_function(&program, &program.functions[index], &denied) {
                     if error.code == "E_SEAL" {
                         error.message.push_str(&format!(" (function {} emitted in unit {name})", program.functions[index].name));
                         // The template row may be located in the owner's source.
@@ -457,7 +458,7 @@ fn check_unit_inner(
                                 break;
                             }
                         }
-                        error.message.push_str(". Move the representation operation into a nongeneric owner function.");
+                        error.message.push_str(". Move the representation operation into a declared member.");
                     }
                     return Err(error);
                 }
@@ -639,7 +640,7 @@ pub(crate) fn template_seal_diagnostics(checked: &super::CheckedProgram,
     for (index, name) in templates {
         if let Err(mut problem) = super::check_sealed_function(program, &program.functions[*index], &denied) {
             if problem.code == "E_SEAL" {
-                problem.message.push_str(&format!(" in generic function {name}, which can be emitted in a dependent unit. Move the representation operation into a nongeneric owner function."));
+                problem.message.push_str(&format!(" in generic function {name}, which can be emitted in a dependent unit. Move the representation operation into a declared member."));
                 diagnostics.push(problem);
             }
         }

@@ -25,3 +25,4 @@ local "answer" 3 let
 @13:2 int 2 42
 @14:2 return 2
 endfn
+seal-members 8 0 1

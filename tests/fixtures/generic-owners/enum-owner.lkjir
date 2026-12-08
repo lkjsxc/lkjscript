@@ -34,3 +34,4 @@ local "answer" 3 let
 @80 trap "no value"
 @81 end
 endfn
+seal-members 9 0 1
