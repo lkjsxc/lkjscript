@@ -9,8 +9,8 @@ fn weight(arena: &Arena<i64, Kind>, node: &Node) -> i64 {
     *arena.get(&node.h).unwrap()
 }
 pub fn probe() -> i64 {
-    let mut arena: Arena<i64, Kind> = Arena::new(1u64);
-    let mut other: Arena<i64, Kind> = Arena::new(2u64);
+    let mut arena: Arena<i64, Kind> = Arena::new();
+    let mut other: Arena<i64, Kind> = Arena::new();
     arena.insert(5i64);
     let o = other.insert(7i64);
     let root = Node { children: Vec::new(), h: o };

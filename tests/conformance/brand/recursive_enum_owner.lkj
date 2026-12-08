@@ -14,7 +14,7 @@ fn weight(arena: &Arena<i64, Kind>, list: &List) -> i64 {
 }
 
 pub fn probe() -> i64 {
-    let mut arena: Arena<i64, Kind> = Arena::new(1u64);
+    let mut arena: Arena<i64, Kind> = Arena::new();
     let head = arena.insert(5i64);
     let list = List::Cons(head, Box::new(List::End));
     weight(&arena, &list)
