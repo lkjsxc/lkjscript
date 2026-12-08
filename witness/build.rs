@@ -117,6 +117,8 @@ fn rust_bindings(input: &Path, text: String) -> String {
     if input.ends_with("src/units.lkj") {
         out = out.replace("\npub(crate) mod plan_disk;\n",
             "\n#[path = \"units/plan_disk.rs\"]\npub(crate) mod plan_disk;\n");
+        out = out.replace("\npub(crate) mod packages;\n",
+            "\n#[path = \"units/packages.rs\"]\npub(crate) mod packages;\n");
     }
     if input.ends_with("src/units/plan_disk.lkj") {
         for module in ["input", "tokens", "parser", "schedule", "tests"] {
@@ -162,8 +164,16 @@ fn rust_bindings(input: &Path, text: String) -> String {
             "\n#[path = \"meaning/certificate_names.rs\"]\npub(crate) mod certificate_names;\n");
     }
     if input.ends_with("src/driver/units/law.lkj") {
-        out = out.replace("\npub(super) mod transition;\n",
-            "\n#[path = \"law/transition.rs\"]\npub(super) mod transition;\n");
+        for module in ["cursor", "transition"] {
+            out = out.replace(&format!("\nmod {module};\n"),
+                &format!("\n#[path = \"law/{module}.rs\"]\nmod {module};\n"));
+        }
+    }
+    if input.ends_with("src/driver/units/law/cursor.lkj") {
+        for module in ["execute", "words"] {
+            out = out.replace(&format!("\nmod {module};\n"),
+                &format!("\n#[path = \"cursor/{module}.rs\"]\nmod {module};\n"));
+        }
     }
     if input.ends_with("src/driver/units.lkj") {
         out = out.replace("\npub(super) mod certificate;\n",
