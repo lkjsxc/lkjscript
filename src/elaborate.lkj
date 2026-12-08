@@ -1229,6 +1229,9 @@ impl Compiler<'_> {
         if !self.has_view(result) {
             return Ok((None, false));
         }
+        if let Some(leaves) = self.disjoint_return_contract(source_index, source, locals, result)? {
+            return Ok((Some(ir::ReturnSource::Leaves(leaves)), false));
+        }
         self.return_elision(source_index, locals, result)?;
         if let Some(leaves) =
             self.produced_return_leaf_contract(source_index, source, locals, result, substitutions)

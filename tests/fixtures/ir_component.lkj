@@ -515,7 +515,7 @@ pub fn return_source_snapshot(which: usize) -> i64 {
                 exact: which == 3,
             }
         };
-        Option::Some(ir::ReturnSource::Leaves(vec![ir::ReturnLeaf {
+        Option::Some(ir::ReturnSource::Leaves(vec![ir::ReturnLeaf { separated: false,
             projections: vec![ir::Projection::VariantField(2, 9)],
             origin,
         }]))

@@ -503,7 +503,7 @@ impl Compiler<'_> {
         let exact = input == output && matches!(self.types[input].kind,
             ir::TypeKind::Unit | ir::TypeKind::Bool | ir::TypeKind::Char |
             ir::TypeKind::Int { .. } | ir::TypeKind::F32 | ir::TypeKind::F64);
-        Ok(Some(ir::ReturnLeaf {
+        Ok(Some(ir::ReturnLeaf { separated: false,
             projections: Vec::new(),
             origin: ir::LeafOrigin::Inputs {
                 inputs: vec![ir::InputLeaf { index: position + 1usize, projections: Vec::new() }],
@@ -560,12 +560,69 @@ impl Compiler<'_> {
             }
             if selected.is_empty() { return None; }
             selected.sort();
-            leaves.push(ir::ReturnLeaf {
+            leaves.push(ir::ReturnLeaf { separated: false,
                 projections: output.path,
                 origin: ir::LeafOrigin::Inputs { inputs: selected, exact },
             });
         }
         Some(leaves)
+    }
+
+    /// Two exclusive result leaves with one lifetime-selected input state the
+    /// relational claim already. Only independent body checking proves it.
+    pub(super) fn disjoint_return_contract(
+        &self, source_index: usize, source: &a::Function, locals: &[ir::Local], result: usize,
+    ) -> Result<Option<Vec<ir::ReturnLeaf>>> {
+        let supported = match self.source.function_owner(a::FunctionId { index: source_index }) {
+            a::FunctionOwner::Free => true,
+            a::FunctionOwner::Implementation(owner) => self.source.impls[owner.index].trait_ty.is_none(),
+            a::FunctionOwner::Trait(_) => false,
+        };
+        if !supported { return Ok(None); }
+        let outputs = self.signature_leaves(source, source_index, source.result, result, false);
+        if outputs.len() != 2usize || outputs.len() != crate::check::reference_paths(&self.types, result).len()
+            || outputs.iter().any(|output| !output.mutable || output.path.iter().any(|projection|
+                !matches!(projection, ir::Projection::Field(_)))) { return Ok(None); }
+        let elided = self.return_elision(source_index, locals, result)?;
+        let missing = source.params.len();
+        let mut selected = missing;
+        for output in &outputs {
+            let label = if matches!(output.label, Label::Elided { .. }) {
+                elided.as_ref().unwrap_or(&output.label)
+            } else { &output.label };
+            let exact = matches!(label, Label::Parameter(_, _) | Label::Associated(_, _));
+            let mut count = 0usize;
+            let mut direct = missing;
+            // Count each output's complete eligible input set, including carried
+            // views and directional outlives alternatives. A common candidate
+            // alone must not strengthen a formerly conservative signature.
+            for index in 0usize..source.params.len() {
+                for input in self.signature_leaves(source, source_index,
+                    source.params[index].ty, locals[index].ty, true) {
+                    if input.mutable && (!exact || input.transport)
+                        && self.return_label_matches(source_index, &input.label, label) {
+                        count += 1usize;
+                        if input.path.is_empty() && matches!(self.types[locals[index].ty].kind,
+                            ir::TypeKind::Ref { mutable: true, .. }) { direct = index; }
+                    }
+                }
+            }
+            if count != 1usize || direct == missing { return Ok(None); }
+            if selected == missing { selected = direct; }
+            else if selected != direct { return Ok(None); }
+        }
+        let index = selected;
+        let mut leaves = Vec::new();
+        for output in outputs {
+            leaves.push(ir::ReturnLeaf {
+                separated: true,
+                projections: output.path,
+                origin: ir::LeafOrigin::Inputs {
+                    inputs: vec![ir::InputLeaf { index, projections: Vec::new() }], exact: false,
+                },
+            });
+        }
+        Ok(Some(leaves))
     }
 
     pub(super) fn return_leaf_contract(
@@ -634,7 +691,7 @@ impl Compiler<'_> {
                     }
                 }
             };
-            mappings.push(ir::ReturnLeaf {
+            mappings.push(ir::ReturnLeaf { separated: false,
                 projections: leaf.path,
                 origin,
             });
@@ -776,7 +833,7 @@ impl Compiler<'_> {
                     return None;
                 }
             };
-            mappings.push(ir::ReturnLeaf {
+            mappings.push(ir::ReturnLeaf { separated: false,
                 projections: leaf.path,
                 origin,
             });

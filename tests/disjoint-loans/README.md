@@ -5,7 +5,9 @@ or slice. The checked operation validates an exclusive slice input, equal output
 reference types, initialized operands and affine result ownership. Both engines
 check unequal in-bounds indices before exposing either reference. The checker
 mints partition metadata bound to the input owner and loan ancestry; source text
-and serialized IR cannot claim separation independently of that operation.
+and serialized IR cannot supply partition identities. Explicit return contracts
+transport body-proved separation through fresh caller-local sites; see
+[transport contracts](../transport/README.md).
 
 The implementation deliberately adds one intrinsic instead of a new public
 witness type or a general arithmetic proof rule. Existing dynamic index/range

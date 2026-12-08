@@ -568,9 +568,9 @@ fn instruction(words: &[String], line: usize) -> Result<Instruction> {
 fn return_leaf(words: &[String], line: usize) -> Result<ReturnLeaf> {
     let pivot = words
         .iter()
-        .position(|word| matches!(word.as_str(), "exact" | "bound" | "static"))
+        .position(|word| matches!(word.as_str(), "exact" | "bound" | "static" | "disjoint"))
         .ok_or_else(|| {
-            error(line, "return leaf needs exact, bound, or static origin")
+            error(line, "return leaf needs exact, bound, disjoint, or static origin")
         })?;
     let result = place(&words[..pivot], 1, line)?;
     if result.local != 0 {
@@ -593,7 +593,7 @@ fn return_leaf(words: &[String], line: usize) -> Result<ReturnLeaf> {
             exact: words[pivot] == "exact",
         }
     };
-    Ok(ReturnLeaf { projections: result.projections, origin })
+    Ok(ReturnLeaf { separated: words[pivot] == "disjoint", projections: result.projections, origin })
 }
 fn append_return_leaf(source: &mut Option<ReturnSource>, leaf: ReturnLeaf, line: usize) -> Result<()> {
     if source.is_none() { *source = Some(ReturnSource::Leaves(Vec::new())); }
@@ -1356,7 +1356,7 @@ fn write_return_leaf(text: &mut String, name: &str, leaf: &ReturnLeaf) {
     match &leaf.origin {
         LeafOrigin::Static => text.push_str(" static"),
         LeafOrigin::Inputs { inputs, exact } => {
-            text.push_str(if *exact { " exact " } else { " bound " });
+            text.push_str(if leaf.separated { " disjoint " } else if *exact { " exact " } else { " bound " });
             for (index, input) in inputs.iter().enumerate() {
                 if index != 0 { text.push_str(" or "); }
                 text.push_str(&format!("{}", input.index));

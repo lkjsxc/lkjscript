@@ -74,6 +74,7 @@ mod image_data;
 mod spec_contracts;
 mod spec_flow;
 mod spec_index;
+mod separation;
 #[authority()]
 pub fn proved_result_lower_bounds(checked: &CheckedProgram, function: usize) -> Vec<(usize, u64, u64)> {
     spec_contracts::proved_result_lower_bounds(checked, function)
@@ -899,6 +900,7 @@ fn projected_type(types: &[Type], mut ty: usize, projections: &[Projection]) -> 
     Some(ty)
 }
 fn valid_leaf_contract(types: &[Type], function: &Function, leaves: &[ReturnLeaf]) -> bool {
+    if !separation::valid(types, function, leaves) { return false; }
     let paths = reference_paths(types, function.result);
     if leaves.len() != paths.len() {
         return false;
@@ -1133,7 +1135,9 @@ fn mapped_call_provenance(
     args: &[usize],
     dst: usize,
     line: usize,
+    instruction: usize,
 ) -> Result<Provenance, Diagnostic> {
+    if separation::declared(callee) { separation::fresh_site(state, instruction, line)?; }
     let Some(ReturnSource::Leaves(leaves)) = &callee.return_source else {
         unreachable!()
     };
@@ -1244,6 +1248,7 @@ fn mapped_call_provenance(
             });
         }
     }
+    separation::instantiate(callee, &mut result, instruction);
     validate_view(&result.loans, line)?;
     Ok(result)
 }
@@ -3441,7 +3446,7 @@ fn check_function_body(
                     let call = scoped::CallContext { state: &state, function, types, instruction: instruction_index, args: &inputs };
                     let retained = input_regions.before_call(scope, &call)?;
                     let mut returned = if matches!(formal.return_source, Some(ReturnSource::Leaves(_))) {
-                        mapped_call_provenance(&state, types, function, &formal, &inputs, *dst, line)?
+                        mapped_call_provenance(&state, types, function, &formal, &inputs, *dst, line, instruction_index)?
                     } else { Provenance { loans: Vec::new(), absent: Vec::new() } };
                     retained.permit_results(&call, &formal, &mut returned)?;
                     (retained, returned)
@@ -3510,7 +3515,7 @@ fn check_function_body(
                     };
                     if let Some(ReturnSource::Leaves(_)) = &callee.return_source {
                         returned = mapped_call_provenance(
-                            &state, types, function, callee, args, *dst, line,
+                            &state, types, function, callee, args, *dst, line, instruction_index,
                         )?;
                     } else {
                         for (projections, mutable) in reference_paths(types, callee.result) {
@@ -3692,12 +3697,7 @@ fn check_function_body(
                 if *name == IntrinsicOp::DisjointMut {
                     // A static site cannot refresh an older dynamic partition,
                     // including a fixed source region retained after descriptor drop.
-                    if state.loans.values.values().any(|loan| loan.sources.iter().any(|source|
-                        source.partitions.iter().any(|part| part.0 == instruction_index)))
-                        || state.effects.has_partition(instruction_index)
-                    {
-                        return Err(error(line, "E_BORROW", "disjoint loan site still has an earlier live partition"));
-                    }
+                    separation::fresh_site(&state, instruction_index, line)?;
                     call_borrows(&mut state, types, function, args, line)?;
                     let place = Place { local: args[0], projections: vec![Projection::Deref] };
                     let resolved = resolve_origin(&state, &place);
@@ -3824,6 +3824,7 @@ fn check_function_body(
                 let returned = Place::local(*src);
                 let provenance =
                     carried_provenance(&state, types, function, &returned, &returned, line)?;
+                separation::returned(function, &provenance, line)?;
                 for loan in &provenance.loans {
                     state
                         .effects
@@ -3893,11 +3894,10 @@ fn check_function_body(
                             })
                     };
                     if !allowed {
-                        return Err(error(
-                            line,
-                            "E_BORROW",
-                            "returned view differs from its declared source",
-                        ));
+                        if let Some(leaf) = mapped {
+                            if leaf.separated { return Err(error(line, "E_BORROW", &separation::wrong_origin(function, leaf))); }
+                        }
+                        return Err(error(line, "E_BORROW", "returned view differs from its declared source"));
                     }
                     if let Some(observation) = observation.as_mut() {
                         let observation = &mut **observation;
@@ -4338,6 +4338,11 @@ fn check_structure(program: &Program) -> Result<(), Diagnostic> {
                 "unsized results need a borrowed type",
             ));
         }
+        if let Some(ReturnSource::Leaves(leaves)) = &function.return_source {
+            if !separation::valid(&program.types, function, leaves) {
+                return Err(error(1, "E_SEPARATION", "invalid disjoint return contract: expected two mutable leaves from one exclusive input"));
+            }
+        }
         if let Some(source) = &function.return_source {
             let valid = is_view(&program.types, function.result)
                 && match source {
@@ -4440,6 +4445,7 @@ fn observed_return_contract(
     for index in 0..leaves.len() {
         let replacement: Option<LeafOrigin> = {
             let leaf = &leaves[index];
+            if leaf.separated { continue; }
             let LeafOrigin::Inputs { inputs, .. } = &leaf.origin else {
                 continue;
             };

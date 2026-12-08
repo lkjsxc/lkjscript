@@ -143,14 +143,14 @@ impl<H: Host> Interpreter<'_, H> {
             Some(ir::ReturnSource::Leaves(leaves)) => leaves.clone(),
             Some(ir::ReturnSource::Static) => {
                 let mut leaves = Vec::new();
-                for (path, _) in &outputs { leaves.push(ir::ReturnLeaf { projections: path.clone(), origin: ir::LeafOrigin::Static }); }
+                for (path, _) in &outputs { leaves.push(ir::ReturnLeaf { separated: false, projections: path.clone(), origin: ir::LeafOrigin::Static }); }
                 leaves
             }
             Some(ir::ReturnSource::Parameter { index, projections }) => {
                 let inputs = self.dyn_parameter_inputs(receiver, receiver_mutable, params, *index, projections)?;
                 let mut leaves = Vec::new();
                 for (path, _) in &outputs {
-                    leaves.push(ir::ReturnLeaf { projections: path.clone(), origin: ir::LeafOrigin::Inputs { inputs: inputs.clone(), exact: false } });
+                    leaves.push(ir::ReturnLeaf { separated: false, projections: path.clone(), origin: ir::LeafOrigin::Inputs { inputs: inputs.clone(), exact: false } });
                 }
                 leaves
             }

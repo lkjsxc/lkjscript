@@ -39,7 +39,7 @@ pub(super) fn contract(types: &[Type], function: &Function, erase_self: bool) ->
         Some(ReturnSource::Leaves(leaves)) => leaves.clone(),
         Some(ReturnSource::Static) => {
             let mut leaves = Vec::new();
-            for (projections, _) in paths { leaves.push(ReturnLeaf { projections, origin: LeafOrigin::Static }); }
+            for (projections, _) in paths { leaves.push(ReturnLeaf { separated: false, projections, origin: LeafOrigin::Static }); }
             leaves
         }
         Some(ReturnSource::Parameter { index, projections }) => {
@@ -52,7 +52,7 @@ pub(super) fn contract(types: &[Type], function: &Function, erase_self: bool) ->
             }
             let mut leaves = Vec::new();
             for (projections, _) in paths {
-                leaves.push(ReturnLeaf { projections, origin: LeafOrigin::Inputs { inputs: inputs.clone(), exact: false } });
+                leaves.push(ReturnLeaf { separated: false, projections, origin: LeafOrigin::Inputs { inputs: inputs.clone(), exact: false } });
             }
             leaves
         }
@@ -82,6 +82,7 @@ fn compatible(types: &[Type], formal: &Function, target: &Function) -> bool {
     if expected.len() != actual.len() { return false; }
     for output in actual {
         let Some(allowed) = expected.iter().find(|leaf| leaf.projections == output.projections) else { return false; };
+        if allowed.separated && !output.separated { return false; }
         match (&output.origin, &allowed.origin) {
             (LeafOrigin::Static, LeafOrigin::Static) => {}
             // A shared static reference can be shortened to an input bound,
@@ -137,6 +138,9 @@ pub(super) fn check_structure(program: &Program) -> Result<(), Diagnostic> {
             let Some(leaves) = contract(&formals, &formal, false) else {
                 return Err(error(1, "E_DYN", "dynamic slot has no complete returned-loan contract"));
             };
+            if leaves.iter().any(|leaf| leaf.separated) {
+                return Err(error(1, "E_SEPARATION", "disjoint return contracts require direct function calls"));
+            }
             if !valid_leaf_contract(&formals, &formal, &leaves) {
                 return Err(error(1, "E_DYN", "invalid dynamic slot returned-loan contract"));
             }

@@ -29,3 +29,4 @@ generic-constructor-context	42	generic-constructor-context	-
 guard-counterexample	trap:R0010	universal-law	-
 guard-smoke	42	universal-law	-
 result-inference-fixed	42	result-inference	-
+opaque-pair-return	42	separated-return	Plain lifetime-selected separated pair

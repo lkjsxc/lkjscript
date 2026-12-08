@@ -560,7 +560,8 @@ impl Compiler<'_> {
             while let ir::TypeKind::Ref { inner, .. } = self.types[ty].kind { ty = inner; }
             if self.closures.assumptions.contains_key(&ty) {
                 if !self.closures.lending_assumptions.get(&ty).is_some_and(|actual| {
-                    lending_origin_within(&actual.origin, &leaf.origin)
+                    (!leaf.separated || actual.separated)
+                        && lending_origin_within(&actual.origin, &leaf.origin)
                 }) {
                     return Err(err(span, "E_BORROW", "returned view differs from its declared source"));
                 }
@@ -738,12 +739,12 @@ impl Compiler<'_> {
                         "callable result has no captured or argument origin",
                     ));
                 }
-                leaves.push(ir::ReturnLeaf {
+                leaves.push(ir::ReturnLeaf { separated: false,
                     projections,
                     origin: ir::LeafOrigin::Static,
                 });
             } else {
-                leaves.push(ir::ReturnLeaf {
+                leaves.push(ir::ReturnLeaf { separated: false,
                     projections,
                     origin: ir::LeafOrigin::Inputs {
                         inputs: candidates,
@@ -1575,7 +1576,7 @@ pub(super) fn check_callable_returns(program: &ir::Program, catalog: &Catalog)
         let admitted = match actual {
             Some(ir::ReturnSource::Leaves(leaves)) => obligation.leaves.iter().all(|promised| {
                 leaves.iter().find(|leaf| leaf.projections == promised.projections)
-                    .is_some_and(|leaf| if obligation.lending {
+                    .is_some_and(|leaf| (!promised.separated || leaf.separated) && if obligation.lending {
                         lending_origin_within(&leaf.origin, &promised.origin)
                     } else {
                         origin_within(&leaf.origin, &promised.origin)

@@ -882,6 +882,9 @@ pub enum LeafOrigin {
 }
 #[derive(Clone, PartialEq, Eq)]
 pub struct ReturnLeaf {
+    /// An untrusted pair claim, independently proved from body loan ancestry.
+    /// Exactly two unconditional mutable leaves select one exclusive input.
+    pub separated: bool,
     pub projections: Vec<Projection>,
     pub origin: LeafOrigin,
 }

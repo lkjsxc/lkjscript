@@ -118,10 +118,10 @@ fn returns(out: &mut Vec<u8>, value: &Option<ir::ReturnSource>) {
                 projections(out, &leaf.projections);
                 match &leaf.origin {
                     ir::LeafOrigin::Inputs { inputs, exact } => {
-                        out.push(0); boolean(out, *exact); word(out, inputs.len());
+                        out.push(if leaf.separated { 2 } else { 0 }); boolean(out, *exact); word(out, inputs.len());
                         for input in inputs { word(out, input.index); projections(out, &input.projections); }
                     }
-                    ir::LeafOrigin::Static => out.push(1),
+                    ir::LeafOrigin::Static => out.push(if leaf.separated { 3 } else { 1 }),
                 }
             }
         }
@@ -390,16 +390,18 @@ impl<'a> Reader<'a> {
                 let count = self.count(2)?; let mut leaves = Vec::new();
                 for _ in 0..count {
                     let projections = self.projections()?;
-                    let origin = match self.byte()? {
-                        0 => {
+                    let tag = self.byte()?;
+                    let separated = tag == 2 || tag == 3;
+                    let origin = match tag {
+                        0 | 2 => {
                             let exact = self.boolean()?; let count = self.count(2)?; let mut inputs = Vec::new();
                             for _ in 0..count { inputs.push(ir::InputLeaf { index: self.word()?, projections: self.projections()? }); }
                             ir::LeafOrigin::Inputs { inputs, exact }
                         }
-                        1 => ir::LeafOrigin::Static,
+                        1 | 3 => ir::LeafOrigin::Static,
                         _ => return None,
                     };
-                    leaves.push(ir::ReturnLeaf { projections, origin });
+                    leaves.push(ir::ReturnLeaf { separated, projections, origin });
                 }
                 Some(ir::ReturnSource::Leaves(leaves))
             }

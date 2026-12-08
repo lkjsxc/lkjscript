@@ -582,10 +582,40 @@ balances.push(0);
 
 The tuple itself is live separation evidence, bound to its collection and loan
 lifetime. Changing index variables does not retarget the references. Lending
-one result through an ordinary helper preserves its origin; an opaque helper
-returning both newly split results needs a separate separation-return contract
-and currently refuses. Element moves still require replacement with another
-owner; borrowing never creates an uninitialized collection slot.
+one result through an ordinary helper preserves its origin. A helper can also
+return both newly split results through its ordinary lifetime signature:
+
+```rust
+fn split_pair_mut<'a>(values: &'a mut [i64], i: usize, j: usize)
+    -> (&'a mut i64, &'a mut i64)
+{
+    values.disjoint_mut(i, j)
+}
+```
+
+Two unconditional mutable result leaves, either tuple fields or fields of a view
+struct, can select one exclusive input through their ordinary signature lifetime.
+Elided lifetimes follow the usual unique-input or receiver rule. Free functions,
+inherent methods and their type-generic instances support this relation,
+including across authenticated source units. No extra source annotation or
+parameter-name binding is needed. Both results are bounded descendants; their
+relation does not manufacture exact storage identity.
+
+The independent checker proves the common owner and actual separation at every
+normal return, using distinct field provenance or checked sibling partitions.
+Only the checked interface exports that guarantee. Calls instantiate fresh
+separation while retaining the actual argument's owner, parents and lifetime
+permissions. The owner remains unavailable for overlapping access while either
+result or a descendant is live. Forwarding, swapping the results, and separately
+proved early returns preserve the guarantee. Joined alternatives remain
+conservative when their correlation is unavailable.
+
+This fragment has exactly one unconditional pair. Multiple matching input
+lifetimes remain conservative; give the intended input its own lifetime in the
+signature. Enum/Option/Result results, trait/dyn promises, N-way and range
+separation contracts remain separate work. Equal or out-of-bounds indices still
+trap R0003 in the underlying operation on both engines. Element moves require
+replacement with another owner; borrowing never creates an uninitialized slot.
 
 `Vec::swap_remove(index)` transfers the selected value to the caller and moves
 the former last value into its slot, in constant time. `Vec::insert(index, value)`

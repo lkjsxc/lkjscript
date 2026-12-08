@@ -5,6 +5,14 @@ Fresh `LKJSCRIPT_GATE_JOBS=4 sh tools/bootstrap.sh` reached the stored-seed brid
 Compiler SHA-256: `1a67439b6de3215eac3701fde2319ea61959d8a0354abf5992a48c9ae0a0b1f3`.
 The initial census left the compiler, runtime, seed, library and production gates unchanged.
 
+## Checked disjoint return follow-up — 2026-12-08
+
+The `opaque-pair-return` minimal row exercises two mutable result leaves
+from one exclusive input. The disjoint-element compiler at `e96d0009a`
+refuses all four routes with `E_BORROW`. The checked return contract admits
+the same program on each route.
+[Contract qualification](../transport/README.md)
+
 ## Collection ordering follow-up — 2026-12-07
 
 The current observation tables include the checked collection slice built on
@@ -24,18 +32,27 @@ algorithm mutants, and the exact boundary between tested and proved laws.
 
 ## Current replay updates
 
-The narrative below records the original fc41b8a census. The executable
-observations now include the inherited e96d0009a `swap-remove` and
-`vec-insert` successes and the affine-array slice: original desired
-`32-owned-array`, `owned-array-iterator` and `affine-array-destructure`
-now check, build and return 42 on both engines. No specimen source was changed.
-Compare against a fresh e96d0009a replay to distinguish those three new rows
-from the two inherited Vec rows. The other tables and phase verdicts stay fixed.
-[Array qualification](../affine-arrays/README.md).
+The original corpus and minimized specimens keep their source. The
+successor observations also include changes that preceded return transport:
 
-## Wrong results and crashes — separate from feature counts
+- The arena examples still pass an explicit identity to the old constructor.
+  The constructor now mints its own identity, so these sources refuse.
+- The sealed generic ring buffer refuses with `E_SEAL`. The separate sealed
+  family package case emits a sealed layout.
+- The original must-consume examples use a scalar payload and refuse with
+  `E_OBLIGATION`. The positive marker probe moves a boxed payload out of the token.
+- The operator, const nominal and const dimension examples pass all four routes.
+- After private layout changes, authenticated unit replay reuses the checked
+  client. Restoring the original layout reuses its existing emitted objects.
+- `swap-remove`, `vec-insert`, `32-owned-array`, `owned-array-iterator`
+  and `affine-array-destructure` pass all four routes.
+  [Array qualification](../affine-arrays/README.md)
 
-**No wrong scalar result, crash, timeout, native/interpreter disagreement or unexpected trap was observed among the 32 admitted current programs.** This is a finite functional census, not a correctness proof.
+## Original census results
+
+The following observations and gap ranking describe the original fc41b8a baseline.
+All 32 current programs passed without a wrong scalar result, crash, timeout,
+engine disagreement or unexpected trap in that run.
 
 The following stronger-oracle counterexamples must not be passed off as execution-engine bugs:
 
@@ -81,10 +98,9 @@ tests/gap-census/rust.sh
 - [observations/minimal.tsv](observations/minimal.tsv) enumerates reductions, including secondary barriers
   found while constructing supported variants. They are independently runnable, not excerpts from larger errors.
   Minimal source for each ranked row is `minimal/<gap>.lkj` except universal-law (guard-smoke and guard-counterexample); extra twins are explicitly named.
-- [observations/markers.tsv](observations/markers.tsv) proves that the four positive marker-bearing corpus
-  variants are **not** evidence of sealing or obligation enforcement. Source `#[sealed]` and
-  `#[must_consume]` are accepted but produce ordinary `struct move` rows; the minimized marked Ticket
-  can be silently dropped. A real owner/unit guarantee needs a checked representation.
+- [observations/markers.tsv](observations/markers.tsv) records the emitted checked
+  layouts for the sealed owner, sealed family and [affine token probe](markers/must-consume.lkj).
+  The original minimized scalar token remains in the phase table as a refusal.
 - [observations/units.tsv](observations/units.tsv) records separate authenticated native builds with an
   unchanged client and a fresh private store, plus whole-source interpreter comparison. The latter is **not**
   A compatible representation change (good -> layout) reports checked=2 reused=0 emitted=2 on the baseline; both outputs stay identical. The wrong provider is then selected after restoring good.

@@ -98,7 +98,13 @@ records project decisions.
  `tools/collection-ordering-test.sh`).
 - The checker owns dynamic separation: retain owner-bound nested partition paths and separate
  alternatives at joins; reject static-site reuse while a loan or scoped effect retains that
- partition. See `tools/disjoint-loans-test.sh`.
+ partition. A transported separation claim must be proved at every return from
+ simultaneous loan provenance, then instantiated at a fresh caller site with the
+ actual input ancestry; never use a producer pair label or a union of return
+ observations as evidence. Derive a unique source only after counting each
+ output's complete eligible origins, including carried views and outlives
+ alternatives. The compiler owns this rule. See
+ `tools/disjoint-loans-test.sh` and `tools/transport-test.sh`.
 - Offer lending mutable traversal when escaping elements cannot prove disjoint origins.
  Preserve applicable source receiver selection when extending the library. This precedence
  concerns method-name selection only; overlapping source and library trait implementations

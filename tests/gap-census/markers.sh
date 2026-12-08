@@ -6,9 +6,14 @@ cd "$(dirname "$0")/../.."
 compiler=${LKJSCRIPT_CENSUS_COMPILER:-target/lkjscript}
 out=${LKJSCRIPT_CENSUS_OUT:-target/gap-census}/markers
 mkdir -p "$out"
-for item in sealed-owner:Even generic-seal:Vault must-consume:Ticket; do
-    name=${item%:*}; nominal=${item#*:}
-    "$compiler" ir "tests/gap-census/minimal/$name.lkj" -o "$out/$name.lkjir"
+
+emit_marker() {
+    local name=$1 nominal=$2 source=$3
+    "$compiler" ir "tests/gap-census/$source" -o "$out/$name.lkjir"
     printf '%s\t' "$name"
-    grep -E "^type \"$nominal([<\"])" "$out/$name.lkjir"
-done
+    grep -e "^type \"$nominal<" -e "^type \"$nominal\"" "$out/$name.lkjir"
+}
+
+emit_marker sealed-owner Even minimal/sealed-owner.lkj
+emit_marker generic-seal Vault minimal/generic-seal.lkj
+emit_marker must-consume Ticket markers/must-consume.lkj

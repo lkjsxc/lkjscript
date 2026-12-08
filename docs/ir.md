@@ -512,7 +512,7 @@ The intrinsic signatures are checked in `src/check/kernel.lkj` and `src/check/ke
 | --- | --- |
 | `array_repeat` | Copy one element into a declared array of length at least two. |
 | `vec_new vec_len vec_push vec_pop` | Typed array/slice/vector length and vector ownership operations; mutation requires an exclusive vector reference. |
-| `disjoint_mut` | Consume `(&mut [T], usize, usize)` and return a non-Copy two-field struct containing the same `&mut T` type in each field; T must be sized. Both indices must differ and be in bounds, otherwise R0003. The checker mints owner-bound sibling loans; no serialized separation claim is accepted. |
+| `disjoint_mut` | Consume `(&mut [T], usize, usize)` and return a non-Copy two-field struct containing the same `&mut T` type in each field; T must be sized. Both indices must differ and be in bounds, otherwise R0003. The checker mints owner-bound sibling loans; no serialized partition identity is accepted. |
 | `box_new` | Consume one value into Box of that exact type. |
 | `arena_incarnation` | `() -> u64` (unsigned 64-bit scalar): mint the next nonzero execution-local incarnation. One counter shared by all functions and linked units, initially zero; exhaustion traps R0001 before returning or wrapping. No host operation or grant. |
 | `cell_new cell_into_inner` | Consume a payload into `cell` or `refcell` storage of that exact type, with an unused borrow word; or consume the owned storage and return its payload. |
@@ -1023,11 +1023,12 @@ There is no detached witness that can survive owner replacement.
 The independent interpreter instead checks actual element cells, occupant
 identities and parent loan tags. Native lowering uses guarded slice addresses
 and the existing element stride. Neither engine consumes checker partition data.
-Ordinary return contracts may preserve a caller's existing partition through a
-single-input lending helper; they cannot export a callee-minted split as a new
-separation promise. Returning a newly split pair through such an opaque contract
-remains conservatively refused. Indexed affine moves and consuming fixed arrays
-remain separate from this borrowing rule.
+Ordinary return contracts preserve a caller's existing partition through a
+single-input lending helper. The explicit disjoint return mode below transports
+a proved relation using a fresh caller-local partition; it never exports the
+callee's private site identity. Opaque contracts without that mode remain
+conservative. Indexed affine moves and consuming fixed arrays remain separate
+from this borrowing rule.
 
 Qualification: `bash tools/disjoint-loans-test.sh target/lkjscript` covers source
 and raw IR through admission, publication, both engines and unchecked independent
@@ -1043,6 +1044,7 @@ fn NAME PARAMETER_COUNT RESULT_TYPE from PARAMETER [PROJECTION ...]
 fn NAME PARAMETER_COUNT RESULT_TYPE from static
 return-leaf 0 [RESULT_PROJECTION ...] exact INPUT [or INPUT ...]
 return-leaf 0 [RESULT_PROJECTION ...] bound INPUT [or INPUT ...]
+return-leaf 0 [RESULT_PROJECTION ...] disjoint INPUT
 return-leaf 0 [RESULT_PROJECTION ...] static
 ```
 
@@ -1052,6 +1054,50 @@ once. `exact` preserves the selected referent; `bound` permits a descendant.
 `static` permits immutable module-lifetime storage. A call transports the
 actual arguments' provenance through the declared contract. A local owner or
 temporary reference carrier cannot become an escaping view's origin.
+
+### Disjoint returned pairs
+
+A function may declare exactly two `disjoint` leaves, for example:
+
+```text
+return-leaf 0 field 0 disjoint 0
+return-leaf 0 field 1 disjoint 0
+```
+
+Both outputs must be unconditional mutable reference leaves, reached only through
+struct fields. They must select the same single exclusive input reference leaf.
+The mode is bounded, not exact. Duplicate/missing leaves, mixed modes, shared
+inputs, incompatible owners and variant-dependent results refuse `E_SEPARATION`
+or the ordinary origin/type diagnostic.
+
+`ReturnLeaf.separated` is untrusted interface data. At each reachable `return`,
+the checker requires both actual loans and verifies every cross-product of their
+possible source bounds is disjoint under the existing origin/partition comparison.
+Distinct ordinary fields and opposite private partition siblings can establish
+that fact. Ordinary return-origin checks independently bind both leaves to the
+same selected input. The checker does not infer this relation from a union of observations
+across returns. Missing branch correlation can therefore cause a conservative
+refusal, while distinct return instructions are checked separately.
+
+At a direct call, mapped input provenance keeps its existing partition prefixes,
+owner, parent loans and scoped permissions. Only then does the checker append
+opposite sides at the caller's instruction position, before validating the output
+view. That position cannot be reused while a live loan or retained source-region
+effect still contains it. Whole-input exclusivity and loop-state checks remain
+mandatory. Recursive calls cannot refresh an owner borrowed by an earlier pair.
+
+Text and binary IR retain the claim; binary return-leaf origin tags 2 and 3 add
+the separation bit without changing existing unmarked encodings. Checked unit
+headers, canonical interface identity and reuse equality include the complete
+return-source value. An imported header must match the authenticated current
+interface. An implementation edit may reuse a caller only if the checked relation
+is unchanged; a changed body must prove its advertised contract again. Dynamic
+slots carrying this mode currently refuse `E_SEPARATION`.
+
+This adds a static checker rule and no new execution operation. The independent
+interpreter continues to enforce actual cells and loan ancestry; native code
+executes the existing guarded split and ordinary calls. Qualification:
+`bash tools/transport-test.sh target/lkjscript`.
 
 `text` produces a shared loan of immutable UTF-8 text or an exact-length byte
 array. `image-ref DST NAME HEX` produces a shared loan of named image storage.
