@@ -16,11 +16,11 @@ pub fn step(len: usize, p: usize, n: usize, exact: bool) -> (bool, usize, usize)
 
 Both request modes succeed with an empty interval for `n = 0`, including at EOF. An up-to request for four bytes with two left returns those two and reaches EOF. At EOF it succeeds with an empty interval. An exact request for four with two left fails and preserves both bytes for a subsequent read. Splitting the modes lets the client ask for a short success and also require an atomic fixed-width read.
 
-The [offset and remaining-count fixtures](examples/import-law/reader/) mirror [the decoder](../src/ir_binary.lkj). Its `byte()` and `fixed()` select exact widths 1 and 8. On success their client models project the first byte and the unsigned little-endian word, respectively. For the word, byte `B[p+i]` supplies bits `8*i..8*i+7` for each `i` from 0 to 7. The up-to operation is an additional fixture obligation. A second reader over the same `B` retains its own position `q` on every exit. The two receiver slots are disjoint, the selected call has exclusive access to the first, and its only shared storage is immutable input. Check that the entire call and cleanup closure respects that frame.
+The [offset and remaining-count fixtures](examples/import-law/reader/) model the exact one- and eight-byte reads used by [the IR decoder](../src/ir_binary.lkj). The decoder's `impl Reader` and its additional methods are outside the v1 provider surface, which accepts free functions with a sealed product and private fields. On success the two exact roles project the first byte and the unsigned little-endian word, respectively. For the word, byte `B[p+i]` supplies bits `8*i..8*i+7` for each `i` from 0 to 7. A client that also reaches the view read checks its exact and up-to modes. A second reader over the same `B` retains its own position `q` on every exit. The two receiver slots are disjoint, the selected call has exclusive access to the first, and its only shared storage is immutable input. Replay checks the entire selected call and cleanup closure for that frame.
 
 ## Replay and refusal
 
-Bind the client's model and reachable import slots, the sealed provider, its private abstraction function, and every selected callee to the authenticated bodies used for publication. Symbolically replay model and implementation under `0 <= p <= L <= usize::MAX` and arbitrary `usize` requests. Split at the actual branch guards. Prove every subtraction, addition, index and slice bound before applying it. Carry the input's origin and absolute offset through every view. Compare origin and both endpoints even for an empty returned view. A loaded byte denotes the immutable input at its proven index. Compare the eight load and shift positions for a fixed word, expanding its literal eight iterations. This covers all input contents, lengths, cursor positions and requests. Reject any unproved path, extra trap, wrong exit, frame violation or unknown instruction at the law boundary.
+Bind the client's model and reachable import slots, the sealed provider, its private abstraction function, and every selected callee to the authenticated bodies used for publication. Select operation roots from the checked entry's conservative call closure across units. An unreached role can still execute inside a reached role and is replayed under that caller's guards. Symbolically replay model and implementation under `0 <= p <= L <= usize::MAX` and arbitrary `usize` requests. Split at the actual branch guards. Prove every subtraction, addition, index and slice bound before applying it. Carry the input's origin and absolute offset through every view. Compare origin and both endpoints even for an empty returned view. A loaded byte denotes the immutable input at its proven index. Compare the eight load and shift positions for a fixed word by replaying all eight iterations. This covers all input contents, lengths, cursor positions and requests. Reject any unproved path, extra trap, wrong exit, frame violation or unknown instruction at the law boundary.
 
 An exact eight-byte request with seven bytes left detects a provider that consumes before returning failure. An exact eight-byte request with eight left detects one that always reports short, and an up-to request with enough bytes detects a provider that always returns too few. Run each replacement cold and fully warm against the same client and publication path. Check refusal and compare the previously published executable byte for byte after each attempt.
 
@@ -38,8 +38,9 @@ refuses conservatively.
 
 - Checked word operations are addition, subtraction, concrete multiplication,
   and ordered comparisons. Branch guards partition integer inputs using a
-  bound and its strict complement. Control targets come from the interpreter's
-  ordinary structured control map.
+  bound and its strict complement. Boolean negation exchanges those guards,
+  including in a lowered `while` condition. Control targets come from the
+  interpreter's ordinary structured control map.
 - Products and tagged `Option` values preserve their selected fields. Local
   moves, copies and destruction rely on checked liveness and on the replay's
   type and cleanup restrictions. The fragment excludes custom destruction and
@@ -70,26 +71,27 @@ iterations under those bounds.
 Run `sh tools/reader-law-test.sh target/lkjscript`. The suite builds the two
 implementations through the same unit manifest, compares their native and
 whole-interpreter observations, and checks that an encoding replacement
-reuses the authenticated client. It also checks five cold and warm refusals
-and compares the previous executable byte for byte on each attempt.
+reuses the authenticated client. The offset provider reads its exact view with
+a `while` loop. A byte-and-word client compares four symbolic read exits and
+also exercises a byte call through an authenticated adapter unit. The suite
+checks the refusal codes and compares the previous executable byte for byte
+after each refused publication.
 
-The Reader law adds zero checked IR rules, zero IR opcodes and zero Lean
-proposition constructors. The new trusted replayer code comprises 218 lines
-for role binding and exit checks, 337 for checked instruction replay, and
-110 for affine bounds. It shares the existing authenticated body selection
-and structured-control map. Each provider has a one-line private abstraction
-and zero separate proof annotations. The client's source model has seven
-nonblank lines.
+The Reader law uses existing checked IR and shares authenticated body selection
+and the structured control map. Each provider has a one-line private abstraction
+and uses ordinary source without separate proof annotations. The client's source
+model has seven nonblank lines.
 
 The offset and remaining-count constructors both query the input length,
 keeping their checked intrinsic surface the same. Their source coordinates
 also match at the exported declarations. Swapping the provider rechecks its
 five bodies and reuses the client with zero checked bodies.
 
-One compiler built directly from the stored seed and one client were used
-for three pairs per provider. Each empty store checked two units and emitted
-two objects. Each paired warm build reused both units and emitted zero
-objects. The replay compared eight symbolic exits per build.
+The original measurement used one compiler built directly from the stored seed
+and one client for three pairs per provider. Both providers used a `for` loop
+in that measurement. Each empty store checked two units and emitted two
+objects. Each paired warm build reused both units and emitted zero objects.
+The replay compared eight symbolic exits per build.
 
 | Provider | Empty-store replay (ms) | Median (ms) | Warm replay (ms) | Median (ms) |
 | --- | --- | ---: | --- | ---: |

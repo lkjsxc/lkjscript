@@ -2,7 +2,7 @@
 use super::words::Word;
 use super::{error, Unit};
 use crate::{interpreter, ir};
-use crate::ir::{BinaryOp, IntrinsicOp, Op, Place, Projection, TypeKind};
+use crate::ir::{BinaryOp, IntrinsicOp, Op, Place, Projection, TypeKind, UnaryOp};
 
 const STEP_LIMIT: usize = 2048usize;
 const CALL_LIMIT: usize = 8usize;
@@ -85,6 +85,7 @@ pub(super) struct WorldState {
 pub(super) struct Exit {
     pub(super) world: WorldState,
     pub(super) value: Value,
+    pub(super) pc: usize,
 }
 
 fn values(locals: &[Value], args: &[usize]) -> Vec<Value> {
@@ -227,6 +228,8 @@ impl State {
                 if !first.valid(guards) || !last.valid(guards) { return Err("unproved absolute input endpoints".to_string()); }
                 (*dst, Value::Buffer(first, last))
             }
+            Op::Unary { dst, op: UnaryOp::Not, src } if f.locals[*src].ty == ir::BOOL =>
+                (*dst, Value::Condition(self.locals[*src].condition()?.complement())),
             Op::Binary { dst, op, left, right } if f.locals[*left].ty == ir::U64 && f.locals[*right].ty == ir::U64 =>
                 (*dst, self.binary(op, *left, *right)?),
             Op::Struct { dst, fields } => (*dst, Value::Product(values(&self.locals, fields))),
@@ -260,6 +263,14 @@ pub(super) struct Replay<'a> {
 }
 
 impl Replay<'_> {
+    pub(super) fn at(&self, id: usize, pc: usize, problem: &str) -> String {
+        let program = &self.unit.program;
+        let f = &program.functions[id];
+        let row = &f.body[pc];
+        let source = &program.sources[row.file.unwrap_or(f.file)];
+        format!("{source}:{}:{}: {problem}", row.line, row.column)
+    }
+
     pub(super) fn run(&self, id: usize, args: Vec<Value>, world: WorldState) -> Result<Vec<Exit>, String> {
         let mut fuel = STEP_LIMIT;
         self.call(id, args, world, CALL_LIMIT, &mut fuel)
@@ -292,7 +303,7 @@ impl Replay<'_> {
                 state.pc += 1usize;
                 let row = &f.body[pc];
                 let located = |problem: &str| -> String {
-                    error(&format!("reader replay in {} at line {}: {problem}", f.name, row.line))
+                    self.at(id, pc, &error(&format!("reader replay in {}: {problem}", f.name)))
                 };
                 match &row.op {
                     Op::If { condition } => {
@@ -324,7 +335,7 @@ impl Replay<'_> {
                         break;
                     }
                     Op::Return { src } => {
-                        exits.push(Exit { world: state.world, value: state.locals[*src].clone() });
+                        exits.push(Exit { world: state.world, value: state.locals[*src].clone(), pc });
                         break;
                     }
                     Op::Trap { .. } => return Err(located("reachable trap")),

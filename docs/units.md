@@ -185,11 +185,14 @@ immutable byte slice.
 const TRANSITION_LAW: &str = "cursor-v1 client::initial client::step owner::make owner::take owner::byte owner::fixed owner::represent";
 ```
 
-The entry reaches the four named provider operations through authenticated
-imports. The initial model returns zero. The transition model takes slice
-length, position, request and exact-mode flag and returns success, byte count
-and next position. The provider supplies a constructor, two-mode view read,
-one-byte read, eight-byte little-endian read and a private abstraction.
+The manifest names four provider operations. Replay checks the operations
+that the selected entry can reach through authenticated imports, including
+calls through helpers in other units. The provider surface is restricted to
+the named operations independently of the entry. The initial model returns
+zero. The transition model takes slice length, position, request and exact-mode
+flag and returns success, byte count and next position. The provider supplies a
+constructor, two-mode view read, one-byte read, eight-byte little-endian read
+and a private abstraction.
 
 The symbolic replay checks the authenticated model and provider across the
 full unsigned word domain. It treats the input as one immutable loan with
@@ -198,7 +201,7 @@ to the supplied slice. The one- and eight-byte projections use exact requests.
 The replay can write only the selected receiver's cursor. Unknown effects,
 unproved bounds, reachable traps and mismatching exits refuse publication on
 both cold and fully reused builds. The state counter reports the number of
-compared symbolic exit paths for this manifest version.
+compared symbolic read exits for the reached operations.
 [Reader law and replay limits](../formal/reader-cursor-law.md)
 
 ## What an interface proves

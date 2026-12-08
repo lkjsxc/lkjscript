@@ -5,8 +5,8 @@
 - One opcode table generates scalar-fact invalidation and the Lean transfer decoder.
   The gate checks 48 operand fields, loans and slots.
 - Source checks refuse provable overflow at direct calls.
-- Unit publication replays pinned [scalar and finite laws](units.md#finite-transition-laws)
-  and [Reader cursor laws](units.md#reader-cursor-laws) on cold and warm builds.
+- Scalar, finite and [Reader laws](units.md#reader-cursor-laws) replay cold and warm.
+  Reader checks reached roles and bounded `while` reads.
 - Generic function items are callable. Diagnostics point to the item argument or
   name the lending callee.
 - Trait defaults and mixed-type operators lower to checked calls.
