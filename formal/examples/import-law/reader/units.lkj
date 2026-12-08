@@ -1,0 +1,4 @@
+const UNITS: &[&str] = &["owner=owner.lkj", "client=client.lkj"];
+const DEPENDS: &[&str] = &["client=owner"];
+const ENTRY: &str = "client::main";
+const TRANSITION_LAW: &str = "cursor-v1 client::initial client::step owner::make owner::take owner::byte owner::fixed owner::represent";

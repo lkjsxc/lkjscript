@@ -844,7 +844,7 @@ fn run_selected(world: &mut World, options: &Options, stats: &mut Stats, memo: &
     }
     if let Some(claim) = &plan.transition_law {
         stats.mark("unit_before_transition")?;
-        let states = law::transition::replay(claim, plan.entry(), memo.store.as_mut().unwrap(), &mut records, options.configuration)?;
+        let states = law::replay_transition(claim, plan.entry(), memo.store.as_mut().unwrap(), &mut records, options.configuration)?;
         stats.count("unit_transition_valid_states", states);
         stats.mark("unit_transition_replay")?;
     }

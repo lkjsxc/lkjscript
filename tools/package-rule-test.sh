@@ -162,6 +162,11 @@ build borrowing-initial 42 "$work/borrowing-store"
 counts borrowing-initial 2 0 2
 build borrowing-unchanged 42 "$work/borrowing-store"
 counts borrowing-unchanged 0 2 0
+sed -i '/let mut reader = make_reader(\&bytes\[\.\.\]);/a\    drop(bytes);' "$work/src/app.lkj"
+# An owned backing value is needed to exercise the wrapper's carried loan.
+sed -i 's/let bytes = \[11u8/let bytes = vec![11u8/' "$work/src/app.lkj"
+refuse reader-wrapper-escape 'app.lkj:[0-9]+:[0-9]+: E_BORROW' "$work/borrowing-store"
+cp "$borrowed/app.lkj" "$work/src/"
 
 # Add a by-value machine word after the borrowed field. Existing return
 # origins keep the same leaf address while linked code uses the new layout.
@@ -207,4 +212,11 @@ build owner-factories 42 "$work/factory-store"
 counts owner-factories 2 0 2
 build owner-factories-restored 42 "$work/factory-store"
 counts owner-factories-restored 0 2 0
+cat >> "$work/src/owner.lkj" <<'LKJ'
+impl<T> Slot<T> {
+    pub fn take(&mut self) -> Option<T> { self.entry.take() }
+}
+LKJ
+take_line=$(awk '/pub fn take/ { print NR }' "$work/src/owner.lkj")
+refuse option-take-location "owner\.lkj:${take_line}:[0-9]+: E_PACKAGE unsupported package callee, loan or intrinsic in .*Slot.*take" "$work/factory-store"
 printf 'ok package rule; evidence %s\n' "$work"

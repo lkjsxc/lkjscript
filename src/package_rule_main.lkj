@@ -377,6 +377,130 @@ fn envelope_alias(world: &mut World) {
     refused_warm(p, &owner, &request, &previous);
 }
 
+fn stack_schema(world: &mut World, new: &ir::PackageTemplate, peek: &ir::PackageTemplate) {
+    let mut storage = new.clone();
+    if let ir::TypeKind::Struct { fields, .. } = &mut storage.program.types[8usize].kind {
+        fields.push(ir::Field { name: "second".to_string(), ty: 7usize });
+    }
+    refuses_stack_template(world, storage, "E_PACKAGE", "one owned parameter field");
+
+    let mut field = new.clone();
+    field.program.types.push(ir::Type { name: "Box<T>".to_string(), kind: ir::TypeKind::Box { inner: 7usize } });
+    if let ir::TypeKind::Struct { fields, .. } = &mut field.program.types[8usize].kind {
+        fields[1usize].ty = 10usize;
+    }
+    refuses_stack_template(world, field, "E_PACKAGE", "one owned parameter field");
+
+    let mut deep = new.clone();
+    deep.program.types.push(ir::Type { name: "reference0".to_string(),
+        kind: ir::TypeKind::Ref { inner: 7usize, mutable: false } });
+    for inner in 10usize..15usize {
+        deep.program.types.push(ir::Type { name: format!("reference{inner}"),
+            kind: ir::TypeKind::Ref { inner, mutable: false } });
+    }
+    refuses_stack_template(world, deep, "E_PACKAGE", "unsupported package auxiliary type");
+
+    let mut unused = new.clone();
+    unused.program.types = peek.program.types.clone();
+    unused.program.functions.push(peek.program.functions[1usize].clone());
+    check::check(unused.program.clone()).unwrap();
+    refuses_stack_template(world, unused, "E_PACKAGE", "package helper must be called");
+}
+
+fn option_schema(world: &mut World) {
+    let mut values = templates(world);
+    let mut envelope = load(world, "client-stack").types[12usize].clone();
+    envelope.name = "std::prelude::Option<T>".to_string();
+    if let ir::TypeKind::Enum { copy, variants, .. } = &mut envelope.kind {
+        *copy = false;
+        variants[1usize].fields[0usize].ty = 7usize;
+    }
+    values[0usize].program.types.push(envelope.clone());
+    let owner = make_owner(world, "option-schema", &values);
+    let mut program = load(world, "client-drop");
+    program.types.push(envelope);
+    let mut request = instances("owner", 7usize, 8usize);
+    request[0usize].types.push(10usize);
+    let (_, _) = admit("client", program.clone(), &owner, &request, None).unwrap();
+
+    let mut copying = program.clone();
+    if let ir::TypeKind::Enum { copy, .. } = &mut copying.types[10usize].kind {
+        *copy = true;
+    }
+    let errors = admit("client", copying, &owner, &request, None).err().unwrap();
+    assert_eq!(errors[0usize].code, "E_TYPE");
+    assert!(errors[0usize].message.contains("Copy"));
+
+    let mut auxiliary_drop = program.functions[3usize].clone();
+    auxiliary_drop.name = "drop_option".to_string();
+    auxiliary_drop.locals[0usize].ty = 11usize;
+    program.types.push(ir::Type { name: "&mut Option<Item>".to_string(),
+        kind: ir::TypeKind::Ref { inner: 10usize, mutable: true } });
+    program.functions.push(auxiliary_drop);
+    program.destructors.push((10usize, 4usize));
+    check::check(program.clone()).unwrap();
+    let errors = admit("client", program, &owner, &request, None).err().unwrap();
+    assert_eq!(errors[0usize].code, "E_PACKAGE");
+    assert_eq!(errors[0usize].message, "package representation or auxiliary may not acquire custom Drop");
+}
+
+fn stack_helper_bindings(world: &mut World, values: &[ir::PackageTemplate],
+    program: &ir::Program, requests: &[ir::PackageInstance], owner: &CheckedUnit) {
+    let mut recursive = program.clone();
+    if let ir::Op::Call { function, .. } = &mut recursive.functions[1usize].body[1usize].op { *function = 1usize; }
+    let errors = admit("client", recursive, owner, requests, None).err().unwrap();
+    assert_eq!(errors[0usize].message, "invalid package helper target");
+
+    let mut helper_template = values[1usize].clone();
+    helper_template.operation = "owner::last".to_string();
+    helper_template.program.functions.remove(0usize);
+    let mut helper_request = requests[1usize].clone();
+    helper_request.operation = helper_template.operation.clone();
+    helper_request.function = 2usize;
+    let mut templates = values.to_vec();
+    templates.push(helper_template);
+    let asserted_owner = make_owner(world, "instance-helper", &templates);
+    let mut claimed = requests.to_vec();
+    claimed.push(helper_request);
+    let errors = admit("client", program.clone(), &asserted_owner, &claimed, None).err().unwrap();
+    assert_eq!(errors[0usize].message, "package helper must be an ordinary local body");
+
+    let mut definition = program.clone();
+    definition.functions = vec![program.functions[2usize].clone()];
+    let no_imports: Vec<Import> = Vec::new();
+    let helper_owner = units::check_unit_with_exports("helper", "helper", definition,
+        &no_imports, &[0usize], &[0usize; 0]).unwrap();
+    let mut imported_helper = program.clone();
+    imported_helper.functions[2usize].body.clear();
+    imported_helper.functions[2usize].locals.truncate(1usize);
+    let binding = unit_interpreter::named_import(&helper_owner, &imported_helper).unwrap();
+    let imports = vec![imported(owner), binding];
+    let no_templates: Vec<ir::PackageTemplate> = Vec::new();
+    let no_exports: Vec<String> = Vec::new();
+    let errors = units::check_unit_with_packages("client", "imported-helper", imported_helper,
+        &imports, &[0usize; 0], &[0usize; 0], &no_templates, requests, &no_exports, None).err().unwrap();
+    // A genuine import has no local body to compare to the checked helper.
+    assert_eq!(errors[0usize].code, "E_PACKAGE");
+    assert_eq!(errors[0usize].message, "specialized body does not correspond to admitted template");
+}
+
+fn stack_cleanup_contract(world: &mut World, new: &ir::PackageTemplate) {
+    let mut template = new.clone();
+    template.operation = "owner::discard".to_string();
+    let operation = &mut template.program.functions[0usize];
+    operation.name = template.operation.clone();
+    operation.result = ir::UNIT;
+    operation.locals.truncate(1usize);
+    operation.body.truncate(1usize);
+    operation.body[0usize].op = ir::Op::Trap { message: "discard".to_string() };
+    let before = make_owner(world, "cleanup", &[template.clone()]);
+    let trap = template.program.functions[0usize].body[0usize].clone();
+    template.program.functions[0usize].body = vec![ir::Instruction {
+        op: ir::Op::Drop { place: ir::Place::local(0usize) }, file: None, line: 8usize, column: 1usize }, trap];
+    let after = make_owner(world, "cleanup", &[template]);
+    assert!(before.interface().identity() != after.interface().identity());
+}
+
 fn borrowed_stack(world: &mut World, context: &native::units::Context<'_>) {
     let values = vec![ir::PackageTemplate { family: "Stack".to_string(), operation: "owner::stack_new".to_string(),
         parameter: 7usize, representation: 8usize, function: 0usize, program: load(world, "template-stack-new") },
@@ -392,6 +516,11 @@ fn borrowed_stack(world: &mut World, context: &native::units::Context<'_>) {
     let program = load(world, "client-stack");
     stack_frames(&program);
     envelope_alias(world);
+    stack_schema(world, &values[0usize], &values[1usize]);
+    option_schema(world);
+    stack_helper_bindings(world, &values, &program, &requests, &owner);
+    stack_cleanup_contract(world, &values[0usize]);
+    world.stdout().write(b"ok package schema: family storage, auxiliary depth, Option Copy and Drop, helper selection, container cleanup contract\n");
     let (client, _) = admit("client", program.clone(), &owner, &requests, None).unwrap();
     assert!(matches!(execute(world, &owner, program.clone(), &requests).unwrap().value,
         interpreter::Scalar::Int { value: 42, .. }));

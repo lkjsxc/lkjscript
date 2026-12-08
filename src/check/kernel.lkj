@@ -2180,7 +2180,12 @@ fn seal_signature(types: &[Type], f: &Function, denied: &[bool], line: usize) ->
     let leaves = dyn_objects::contract(types, f, false)
         .ok_or_else(|| error(line, "E_BORROW", "invalid returned-view contract"))?;
     for leaf in &leaves {
-        seal_contract_path(types, denied, f.result, &leaf.projections, line)?;
+        // Returning a whole sealed value can carry the owner's checked loan
+        // metadata. These result paths describe the loans already in the value;
+        // selecting a hidden input leaf still requires representation access.
+        if !denied[f.result] {
+            seal_contract_path(types, denied, f.result, &leaf.projections, line)?;
+        }
         if let LeafOrigin::Inputs { inputs, .. } = &leaf.origin {
             for input in inputs {
                 seal_contract_path(types, denied, local_type(f, input.index, line)?, &input.projections, line)?;

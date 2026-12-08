@@ -3,7 +3,16 @@ use crate::{ir, ir_binary, ir_text, sha256, store};
 use crate::check::units::Binding;
 use std::collections::{BTreeMap, BTreeSet};
 
-pub(super) mod transition;
+mod cursor;
+mod transition;
+
+pub(super) fn replay_transition(claim: &str, entry: &str, store: &mut store::Store, records: &mut Records,
+    configuration: crate::ast::BuildConfiguration) -> Result<usize, String> {
+    match claim.split(' ').next() {
+        Some("cursor-v1") => cursor::replay(claim, entry, store, records, configuration),
+        _ => transition::replay(claim, entry, store, records, configuration),
+    }
+}
 
 const NAMESPACE: &str = "lkjscript-unit-law-body-1";
 

@@ -9,7 +9,7 @@ mod scalar;
 mod spec_contracts;
 mod image_data;
 pub(crate) mod finite;
-use crate::ir::{self, Op, Place, Program, Projection, TypeKind};
+use crate::ir::{self, Instruction, Op, Place, Program, Projection, TypeKind};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub(crate) fn const_scalar_unary(kind: &TypeKind, op: ir::UnaryOp, low: u64, high: Option<u64>)
@@ -550,6 +550,75 @@ enum Work {
     Frame(Frame),
     Drop(DropWork),
     Release(Location),
+}
+pub(crate) fn control_jumps(body: &[Instruction]) -> Result<Vec<Option<usize>>, String> {
+    let mut jump = vec![None; body.len()];
+    let mut controls: Vec<(usize, bool, Option<usize>, Vec<usize>)> = Vec::new();
+    for (pc, instruction) in body.iter().enumerate() {
+        match instruction.op {
+            Op::If { .. } => controls.push((pc, false, None, Vec::new())),
+            Op::Loop => controls.push((pc, true, None, Vec::new())),
+            Op::Else => {
+                let control = controls
+                    .last_mut()
+                    .ok_or("else outside if".to_string())?;
+                if control.1 || control.2.is_some() {
+                    return Err("invalid else".to_string());
+                }
+                control.2 = Some(pc);
+            }
+            Op::End => {
+                let (open, is_loop, otherwise, breaks) = controls
+                    .pop()
+                    .ok_or("end outside control".to_string())?;
+                if is_loop {
+                    jump[pc] = Some(open + 1);
+                    for transfer in breaks {
+                        jump[transfer] = Some(pc + 1);
+                    }
+                } else {
+                    jump[open] = Some(match otherwise {
+                        Some(position) => position + 1,
+                        None => pc + 1,
+                    });
+                    if let Some(otherwise) = otherwise {
+                        jump[otherwise] = Some(pc + 1);
+                    }
+                }
+            }
+            Op::Break | Op::Continue | Op::BreakTo { .. } | Op::ContinueTo { .. } => {
+                let depth = match instruction.op {
+                    Op::BreakTo { depth } | Op::ContinueTo { depth } => depth,
+                    _ => 0,
+                };
+                let mut index = controls.len();
+                let mut remaining = depth;
+                let mut target = None;
+                while index > 0 {
+                    index -= 1;
+                    if controls[index].1 {
+                        if remaining == 0 {
+                            target = Some(index);
+                            break;
+                        }
+                        remaining -= 1;
+                    }
+                }
+                let index = target.ok_or("loop transfer target is outside enclosing loops".to_string())?;
+                let control = &mut controls[index];
+                if matches!(instruction.op, Op::Break | Op::BreakTo { .. }) {
+                    control.3.push(pc);
+                } else {
+                    jump[pc] = Some(control.0 + 1);
+                }
+            }
+            _ => {}
+        }
+    }
+    if !controls.is_empty() {
+        return Err("unclosed control block".to_string());
+    }
+    Ok(jump)
 }
 struct Flow {
     jump: Vec<Option<usize>>,
@@ -1498,74 +1567,7 @@ impl<H: Host> Interpreter<'_, H> {
             .get(function)
             .ok_or_else(|| self.invalid("unknown function"))?
             .body;
-        let mut jump = vec![None; body.len()];
-        let mut controls: Vec<(usize, bool, Option<usize>, Vec<usize>)> = Vec::new();
-        for (pc, instruction) in body.iter().enumerate() {
-            match instruction.op {
-                Op::If { .. } => controls.push((pc, false, None, Vec::new())),
-                Op::Loop => controls.push((pc, true, None, Vec::new())),
-                Op::Else => {
-                    let control = controls
-                        .last_mut()
-                        .ok_or_else(|| self.invalid("else outside if"))?;
-                    if control.1 || control.2.is_some() {
-                        return Err(self.invalid("invalid else"));
-                    }
-                    control.2 = Some(pc);
-                }
-                Op::End => {
-                    let (open, is_loop, otherwise, breaks) = controls
-                        .pop()
-                        .ok_or_else(|| self.invalid("end outside control"))?;
-                    if is_loop {
-                        jump[pc] = Some(open + 1);
-                        for transfer in breaks {
-                            jump[transfer] = Some(pc + 1);
-                        }
-                    } else {
-                        jump[open] = Some(match otherwise {
-                            Some(position) => position + 1,
-                            None => pc + 1,
-                        });
-                        if let Some(otherwise) = otherwise {
-                            jump[otherwise] = Some(pc + 1);
-                        }
-                    }
-                }
-                Op::Break | Op::Continue | Op::BreakTo { .. } | Op::ContinueTo { .. } => {
-                    let depth = match instruction.op {
-                        Op::BreakTo { depth } | Op::ContinueTo { depth } => depth,
-                        _ => 0,
-                    };
-                    let mut index = controls.len();
-                    let mut remaining = depth;
-                    let mut target = None;
-                    while index > 0 {
-                        index -= 1;
-                        if controls[index].1 {
-                            if remaining == 0 {
-                                target = Some(index);
-                                break;
-                            }
-                            remaining -= 1;
-                        }
-                    }
-                    let index = target.ok_or_else(|| {
-                        self.invalid("loop transfer target is outside enclosing loops")
-                    })?;
-                    let control = &mut controls[index];
-                    if matches!(instruction.op, Op::Break | Op::BreakTo { .. }) {
-                        control.3.push(pc);
-                    } else {
-                        jump[pc] = Some(control.0 + 1);
-                    }
-                }
-                _ => {}
-            }
-        }
-        if !controls.is_empty() {
-            return Err(self.invalid("unclosed control block"));
-        }
+        let jump = control_jumps(body).map_err(|message: String| self.invalid(&message))?;
         Ok(Flow { jump })
     }
     fn runtime_call(

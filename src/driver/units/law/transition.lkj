@@ -53,7 +53,7 @@ fn fragment(unit: &Unit, roots: &[usize]) -> Result<(), String> {
     Ok(())
 }
 
-fn reachable_imports(unit: &Unit, entry: usize) -> BTreeSet<usize> {
+pub(super) fn reachable_imports(unit: &Unit, entry: usize) -> BTreeSet<usize> {
     let mut pending = vec![entry];
     let mut visited = BTreeSet::new();
     let mut imports = BTreeSet::new();
@@ -69,8 +69,8 @@ fn reachable_imports(unit: &Unit, entry: usize) -> BTreeSet<usize> {
 
 // The checked linker interface also contains private helper bindings. The
 // selected source projection is the surface consumers can actually name.
-fn provider_surface(store: &mut store::Store, records: &mut Records, principal: &str,
-    roles: &[String], configuration: ast::BuildConfiguration) -> Result<(), String> {
+pub(super) fn provider_surface(store: &mut store::Store, records: &mut Records, principal: &str,
+    roles: &[String], configuration: ast::BuildConfiguration, private_fields: bool) -> Result<(), String> {
     let record = records.get(principal)?.ok_or_else(|| error("missing selected provider"))?;
     let projection = super::super::projection(store, &record)
         .ok_or_else(|| error("missing selected provider projection"))?;
@@ -91,7 +91,11 @@ fn provider_surface(store: &mut store::Store, records: &mut Records, principal: 
                 let name = format!("{principal}::{}", syntax::identifier_name(&function.name));
                 if !roles.contains(&name) { return Err(error(&format!("extra provider export {name}"))); }
             }
-            ast::Item::Struct(index) if !source.structs[index].attrs.iter().any(|attr| attr.name == "derive") => {}
+            ast::Item::Struct(index) if !source.structs[index].attrs.iter().any(|attr| attr.name == "derive") => {
+                if private_fields && source.structs[index].fields.iter().any(|field| field.public != ast::Visibility::Private) {
+                    return Err(error("reader provider fields must be private"));
+                }
+            }
             ast::Item::Use(index) if source.uses[index].public == ast::Visibility::Private => {}
             _ => return Err(error("unsupported declaration on v1 provider surface")),
         }
@@ -162,7 +166,7 @@ pub(crate) fn replay(claim: &str, entry: &str, store: &mut store::Store, records
         if pair[1usize] > bound as u64 { return Err(error("model transition leaves its declared domain")); }
         transitions.push((pair[0usize] != 0u64, pair[1usize]));
     }
-    provider_surface(store, records, principal, &words[4usize..7usize], configuration)?;
+    provider_surface(store, records, principal, &words[4usize..7usize], configuration, false)?;
     let provider = selected(store, records, principal)?;
     let make = unary(&provider, &words[4])?;
     let read = unary(&provider, &words[5])?;

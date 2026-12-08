@@ -98,7 +98,20 @@ pub(super) fn structure(t: &ir::PackageTemplate) -> Result<(), Diagnostic> {
                 ir::Op::Call { function: 1usize, .. } if index == 0usize && p.functions.len() == 2usize => {
                     called_helper = true;
                 }
-                _ => return Err(problem("unsupported package callee, loan or intrinsic")),
+                _ => {
+                    let mut error = problem(&format!("unsupported package callee, loan or intrinsic in {}", t.operation));
+                    // A rejected helper may be in the library. Locate the
+                    // operation's call that selected it.
+                    let root = &p.functions[0usize];
+                    let site = if index == 0usize { None } else {
+                        root.body.iter().find(|row| matches!(row.op, ir::Op::Call { function, .. } if function == index))
+                    };
+                    error.file = match site { Some(site) => site.file.unwrap_or(root.file), None => row.file.unwrap_or(f.file) };
+                    let site = site.unwrap_or(row);
+                    error.line = site.line;
+                    error.column = site.column;
+                    return Err(error);
+                }
             }
         }
     }

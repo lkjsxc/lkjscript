@@ -743,8 +743,9 @@ borrowing or reading through a field, destructuring, and inspecting a tag
 require the defining principal. Every field step in a place has its own
 enclosing type. The same rule applies inside image initializers and to
 intrinsics that synthesize records from data. An indirect call executes
-under the selected callee's principal. Returned-reference contracts that
-name hidden reference leaves can also require owner access.
+under the selected callee's principal. A function returning an intact sealed
+value may carry its checked result loan metadata. It still needs owner access
+to select a hidden input reference leaf.
 
 The checker reports `E_SEAL` even for unexecuted body rows. The interpreter
 checks accesses as they execute and reports `M_SEAL`. The following commands
@@ -812,7 +813,10 @@ authenticated in LKJUNIT4, separately from the public package contract.
 The independent unit interpreter consumes validated instance bindings and
 still enforces every representation access dynamically. A certified frame is
 limited to its concrete family and the Option envelopes selected by its checked
-type map. An envelope cannot alias the opaque actual. E_PACKAGE identifies an invalid descriptor or correspondence; E_SEAL/E_MOVE retain their ordinary
+type map. The checker and interpreter share the IR Option classifier, which
+recognizes the prelude name prefix and checks the unsealed two-variant shape.
+The checker rejects a mapped envelope that aliases the opaque actual.
+E_PACKAGE identifies an invalid descriptor or correspondence; E_SEAL/E_MOVE retain their ordinary
 access and ownership meanings. See [the bounded judgment](../formal/package-rule.md)
 and [unit admission](units.md#checked-generic-families).
 

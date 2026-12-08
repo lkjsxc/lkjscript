@@ -38,13 +38,15 @@ destruction, authority, target, producer and linkage. Check units independently,
 retaining the active frontier. Prove authority ceilings from bodies and replay
 client-pinned laws before publication. For finite owners, require a total
 abstraction over physical states and check exported operations against the client
-model. Clients can require write exclusion on failure. Keep whole-program checks
-and graph packs. Measure unit size and range facts. Add an IR seed or second
-target on demand.
+model. Clients can require write exclusion on failure. For sealed slice readers,
+check the concrete call closure symbolically against the client model, including
+the loan origin, returned interval and frame on each exit. Keep whole-program
+checks and graph packs. Measure unit size and range facts. Add an IR seed or
+second target on demand.
 
-Label source claims and checked instances. Bound queries, check edit transactions
-and compare meaning by checked identity. Publish through checked operations. An authenticated historical
-snapshot supports inspection, and current admission requires current proof.
+Label source claims and checked instances. Bound queries and check edit transactions.
+Compare checked identities and publish through checked operations. Authenticated
+history supports inspection. Current admission requires current proof.
 Statement insertion binds a unique complete authored statement to its function
 and checks the full candidate in the ordinary transaction.
 An edit can require exact identity of checked predicate graphs across its
@@ -84,11 +86,10 @@ The current target is a static x86-64 Linux executable with an embedded source
 library and runtime. Evaluate new targets and hosts against their ABI,
 reproducibility and execution guarantees. Maintain one active implementation.
 Plan concrete migrations for affected users, saved artifacts or published consumers.
-Require consecutive current-emitter generations to reproduce byte for byte. Keep direct
-native execution plain. Port gate contracts to checked source and preserve the
-independent witness. Choose landing checks by change scope and verify the stored-seed
-fixed point for bootstrap-affecting changes. Watch the hosted check for the exact
-landing commit. Use local gates for qualification and diagnosis as needed.
+Require byte-identical consecutive current-emitter generations. Port gate
+contracts to checked source and preserve the independent witness. Match landing
+checks to the change, verify the stored-seed fixed point and watch exact hosted CI.
+Use local gates only to reproduce hosted failures.
 Releases require the native and real-program host-tool gates on the same commit
 and attempt. Keep representation limits explicit, adapt to resource refusals and
 report measured costs in the owning topic.
