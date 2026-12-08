@@ -73,7 +73,7 @@ run() {
     case "$phase" in
         cold|unchanged|same-layout|by-value|changed-layout)
             "$compiler" check-units units.lkj --source-dir "$work/src" --library-dir library \
-                --store "$work/check-store" --store-key "$work/key" > "$work/check-$phase.log" 2>&1 || { cat "$work/check-$phase.log" >&2; return 1; }
+                --store "$work/check-store" --store-key "$work/key" --stats > "$work/check-$phase.log" 2>&1 || { cat "$work/check-$phase.log" >&2; return 1; }
             printf 'check-only %s ' "$phase"
             grep '^LKJSCRIPT_UNITS ' "$work/check-$phase.log"
             ;;
@@ -91,9 +91,48 @@ run() {
             ;;
     esac
 }
+# Counters distinguish checking a body from materializing its native object.
+# Read the per-unit receipt as well: an aggregate hit alone cannot identify the client.
+field() {
+    awk -v name="name=$2" -v key="$3=" '
+        $1 == "LKJSCRIPT_UNIT_DETAIL" && $2 == name {
+            for (i=3; i<=NF; ++i) if (index($i, key) == 1) { print substr($i, length(key)+1); found++ }
+        }
+        END { if (found != 1) exit 1 }
+    ' "$work/$1.log"
+}
+expect() {
+    local phase=$1 checked=$2 reused=$3 emitted=$4 disposition=$5
+    grep -Fqx "LKJSCRIPT_UNITS checked=$checked reused=$reused emitted=$emitted total=2" "$work/$phase.log" ||
+        { cat "$work/$phase.log" >&2; return 1; }
+    [[ $(field "$phase" app disposition) == "$disposition" ]]
+    if [[ $phase != check-* ]]; then
+        [[ $(field "$phase" app object) =~ ^[0-9a-f]{64}$ ]]
+        [[ $(field "$phase" app object_key) =~ ^[0-9a-f]{64}$ ]]
+        (( $(field "$phase" app object_code_bytes) > 0 ))
+    fi
+    if [[ $disposition == reused ]]; then
+        [[ $(field "$phase" app checked_bodies) == 0 ]]
+    else
+        (( $(field "$phase" app checked_bodies) > 0 ))
+    fi
+}
+# A check-only store contains both semantic admissions and no native objects.
+mkdir "$work/check-then-build"
+"$compiler" check-units units.lkj --source-dir "$work/src" --library-dir library \
+    --store "$work/check-then-build" --store-key "$work/key" --stats > "$work/check-no-objects.log" 2>&1 ||
+    { cat "$work/check-no-objects.log" >&2; exit 1; }
+expect check-no-objects 2 0 0 checked
+run materialize "$work/check-then-build"
+expect materialize 0 2 2 reused
+[[ $(field materialize even disposition) == reused ]]
+[[ $(field materialize even checked_bodies) == 0 ]]
 run cold "$work/store"
+expect cold 2 0 2 checked
+expect check-cold 2 0 0 checked
 run unchanged "$work/store"
-grep -q '^LKJSCRIPT_UNITS checked=0 reused=2 emitted=0 total=2' "$work/unchanged.log"
+expect unchanged 0 2 0 reused
+expect check-unchanged 0 2 0 reused
 # P3: replace the stored even value with its half, keeping the ABI and client.
 cat > "$work/src/even.lkj" <<'LKJ'
 #[sealed] pub struct Even { half: i64 }
@@ -104,6 +143,16 @@ pub fn half(e: &Even) -> i64 { e.half }
 pub fn value(e: &Even) -> i64 { e.half * 2 }
 LKJ
 run same-layout "$work/store"
+expect same-layout 1 1 1 reused
+expect check-same-layout 1 1 0 reused
+[[ $(field cold app object_key) == "$(field same-layout app object_key)" ]]
+[[ $(field cold app object) == "$(field same-layout app object)" ]]
+[[ $(field cold even object) != "$(field same-layout even object)" ]]
+cp "$work/image" "$work/p3-image"
+mkdir "$work/p3-fresh"
+run same-layout-cold "$work/p3-fresh"
+expect same-layout-cold 2 0 2 checked
+cmp "$work/p3-image" "$work/image"
 # R2-P13's by-value client and both provider representations. The stdout adapter
 # makes the linked result observable in a standalone Linux image.
 cat > "$work/src/app.lkj" <<'LKJ'
@@ -124,14 +173,36 @@ pub fn make(half: i64) -> Even { Even { value: half + half } }
 pub fn read(even: &Even) -> i64 { even.value }
 LKJ
 run by-value "$work/store"
+expect by-value 2 0 2 checked
+expect check-by-value 2 0 0 checked
 cat > "$work/src/even.lkj" <<'LKJ'
 #[sealed] pub struct Even { half: i64, spare: i64 }
 pub fn make(half: i64) -> Even { Even { half: half, spare: 0i64 } }
 pub fn read(even: &Even) -> i64 { even.half + even.half }
 LKJ
 run changed-layout "$work/store"
+expect changed-layout 1 1 2 reused
+expect check-changed-layout 1 1 0 reused
+[[ $(field changed-layout app object_key) != "$(field by-value app object_key)" ]]
+[[ $(field changed-layout app object) != "$(field by-value app object)" ]]
+[[ $(field changed-layout app object_code_bytes) != "$(field by-value app object_code_bytes)" ]]
+cp "$work/image" "$work/warm-image"
 run changed-layout-cold "$work/fresh"
-grep -q '^LKJSCRIPT_UNITS checked=2 reused=0 emitted=2 total=2' "$work/changed-layout-cold.log"
+expect changed-layout-cold 2 0 2 checked
+for key in object_key object object_code_bytes; do
+    [[ $(field changed-layout app "$key") == "$(field changed-layout-cold app "$key")" ]]
+done
+cmp "$work/warm-image" "$work/image"
+# Put the old one-word caller object at the new filename. A valid envelope for
+# another native key cannot authorize the stale frame or its relocation table.
+old_object=("$work/store"/unit-native-3-*-"$(field by-value app object_key)")
+new_object=("$work/store"/unit-native-3-*-"$(field changed-layout app object_key)")
+[[ ${#old_object[@]} == 1 && -f ${old_object[0]} && ${#new_object[@]} == 1 && -f ${new_object[0]} ]]
+cp "${old_object[0]}" "${new_object[0]}"
+run stale-native-object "$work/store"
+grep -Eq '^LKJSCRIPT_UNITS .* emitted=1 total=2$' "$work/stale-native-object.log"
+[[ $(field stale-native-object app object) == "$(field changed-layout-cold app object)" ]]
+cmp "$work/warm-image" "$work/image"
 echo 'ok sealed unit source and native layouts'
 
 
@@ -190,3 +261,4 @@ if "$compiler" check-units units.lkj --source-dir "$work/src" --library-dir libr
     --store "$work/store" --store-key "$work/key" > "$work/refusal.log" 2>&1; then exit 1; fi
 grep -Eq 'even.lkj:2:[0-9]+: E_SEAL .*generic function .*finish' "$work/refusal.log" || { cat "$work/refusal.log" >&2; exit 1; }
 echo 'ok ordinary generic owners, opaque generic calls and owner-site diagnostics'
+bash tools/opaque-unit-contract-test.sh "$compiler" "${2:-}"

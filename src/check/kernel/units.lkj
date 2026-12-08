@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 pub use layout::Layout;
 
 pub const TARGET_ABI: &str = "linux-x86_64-lkjscript-layout-1";
-pub const STORE_NAMESPACE: &str = "lkjscript-unit-interface-2";
+pub const STORE_NAMESPACE: &str = "lkjscript-unit-interface-3";
 
 #[derive(Clone, PartialEq, Eq)]
 pub struct Dependency {
@@ -46,6 +46,8 @@ pub struct Interface {
     name: String,
     input: String,
     body: String,
+    admission: String,
+    native_body: String,
     identity: String,
     program: ir::Program,
     defined: Vec<bool>,
@@ -83,6 +85,8 @@ impl Interface {
     pub fn identity(&self) -> &str { &self.identity }
     pub fn input_identity(&self) -> &str { &self.input }
     pub fn body_identity(&self) -> &str { &self.body }
+    pub fn admission_identity(&self) -> &str { &self.admission }
+    pub fn native_body_identity(&self) -> &str { &self.native_body }
     pub fn target_abi(&self) -> &str { TARGET_ABI }
     pub fn program(&self) -> &ir::Program { &self.program }
     pub fn type_seal(&self, ty: usize) -> Option<&Seal> { self.seals.get(ty)?.as_ref() }
@@ -365,21 +369,40 @@ pub fn check_unit_with_exports(
     name: &str, input: &str, program: ir::Program, imports: &[Import],
     function_exports: &[usize], type_exports: &[usize],
 ) -> Result<CheckedUnit, Vec<Diagnostic>> {
-    check_unit_inner(name, input, program, imports, function_exports, type_exports).map_err(|error| vec![error])
+    let (unit, _) = check_unit_with_receipt(name, input, program, imports, function_exports, type_exports, None)?;
+    Ok(unit)
+}
+
+/// Replay only a previous kernel admission. The new candidate still resolves
+/// against the actual concrete imports and supplies all native facts afresh.
+pub fn check_unit_with_receipt(
+    name: &str, input: &str, program: ir::Program, imports: &[Import],
+    function_exports: &[usize], type_exports: &[usize], previous: Option<&Interface>,
+) -> Result<(CheckedUnit, bool), Vec<Diagnostic>> {
+    check_unit_inner(name, input, program, imports, function_exports, type_exports, previous)
+        .map_err(|error| vec![error])
 }
 fn check_unit_inner(
     name: &str, input: &str, program: ir::Program, imports: &[Import],
-    function_exports: &[usize], type_exports: &[usize],
-) -> Result<CheckedUnit, Diagnostic> {
+    function_exports: &[usize], type_exports: &[usize], previous: Option<&Interface>,
+) -> Result<(CheckedUnit, bool), Diagnostic> {
     if name.is_empty() || input.is_empty() {
         return Err(problem("unit name and exact input identity must be nonempty"));
     }
     let bindings = unit_bindings(name, &program, imports)?;
+    let facts = super::TypeFacts::new(&program);
+    let body = sha256::hex_digest(&ir_binary::write(&program));
+    let (admission_key, native_body, projection) = encoding::body_keys(name, &program, &bindings, &facts, &body, function_exports)?;
+    let reused = match previous {
+        Some(prior) => prior.name.as_str() == name && prior.admission.as_str() == admission_key.as_str()
+            && (projection.is_some() || prior.input.as_str() == input),
+        None => false,
+    };
+    let mut transferable = true;
     let UnitBindings { seals, imported, origins, known_effects, dependencies } = bindings;
     let mut denied = Vec::new();
     for seal in &seals { denied.push(seal.as_ref().is_some_and(|owner| owner.unit.as_str() != name)); }
     let restrict = denied.iter().any(|value| *value);
-    let facts = super::TypeFacts::new(&program);
     for index in 0usize..program.functions.len() {
         if !imported[index] {
             if restrict {
@@ -402,7 +425,24 @@ fn check_unit_inner(
                     return Err(error);
                 }
             }
-            super::check_function(&program, &program.functions[index], &facts)?;
+            if reused {
+                // A builtin may constrain the concrete shape of its input. Verify
+                // that signature again against the current type graph.
+                for row in &program.functions[index].body {
+                    if let ir::Op::Intrinsic { dst, name, args } = &row.op {
+                        super::check_intrinsic(&program.types, &program.functions[index], *dst, *name, args, row.line)?;
+                    }
+                }
+            } else {
+                super::check_function(&program, &program.functions[index], &facts)?;
+                if let Some((candidate, candidate_facts)) = &projection {
+                    if transferable && super::check_function(candidate, &candidate.functions[index], candidate_facts).is_err() {
+                        // A program needing more than the projection is still
+                        // admitted concretely, but cannot issue a replay receipt.
+                        transferable = false;
+                    }
+                }
+            }
         }
     }
     let layouts = layout::derive(&program)?;
@@ -420,16 +460,17 @@ fn check_unit_inner(
     for (name, identity) in dependencies { dependency_list.push(Dependency { name, identity }); }
     let mut defined = Vec::new();
     for value in &imported { defined.push(!*value); }
+    let admission = if transferable { admission_key } else { String::new() };
     let mut interface = Interface {
         name: name.to_string(), input: input.to_string(),
-        body: sha256::hex_digest(&ir_binary::write(&program)), identity: String::new(),
+        body, admission, native_body, identity: String::new(),
         program: header(&program), defined, seals: seals.clone(), origins: origins.clone(), dependencies: dependency_list, layouts,
         effects: effects::contracts(&program, operations.clone()),
     };
     let (projected, exported, layouts, interface_types) = projection::project(interface, function_exports, type_exports)?;
     interface = projected;
     interface.identity = sha256::hex_digest(&encoding::encode(&interface, true));
-    Ok(CheckedUnit { seals, interface_types, program, imported, exported, layouts, origins, operations, interface })
+    Ok((CheckedUnit { seals, interface_types, program, imported, exported, layouts, origins, operations, interface }, reused))
 }
 
 /// Check imported definitions and signature maps before inspecting local bodies.

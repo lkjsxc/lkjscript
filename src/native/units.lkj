@@ -13,7 +13,7 @@ mod table_data;
 mod table_tests;
 
 pub use image_tables::ImageTables;
-const NAMESPACE: &str = "unit-native-2";
+const NAMESPACE: &str = "unit-native-3";
 const LISTENER: u64 = 1u64 << 0u32;
 const CONNECTOR: u64 = 1u64 << 1u32;
 const READINESS: u64 = 1u64 << 2u32;
@@ -118,9 +118,11 @@ impl<'a> Context<'a> {
 }
 pub fn namespace() -> &'static str { NAMESPACE }
 pub fn object_key(interface: &Interface, context: &Context<'_>, source_base: usize, sources: &[String]) -> String {
-    let mut bytes = b"lkjscript-unit-native-object-2\0"[..].to_vec();
+    let mut bytes = b"lkjscript-unit-native-object-3\0"[..].to_vec();
     string(&mut bytes, interface.name()); string(&mut bytes, interface.identity());
-    string(&mut bytes, interface.body_identity()); string(&mut bytes, interface.input_identity());
+    // This digest retains concrete representation, fresh binding selection and
+    // local IR. Dependency source spelling is not a native input.
+    string(&mut bytes, interface.native_body_identity());
     string(&mut bytes, &context.identity); word(&mut bytes, source_base);
     word(&mut bytes, sources.len());
     for path in sources { string(&mut bytes, path); }
@@ -229,7 +231,7 @@ impl Object {
         &self.payload[self.code_start..self.code_start + self.code_length]
     }
     pub fn encode(&self) -> Vec<u8> {
-        let mut bytes = b"LKJUNITOBJECT2\n"[..].to_vec();
+        let mut bytes = b"LKJUNITOBJECT3\n"[..].to_vec();
         string(&mut bytes, &self.key); string(&mut bytes, &self.context);
         word(&mut bytes, self.source_base); word(&mut bytes, self.flags as usize);
         word(&mut bytes, self.sources.len());
@@ -260,7 +262,7 @@ impl Object {
         let key = object_key(interface, context, source_base, sources);
         if !payload.matches_domain(domain, NAMESPACE, &key) { return None; }
         let bytes = payload.into_bytes();
-        let magic = b"LKJUNITOBJECT2\n";
+        let magic = b"LKJUNITOBJECT3\n";
         if !bytes.starts_with(magic) { return None; }
         let mut at = magic.len();
         if take_string(&bytes, &mut at)? != key { return None; }

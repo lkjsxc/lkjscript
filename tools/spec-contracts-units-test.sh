@@ -59,7 +59,8 @@ source_options=("${common[@]}" --store "$work/source-store")
 
 unit_build() {
     local phase=$1
-    "$compiler" build-units units.lkj "${unit_options[@]}" --grant out -o "$work/$phase" \
+    shift
+    "$compiler" build-units units.lkj "${unit_options[@]}" --grant out -o "$work/$phase" "$@" \
         > "$work/$phase.stats" 2> "$work/error" || fail "$phase unit build"
 }
 image_value() {
@@ -119,7 +120,9 @@ sed -i 's/x + 1i64/x + 2i64/' "$work/source/provider.lkj"
     > "$work/body-check.stats" 2> "$work/error" || fail 'body-only unit check'
 grep -Fq 'checked=1 reused=1' "$work/body-check.stats" || fail 'body edit invalidated caller'
 unit_build body
-grep -Fq 'checked=1 reused=1 emitted=1' "$work/body.stats" || fail 'body edit did not link fresh provider'
+# The preceding check admitted the new provider body. Building needs its new
+# native object and can reuse both current body receipts.
+grep -Fq 'checked=0 reused=2 emitted=1' "$work/body.stats" || fail 'checked body receipt did not link fresh provider'
 image_value "$work/body" 43
 source_values body 43
 index_source
@@ -359,8 +362,9 @@ source tools/fixture-bytes.sh
 projections=("$work/unit-store"/unit-source-*)
 [[ -f ${projections[0]} ]] || fail 'missing retained generic projections'
 for projection in "${projections[@]}"; do fixture_flip_last_byte "$projection"; done
-unit_build generic-recovered
-grep -Fq 'checked=2 reused=0' "$work/generic-recovered.stats" || fail 'corrupt projection was reused'
+unit_build generic-recovered --stats
+grep -Fq 'checked=0 reused=2 emitted=0' "$work/generic-recovered.stats" || fail 'reconstructed projection lost independent body or native reuse'
+grep -Fq '"unit_elaborate_ms":' "$work/error" || fail 'corrupt projection was not reconstructed'
 image_value "$work/generic-recovered" '1:2:3:42'
 cmp -s "$work/generic-bound" "$work/generic-recovered" || fail 'recovered generic image differs'
 

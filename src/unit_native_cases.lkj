@@ -277,8 +277,8 @@ struct ObjectFields {
 }
 
 fn object_fields(bytes: &[u8]) -> ObjectFields {
-    assert!(bytes.starts_with(b"LKJUNITOBJECT2\n"));
-    let mut at = b"LKJUNITOBJECT2\n".len();
+    assert!(bytes.starts_with(b"LKJUNITOBJECT3\n"));
+    let mut at = b"LKJUNITOBJECT3\n".len();
     at = skip_blob(bytes, at); at = skip_blob(bytes, at);
     at += 16usize;
     let count = read_word(bytes, at); at += 8usize;
@@ -355,7 +355,7 @@ fn compact_objects(world: &mut World, runtime: &native::units::Context<'_>) -> u
     let producer = [7u8; 32]; let secret = [9u8; 32];
     let domain = reuse::ProofDomain::new(&producer, &secret);
     let key = native::units::object_key(second.interface(), runtime, base, &second.program().sources);
-    let old = verified("unit-native-1", &key, &encoded, &producer, &secret);
+    let old = verified("unit-native-2", &key, &encoded, &producer, &secret);
     assert!(native::units::Object::open(&domain, second.interface(), runtime, base, &second.program().sources, old).is_none());
     let trapped = provider(41i64, true);
     let mut malformed = native::units::emit(&trapped, runtime, 0usize).unwrap().encode();

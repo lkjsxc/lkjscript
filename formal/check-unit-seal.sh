@@ -22,23 +22,55 @@ compile() {
     }' "$tmp/$m.log"
 }
 
-for m in Scalar Native Input UnitSeal UnitSealRows; do compile "$m" "formal/$m.lean"; done
+for m in Scalar Native Input UnitSeal OpaqueAdmission UnitSealRows; do compile "$m" "formal/$m.lean"; done
 
 
 # Quote the exact cases table as well as every raw file. The checked name
 # lookup is driven by those quoted manifest rows, independent of file order.
 modules=()
 entries=()
-for file in "$fixtures"/*.lkjir; do
-    stem=${file##*/}
-    stem=${stem%.lkjir}
+quote_file() {
+    local file=$1 stem=$2 mod
     [[ $stem =~ ^[A-Za-z0-9_]+$ ]] || exit 1
     mod="UnitSealFile_$stem"
     modules+=("$mod")
     entries+=("(\"$stem\", $mod.rows)")
     "$lean" --run formal/QuoteIR.lean "$file" "$tmp/$mod.lean" UnitSealRows "$mod"
     compile "$mod" "$tmp/$mod.lean"
+}
+for file in "$fixtures"/*.lkjir; do
+    stem=${file##*/}
+    quote_file "$file" "${stem%.lkjir}"
 done
+
+# Fresh raw imports repeat the owner's current type declaration. Preserve every
+# authored client function row across the edit and quote exactly what each engine saw.
+compiler=${1:-${LKJSCRIPT_COMPILER:-target/lkjscript}}
+for phase in half pair open; do
+    mkdir -p "$tmp/$phase"
+    owner="$tmp/$phase/vault.lkjir"
+    client="$tmp/$phase/probe.lkjir"
+    if [[ $phase == open ]]; then
+        sed 's/struct sealed copy/struct copy/' "$fixtures/vault.lkjir" > "$owner"
+        source="$fixtures/nested_borrow.lkjir"
+    else
+        cp "formal/fixtures/opaque-reuse/$phase.lkjir" "$owner"
+        source="$fixtures/nested_whole.lkjir"
+    fi
+    awk 'FNR == NR { if ($1 == "type" && $2 == "\"Token\"") decl=$0; next }
+         $1 == "type" && $2 == "\"Token\"" { if (!decl) exit 1; $0=decl } { print }' \
+        "$owner" "$source" > "$client"
+    "$compiler" check "$client" --unit-provider "$owner"
+    [[ $("$compiler" run "$client" --unit-provider "$owner" --engine interpreter) == 42 ]]
+    quote_file "$owner" "vault_$phase"
+    quote_file "$client" "client_$phase"
+done
+owner=formal/fixtures/opaque-reuse/remapped-owner.lkjir
+client=formal/fixtures/opaque-reuse/remapped-client.lkjir
+"$compiler" check "$client" --unit-provider "$owner"
+[[ $("$compiler" run "$client" --unit-provider "$owner" --engine interpreter) == 42 ]]
+quote_file "$owner" vault_remapped
+quote_file "$client" client_remapped
 "$lean" --run formal/QuoteIR.lean "$fixtures/cases.tsv" "$tmp/UnitSealCases.lean" UnitSealRows UnitSealCases
 compile UnitSealCases "$tmp/UnitSealCases.lean"
 {
@@ -51,4 +83,5 @@ compile UnitSealCases "$tmp/UnitSealCases.lean"
 } > "$tmp/UnitSealFiles.lean"
 compile UnitSealFiles "$tmp/UnitSealFiles.lean"
 compile UnitSealControls formal/UnitSealControls.lean
+compile OpaqueControls formal/OpaqueControls.lean
 echo 'Unit seals: linked access theorem and decoded two-unit controls checked'

@@ -48,6 +48,40 @@ for pass in cold warm; do
         fail "file! escaped its selected physical source mapping"
     fi
 done
+# A provider with only exported types and generic functions has no concrete
+# function source in its link header. Relocating its source still changes
+# file!() in the consumer's instantiated body, even across a facade reexport.
+mkdir "$work/source/mapped" "$work/source/mapped/store" "$work/source/mapped/fresh"
+cat > "$work/source/mapped/units.lkj" <<'LKJ'
+const UNITS: &[&str] = &["owner=first.lkj", "facade=facade.lkj", "app=app.lkj"];
+const DEPENDS: &[&str] = &["facade=owner", "app=facade"];
+const ENTRY: &str = "app::main";
+LKJ
+cat > "$work/source/mapped/first.lkj" <<'LKJ'
+#[sealed] pub struct Word { value: i64 }
+pub fn selected<T>(_: T) -> &'static str { file!() }
+LKJ
+cp "$work/source/mapped/first.lkj" "$work/source/mapped/second.lkj"
+echo 'pub use crate::owner::selected;' > "$work/source/mapped/facade.lkj"
+echo 'pub fn main(mut out: Stdout) { out.write(crate::facade::selected(1i64).as_bytes()); }' > "$work/source/mapped/app.lkj"
+mapped_build() {
+    local phase=$1 store=$2 path=$3 manifest=${4:-units.lkj}
+    "$compiler" build-units "$manifest" --source-dir "$work/source/mapped" --library-dir "$PWD/library" \
+        --store "$work/source/mapped/$store" --store-key "$work/key" --grant out -o "$work/$phase" \
+        > "$work/$phase.out" 2> "$work/$phase.err" || { cat "$work/$phase.err" >&2; fail "$phase"; }
+    [[ $("$work/$phase") == "$work/source/mapped/$path" ]] || fail "$phase used the wrong provider file"
+}
+mapped_build original store first.lkj
+sed -i 's/owner=first.lkj/owner=second.lkj/' "$work/source/mapped/units.lkj"
+mapped_build moved store second.lkj
+mapped_build moved-cold fresh second.lkj
+cmp "$work/moved" "$work/moved-cold" || fail 'relocated template differs from cold image'
+# The synthetic root in the native source table displays the manifest path.
+cp "$work/source/mapped/units.lkj" "$work/source/mapped/renamed.lkj"
+mkdir "$work/source/mapped/manifest-cold"
+mapped_build renamed store second.lkj renamed.lkj
+mapped_build renamed-cold manifest-cold second.lkj renamed.lkj
+cmp "$work/renamed" "$work/renamed-cold" || fail 'native source table retained the old manifest path'
 # Unit manifests deliberately remain unconditional literal data in both settings.
 { printf '#[cfg(debug_assertions)]\n'; cat "$work/source/units.lkj"; } > "$work/source/conditional.lkj"
 for setting in on off; do

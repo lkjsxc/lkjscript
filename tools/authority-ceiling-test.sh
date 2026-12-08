@@ -198,7 +198,8 @@ sed -i 's/let _ = out;/let _ = out.write(b"");/' "$work/source/provider.lkj"
 grep -Fq 'checked=1 reused=1' "$work/changed-check.stats" || fail 'bounded host edit invalidated its caller'
 "$compiler" build-units units.lkj "${common[@]}" --grant out -o "$work/changed" \
     > "$work/changed.stats" 2> "$work/error" || fail 'callee body change within declared ceiling'
-grep -Fq 'checked=1 reused=1 emitted=1' "$work/changed.stats" || fail 'bounded edit did not link the fresh provider'
+# check-units above already admitted the provider's changed body.
+grep -Fq 'checked=0 reused=2 emitted=1' "$work/changed.stats" || fail 'bounded admission did not emit the fresh provider'
 "$work/changed" > "$work/output" 2> "$work/error" || fail 'changed unit image'
 [[ $(< "$work/output") == 42 && ! -s $work/error ]] || fail 'changed unit value'
 "$compiler" build whole.lkj "${common[@]}" --grant out --index -o "$work/changed-whole" \

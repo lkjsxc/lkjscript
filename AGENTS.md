@@ -58,6 +58,7 @@ actions in status, and contracts in docs/ir.md and docs/language.md. Keep
 optimization results in docs/optimization-ledger.md and link detailed evidence
 from its owning topic.
 
-Bind witnesses to emitted IR, callees and native bytes. Resolve return origins before mapping
-aliased actuals. Bind live operands on all incoming edges. State file, lifetime, entry and ISA
-assumptions. Separate client and ABI reuse. Owners prove exit invariants and trap state.
+Bind witnesses to emitted IR, callees and native bytes. Resolve aliased origins.
+Bind live operands on incoming edges. State file, lifetime, entry and ISA assumptions.
+Bind body reuse to projections and native reuse to layouts and relocations.
+Prove owner exits and trap state.

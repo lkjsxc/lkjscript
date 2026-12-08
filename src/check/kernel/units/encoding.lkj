@@ -1,7 +1,9 @@
 //! Canonical interface framing. Only a domain-checked authenticated snapshot
 //! reaches decode; decoding ordinary IR bytes cannot mint unit authority.
 use super::{Binding, Dependency, Interface, Layout, Seal, TARGET_ABI};
-use crate::{ir_binary, sha256};
+use crate::{ir, ir_binary, sha256};
+use crate::diagnostic::Diagnostic;
+use std::collections::BTreeSet;
 
 fn word(out: &mut Vec<u8>, value: usize) {
     for shift in 0usize..8usize { out.push((value >> (shift * 8usize)) as u8); }
@@ -27,12 +29,122 @@ pub(super) fn store_key(name: &str, input: &str, values: &[Dependency]) -> Strin
     dependencies(&mut out, values);
     sha256::hex_digest(&out)
 }
+// The stored header always uses the complete IR. Only private member spellings
+// disappear from the link identity: ordered field types and all layouts remain.
+fn remove_member_names(ty: &mut ir::Type) {
+    if ty.name == "$std::string::String" { return; }
+    match &mut ty.kind {
+        ir::TypeKind::Struct { fields, .. } => {
+            for at in 0usize..fields.len() { fields[at].name = String::new(); }
+        }
+        ir::TypeKind::Enum { variants, .. } => {
+            for at in 0usize..variants.len() {
+                for field in 0usize..variants[at].fields.len() {
+                    variants[at].fields[field].name = String::new();
+                }
+            }
+        }
+        _ => {}
+    }
+}
+fn link_header(interface: &Interface) -> Vec<u8> {
+    if !interface.seals.iter().any(|seal| seal.is_some()) { return ir_binary::write(&interface.program); }
+    let mut program = interface.program.clone();
+    for at in 0usize..program.types.len() {
+        if interface.seals[at].is_some() { remove_member_names(&mut program.types[at]); }
+    }
+    ir_binary::write(&program)
+}
+
+// Quotient only foreign aggregates, after their declarations have matched an
+// authenticated owner. All local IR rows, including instructions, scopes,
+// witnesses and destructor bindings, are inputs to both keys.
+pub(super) fn body_keys(name: &str, program: &ir::Program, bindings: &super::UnitBindings,
+    facts: &super::super::TypeFacts, body: &str, exports: &[usize]) -> Result<(String, String, Option<(ir::Program, super::super::TypeFacts)>), Diagnostic> {
+    let mut semantic = b"lkjscript-opaque-admission-1\0"[..].to_vec();
+    let mut native = b"lkjscript-native-body-1\0"[..].to_vec();
+    text(&mut semantic, name);
+    text(&mut native, name);
+    let foreign = bindings.seals.iter().any(|seal| seal.as_ref().is_some_and(|owner| owner.unit.as_str() != name));
+    word(&mut semantic, foreign as usize);
+    let mut checked_projection = None;
+    if foreign {
+        let mut projection = program.clone();
+        for at in 0usize..program.types.len() {
+            if let Some(owner) = &bindings.seals[at] {
+                if owner.unit.as_str() != name { remove_member_names(&mut projection.types[at]); }
+            }
+        }
+        text(&mut native, &sha256::hex_digest(&ir_binary::write(&projection)));
+        for at in 0usize..program.types.len() {
+            if let Some(owner) = &bindings.seals[at] {
+                if owner.unit.as_str() != name { super::projection::opaque_shape(&mut projection.types[at], &facts.views); }
+            }
+        }
+        let (candidate, remapped_facts, sources) = super::projection::compact_body(projection, facts)?;
+        word(&mut semantic, sources.len());
+        for (target, source) in sources.iter().enumerate() {
+            // These are precisely the supplemental bitmaps the projected
+            // checker receives after type compaction.
+            word(&mut semantic, remapped_facts.views.at(target) as usize);
+            word(&mut semantic, remapped_facts.destructors[target] as usize);
+            word(&mut semantic, remapped_facts.release_shells[target] as usize);
+            word(&mut semantic, bindings.seals[*source].is_some() as usize);
+            let Some(owner) = &bindings.seals[*source] else { continue; };
+            text(&mut semantic, &owner.unit); word(&mut semantic, owner.slot);
+            if owner.unit.as_str() == name { continue; }
+            word(&mut semantic, super::super::is_copy(&program.types, *source) as usize);
+            word(&mut semantic, super::super::is_data(&program.types, *source) as usize);
+            let mut calls = BTreeSet::new();
+            let mut operations = BTreeSet::new();
+            super::effects::cleanup(program, &[false; 0], *source, &mut calls, &mut operations);
+            word(&mut semantic, calls.len());
+            for target in calls { word(&mut semantic, target); }
+            word(&mut semantic, operations.len());
+            for operation in operations { text(&mut semantic, &operation); }
+        }
+        text(&mut semantic, &sha256::hex_digest(&ir_binary::write(&candidate)));
+        checked_projection = Some((candidate, remapped_facts));
+    } else {
+        text(&mut semantic, body);
+        text(&mut native, body);
+    }
+    word(&mut native, bindings.seals.len());
+    for at in 0usize..bindings.seals.len() {
+        word(&mut native, bindings.seals[at].is_some() as usize);
+        if let Some(owner) = &bindings.seals[at] {
+            word(&mut native, at); text(&mut native, &owner.unit); word(&mut native, owner.slot);
+        }
+    }
+    word(&mut semantic, bindings.imported.len()); word(&mut native, bindings.imported.len());
+    for at in 0usize..bindings.imported.len() {
+        word(&mut semantic, bindings.imported[at] as usize);
+        word(&mut native, bindings.imported[at] as usize);
+        if bindings.imported[at] {
+            let origin = &bindings.origins[at];
+            text(&mut semantic, &origin.unit); text(&mut semantic, &origin.name);
+            word(&mut semantic, bindings.known_effects[at].len());
+            for operation in &bindings.known_effects[at] { text(&mut semantic, operation); }
+            text(&mut native, &origin.unit); text(&mut native, &origin.name);
+            text(&mut native, &origin.interface_identity);
+        }
+    }
+    word(&mut native, exports.len());
+    for at in exports { word(&mut native, *at); }
+    word(&mut native, bindings.dependencies.len());
+    for (unit, identity) in &bindings.dependencies { text(&mut native, unit); text(&mut native, identity); }
+    Ok((sha256::hex_digest(&semantic), sha256::hex_digest(&native), checked_projection))
+}
 pub(super) fn encode(interface: &Interface, semantic: bool) -> Vec<u8> {
-    let mut out = b"LKJUNIT2"[..].to_vec();
+    let mut out = b"LKJUNIT3"[..].to_vec();
     text(&mut out, TARGET_ABI); text(&mut out, &interface.name);
     if semantic { text(&mut out, ""); text(&mut out, ""); }
-    else { text(&mut out, &interface.input); text(&mut out, &interface.body); }
-    bytes(&mut out, &ir_binary::write(&interface.program));
+    else {
+        text(&mut out, &interface.input); text(&mut out, &interface.body);
+        text(&mut out, &interface.admission); text(&mut out, &interface.native_body);
+    }
+    if semantic { bytes(&mut out, &link_header(interface)); }
+    else { bytes(&mut out, &ir_binary::write(&interface.program)); }
     for seal in &interface.seals {
         if let Some(owner) = seal { text(&mut out, &owner.unit); word(&mut out, owner.slot); }
     }
@@ -109,14 +221,15 @@ fn digest(text: &str) -> bool {
 pub(super) fn decode(
     data: &[u8], expected_name: &str, expected_input: &str, expected_dependencies: &[Dependency],
 ) -> Option<Interface> {
-    if data.len() < 8usize || &data[..8usize] != b"LKJUNIT2" { return None; }
+    if data.len() < 8usize || &data[..8usize] != b"LKJUNIT3" { return None; }
     let mut reader = Reader { data, at: 8usize };
     if reader.text()? != TARGET_ABI { return None; }
     let name = reader.text()?;
-    let provenance_begin = reader.at;
     let input = reader.text()?;
     let body = reader.text()?;
-    let provenance_end = reader.at;
+    let admission = reader.text()?;
+    let native_body = reader.text()?;
+    if (!admission.is_empty() && !digest(&admission)) || !digest(&native_body) { return None; }
     if name != expected_name || input != expected_input || name.is_empty() || input.is_empty() || !digest(&body) {
         return None;
     }
@@ -143,7 +256,6 @@ pub(super) fn decode(
         defined.push(reader.boolean()?);
         origins.push(Binding { unit: reader.text()?, interface_identity: reader.text()?, name: reader.text()? });
     }
-    let dependencies_begin = reader.at;
     let count = reader.count(16usize)?;
     let mut dependencies: Vec<Dependency> = Vec::new();
     for _ in 0usize..count {
@@ -154,7 +266,6 @@ pub(super) fn decode(
         }
         dependencies.push(dependency);
     }
-    let dependencies_end = reader.at;
     if dependencies.as_slice() != expected_dependencies { return None; }
     for index in 0usize..origins.len() {
         let origin = &origins[index];
@@ -206,23 +317,10 @@ pub(super) fn decode(
         effects.push(row);
     }
     if reader.at != data.len() { return None; }
-    let mut result = Interface { name, input, body, identity: String::new(), program,
+    let mut result = Interface { name, input, body, admission, native_body, identity: String::new(), program,
         defined, seals, origins, dependencies, layouts, effects };
     // Reject alternate framings and trailing bytes before hashing semantic spans.
     if encode(&result, false).as_slice() != data { return None; }
-    // The canonical semantic encoding replaces the two provenance texts and
-    // dependency vector with encoded empty values. All other bytes are exact.
-    let mut semantic = sha256::Sha256::new();
-    semantic.update(&data[..provenance_begin]);
-    semantic.update(&[0u8; 16]);
-    semantic.update(&data[provenance_end..dependencies_begin]);
-    semantic.update(&[0u8; 8]);
-    semantic.update(&data[dependencies_end..]);
-    let digest = semantic.finish();
-    let alphabet = b"0123456789abcdef";
-    for byte in &digest[..] {
-        result.identity.push(alphabet[(*byte >> 4u8) as usize] as char);
-        result.identity.push(alphabet[(*byte & 15u8) as usize] as char);
-    }
+    result.identity = sha256::hex_digest(&encode(&result, true));
     Some(result)
 }

@@ -128,8 +128,9 @@ on both engines. The file witnesses include the original and changed encodings,
 the split readers, a stale model and a changed public initial value. The
 [sealed-owner rule](sealed-owners.md) specifies unit origins, link evidence and
 native layout invalidation. Run `bash formal/check-unit-seal.sh` for the production
-access rule over authenticated unit views. It quotes the same raw IR and case
-manifest used by the unit checker and independent interpreter. The joint-reader
+access rule over authenticated unit views and transfer across a private edit. It
+quotes the raw provider and client files, including the changed half, two-word
+and pre-seal field-borrow controls, and invokes the selected compiler on them. The joint-reader
 law and its behavioural reuse theorem run in the optional Lean model.
 
 The [emitted counter binding](sealed-binding.md) connects the mutation and

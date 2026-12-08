@@ -117,7 +117,7 @@ sed -i 's/assert_eq!(original, "unit include");/assert!(original.contains("value
 "$unit_compiler" build-units "${unit_options[@]}" --grant out -o "$unit_root/include" > "$unit_root/include.out" 2> "$unit_root/include.err"
 [[ $("$unit_root/include") == 45 ]]
 # Corrupt every retained interface, including the currently selected versions.
-unit_interfaces=("$unit_root/store"/lkjscript-unit-interface-2-*)
+unit_interfaces=("$unit_root/store"/lkjscript-unit-interface-3-*)
 [[ -f ${unit_interfaces[0]} ]] || { echo 'no retained interfaces to corrupt' >&2; exit 1; }
 for unit_interface in "${unit_interfaces[@]}"; do
     fixture_flip_last_byte "$unit_interface"
@@ -194,6 +194,11 @@ for ancestor_projection in "${ancestor_projections[@]}"; do
     fixture_flip_last_byte "$ancestor_projection"
 done
 "$unit_compiler" build-units "${ancestor_options[@]}" --grant out -o "$unit_root/ancestor/recovered" > "$unit_root/ancestor-recovered.out" 2> "$unit_root/ancestor-recovered.err"
-grep -Fq -- 'checked=3 reused=0' "$unit_root/ancestor-recovered.out"
+# Corrupted source projections force fresh loading and elaboration. The
+# unchanged concrete input and IR can still reuse independently authenticated
+# body receipts and objects after those projections have been reconstructed.
+grep -Fq -- 'checked=0 reused=3 emitted=0' "$unit_root/ancestor-recovered.out"
+grep -Fq -- '"unit_elaborate_ms":' "$unit_root/ancestor-recovered.err"
 [[ $("$unit_root/ancestor/recovered") == 42 ]]
+cmp "$unit_root/ancestor/edited" "$unit_root/ancestor/recovered"
 printf 'ok source units: independent check, streamed link, unchanged/body/template reuse, authentication and atomic refusal\n'

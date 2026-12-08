@@ -701,7 +701,7 @@ A nongeneric owner can choose `struct sealed move`, `struct sealed copy`,
 `enum sealed move` or `enum sealed copy`. The binary struct and enum tags are
 48 and 49. Tag 47 (`struct consume`) also denotes a sealed declaration.
 The unit binder assigns a local sealed declaration its manifest principal
-and original type-table slot. The authenticated `LKJUNIT2` interface carries
+and original type-table slot. The authenticated `LKJUNIT3` interface carries
 this pair through export sorting, import remapping, reexport and restoration.
 A client cannot select its principal with an instruction, source map, symbol
 prefix or type name. A standalone IR input describes a single checking unit.

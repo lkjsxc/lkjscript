@@ -1,4 +1,4 @@
-import UnitSeal
+import OpaqueAdmission
 import Input
 
 /-! Closed, kernel-reducible decoder for the two-unit fixtures. Every row of both
@@ -260,6 +260,80 @@ def pair (provider consumer : String) (ownerRows clientRows : List String) : Opt
   guard (!imports.isEmpty && imports.eraseDups.length == imports.length && imports.all exports.contains)
   guard (!definitions.isEmpty && definitions.all (fun f => !f.body.rows.isEmpty))
   return [⟨⟨provider,a.types⟩,a.functions.map (·.body)⟩,⟨⟨consumer,b.types⟩,definitions.map (·.body)⟩]
+
+/-- Framed controls keep type references distinct from every other operand. -/
+structure KeyRow where
+  tokens : List String
+  types : List Nat
+  deriving DecidableEq, Repr
+
+abbrev Key := List (Seal × KeyRow) × List KeyRow
+
+private def labels : List String → Option (List String)
+  | [] => some []
+  | label :: _ :: rest => return label :: (← labels rest)
+  | _ => none
+
+/-- For the decoded struct/ref fragment, retain the exact reference-holder
+indices. Interior holes use the unit type and trailing non-holders disappear. -/
+private def holders (ts : List Decl) (members : List Nat) : Option (List Nat) := do
+  let sparse ← members.mapM fun t => do
+    return if (← viewPaths ts (ts.length + 1) t).isEmpty then 0 else t
+  return (sparse.reverse.dropWhile (· == 0)).reverse
+
+private def typeKey (ts : List Decl) (d : Decl) (block : List String) : Option KeyRow := do
+  let [raw] := block | none
+  let (name,tokens) ← named "type" raw
+  match tokens, d.shape, d.authority with
+  | "struct" :: "sealed" :: mode :: _, .record fs, .imported _ =>
+    return ⟨[name,"struct","sealed",mode],← holders ts fs⟩
+  | "struct" :: mode :: args, .record fs, .openType =>
+    return ⟨[name,"struct",mode] ++ (← labels args),fs⟩
+  | ["ref",mode,_], .ref target, .openType => return ⟨[name,"ref",mode],[target]⟩
+  | _, .leaf, .openType => return ⟨name :: tokens,[]⟩
+  | _, _, _ => none
+
+private def bodyKey (row : String) : Option KeyRow := do
+  match kind row with
+  | some "fn" =>
+    let (name,argc :: ret :: origin) ← named "fn" row | none
+    return ⟨["fn",name,argc] ++ origin,[← n ret]⟩
+  | some "local" =>
+    let (name,[ty,mode]) ← named "local" row | none
+    return ⟨["local",name,mode],[← n ty]⟩
+  | some "endfn" => return ⟨[row],[]⟩
+  | _ =>
+    -- These instruction operands contain local/function/field indices only.
+    let _ :: op :: _ := words row | none
+    guard (["call","struct","borrow","read","drop","return"].contains op)
+    return ⟨[row],[]⟩
+
+private def KeyRow.compact (slots : List Nat) (r : KeyRow) : Option KeyRow := do
+  return {r with types := ← r.types.mapM slots.idxOf?}
+
+/-- Decode and validate both files before deriving the witness's canonical
+input. Start with primitive, signature and local roots. Follow public edges
+and number survivors in original order. No fixture in this precise fragment
+has destructors, witnesses, declared effects or type-bearing instruction operands.
+A spelling outside the fragment fails. -/
+def reuseInput (provider consumer : String) (ownerRows clientRows : List String) :
+    Option (OpaqueAdmission.Input Key) := do
+  let [_,client] ← pair provider consumer ownerRows clientRows | none
+  let "lkjscript-ir 1" :: rows := clientRows | none
+  let (decls,rest) := rows.span (fun r => kind r != some "fn" && kind r != some "witness")
+  let chunks ← typeChunks decls
+  let ts := client.scope.types
+  guard (ts.length == chunks.length)
+  let keys ← (ts.zip chunks).mapM fun (d,raw) => typeKey ts d raw
+  let body ← rest.mapM bodyKey
+  let roots := List.range 7 ++ body.flatMap KeyRow.types
+  let ids := List.range ts.length
+  let used := ids.foldl (fun seen _ => (seen ++ seen.flatMap (fun i =>
+    (keys[i]?.map KeyRow.types).getD [])).eraseDups) roots
+  let slots := ids.filter used.contains
+  let declarations ← slots.mapM fun id => do
+    return ((← ts[id]?).authority,← (← keys[id]?).compact slots)
+  return ⟨client.scope,client.definitions,(declarations,← body.mapM (KeyRow.compact slots))⟩
 
 inductive Verdict
   | malformed

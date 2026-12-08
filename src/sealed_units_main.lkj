@@ -71,6 +71,73 @@ fn identity_controls(provider: &CheckedUnit, client: &ir::Program, provider_name
         &altered.seal(&producer, &key)).is_none());
 }
 
+// The foreign loan remains in field zero after appending a private scalar.
+// Moving the holder to field one changes the client's checked provenance.
+fn view_receipt_control(world: &mut World, previous: &units::Interface, variant: &str, expected: bool) {
+    let raw = load(world, &format!("views_{variant}"));
+    let provider = units::check_unit("views", variant, raw, &no_imports()).unwrap();
+    let client = load(world, &format!("whole_view_{variant}"));
+    let mut functions = Vec::new();
+    for at in 0usize..client.functions.len() { functions.push(at); }
+    let mut types = Vec::new();
+    for at in 0usize..client.types.len() { types.push(at); }
+    let import = imports(&provider, &client);
+    let probe = client.functions.iter().position(|f| f.name == "probe").unwrap();
+    let (_, replayed) = units::check_unit_with_receipt("client", variant, client.clone(),
+        &[imports(&provider, &client)], &functions, &types, Some(previous)).unwrap();
+    assert_eq!(replayed, expected);
+    let image = unit_interpreter::link_provider("client", client, &provider, import.types, import.functions).unwrap();
+    let mut host: Vec<u8> = Vec::new();
+    let result = image.run(probe, &[0u64; 0], &mut host).unwrap();
+    assert!(matches!(result.value, interpreter::Scalar::Int { value: 42, .. }));
+}
+
+// Variant ordinals and reference-leaf modes are checking inputs even though
+// the dependent cannot inspect a sealed enum. Compare every replay to cold admission.
+fn enum_view_receipt_control(world: &mut World, previous: &units::Interface, variant: &str, expected: bool) {
+    let raw = load(world, &format!("enum_views_{variant}"));
+    let provider = units::check_unit("enum_views", variant, raw, &no_imports()).unwrap();
+    let client = load(world, &format!("enum_view_{variant}"));
+    let mut functions = Vec::new();
+    for at in 0usize..client.functions.len() { functions.push(at); }
+    let mut types = Vec::new();
+    for at in 0usize..client.types.len() { types.push(at); }
+    let replay = units::check_unit_with_receipt("client", variant, client.clone(),
+        &[imports(&provider, &client)], &functions, &types, Some(previous));
+    let fresh = units::check_unit("client", variant, client.clone(), &[imports(&provider, &client)]);
+    if variant == "mutable" {
+        match (replay, fresh) {
+            (Err(warm), Err(cold)) => {
+                assert!(warm[0].code == "E_TYPE" && warm[0].code == cold[0].code);
+                assert!(warm[0].line == cold[0].line && cold[0].line == 51usize);
+            }
+            _ => panic!("changed reference mode must match fresh refusal"),
+        }
+        return;
+    }
+    let (checked, replayed) = replay.unwrap();
+    let cold = fresh.unwrap();
+    assert_eq!(replayed, expected);
+    assert_eq!(checked.interface().admission_identity(), cold.interface().admission_identity());
+    let import = imports(&provider, &client);
+    let probe = client.functions.iter().position(|f| f.name == "probe").unwrap();
+    let image = unit_interpreter::link_provider("client", client, &provider, import.types, import.functions).unwrap();
+    let mut host: Vec<u8> = Vec::new();
+    let result = image.run(probe, &[0u64; 0], &mut host).unwrap();
+    assert!(matches!(result.value, interpreter::Scalar::Int { value: 42, .. }));
+}
+
+fn enum_view_receipts(world: &mut World) {
+    let raw = load(world, "enum_views_base");
+    let provider = units::check_unit("enum_views", "base", raw, &no_imports()).unwrap();
+    let client = load(world, "enum_view_base");
+    let previous = units::check_unit("client", "base", client.clone(), &[imports(&provider, &client)]).unwrap();
+    enum_view_receipt_control(world, previous.interface(), "trailing", true);
+    enum_view_receipt_control(world, previous.interface(), "leading", false);
+    enum_view_receipt_control(world, previous.interface(), "payload", false);
+    enum_view_receipt_control(world, previous.interface(), "mutable", false);
+}
+
 fn run(world: &mut World, provider_name: &str, fixture: &str, line: usize) -> Result<(), String> {
     let raw = load(world, provider_name);
     let provider = units::check_unit(provider_name, "fixed-raw-owner", raw, &no_imports())
@@ -81,6 +148,11 @@ fn run(world: &mut World, provider_name: &str, fixture: &str, line: usize) -> Re
     let result = units::check_unit("client", fixture, client.clone(), &[imports(&provider, &client)]);
     match result {
         Ok(_) if line != 0usize => return Err("checker admitted the foreign access".to_string()),
+        Ok(unit) if fixture == "whole_view_relay" => {
+            view_receipt_control(world, unit.interface(), "trailing", true);
+            view_receipt_control(world, unit.interface(), "shifted", false);
+            enum_view_receipts(world);
+        }
         Err(errors) => {
             let diag = &errors[0];
             if line == 0usize || diag.code != "E_SEAL" || diag.line != line { return Err(describe(diag)); }

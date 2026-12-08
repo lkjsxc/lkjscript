@@ -70,6 +70,11 @@ the final sweep. Repeated cache lookups may share an observation within that
 command; fresh admission hashes the bytes it actually loads, and the final sweep
 always reads again. Failed cache candidates cannot supply fresh input identities.
 
+The defining unit's request includes its selected private entry. Requests
+include the manifest path used in diagnostic tables. Each selected source
+projection includes its current manifest mapping because an imported template
+can observe that path through `file!()`.
+
 Selected records and the complete input-claim set live in separate command-local
 authenticated disk stores. Only the selected authenticated projection supplies a
 retained record's requirement list. The adjacent units' observation and
@@ -85,8 +90,8 @@ locators, the previous key and one current row.
 
 `CheckedUnit` and `Interface` are separate from `CheckedProgram`. A bodyless
 declaration is never fabricated into a whole-program proof. The independent
-unit checker verifies every local body and every imported contract before it
-can construct `CheckedUnit`.
+unit checker verifies local bodies on first admission. It can reuse a body
+judgment from a prior authenticated interface after validating fresh imports.
 
 Each sealed struct or enum in the interface carries its defining unit and
 original declaration slot. Sorting exports or reexporting the type through
@@ -101,8 +106,9 @@ An owner-private nongeneric helper can remain available to owner bodies
 without becoming an import that a client can call or bind. A consumer
 instantiating an owner template has that consumer's principal. For the
 current calling convention, a layout change can affect the client's stack
-frame and code even if the client only forwards the value. Checked
-interfaces and emitted objects continue to depend on that layout.
+frame and code even if the client only forwards the value. A matching
+checked-body receipt can survive that change. The native object still
+depends on the current concrete layout.
 See [raw unit semantics](ir.md#sealed-nominal-declarations) and the
 [formal rule and reuse measurements](../formal/sealed-owners.md).
 
@@ -132,8 +138,38 @@ It also binds the target ABI, defining-unit linkage identities and the
 dependency-interface closure. Type and function indices are remapped and
 compared structurally; equal names alone are insufficient.
 
-The interface's semantic identity excludes local bodies and source hashes.
-Its separate admission payload binds the exact input, checked body and
+The linkage identity includes exported signatures, effect contracts, ordered
+member types, offsets and layouts. Sealed field spelling can change without
+changing that identity. The authenticated header retains the original names
+for exact binding checks. A separate receipt covers the local body judgment.
+
+On an exact source/dependency hit the driver restores the interface directly.
+A changed declaration projection triggers fresh elaboration and binding. The
+kernel compares the new opaque body input with the authenticated receipt. It
+keeps the client instructions, locals, witnesses, type and function indices,
+original seal identities, Copy/move and must-consume flags, cleanup bindings
+and effects, and imported signatures including result origins and contracts.
+A foreign sealed aggregate contributes the ordinal, type and mutability of
+its reference leaves to loan checks. Padding preserves the ordinal of a
+later reference. Trailing fields without views disappear. The projected
+program compacts hidden-only types and remaps the type indices in functions,
+destructors, dynamic witnesses and checker facts. The compiler's built-in
+String keeps its representation contract. Unsealed types reachable by the
+client retain their ordinary fields. A change to a selected signature,
+original nominal slot or reference-holder path requires a fresh body check.
+Changes to function ordering or diagnostic positions can conservatively miss.
+
+Both paths use current input claims. After refreshed elaboration the kernel
+checks concrete structure, representation access, intrinsic signatures,
+layouts and effects. Native object selection separately binds the concrete IR,
+ordered member types, exported and imported bindings, layouts, compiler,
+runtime and source positions. A renamed private field can reuse a caller's
+object. An added by-value word changes its key and requires new code.
+`--stats` reports the body receipt as `admission` and the native selection as
+`object_key`. `checked` and `reused` count body decisions while `emitted`
+counts objects the invocation generated.
+
+The stored admission payload binds the exact input, checked body and
 dependencies. Store authentication binds the exact compiler producer, private
 key domain, namespace and lookup key as well as payload bytes. The private
 `ProofDomain` and `VerifiedPayload` types preserve those bindings; a caller
@@ -160,10 +196,9 @@ only when their defining binding, exact signature and effects agree.
 Interface restoration reads the framed IR directly from its bounded payload
 span. It still verifies structure, origins, layouts, effects, exact EOF and the
 complete canonical encoding. Each bounded row must advertise exactly its declared
-host ceiling. Only then does it hash canonical spans with the
-provenance texts and dependency vector replaced by their encoded empty values.
-The original semantic encoder and checked-interface constructor remain separate
-identity oracles; the interface format and unbounded-function encoding are unchanged.
+host ceiling. Restoration derives the linkage identity from the canonical public header.
+Version 3 separates the admission and native body digests and uses a fresh
+interface and object namespace.
 
 ## Source declarations and generic templates
 
@@ -247,11 +282,11 @@ missing or stale definitions, malformed relocations and unencodable relative
 offsets. Custom trap messages are resolved against the final canonical table,
 including when a later unit adds an earlier-sorting message.
 
-Version-two native objects store export offsets and sites in exact authenticated
-interface order. Their key also binds the ordered checked-body identity; an
-ordinal cannot select a different implementation. Per-object symbol and message
+Version-three native objects store export offsets and sites in authenticated
+interface order. Their key binds the concrete native body and its ordered
+exports, so an ordinal selects the implementation admitted for the current unit. Per-object symbol and message
 tables supply checked relocation ordinals. Each function name is bound to its
-exact defining unit and semantic identity in a stored per-unit claim. Earlier
+defining unit and linkage identity in a stored per-unit claim. Earlier
 object namespaces are cache misses, with no fallback admission.
 
 The linker writes code and relocation spools incrementally and patches the

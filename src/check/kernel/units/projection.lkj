@@ -138,9 +138,135 @@ pub(super) fn project(
     let projected = ir::Program { sources: source_names, types: projected_types,
         functions: projected_functions, destructors, dyn_witnesses: Vec::new() };
     let result = Interface {
-        name: interface.name, input: interface.input, body: interface.body, identity: String::new(),
+        name: interface.name, input: interface.input, body: interface.body,
+        admission: interface.admission, native_body: interface.native_body, identity: String::new(),
         program: projected, defined, seals, origins, dependencies: interface.dependencies,
         layouts: projected_layouts, effects,
     };
     Ok((result, selected_functions, interface.layouts, type_map))
+}
+
+// Keep the addresses of loan holders used by the ordinary checker. Padding before
+// a holder preserves its ordinal, but no non-view payload type is disclosed.
+fn view_fields(fields: &mut Vec<ir::Field>, views: &crate::facts::Facts) {
+    let mut keep = 0usize;
+    for at in 0usize..fields.len() {
+        if views.at(fields[at].ty) { keep = at + 1usize; }
+        else { fields[at].ty = ir::UNIT; }
+    }
+    while fields.len() > keep { fields.pop(); }
+}
+pub(super) fn opaque_shape(ty: &mut ir::Type, views: &crate::facts::Facts) {
+    if ty.name == "$std::string::String" { return; }
+    match &mut ty.kind {
+        ir::TypeKind::Struct { fields, .. } => view_fields(fields, views),
+        ir::TypeKind::Enum { variants, .. } => {
+            let mut keep = 0usize;
+            for at in 0usize..variants.len() {
+                variants[at].name = String::new();
+                view_fields(&mut variants[at].fields, views);
+                if !variants[at].fields.is_empty() { keep = at + 1usize; }
+            }
+            while variants.len() > keep { variants.pop(); }
+        }
+        _ => {}
+    }
+}
+
+// Compaction has no instruction-local type remapping. This exhaustive inventory
+// must be reviewed when an opcode or one of its operands is added. Every field
+// is named explicitly so an extension fails source checking until accounted for.
+fn check_instruction_type_indices(op: &ir::Op) {
+    match op {
+        ir::Op::Text { dst: _, bytes: _ } => {}
+        ir::Op::ImageRef { dst: _, name: _, bytes: _ } => {}
+        ir::Op::Int { dst: _, value: _ } => {}
+        ir::Op::Float { dst: _, bits: _ } => {}
+        ir::Op::Unit { dst: _ } => {}
+        ir::Op::Read { dst: _, place: _, moving: _ } => {}
+        ir::Op::Borrow { dst: _, place: _, mutable: _ } => {}
+        ir::Op::SliceBorrow { dst: _, place: _, mutable: _ } => {}
+        ir::Op::ViewRange { dst: _, place: _, start: _, end: _, inclusive: _, mutable: _ } => {}
+        ir::Op::Array { dst: _, elements: _ } => {}
+        ir::Op::Assign { place: _, src: _ } => {}
+        ir::Op::Drop { place: _ } => {}
+        ir::Op::DropIf { place: _ } => {}
+        ir::Op::Unary { dst: _, op: _, src: _ } => {}
+        ir::Op::Binary { dst: _, op: _, left: _, right: _ } => {}
+        ir::Op::Call { dst: _, function: _, args: _ } => {}
+        ir::Op::Bind { dst: _, function: _, environment: _ } => {}
+        ir::Op::Invoke { dst: _, callee: _, args: _ } => {}
+        ir::Op::DynBind { dst: _, witness: _, source: _ } => {}
+        ir::Op::DynCall { dst: _, callee: _, slot: _, args: _ } => {}
+        ir::Op::Struct { dst: _, fields: _ } => {}
+        ir::Op::Variant { dst: _, variant: _, fields: _ } => {}
+        ir::Op::Discriminant { dst: _, src: _ } => {}
+        ir::Op::TagTest { dst: _, place: _, variant: _ } => {}
+        ir::Op::Intrinsic { dst: _, name: _, args: _ } => {}
+        ir::Op::If { condition: _ } => {}
+        ir::Op::Else => {}
+        ir::Op::End => {}
+        ir::Op::Loop => {}
+        ir::Op::Break => {}
+        ir::Op::Continue => {}
+        ir::Op::BreakTo { depth: _ } => {}
+        ir::Op::ContinueTo { depth: _ } => {}
+        ir::Op::Return { src: _ } => {}
+        ir::Op::Trap { message: _ } => {}
+    }
+}
+
+// The proof checks this compacted Program. Every instruction uses local,
+// function or witness indices; none contains a standalone type index.
+// Keep the primitive prefix, every function's complete local/result row,
+// registered destructors and every dynamic witness, even unused ones.
+pub(super) fn compact_body(mut program: ir::Program, facts: &super::super::TypeFacts)
+    -> Result<(ir::Program, super::super::TypeFacts, Vec<usize>), Diagnostic> {
+    let mut seen = vec![false; program.types.len()];
+    let mut pending = Vec::new();
+    for at in 0usize..ir::primitives().len() { pending.push(at); }
+    for f in &program.functions {
+        pending.push(f.result);
+        for local in &f.locals { pending.push(local.ty); }
+        for instruction in &f.body { check_instruction_type_indices(&instruction.op); }
+    }
+    for (ty, _) in &program.destructors { pending.push(*ty); }
+    for witness in &program.dyn_witnesses {
+        pending.push(witness.interface); pending.push(witness.payload);
+    }
+    while let Some(at) = pending.pop() {
+        if !seen[at] {
+            seen[at] = true;
+            pending.extend_from_slice(&children(&program.types[at].kind));
+        }
+    }
+    let mut sources = Vec::new();
+    let mut remap = vec![None; seen.len()];
+    for at in 0usize..seen.len() {
+        if seen[at] { remap[at] = Some(sources.len()); sources.push(at); }
+    }
+    let mut types = Vec::new();
+    let mut views = crate::facts::Facts::new(sources.len());
+    let mut destructors = Vec::new();
+    let mut release_shells = Vec::new();
+    for (target, source) in sources.iter().enumerate() {
+        types.push(super::mapped_type(&program.types[*source], &remap)?);
+        views.set(target, facts.views.at(*source));
+        destructors.push(facts.destructors[*source]); release_shells.push(facts.release_shells[*source]);
+    }
+    program.types = types;
+    for at in 0usize..program.functions.len() {
+        let f = &mut program.functions[at];
+        f.result = super::mapped(&remap, f.result)?;
+        for local in 0usize..f.locals.len() { f.locals[local].ty = super::mapped(&remap, f.locals[local].ty)?; }
+    }
+    for at in 0usize..program.destructors.len() {
+        program.destructors[at].0 = super::mapped(&remap, program.destructors[at].0)?;
+    }
+    for at in 0usize..program.dyn_witnesses.len() {
+        let witness = &mut program.dyn_witnesses[at];
+        witness.interface = super::mapped(&remap, witness.interface)?;
+        witness.payload = super::mapped(&remap, witness.payload)?;
+    }
+    Ok((program, super::super::TypeFacts { views, destructors, release_shells }, sources))
 }

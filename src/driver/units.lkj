@@ -46,9 +46,9 @@ fn detail(world: &mut World, interface: &Interface, record: &Record, reused: boo
         None => ("-".to_string(), "-".to_string(), 0usize),
     };
     let disposition = if reused { "reused" } else { "checked" };
-    world.stderr().write(format!("LKJSCRIPT_UNIT_DETAIL name={} disposition={disposition} checked_bodies={checked_bodies} input={} sources={} interface={} body={} projection={} dependency_sources={} dependencies={} object={} object_key={} object_code_bytes={object_bytes}\n",
+    world.stderr().write(format!("LKJSCRIPT_UNIT_DETAIL name={} disposition={disposition} checked_bodies={checked_bodies} input={} sources={} interface={} body={} admission={} projection={} dependency_sources={} dependencies={} object={} object_key={} object_code_bytes={object_bytes}\n",
         record.name, record.input, sha256::hex_digest(&record.inputs), record.interface, interface.body_identity(),
-        record.projection, record.dependency_sources, csv(&dependencies), object_digest, object_key).as_bytes());
+        interface.admission_identity(), record.projection, record.dependency_sources, csv(&dependencies), object_digest, object_key).as_bytes());
     for (index, function) in interface.program().functions.iter().enumerate() {
         if !interface.defined(index) { continue; }
         let Some(bound) = &function.authority else { continue; };
@@ -118,11 +118,16 @@ impl Record {
         Some(Self { name, input, interface, projection, dependency_sources, dependencies, inputs, sources, messages, requires: None })
     }
 }
-fn request_key(unit: &Definition, root: &str, options: &Options) -> String {
+fn request_key(unit: &Definition, root: &str, options: &Options, entry: &str) -> String {
     let mut result = b"lkjscript-source-unit-request-1\n"[..].to_vec();
-    for value in vec![unit.name.clone(), unit.source.clone(), root.to_string()] {
+    // The virtual root appears in native source tables under the manifest path.
+    for value in vec![unit.name.clone(), unit.source.clone(), root.to_string(), options.path.clone()] {
         store::push_bytes(&mut result, value.as_bytes());
     }
+    // The entry unit may export a selected private function. Its request must
+    // change when the manifest selects a different private binding.
+    let selected = if entry.split("::").next() == Some(unit.name.as_str()) { entry } else { "" };
+    store::push_bytes(&mut result, selected.as_bytes());
     strings(&mut result, &unit.dependencies);
     optional_key(&mut result, &options.library_directory);
     store::push_word(&mut result, options.no_library as usize);
@@ -147,7 +152,7 @@ fn dependencies(unit: &Definition, records: &mut Records) -> Result<Vec<Dependen
     Ok(result)
 }
 fn source_dependencies(
-    unit: &Definition, expected: &[Dependency], records: &mut Records,
+    unit: &Definition, expected: &[Dependency], records: &mut Records, plan: &mut crate::units::plan_disk::Plan,
 ) -> Result<(Vec<String>, String), String> {
     let mut allowed: BTreeSet<String> = BTreeSet::new();
     for dependency in expected { allowed.insert(dependency.name.clone()); }
@@ -166,6 +171,10 @@ fn source_dependencies(
     for name in selected {
         let record = records.get(&name)?.ok_or_else(|| problem("missing retained dependency record"))?;
         store::push_bytes(&mut bytes, name.as_bytes());
+        // file!() in an imported template observes the provider's manifest
+        // path even when its virtual source and declaration bytes are identical.
+        let definition = plan.get(&name)?.ok_or_else(|| problem("missing selected dependency source mapping"))?;
+        store::push_bytes(&mut bytes, definition.source.as_bytes());
         store::push_bytes(&mut bytes, record.interface.as_bytes());
         store::push_bytes(&mut bytes, record.projection.as_bytes());
         names.push(name);
@@ -407,7 +416,8 @@ fn admit(
     world: &mut World, unit: &Definition, plan: &mut crate::units::plan_disk::Plan, root: &str, manifest: &str,
     expected: &[Dependency], source_names: &[String], source_identity: &str, records: &mut Records,
     options: &Options, stats: &mut Stats, memo: &mut Memo, review_selected: bool, body_selected: bool,
-) -> Result<(CheckedUnit, Record, Option<review::Evidence>, review::Claim), String> {
+    previous: Option<&Interface>,
+) -> Result<(CheckedUnit, Record, Option<review::Evidence>, review::Claim, bool), String> {
     let mut interfaces = Vec::new();
     let mut projections = Vec::new();
     {
@@ -491,7 +501,7 @@ fn admit(
     let projection_bytes = projected.encode();
     let projection_key = sha256::hex_digest(&projection_bytes);
     let input_bytes = store::encode_inputs(&inputs);
-    let mut identity = request_key(unit, root, options).into_bytes();
+    let mut identity = request_key(unit, root, options, plan.entry()).into_bytes();
     store::push_bytes(&mut identity, &input_bytes);
     store::push_bytes(&mut identity, source_identity.as_bytes());
     store::push_bytes(&mut identity, projection_key.as_bytes());
@@ -534,7 +544,7 @@ fn admit(
         if let Some(path) = display { program.sources[index] = path; }
     }
     let diagnostic_sources = program.sources.clone();
-    let unit = match crate::check::units::check_unit_with_exports(&unit.name, &input, program, &imported, &exports, &types) {
+    let (unit, reused) = match crate::check::units::check_unit_with_receipt(&unit.name, &input, program, &imported, &exports, &types, previous) {
         Ok(unit) => unit,
         Err(problems) => {
             let mut located: Vec<ast::Diagnostic> = Vec::new();
@@ -578,7 +588,15 @@ fn admit(
         if let Some(evidence) = &review_evidence { store.put(review::NAMESPACE, &key, &evidence.encode(unit.interface())); }
         body_claim
     };
-    Ok((unit, record, review_evidence, body_claim))
+    Ok((unit, record, review_evidence, body_claim, reused))
+}
+
+fn stored_object(store: &mut store::Store, interface: &Interface, context: &crate::native::units::Context<'_>,
+    source_base: usize, sources: &[String]) -> Option<crate::native::units::Object> {
+    let key = crate::native::units::object_key(interface, context, source_base, sources);
+    let domain = store.proof_domain();
+    let payload = store.get_verified(crate::native::units::namespace(), &key)?;
+    crate::native::units::Object::open(&domain, interface, context, source_base, sources, payload)
 }
 
 struct Publication {
@@ -682,13 +700,13 @@ fn run_selected(world: &mut World, options: &Options, stats: &mut Stats, memo: &
     let mut emitted = 0usize;
     while let Some(definition) = plan.next()? {
         let expected = dependencies(&definition, &mut records)?;
-        let (source_names, source_identity) = source_dependencies(&definition, &expected, &mut records)?;
-        let request = request_key(&definition, &root, options);
+        let (source_names, source_identity) = source_dependencies(&definition, &expected, &mut records, &mut plan)?;
+        let request = request_key(&definition, &root, options, plan.entry());
         let cached = memo.store.as_mut().unwrap().get(RECORDS, &request)
             .and_then(|bytes: Vec<u8>| Record::decode(&bytes, &definition.name));
         let mut ready: Option<(Interface, Record, Option<review::Evidence>, Option<review::Claim>)> = None;
-        if let Some(record) = cached {
-            let mut record = record;
+        if let Some(saved) = &cached {
+            let mut record = saved.clone();
             if record.dependencies == expected && record.dependency_sources == source_identity {
                 let matches = reusable_inputs(world, &mut snapshot, &record.inputs, &private_source_digest);
                 if matches {
@@ -716,12 +734,7 @@ fn run_selected(world: &mut World, options: &Options, stats: &mut Stats, memo: &
         if let Some((interface, record, _, _)) = &ready {
             if build {
                 let context = context.as_ref().unwrap();
-                let key = crate::native::units::object_key(interface, context, source_base, &record.sources);
-                let store = memo.store.as_mut().unwrap();
-                let domain = store.proof_domain();
-                if let Some(payload) = store.get_verified(crate::native::units::namespace(), &key) {
-                    object = crate::native::units::Object::open(&domain, interface, context, source_base, &record.sources, payload);
-                }
+                object = stored_object(memo.store.as_mut().unwrap(), interface, context, source_base, &record.sources);
             }
         }
         if build && object.is_none() { ready = None; }
@@ -733,27 +746,40 @@ fn run_selected(world: &mut World, options: &Options, stats: &mut Stats, memo: &
                 reused += 1usize; record
             }
             None => {
-                let (unit, record, evidence, body) = admit(world, &definition, &mut plan, &root, &manifest_path, &expected, &source_names, &source_identity, &mut records, options, stats, memo, review.is_some(), bodies.is_some())?;
-                checked += 1usize;
+                // The old receipt attests only its own input and dependency set.
+                // The kernel compares it with the freshly elaborated candidate.
+                let previous = match &cached {
+                    Some(record) if reusable_inputs(world, &mut snapshot, &record.inputs, &private_source_digest) =>
+                        interface(memo.store.as_mut().unwrap(), record),
+                    _ => None,
+                };
+                let (unit, record, evidence, body, body_reused) = admit(world, &definition, &mut plan, &root, &manifest_path,
+                    &expected, &source_names, &source_identity, &mut records, options, stats, memo,
+                    review.is_some(), bodies.is_some(), previous.as_ref())?;
+                if body_reused { reused += 1usize; } else { checked += 1usize; }
                 record_review(review, unit.interface(), evidence)?;
                 if let Some(rows) = bodies { rows.insert(record.name.clone(), body); }
                 if build {
                     let context = context.as_ref().unwrap();
-                    let generated = match crate::native::units::emit(&unit, context, source_base) {
-                        Ok(generated) => generated,
-                        Err(error) => return Err(report(&manifest_path, error)),
-                    };
-                    let key = crate::native::units::object_key(unit.interface(), context, source_base, &record.sources);
-                    memo.store.as_mut().unwrap().put(crate::native::units::namespace(), &key, &generated.encode());
-                    object = Some(generated);
-                    emitted += 1usize;
+                    if body_reused {
+                        object = stored_object(memo.store.as_mut().unwrap(), unit.interface(), context, source_base, &record.sources);
+                    }
+                    if object.is_none() {
+                        let generated = match crate::native::units::emit(&unit, context, source_base) {
+                            Ok(generated) => generated,
+                            Err(error) => return Err(report(&manifest_path, error)),
+                        };
+                        memo.store.as_mut().unwrap().put(crate::native::units::namespace(), generated.key(), &generated.encode());
+                        object = Some(generated);
+                        emitted += 1usize;
+                    }
                 }
                 if options.stats {
                     let mut checked_bodies = 0usize;
                     for index in 0usize..unit.program().functions.len() {
-                        if !unit.imported(index) { checked_bodies += 1usize; }
+                        if !body_reused && !unit.imported(index) { checked_bodies += 1usize; }
                     }
-                    detail(world, unit.interface(), &record, false, checked_bodies, object.as_ref());
+                    detail(world, unit.interface(), &record, body_reused, checked_bodies, object.as_ref());
                 }
                 memo.store.as_mut().unwrap().put(RECORDS, &request, &record.encode());
                 record

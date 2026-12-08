@@ -336,6 +336,10 @@ fn restoration_payload_mutants(interface: &Interface) -> usize {
     at = encoded_blob_end(&bytes, at);
     let body = at;
     at = encoded_blob_end(&bytes, at);
+    let admission = at;
+    at = encoded_blob_end(&bytes, at);
+    let native_body = at;
+    at = encoded_blob_end(&bytes, at);
     let program = at;
     at = encoded_blob_end(&bytes, at);
     let defined = at;
@@ -367,7 +371,7 @@ fn restoration_payload_mutants(interface: &Interface) -> usize {
     assert_eq!(encoded_word(&bytes, dependencies), interface.dependencies().len());
     assert_eq!(encoded_word(&bytes, layouts), interface.layouts().len());
     assert_eq!(encoded_word(&bytes, effects), interface.program().functions.len());
-    for offset in &[input, body, program, defined, dependencies, layouts, effects][..] {
+    for offset in &[input, body, admission, native_body, program, defined, dependencies, layouts, effects][..] {
         let mut changed = bytes.clone();
         for byte in 0usize..8usize { changed[*offset + byte] = 255u8; }
         assert!(restored_payload(interface, interface.dependencies(), &changed).is_none());
@@ -472,8 +476,8 @@ fn sealed_type_bindings() -> usize {
     let restored = restored_payload(interface, interface.dependencies(), &interface.encode()).unwrap();
     let mut stale = restored.encode();
     let mut at = 8usize;
-    // Skip ABI, principal, input, body and projected header to the first seal.
-    for _ in 0usize..5usize { at = encoded_blob_end(&stale, at); }
+    // Skip ABI, principal, input, exact body, admission, native body and header.
+    for _ in 0usize..7usize { at = encoded_blob_end(&stale, at); }
     let slot = encoded_blob_end(&stale, at);
     stale[slot] ^= 1u8;
     assert!(restored_payload(interface, interface.dependencies(), &stale).is_none());
