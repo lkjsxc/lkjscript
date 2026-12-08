@@ -99,8 +99,13 @@ structure Loop where
   back : List Transfer
   deriving Repr
 
+private def comparisonEffect (dst lhs rhs : Nat) : Transfer := .forget [dst, lhs, rhs]
+private def negationEffect (dst src : Nat) : Transfer := .forget [dst, src]
+private def branchEffect (src : Nat) : Transfer := .forget [src]
+private def readEffect (dst : Nat) : Transfer := .forget [dst]
+
 def Loop.guardEffects (p : Loop) : List Transfer :=
-  [.forget [p.cmpDst, p.lhs, p.rhs], .forget [p.negDst, p.cmpDst], .forget [p.negDst]]
+  [comparisonEffect p.cmpDst p.lhs p.rhs, negationEffect p.negDst p.cmpDst, branchEffect p.negDst]
 
 def Loop.toRead (p : Loop) := p.guardEffects ++ p.afterGuard
 
@@ -197,6 +202,26 @@ def transfer : List String → Option Transfer
       return .forget [← natToken d, ← natToken a, ← natToken b, ← natToken s]
   | _ => none
 
+/-- Audit projection of the decoder's actual effects, including the structured
+    special cases. Return has no successor, so its consumed result is observed
+    only by this audit. -/
+def transferWrites : Transfer → List Nat
+  | .copy d _ => [d]
+  | .move d a => [d, a]
+  | .forget w => w
+
+def decodedAudit (row : List String) : Option Transfer :=
+  match row with
+  | ["binary", d, op, a, b] =>
+      if op == "\"<\"" || op == "\"<=\"" then do
+        return comparisonEffect (← natToken d) (← natToken a) (← natToken b)
+      else transfer row
+  | ["unary", d, "\"!\"", a] => return negationEffect (← natToken d) (← natToken a)
+  | ["if", a] | ["return", a] => return branchEffect (← natToken a)
+  | ["read", d, "copy", _, "deref", "index", _] => return readEffect (← natToken d)
+  | ["loop"] | ["break"] | ["continue"] | ["end"] => some (.forget [])
+  | _ => transfer row
+
 private def isCmp : List String → Bool
   | ["binary", _, op, _, _] => op == "\"<\"" || op == "\"<=\""
   | _ => false
@@ -245,7 +270,13 @@ private def guardBlock (tys : List Nat) (ops : Rows) : Option (List Transfer × 
   let (before, rest) := ops.span (fun row => !isCmp row)
   let cmp :: neg :: branch :: brk :: close :: tail := rest | none
   guard (brk == ["break"] && close == ["end"])
-  return (← before.mapM transfer, ← decodeTest tys cmp neg branch, tail)
+  let test ← decodeTest tys cmp neg branch
+  -- The structural guard decoder must agree with the audited row effects,
+  -- including their operand order (not just the set of forgotten slots).
+  let effects ← [cmp, neg, branch].mapM decodedAudit
+  guard (decide (effects = [comparisonEffect test.cmpDst test.left test.right,
+    negationEffect test.negDst test.cmpDst, branchEffect test.negDst]))
+  return (← before.mapM transfer, test, tail)
 
 private def readOperands (tys : List Nat) (row : List String) : Option (Nat × Nat × Nat) := do
   let ["read", dst, "copy", descriptor, "deref", "index", ix] := row | none
@@ -283,13 +314,14 @@ def parseLoop (rows : List String) (fn : Nat) : Option Loop := do
   let (before, rest) := tail.span (fun row => !isAccess row)
   let read :: afterRead := rest | none
   let (d, s, i) ← readOperands tys read
+  guard (decide (decodedAudit read = some (readEffect d)))
   let head := pre.length + 1
   return {
     head, access := head + guardOps.length + 5 + before.length
     initOps := ← pre.mapM transfer, toCmp := guardOps
     cmp := test.cmp, lhs := test.left, rhs := test.right
     cmpDst := test.cmpDst, negDst := test.negDst, afterGuard := ← before.mapM transfer
-    idx := i, slice := s, back := .forget [d] :: (← backedge tys afterRead)
+    idx := i, slice := s, back := readEffect d :: (← backedge tys afterRead)
   }
 
 /-- The consumer selects the function and exact zero-based instruction ordinal.

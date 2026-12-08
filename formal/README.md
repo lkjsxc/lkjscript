@@ -46,8 +46,7 @@ The limited mutable proof checks the move-only inner identity in the emitted `Fn
 
 ## Facts at program points
 
-Run the program-point witnesses with Lean 4.19.0 and the bootstrapped
-compiler:
+The program-point witnesses use Lean 4.19.0 and the bootstrapped compiler.
 
 ```sh
 sh tools/bootstrap.sh
@@ -118,6 +117,31 @@ generation and reference path. The executable
 compiler, ordinary guard enforcement, source lowering, general runtime loan
 semantics and native code generation have no new refinement proof. Nothing in
 the producer or either execution engine consumes these certificates.
+
+The [shared actual-IR step experiment](ir-step/README.md) supersedes the
+specimen-specific point/vector binding correspondences. It independently
+decodes every selected row, verifies the entry and all reached predecessors
+with the same typed slot/borrow/move relation and formal3 Reach, and
+attaches formal6 physical effects to vector deltas. The original bounded
+slice read, moving vector loop and a third loan/drop/grow/refresh loop
+certify at their numeric sites. The stale edits, P7, conflicting loan,
+failure-as-success and unknown opcode controls refuse. A generic decoder
+and executable transfer audit check operand roles and edge effects.
+The former native omission experiment remains historical; no permission
+is exported from this replay. It is not a production gate, a production
+simulation, or a new certificate format.
+
+The same experiment now includes a concrete operational refinement:
+`IRStepConcrete` stores exact typed 64-bit words, descriptors, backing
+contents and loans; `IRStepRefine` proves entry, every opcode transition
+(including arithmetic and allocation traps), and concrete path projection.
+`IRStepSafety` reflects verified reachability into actual bounds, current
+stamps, loan exclusion and push readiness/delta safety. Both binding
+predicates export these consequences; a proof-carrying driver witnesses
+the three actual positive executions and two allocation refusals. Run
+`bash formal/ir-step/check-refine.sh` after the combined replay. Production
+interpreter/native correspondence to this concrete semantics, ABI, host
+allocation and general calls remain outside the proof. No guard omission.
 
 ## Sealed owners at unit boundaries
 

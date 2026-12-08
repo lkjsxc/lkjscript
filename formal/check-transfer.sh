@@ -115,7 +115,9 @@ mutation() {
     echo "transfer control $name: rejected by row agreement"
 }
 mutation assign-swap '/^  | \["assign", a, d\]/s/(← natToken d) (← natToken a)/(← natToken a) (← natToken d)/' Base
-mutation binary-drop '/^  | \["binary", d, /{s/, b\]/, _\]/;n;s/, ← natToken b\]$/\]/;}' Base
+mutation binary-drop '/^def transfer :/,/^def /{
+    /^  | \["binary", d, /{s/, b\]/, _\]/;n;s/, ← natToken b\]$/\]/;}
+}' Base
 mutation borrow-base '/^  | \["borrow", d, /{s/, a, "deref"/, _, "deref"/;s/, ← natToken a\]$/\]/;}' Descriptor
 mutation range-base '/^  | \["view-range", d, /{s/, s, "deref"/, _, "deref"/;n;s/, ← natToken s\]$/\]/;}' Descriptor
 printf 'ok transfer row/loop agreement, all shapes and four decoder mutations (%s)\n' "$out"
