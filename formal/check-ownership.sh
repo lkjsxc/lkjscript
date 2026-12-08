@@ -11,7 +11,7 @@ printf 'ownership proof output %s\n' "$out"
 export LEAN_PATH="$out/lean"
 mkdir "$LEAN_PATH"
 
-models=(SplitPartitions SplitPartitionControls DisjointSelection OwnershipControls)
+models=(SplitPartitions SplitPartitionControls SpatialPaths PairTransport DisjointSelection OwnershipControls)
 for model in "${models[@]}" Scalar Native Input Bundle OwnershipBinding; do
     "$lean" -DwarningAsError=true -o "$LEAN_PATH/$model.olean" "formal/$model.lean"
 done
@@ -21,7 +21,7 @@ done
     printf '%s\n' 'import OwnershipControls'
     awk '/^namespace / {name=$2}
         /^theorem / {sub(/:$/, "", $2); print "#print axioms " name "." $2}' \
-        formal/{DisjointSelection,OwnershipControls}.lean
+        formal/{SpatialPaths,PairTransport,DisjointSelection,OwnershipControls}.lean
 } > "$out/Audit.lean"
 "$lean" -DwarningAsError=true "$out/Audit.lean" | tee "$out/axioms.log"
 [[ $(grep -c '^#print axioms ' "$out/Audit.lean") == $(grep -c "^'" "$out/axioms.log") ]]
@@ -53,6 +53,12 @@ mutate() {
 mutate DisjointSelection inclusive-index-bounds \
     's/left < n then/left < n + 1 then/; s/right < n then/right < n + 1 then/' \
     '(select 3 1 3).isNone = true'
+mutate PairTransport incomplete-cross-product \
+    's/left.all (fun a => right.all (different a))/(left.take 1).all (fun a => right.all (different a))/' \
+    'admitted contract (outputs [field 0, field 1] [field 1, field 2]) = false'
+mutate PairTransport lost-caller-prefix \
+    's/(parent : Path) (event : Event) : Option Live/(_parent : Path) (event : Event) : Option Live/; s/some (mint live parent event)/some (mint live [] event)/' \
+    'some [[(10, 0), (11, 0)], [(10, 0), (11, 1)], [(10, 0)]]'
 quoted="$out/OwnershipIR.lean"
 printf '%s\n' 'import OwnershipBinding' 'set_option maxRecDepth 16384' > "$quoted"
 quote() {
@@ -90,6 +96,17 @@ trap_case() {
     quote "$label" "$ir"
     printf 'admitted %s, both engines trapped at the intrinsic\n' "$label"
 }
+refuse() {
+    local ir=$1 label=$2 reason=$3
+    if checked "$ir" > "$out/$label.log" 2>&1; then
+        printf 'expected a checker refusal in %s\n' "$label" >&2
+        return 1
+    fi
+    grep -Fqx "$ir:$reason" "$out/$label.log"
+    quote "$label" "$ir"
+    printf 'refused %s at %s\n' "$label" "$reason"
+}
+
 "$compiler" ir tools/fixtures/ir-effects/disjoint.lkj -o "$out/disjoint.lkjir" --no-store
 accept "$out/disjoint.lkjir" Disjoint 72
 fixtures=tests/conformance
@@ -97,6 +114,11 @@ accept "$fixtures/disjoint_loans/raw_pair.lkjir" RawSplit 42
 trap_case "$fixtures/disjoint_loans/raw_equal.lkjir" Equal
 trap_case "$fixtures/disjoint_loans/raw_left_oob.lkjir" LeftOob
 trap_case "$fixtures/disjoint_loans/raw_right_oob.lkjir" RightOob
+accept "$fixtures/transport/raw_pair.lkjir" RawPair 42
+refuse "$fixtures/transport/raw_wrong_owner_contract.lkjir" WrongOwner \
+    '1:1: E_SEPARATION invalid disjoint return contract: expected two mutable leaves from one exclusive input'
+refuse "$fixtures/transport/raw_same_output.lkjir" RepeatedLeaf \
+    '1:1: E_SEPARATION invalid disjoint return contract: expected two mutable leaves from one exclusive input'
 "$lean" -DwarningAsError=true -o "$LEAN_PATH/OwnershipIR.olean" "$quoted"
 "$lean" -DwarningAsError=true formal/ownership/Bindings.lean | tee "$out/bindings.log"
 awk -f formal/check-axiom-log.awk "$out/bindings.log"

@@ -24,6 +24,12 @@ def extent (b : Body) (localId : Nat) : Option Nat := do
   let ["array", _, len] ← b.types[ty]? >>= Bundle.typeWords | none
   Input.decimal len.toList
 
+def contract (b : Body) : Option PairTransport.Contract := do
+  let marked ← (b.rows.filter (fun row => (Input.words row).head? == some "return-leaf")).mapM fun row => do
+    let ["return-leaf", "0", "field", slot, "disjoint", owner] := Input.words row | none
+    return ([← Input.decimal slot.toList], ⟨← Input.decimal owner.toList, []⟩)
+  PairTransport.declare marked
+
 /-- Replay the identical straight-line prefix of the raw intrinsic twins.
     Obtain extent from the owner's declared type and values from the two index
     definitions wired to this exact intrinsic instruction. -/
