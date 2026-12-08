@@ -79,6 +79,68 @@ sed 's/struct consume/struct move/' "$fixtures/erased_queue.lkjir" > "$work/ordi
 refuse erased-queue E_OBLIGATION 'must-consume type cannot be erased' \
     "$compiler" check "$fixtures/erased_queue.lkjir" --no-store
 
+payload="$fixtures/payload-push.lkjir"
+"$compiler" check "$payload" --no-store
+both "$payload"
+payload_reason='a linear owner loan only allows a direct payload borrow consumed by Vec::push'
+payload_refuse() {
+    local label=$1
+    sed 's/struct consume/struct move/' "$work/$label.lkjir" > "$work/$label-ordinary.lkjir"
+    "$compiler" check "$work/$label-ordinary.lkjir" --no-store
+    refuse "$label" E_OBLIGATION "$payload_reason" "$compiler" check "$work/$label.lkjir" --no-store
+    grep -q ':20:9: E_OBLIGATION ' "$work/$label.err"
+}
+sed -e 's/^@21:9 .*/@21:9 intrinsic 7 "replace" 2 8/' \
+    -e 's/^@23:5 .*/@23:5 drop 7\n@23:6 unit 3/' "$payload" > "$work/replace-payload.lkjir"
+payload_refuse replace-payload
+sed -e 's/^@21:9 .*/@21:9 intrinsic 3 "vec_push" 5 1/' \
+    -e 's/^@22:5 .*/@22:5 intrinsic 7 "replace" 2 8/' \
+    -e 's/^@23:5 .*/@23:5 drop 7/' "$payload" > "$work/wrong-push-receiver.lkjir"
+payload_refuse wrong-push-receiver
+sed 's/^@21:9 .*/@21:9 call 3 1 2 1/' "$payload" > "$work/forward-payload.lkjir"
+payload_refuse forward-payload
+sed '/^@21:9 /c\
+@21:8 if 6\n@21:9 intrinsic 3 "vec_push" 2 1\n@21:10 else\n@21:11 drop 2\n@21:12 unit 3\n@21:13 end' "$payload" > "$work/branch-between-payload-and-push.lkjir"
+payload_refuse branch-between-payload-and-push
+sed -e '/^@20:9 /i @20:5 trap "dormant row"' \
+    -e 's/^@21:9 .*/@21:9 call 3 1 2 1/' "$payload" > "$work/dormant-payload-loan.lkjir"
+payload_refuse dormant-payload-loan
+
+loans=tests/conformance/linear_loans
+sed -e 's/^linear struct/struct/' -e '/^fn main()/,$d' "$loans/exchange_payload.lkj" > "$work/ordinary-exchange.lkj"
+cat >> "$work/ordinary-exchange.lkj" <<'LKJ'
+pub fn probe() -> i64 {
+    let mut batch = Batch { entries: vec![19i64] };
+    let mut other = vec![23i64];
+    batch.exchange(&mut other);
+    let Batch { entries } = batch;
+    entries[0usize] * 100i64 + other[0usize]
+}
+LKJ
+printf '2319\n' > "$work/2319"
+for engine in native interpreter; do
+    "$compiler" run "$work/ordinary-exchange.lkj" --engine "$engine" --no-store > "$work/$engine.out"
+    cmp "$work/2319" "$work/$engine.out"
+done
+"$compiler" ir "$work/ordinary-exchange.lkj" --no-store -o "$work/ordinary-exchange.lkjir"
+sed 's/^type "Batch" struct move /type "Batch" struct consume /' \
+    "$work/ordinary-exchange.lkjir" > "$work/exchange-payload-raw.lkjir"
+refuse exchange-payload-raw E_OBLIGATION "$payload_reason" \
+    "$compiler" check "$work/exchange-payload-raw.lkjir" --no-store
+grep -Fq ':5:37: E_OBLIGATION ' "$work/exchange-payload-raw.err"
+
+for case in move_payload:4:48 copy_payload:4:34 drop_payload:4:34 exchange_payload:5:37 leak_payload:4:43; do
+    name=${case%%:*}
+    site=${case#*:}
+    refuse "$name" E_OBLIGATION "$payload_reason" "$compiler" check "$loans/$name.lkj" --no-store
+    grep -Fq ":$site: E_OBLIGATION " "$work/$name.err"
+done
+refuse return-owner-loan E_OBLIGATION 'a linear owner loan cannot be returned' \
+    "$compiler" check "$loans/return_owner_loan.lkj" --no-store
+refuse discharge-while-borrowed E_BORROW 'batch conflicts with exclusive borrow held by loan' \
+    "$compiler" check "$loans/discharge_while_borrowed.lkj" --no-store
+grep -Fq ':11:5: E_BORROW ' "$work/discharge-while-borrowed.err"
+
 umask 077
 head -c 32 /dev/urandom > "$work/key"
 mkdir "$work/src" "$work/store" "$work/cold-store"

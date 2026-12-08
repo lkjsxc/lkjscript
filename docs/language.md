@@ -741,8 +741,8 @@ or after control flow observes `None` from a pop of that exact local vector,
 as in `while let Some(ticket) = queue.pop() { settle(ticket); }`. Mutation
 invalidates the emptiness evidence, and a join requires evidence on every
 incoming edge. The supported vector operations are construction, length,
-push and pop. Owning indirection such as `Box`, ordinary borrows of tokens,
-custom `Drop`, and dynamic erasure lie outside this fragment.
+push and pop. Owning indirection such as `Box`, custom `Drop`, and dynamic
+erasure lie outside this fragment.
 
 `?Drop` on a named type parameter admits an actual with a linear obligation.
 The generic body must conserve the opaque parameter at its definition,
@@ -756,8 +756,12 @@ owner. [Authenticated package contract](units.md#checked-generic-families)
 The payload must be private to the defining module. `pub(self)` and a
 visibility path resolving to that module are allowed. Sibling and descendant
 modules may pass the whole token to a provider function, but only the defining
-module may access its field. This also applies to tuple patterns. Move the
-payload out before taking a mutable loan into it. The payload type cannot
+module may access its field. This also applies to tuple patterns. An exclusive
+loan of a local token with a `Vec` payload can cross a direct function call.
+A receiver such as `fn record(&mut self, value: i64)` can use
+`self.entries.push(value)`. This borrows the attached vector for that one push
+and leaves the obligation on the token. Taking any other mutable loan into
+the payload requires moving the payload out first. The payload type cannot
 contain `Cell` or `RefCell` at any depth in its declared type graph because
 a shared reference to that storage can replace its contents. The same graph
 may not contain a trait object such as `Box<dyn Store>`: the concrete type

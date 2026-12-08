@@ -20,8 +20,9 @@
 - World pipes and Unix listeners run on both engines. [Capabilities](language.md#world-and-capabilities)
 - Borrowed and owned dyn passed five IR refusals and 24 Rust drop-order comparisons.
   [Trait objects](language.md#owned-trait-objects)
-- Sealed access requires membership. Linear owners transfer through `?Drop` pairs and vectors.
-  [IR membership](ir.md) · [Obligations](language.md#linear-values-and-normal-return-obligations)
+- Seals require membership. `?Drop` pairs and vectors transfer linear owners.
+  Borrowed batches append and must settle.
+  [IR](ir.md) · [Batch](../tests/beyond-census/17-commit-protocol/NOTE.md)
 - Private edits preserve clients of sealed Reader, Stack and Vault packages.
   [Package rule](../formal/package-rule.md)
 - Authenticated packages bind ordered owned pairs and prove concrete Ord

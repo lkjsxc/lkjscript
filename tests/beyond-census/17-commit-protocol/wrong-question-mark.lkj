@@ -6,7 +6,7 @@
 linear struct Batch { entries: Vec<i64> }
 impl Batch {
     fn begin() -> Batch { Batch { entries: Vec::new() } }
-    fn record(batch: Batch, v: i64) -> Batch { let Batch { entries } = batch; let mut entries = entries; entries.push(v); Batch { entries } }
+    fn record(&mut self, v: i64) { self.entries.push(v); }
     fn commit(batch: Batch, ledger: &mut Vec<i64>) { let Batch { entries } = batch; for e in entries { ledger.push(e); } }
 }
 fn parse(word: &[u8]) -> Result<i64, i64> {
@@ -16,7 +16,7 @@ fn parse(word: &[u8]) -> Result<i64, i64> {
 }
 fn apply(text: &[u8], ledger: &mut Vec<i64>) -> Result<(), i64> {
     let mut batch = Batch::begin();
-    for w in text.split(|b| *b == b' ') { batch = Batch::record(batch, parse(w)?); }
+    for w in text.split(|b| *b == b' ') { batch.record(parse(w)?); }
     Batch::commit(batch, ledger);
     Ok(())
 }
