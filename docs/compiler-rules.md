@@ -280,6 +280,13 @@ admission and execution, and retain refusal controls for diagnostic changes.
   alone miss an omitted rollback (effects/checker integration owner; measured in the
   [D5 corpus](../experiments/effects-d5/README.md)).
 
+- Check `?Drop` bodies at a rigid owner before substituting Copy or linear actuals.
+ Recheck the closed abstract proof on package restoration. Bind a `VecPop` tag to
+ the exact local vector origin and invalidate it on possible mutation. Meet
+ emptiness and result facts on every join and backedge. Check scalar payload
+ extraction as a move. Keep unit authority and the provider's rollback law
+ independently evidenced (ownership checker owner; [linear IR](ir.md#linear-structs-and-containers)).
+
 - Prove specification fragment membership independently of source lowering and
  host-authority ceilings. Preserve observable contract guards through optimization,
  refactoring, residual reports and cached execution. Capture scalar, view-length and authenticated owned-container length

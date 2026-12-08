@@ -33,16 +33,18 @@ Specify ownership, effects, failures, execution refinement and trust boundaries.
 
 ## Interface-sufficient checking
 
-Check edits against dependency interfaces binding type, ownership, returned views,
-destruction, authority, target, producer and linkage. Check units independently,
-retaining the active frontier. Prove authority ceilings from bodies and replay
-client-pinned laws before publication. For finite owners, require a total
-abstraction over physical states and check exported operations against the client
-model. Clients can require write exclusion on failure. For sealed slice readers,
-check the concrete call closure symbolically against the client model, including
-the loan origin, returned interval and frame on each exit. Keep whole-program
-checks and graph packs. Measure unit size and range facts. Add an IR seed or
-second target on demand.
+Check edits against dependency interfaces for type, ownership, views, destruction,
+authority, target, producer and linkage. Check units independently at the active
+frontier. Prove authority ceilings from bodies and replay client-pinned laws before
+publication. Verify finite-owner abstractions and exported operations, including
+write exclusion on failure. For sealed readers, check the concrete call closure
+against the client model for loan origin, interval and frame on each exit.
+Retain whole-program checks and graph packs. Measure unit size and range facts.
+Add an IR seed or second target on demand.
+
+Sealed representation belongs to its defining unit. Linear owners must transfer
+or be discharged on normal return. Vector facts track an empty queue or a pop
+witness from the same vector.
 
 Label source claims and checked instances. Bound queries and check edit transactions.
 Compare checked identities and publish through checked operations. Authenticated

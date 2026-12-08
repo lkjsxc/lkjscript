@@ -21,9 +21,8 @@
 - World pipes and Unix listeners run on both engines. [Capabilities](language.md#world-and-capabilities)
 - Borrowed and owned dyn passed five IR refusals and 24 Rust drop-order comparisons.
   [Trait objects](language.md#owned-trait-objects)
-- Sealed types restrict representation access to the defining checking unit.
-  A live must-consume token requires transfer or payload extraction.
-  [Seals and obligations](language.md#sealed-structs-and-enums)
+- Sealed representation belongs to its defining unit. Linear owners transfer
+  through `?Drop` pairs and vectors. [Obligations](language.md#linear-values-and-normal-return-obligations)
 - Sealed packages add borrowed Reader and Stack to Vault make/take.
   Private edits preserve clients. [Package rule](../formal/package-rule.md)
 - Const nominal types and checked array dimension products lower to monomorphic IR.

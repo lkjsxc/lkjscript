@@ -1,0 +1,10 @@
+use crate::owner::Pair;
+linear struct Ticket { id: i64 }
+fn settle(ticket: Ticket) -> i64 { let Ticket { id } = ticket; id }
+pub fn main(mut out: Stdout) {
+    let (a, b) = Pair::pack(Ticket { id: 11i64 }, Ticket { id: 31i64 }).swap().unpack();
+    assert_eq!(settle(a), 31i64);
+    assert_eq!(settle(b), 11i64);
+    let (first, last) = Pair::pack(11i64, 31i64).identity().unpack();
+    out.write(format!("{}\n", first + last).as_bytes());
+}

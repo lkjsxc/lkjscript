@@ -214,7 +214,7 @@ cat > "$work/copy-payload.lkj" <<'SOURCE'
 struct Pending { request: i64 }
 fn main() { let pending = Pending { request: 41i64 }; drop(pending); }
 SOURCE
-refuse copy-payload 'must-consume requires one affine field' "$compiler" check "$work/copy-payload.lkj" --no-store
+refuse scalar-drop 'live must-consume obligation' "$compiler" check "$work/copy-payload.lkj" --no-store
 # Authenticated interface, including binary serialization and a warm reuse.
 mkdir -p "$work/units/store" "$work/key"
 unit_root=$work/units

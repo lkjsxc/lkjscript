@@ -84,7 +84,7 @@ The first seven types must match this primitive prefix exactly, including names.
 | `struct copy\|move NAME TYPE ...` | Ordered named fields. A copy declaration requires every field to be Copy. |
 | `enum copy\|move` ... `endtype` | Ordered alternatives written `variant NAME FIELD TYPE ...`; Copy requires Copy payloads. Non-Copy affine enums use move; affine is rejected with a token edit to move. |
 | `struct sealed copy\|move ...`, `enum sealed copy\|move` | Construction and representation access belong to the declaring unit. The unit binder supplies the principal and declaration slot. |
-| `struct consume ...` | Sealed, affine, single-payload obligation. |
+| `struct consume ...` | Sealed linear owner with one payload, or opaque `?Drop` parameter with no fields. |
 | `ref shared\|mut TYPE` | Shared or exclusive reference to a sized value, slice or text; a function referent permits only shared references. |
 | `slice shared\|mut TYPE` | Unsized sequence shape; values require a reference type. |
 | `array TYPE LENGTH` | Fixed-length owned elements. |
@@ -777,8 +777,8 @@ its actual argument/representation, maps every template type and names the
 concrete function. These descriptors are untrusted checker inputs. Ordinary
 .lkjir rows without a package descriptor remain concrete code.
 
-The checker admits one affine, opaque owned type parameter. Its actual must be
-sized and free of reference leaves and must-consume payloads. It may have a
+The affine package admits one opaque owned type parameter. Its actual must be
+sized and free of reference leaves and linear payloads. It may have a
 client-defined destructor. The affine sealed family stores one `T`, `Vec<T>`
 or prelude `Option<T>` field plus scalar fields. Own-family Drop is excluded.
 Operations can borrow the family, index a vector, return a view with a checked
@@ -820,18 +820,28 @@ E_PACKAGE identifies an invalid descriptor or correspondence; E_SEAL/E_MOVE reta
 access and ownership meanings. See [the bounded judgment](../formal/package-rule.md)
 and [unit admission](units.md#checked-generic-families).
 
-### Standalone must-consume structs (D5 prototype)
+The closed `?Drop` package admits one opaque consume type and a sealed struct
+with two fields of that type. Its auxiliary owning result may be the exact
+two-field tuple `(T, T)`. Its body is checked at the opaque type, may select no
+helper, and cannot synthesize or pass the opaque owner to another call. The
+authenticated contract binds the linear parameter and the two-field declaration.
+Every admission, including receipt restoration, checks the current abstract
+body and exact concrete correspondence. Concrete Copy substitutions keep the
+abstract moves and use the Copy tuple layout.
+
+### Linear structs and containers
+
+<a id="standalone-must-consume-structs-d5-prototype"></a>
 
 The text type shape `struct consume` is a non-Copy struct with exactly one
-non-Copy field. It carries an authenticated type flag (binary type tag 47);
-ordinary `struct move` and `struct copy` remain unchanged. No other type
-may refer to this marked type as an owned child, reference, collection element,
-or indirect callable/interface signature. Dyn witnesses cannot erase it.
-Direct function parameters and results can carry it. The checker refuses
-intrinsic operands/results of this type and payload replacement through its
-place. Mutable borrows, mutable slice borrows and mutable range views into a
-marked local are refused at acquisition because a callee holding only the
-projection could replace the attached payload. The checker follows the payload's declared type graph,
+scalar or affine payload. It carries an authenticated type flag (binary type
+tag 47). The zero-field form represents an opaque owner. IR cannot construct,
+call with, or drop a live opaque owner. The checker propagates obligations
+through sealed structs, tuples, affine enums and vectors, including direct
+function parameters and results. It refuses unsupported storage edges,
+dynamic erasure, custom Drop and intrinsics other than the checked vector
+transfer operations. The checker refuses payload replacement and mutable
+borrowing into a linear payload. It follows the payload's declared type graph,
 including indirect and recursive edges. It rejects `cell` and `refcell` because
 a shared loan can replace their contents. It also rejects any reachable
 `dyn` type: a witness can hide such storage behind a shared receiver method.
@@ -842,11 +852,18 @@ and forward it to an exported operation. The exact field move that discharges
 the token requires a body in the owner unit. Both unit admission and the
 independent interpreter enforce this rule on raw IR.
 
-Normal drop/drop-if of a live marked local requires the sole field to be
-definitely moved. Dropping its live projected field directly is also refused.
-A whole-value move transfers the obligation; a field move is an explicit
-discharge, and a conditionally absent token or already extracted shell may
-be cleaned up. The rule uses existing possible/definite ownership at branch
+Normal drop/drop-if requires each possible live owner to have its field
+definitely moved. Dropping a live projected payload directly is refused.
+A whole-value move transfers the obligation, and a field move explicitly
+discharges it. A scalar copy leaves the obligation live. An enum cleanup
+considers each variant still possible at the current place. A vector cleanup
+requires proven emptiness at that exact origin. `vec_new` establishes the
+fact, and a `None` tag on the corresponding `vec_pop` result establishes it
+for the resolved local receiver. Writes and possible mutable aliases kill
+the fact and its result association. Joins and loop headers intersect facts.
+A variant payload stays absent at a join when each incoming edge moves it
+or proves that its variant is inactive.
+The rule uses existing possible/definite ownership at branch
 joins and normal returns, without hidden continuation state. A join may
 conservatively refuse when existing facts cannot prove extraction on every
 live path. Trap edges are exempt, as with ordinary cleanup. The flag does not

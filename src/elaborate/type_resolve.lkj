@@ -754,6 +754,15 @@ impl Compiler<'_> {
         for (parameter, argument) in type_parameters.iter().zip(&args) {
             bindings.insert(parameter.clone(), *argument);
         }
+        for parameter in &parameters {
+            if !crate::generics::parameter_may_be_linear(self.source, parameter) { continue; }
+            let argument = *bindings.get(&parameter.name).unwrap();
+            if self.contracts.as_ref().is_some_and(|contracts| contracts.rigid.contains_key(&argument))
+                && !matches!(&self.types[argument].kind,
+                    ir::TypeKind::Struct { must_consume: true, fields, .. } if fields.is_empty()) {
+                return Err(err(span, "E_OBLIGATION", "an abstract sealed family argument must retain its ?Drop bound"));
+            }
+        }
         self.bounds(&parameters, &bindings).map_err(|problem| {
             if matches!(item, Some(a::Item::Alias(_)))
                 && parameters.iter().any(|parameter| parameter.default.is_some())

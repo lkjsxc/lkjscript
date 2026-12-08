@@ -63,13 +63,11 @@ local "$" 70 let\
 sed 's/type "Pending" struct consume/type "Pending" struct move/' "$tmp/Loan.lkjir" > "$tmp/loan-unmarked.lkjir"
 "$compiler" check "$tmp/loan-unmarked.lkjir" --no-store
 sed 's/^@29:19 read 2 move 0 field 0$/@29:19 intrinsic 2 "box_new" 0/' "$tmp/Good.lkjir" > "$tmp/Intrinsic.lkjir"
-# Lower a real generic Option<Pending> in the unmarked program. Reapplying
-# the marker isolates the type edge from any later ownership fault.
-sed '/^    let pending = Pending/a\
-    let pending = Some(pending).unwrap();' "$fixtures/delivery.lkj" > "$tmp/option-source.lkj"
-sed 's/^#\[must_consume\]$/\/\/ unmarked for raw producer/' "$tmp/option-source.lkj" > "$tmp/option-unmarked.lkj"
-"$compiler" ir "$tmp/option-unmarked.lkj" --no-store -o "$tmp/option-unmarked.lkjir"
-sed 's/type "Pending" struct move/type "Pending" struct consume/' "$tmp/option-unmarked.lkjir" > "$tmp/Option.lkjir"
+# Box still lies outside the checked storage rule. Insert one unused type
+# declaration to isolate the indirection from any function-body fault.
+boxed_type=$(grep -c '^type ' "$tmp/Good.lkjir")
+sed '/^fn "complete"/i\
+type "box t24" box 24' "$tmp/Good.lkjir" > "$tmp/Boxed.lkjir"
 
 # Lower a well-typed Box<Cell<i64>> delivery. Its marked twin differs only
 # in the owner flag. The cell is reachable beyond a heap indirection.
@@ -110,7 +108,7 @@ request=41 done=true r1=true r2=true trace=AB eof=true
 request=41 done=false r1=false r2=false trace=AR eof=true
 OUT
 
-for caseName in Good Missing Early Drop Omitted Replace Loan Intrinsic Option Cell Dyn; do
+for caseName in Good Missing Early Drop Omitted Replace Loan Intrinsic Boxed Cell Dyn; do
     ir="$tmp/$caseName.lkjir"
     proof="$tmp/Bound$caseName.lean"
     "$lean" --run formal/DeliveryRows.lean "$ir" "$proof"
@@ -134,12 +132,12 @@ for caseName in Good Missing Early Drop Omitted Replace Loan Intrinsic Option Ce
             expected='.error (.atType 24 "type \"Pending\" struct consume \"request\" 27")'
             pos=1:1; diag=E_OBLIGATION; reason='must-consume payload cannot contain dyn because its concrete storage is erased'
             ;;
-        Option)
-            expected='.error (.atType 29 "variant \"Some\" \"0\" 24")'
+        Boxed)
+            expected=".error (.atType $boxed_type \"type \\\"box t24\\\" box 24\")"
             pos=1:1; diag=E_OBLIGATION; reason='must-consume type cannot be nested or borrowed'
             ;;
     esac
-    if [[ $caseName != Good && $caseName != Option && $caseName != Cell && $caseName != Dyn ]]; then
+    if [[ $caseName != Good && $caseName != Boxed && $caseName != Cell && $caseName != Dyn ]]; then
         expected=".error (.atRow ⟨$fid,$ord,\"@$pos\"⟩)"
     fi
     printf 'theorem observed : verdict rows = %s := by rfl\n#print axioms observed\n' "$expected" >> "$proof"

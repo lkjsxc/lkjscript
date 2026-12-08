@@ -34,7 +34,7 @@ For a published twin the table records what running it does (`trap:R0010`, or th
 output it prints).
 
 The real-program host check runs all 17 entries against the built compiler. The baseline
-has nine beyond, six gap and two unsupported verdicts.
+has ten beyond, six gap and one unsupported verdicts.
 
 ## Headers
 

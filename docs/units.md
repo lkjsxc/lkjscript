@@ -383,9 +383,18 @@ helper runs under its ordinary local principal.
 
 A returned view can borrow the receiver, as in `Stack<T>::peek(&self) ->
 Option<&T>`. A lifetime-only sealed struct such as `Reader<'a>` uses ordinary
-owner operations and the existing view-origin rules. The package fragment
-excludes reference-bearing and must-consume actuals, multiple type parameters,
+owner operations and the existing view-origin rules. The affine package
+fragment excludes reference-bearing and linear actuals, multiple type parameters,
 family destructors, explicit callbacks, dyn and trait witnesses.
+
+A closed sealed family declared with one `T: ?Drop` parameter can store two
+private fields of type `T`. The definition is checked with an opaque owner
+that must reach an output on every normal return. The operation may return
+both owners in `(T, T)`. Its authenticated contract binds the bound and
+declaration shape. Its original owner grants instance authority only after
+the current abstract proof and exact current concrete body match, including
+on warm admission. Callbacks, dynamic dispatch, helper calls, and producer
+claims of sinks are outside the closed package.
 
 The public package contract includes a conservative `cleanup(T)` bit for any
 drop of the parameter, its owning container or its family shell. Changing that obligation changes the

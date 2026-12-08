@@ -14,6 +14,10 @@ fn collect(program: &ir::Program, ty: usize, types: &mut Vec<ir::Type>,
         ir::TypeKind::Ref { inner, .. } | ir::TypeKind::Slice { inner, .. }
         | ir::TypeKind::Vec { inner } => Some(inner),
         ir::TypeKind::Enum { .. } => Some(ir::package_option(value)?),
+        ir::TypeKind::Struct { .. } => {
+            for field in ir::tuple_fields(value)? { collect(program, field.ty, types, mapping, depth - 1usize)?; }
+            None
+        }
         ir::TypeKind::Int { .. } => None,
         _ => return None,
     };
@@ -25,10 +29,11 @@ fn collect(program: &ir::Program, ty: usize, types: &mut Vec<ir::Type>,
     Some(target)
 }
 
-fn owned_parameter(params: &[a::GenericParam]) -> Option<&a::GenericParam> {
+fn owned_parameter<'a>(source: &a::Program, params: &'a [a::GenericParam]) -> Option<&'a a::GenericParam> {
     let mut generics = params.iter().filter(|param| !param.lifetime);
     let param = generics.next()?;
-    if generics.next().is_some() || param.constant || !param.bounds.is_empty() { return None; }
+    if generics.next().is_some() || param.constant || (!param.bounds.is_empty()
+        && (param.bounds.len() != 1usize || !crate::generics::parameter_may_be_linear(source, param))) { return None; }
     Some(param)
 }
 
@@ -97,14 +102,14 @@ fn extract(compiler: &Compiler<'_>, program: &ir::Program, function: usize, pref
     let declaration = &compiler.source.functions[source];
     if !declaration.predicates.is_empty() || !declaration.outlives.is_empty() { return None; }
     let (receiver, generic) = match compiler.source.function_owner(a::FunctionId { index: source }) {
-        a::FunctionOwner::Free => (None, owned_parameter(&declaration.generics)?),
+        a::FunctionOwner::Free => (None, owned_parameter(compiler.source, &declaration.generics)?),
         a::FunctionOwner::Implementation(id) => {
             let implementation = &compiler.source.impls[id.index];
             if implementation.trait_ty.is_some() || !implementation.predicates.is_empty()
                 || declaration.generics.iter().any(|param| !param.lifetime) {
                 return None;
             }
-            (Some(*definition.substitutions.get(&"Self".to_string())?), owned_parameter(&implementation.generics)?)
+            (Some(*definition.substitutions.get(&"Self".to_string())?), owned_parameter(compiler.source, &implementation.generics)?)
         }
         _ => return None,
     };

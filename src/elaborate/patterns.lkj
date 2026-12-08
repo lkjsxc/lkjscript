@@ -1156,7 +1156,7 @@ impl Builder<'_, '_> {
                 let value = match borrow {
                     Some(mutable) => self.borrow(place, *mutable, line)?,
                     None if targets.guard => self.borrow(place, false, line)?,
-                    None => self.read(place, line)?,
+                    None => self.read_place(place, true, line)?,
                 };
                 self.annotation_binding(
                     &binding_source,
@@ -1356,7 +1356,7 @@ impl Builder<'_, '_> {
             let source = binding.place.clone();
             let value = match binding.borrow {
                 Some(mutable) => self.borrow(binding.place, mutable, line)?,
-                None => self.read(binding.place, line)?,
+                None => self.read_place(binding.place, true, line)?,
             };
             let destination = self.bind_name(binding.name, binding.mutable, value, line);
             self.annotation_binding(&source, destination, binding.borrow.is_some());

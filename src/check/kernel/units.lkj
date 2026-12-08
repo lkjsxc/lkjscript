@@ -465,7 +465,7 @@ fn check_unit_inner(
                 // that signature again against the current type graph.
                 for row in &program.functions[index].body {
                     if let ir::Op::Intrinsic { dst, name, args } = &row.op {
-                        super::check_intrinsic(&program.types, &program.functions[index], *dst, *name, args, row.line)?;
+                        super::check_intrinsic(&program.types, &facts, &program.functions[index], *dst, *name, args, row.line)?;
                     }
                 }
             } else if admitted_instances[index].is_none() {

@@ -79,6 +79,21 @@ pub(crate) fn identifier_name(spelling: &str) -> &str {
 fn specification_attribute(name: &str) -> bool {
     name == "requires" || name == "ensures"
 }
+fn seal_code(name: &str) -> &'static str {
+    if name == "sealed" { "E_SEAL" } else { "E_OBLIGATION" }
+}
+
+fn check_seal_placement(attrs: &[Attribute], structure: bool, enumeration: bool) -> Result<(), Diagnostic> {
+    for attr in attrs {
+        if (attr.name == "sealed" && !(structure || enumeration))
+            || (attr.name == "must_consume" && !structure) {
+            return Err(Diagnostic::new(attr.span, seal_code(&attr.name),
+                "this guarantee requires a nominal type declaration"));
+        }
+    }
+    Ok(())
+}
+
 fn specification_generics(generics: &[GenericParam]) -> bool {
     !generics.iter().any(|parameter| parameter.lifetime || parameter.constant || parameter.implicit)
 }
@@ -1831,6 +1846,12 @@ impl Parser {
     fn admit_attribute(&self, input: &AttributeInput, crate_header: bool) -> Result<(), Diagnostic> {
         let name = input.attribute.name.as_str();
         let span = input.diagnostic;
+        if matches!(name, "sealed" | "must_consume") {
+            if input.input {
+                return Err(Diagnostic::new(span, seal_code(name), "expected a bare declaration attribute"));
+            }
+            return Ok(());
+        }
         if specification_attribute(name) {
             let Some((start, end)) = input.arguments.filter(|_| input.parentheses) else {
                 return Err(Diagnostic::new(input.attribute.span, "E_CONTRACT",
@@ -1995,6 +2016,7 @@ impl Parser {
                     continue;
                 }
                 if inner {
+                    check_seal_placement(&[input.attribute.clone()], false, false)?;
                     if specification_attribute(&input.attribute.name) {
                         return Err(Diagnostic::new(extent, "E_CONTRACT",
                             "specification contracts require outer function attributes"));
@@ -2293,17 +2315,22 @@ impl Parser {
             return Ok(None);
         }
         if self.token().kind == TokenKind::End {
+            check_seal_placement(&attrs, false, false)?;
             self.no_authority(&attrs)?;
             return Ok(None);
         }
         let public = self.visibility()?;
-        if self.is("extern") { self.no_authority(&attrs)?; }
+        if self.is("extern") {
+            check_seal_placement(&attrs, false, false)?;
+            self.no_authority(&attrs)?;
+        }
         if !self.declaration_probe && !self.program.macro_providers.is_empty() && self.is("extern")
             && self.macro_provider_declaration(&attrs, &public)? {
             *disabled = true;
             return Ok(None);
         }
         if self.is_macro_rules_definition() {
+            check_seal_placement(&attrs, false, false)?;
             self.no_specification(&attrs)?;
             self.macro_definition(&attrs, &public)?;
             *disabled = true;
@@ -2365,7 +2392,19 @@ impl Parser {
         Ok(Item::Use(index))
     }
 
-    fn item(&mut self, attrs: Vec<Attribute>, public: Visibility, start: Span) -> Result<Item, Diagnostic> {
+    fn seal_modifier(&self) -> bool {
+        (self.is("sealed") || self.is("linear"))
+            && self.tokens.get(self.at + 1usize).is_some_and(|token|
+                token.kind == TokenKind::Ident && matches!(token.text.as_str(), "struct" | "enum"))
+    }
+
+    fn item(&mut self, mut attrs: Vec<Attribute>, public: Visibility, start: Span) -> Result<Item, Diagnostic> {
+        if self.seal_modifier() {
+            let name = if self.is("linear") { "must_consume" } else { "sealed" };
+            attrs.push(Attribute { name: name.to_string(), args: Vec::new(), span: self.token().span });
+            self.at += 1usize;
+        }
+        check_seal_placement(&attrs, self.is("struct"), self.is("enum"))?;
         if !self.is("fn") && !(self.is("const") && self.tokens[self.at + 1usize].text == "fn") {
             self.no_specification(&attrs)?;
             if self.is("trait") {
@@ -3453,7 +3492,9 @@ impl Parser {
         let mut fields = Vec::new();
         while !self.is(end) {
             let span = self.token().span;
-            for attr in self.attrs(false)? {
+            let attrs = self.attrs(false)?;
+            check_seal_placement(&attrs, false, false)?;
+            for attr in attrs {
                 if specification_attribute(&attr.name) {
                     return Err(Diagnostic::new(attr.span, "E_CONTRACT",
                         "specification contracts require a free function or inherent method"));
@@ -3547,7 +3588,9 @@ impl Parser {
         let mut variants = Vec::new();
         while !self.is("}") {
             let start = self.token().span;
-            for attr in self.attrs(false)? {
+            let attrs = self.attrs(false)?;
+            check_seal_placement(&attrs, false, false)?;
+            for attr in attrs {
                 if specification_attribute(&attr.name) {
                     return Err(Diagnostic::new(attr.span, "E_CONTRACT",
                         "specification contracts require a free function or inherent method"));
@@ -3653,6 +3696,7 @@ impl Parser {
             self.skip_disabled()?;
             return Ok(());
         }
+        check_seal_placement(&attrs, false, false)?;
         if !self.is("fn") && !(self.is("const") && self.tokens[self.at + 1].text == "fn") {
             self.no_specification(&attrs)?;
             self.no_authority(&attrs)?;
@@ -3753,6 +3797,7 @@ impl Parser {
             self.skip_disabled()?;
             return Ok(None);
         }
+        check_seal_placement(&attrs, false, false)?;
         let public = self.visibility()?;
         let method = self.is("fn") || (self.is("const") && self.tokens[self.at + 1usize].text == "fn");
         if !method { self.no_specification(&attrs)?; }
@@ -4061,7 +4106,7 @@ impl Parser {
         let start = self.at;
         // A bare visibility prefix selects item parsing only for the supported
         // declaration forms. Other qualified refusals keep their original site.
-        let item = self.visibility().is_ok() && (self.library_crate_ahead().is_some()
+        let item = self.visibility().is_ok() && (self.seal_modifier() || self.library_crate_ahead().is_some()
             || self.token().kind == TokenKind::Ident && matches!(self.token().text.as_str(),
                 "fn" | "const" | "static" | "struct" | "enum" | "use" | "type" | "trait" | "impl"));
         self.at = start;
@@ -4110,6 +4155,7 @@ impl Parser {
                 return self.block_item(attrs, start);
             }
             if enabled {
+                check_seal_placement(&attrs, false, false)?;
                 self.no_specification(&attrs)?;
                 if let Some(attribute) = attrs.iter().find(|attribute| !lint_attribute(&attribute.name)
                     && !matches!(attribute.name.as_str(), "cfg" | "rustfmt::skip")) {

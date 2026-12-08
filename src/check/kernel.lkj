@@ -565,6 +565,9 @@ struct State {
     absent_references: Vec<Place>,
     tags: Vec<Tag>,
     predicates: BTreeMap<usize, Tag>,
+    empty_vectors: Vec<Origin>,
+    pop_results: BTreeMap<usize, Origin>,
+    absent_obligations: Vec<Place>,
     reachable: bool,
 }
 #[derive(Clone)]
@@ -761,6 +764,10 @@ fn invalidate(state: &mut State, targets: &[Origin]) {
     state
         .predicates
         .retain(|_: &usize, tag: &mut Tag| !targets.iter().any(|target| affects_tag(target, tag)));
+    state.empty_vectors.retain(|owner| !targets.iter().any(|target| overlaps(target, owner)));
+    state.pop_results.retain(|local: &usize, owner: &mut Origin| !targets.iter().any(|target|
+        overlaps(target, owner) || overlaps(target, &Origin::local(*local))));
+    state.absent_obligations.retain(|place| !targets.iter().any(|target| overlaps(target, &holder_origin(place))));
 }
 fn tag_at(state: &State, targets: &[Origin], witness: &Place) -> Option<usize> {
     state
@@ -770,8 +777,45 @@ fn tag_at(state: &State, targets: &[Origin], witness: &Place) -> Option<usize> {
         .map(|tag| tag.variant)
 }
 fn set_tag(state: &mut State, tag: Tag) {
+    if tag.variant == 0usize && tag.witness.projections.is_empty() {
+        if let Some(owner) = state.pop_results.get(&tag.witness.local) {
+            if !state.empty_vectors.contains(owner) { state.empty_vectors.push(owner.clone()); }
+        }
+    }
     state.tags.retain(|old| old.witness != tag.witness);
     state.tags.push(tag);
+}
+
+fn intersect_obligation_facts(state: &mut State, incoming: &State) -> bool {
+    let size = state.empty_vectors.len() + state.pop_results.len() + state.absent_obligations.len();
+    state.empty_vectors.retain(|owner| incoming.empty_vectors.contains(owner));
+    state.pop_results.retain(|local: &usize, owner: &mut Origin| incoming.pop_results.get(local) == Some(&*owner));
+    state.absent_obligations.retain(|place| obligation_absent(incoming, place));
+    size != state.empty_vectors.len() + state.pop_results.len() + state.absent_obligations.len()
+}
+
+fn obligation_absent(state: &State, place: &Place) -> bool {
+    if state.definitely_moved.iter().chain(state.absent_obligations.iter()).any(|moved| within(place, moved)) {
+        return true;
+    }
+    for (depth, projection) in place.projections.iter().enumerate() {
+        if let Projection::VariantField(variant, _) = projection {
+            let owner = Place { local: place.local, projections: place.projections[..depth].to_vec() };
+            if tag_at(state, &origin(state, &owner).0, &owner).is_some_and(|known| known != *variant) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+fn collect_absent_obligations(a: &State, b: &State, output: &mut Vec<Place>) {
+    for place in a.definitely_moved.iter().chain(a.absent_obligations.iter()) {
+        if place.projections.iter().any(|projection| matches!(projection, Projection::VariantField(..)))
+            && !output.contains(place) && obligation_absent(a, place) && obligation_absent(b, place) {
+            output.push(place.clone());
+        }
+    }
 }
 
 /// Reference leaves of a view. Owned heap containers cannot contain views.
@@ -1782,12 +1826,21 @@ fn validate_merge(
     }
     Ok(())
 }
-fn merge(mut a: State, b: State) -> State {
+fn merge(mut a: State, b: State, linear: bool) -> State {
     if !a.reachable {
         return b;
     }
     if !b.reachable {
         return a;
+    }
+    // A variant payload can be absent on all edges for different reasons.
+    // Keep that absence for cleanup without marking the storage as moved.
+    if linear {
+        let mut absent_obligations = Vec::new();
+        collect_absent_obligations(&a, &b, &mut absent_obligations);
+        collect_absent_obligations(&b, &a, &mut absent_obligations);
+        let _ = intersect_obligation_facts(&mut a, &b);
+        a.absent_obligations = absent_obligations;
     }
     // A parameter carries templates for every enum alternative. When one
     // branch moved a holder and the other proves it absent, or both prove it
@@ -1882,6 +1935,7 @@ fn crosses_destructor(
 
 fn check_intrinsic(
     types: &[Type],
+    facts: &TypeFacts,
     function: &Function,
     dst: usize,
     name: IntrinsicOp,
@@ -1893,7 +1947,9 @@ fn check_intrinsic(
     for arg in args {
         ts.push(local_type(function, *arg, line)?);
     }
-    if must_consume(types, dt) || ts.iter().any(|ty| must_consume(types, *ty)) {
+    if !matches!(name, IntrinsicOp::VecNew | IntrinsicOp::VecLen | IntrinsicOp::VecPush | IntrinsicOp::VecPop)
+        && (facts.linear.at(dt) || ts.iter().any(|ty| facts.linear.at(*ty)
+            || matches!(types[*ty].kind, TypeKind::Ref { inner, .. } if facts.linear.at(inner)))) {
         return Err(error(line, "E_OBLIGATION", "intrinsics cannot transfer or discharge an obligation"));
     }
     let inner = |t: usize| -> usize {
@@ -2282,7 +2338,8 @@ fn check_shape(
         | Op::SliceBorrow { place, mutable: true, .. }
         | Op::ViewRange { place, mutable: true, .. } = &instruction.op
     {
-        if !place.projections.is_empty() && must_consume(types, ty(place.local)?) {
+        ty(place.local)?;
+        if obligation_ancestor(types, function, place) {
             return Err(error(line, "E_OBLIGATION", "cannot mutably borrow an obligation payload; move it out first"));
         }
     }
@@ -2694,6 +2751,10 @@ fn check_shape(
             function: called,
             args,
         } => {
+            if carries_obligation(types, &facts.opaque_linear, ty(*dst)?) || args.iter().any(|arg|
+                function.locals.get(*arg).is_some_and(|local| carries_obligation(types, &facts.opaque_linear, local.ty))) {
+                return Err(error(line, "E_OBLIGATION", "opaque ?Drop owners cannot cross a call"));
+            }
             if program.destructors.iter().any(|entry| entry.1 == *called) {
                 return Err(error(
                     line,
@@ -2725,6 +2786,9 @@ fn check_shape(
             }
         }
         Op::Struct { dst, fields } | Op::Variant { dst, fields, .. } => {
+            if opaque_obligation(&types[ty(*dst)?].kind) {
+                return Err(error(line, "E_OBLIGATION", "opaque ?Drop owners cannot be constructed"));
+            }
             let expected = match (&instruction.op, &types[ty(*dst)?].kind) {
                 (Op::Struct { .. }, TypeKind::Struct { fields, .. }) => fields,
                 (Op::Variant { variant, .. }, TypeKind::Enum { variants, .. }) => {
@@ -2772,7 +2836,7 @@ fn check_shape(
             }
         }
         Op::Intrinsic { dst, name, args } => {
-            check_intrinsic(types, function, *dst, *name, args, line)?
+            check_intrinsic(types, facts, function, *dst, *name, args, line)?
         }
         Op::If { condition } => {
             if ty(*condition)? != BOOL {
@@ -2904,6 +2968,7 @@ fn check_function_body(
     mut locals: Option<&mut scoped::LocalPass<'_>>,
 ) -> Result<(), Diagnostic> {
     let types = &program.types;
+    let linear = facts.linear.any();
     let mut state = State {
         live: Facts::new(function.locals.len()),
         maybe_live: Facts::new(function.locals.len()),
@@ -2916,6 +2981,9 @@ fn check_function_body(
         absent_references: Vec::new(),
         tags: Vec::new(),
         predicates: BTreeMap::new(),
+        empty_vectors: Vec::new(),
+        pop_results: BTreeMap::new(),
+        absent_obligations: Vec::new(),
         reachable: true,
     };
     for i in 0..function.params {
@@ -3035,7 +3103,8 @@ fn check_function_body(
                 if control.is_loop {
                     if state.reachable {
                         validate_merge(&control.entry, &state, types, function, line)?;
-                        if control.entry.effects.join(&state.effects) {
+                        let effects_changed = control.entry.effects.join(&state.effects);
+                        if intersect_obligation_facts(&mut control.entry, &state) || effects_changed {
                             // There are finitely many call-site/leaf effects and
                             // external sources; a loop only adds their unions.
                             // Recheck earlier accesses with every backedge effect.
@@ -3048,10 +3117,10 @@ fn check_function_body(
                     }
                     state.reachable = false;
                     for exit in control.breaks {
-                        state = merge(state, exit);
+                        state = merge(state, exit, linear);
                     }
                 } else {
-                    state = merge(state, control.then_state.unwrap_or(control.entry));
+                    state = merge(state, control.then_state.unwrap_or(control.entry), linear);
                 }
                 continue;
             }
@@ -3060,8 +3129,17 @@ fn check_function_body(
                 if state.reachable {
                     consume(&mut state, types, function, *condition, line)?;
                 }
+                let mut entry = state.clone();
+                if let Some(tag) = &predicate {
+                    if tag.variant == 1usize && tag.witness.projections.is_empty()
+                        && entry.pop_results.contains_key(&tag.witness.local) {
+                        let mut opposite = tag.clone();
+                        opposite.variant = 0usize;
+                        set_tag(&mut entry, opposite);
+                    }
+                }
                 controls.push(Control {
-                    entry: state.clone(),
+                    entry,
                     then_state: None,
                     is_loop: false,
                     start: pc,
@@ -3138,6 +3216,8 @@ fn check_function_body(
             Op::Read { dst, place, moving } => {
                 access(&state, types, function, place, *moving, 0, line)?;
                 let target = origin(&state, place).0;
+                let empty_vector = target.len() == 1usize && state.empty_vectors.contains(&target[0usize]);
+                let pop_owner = if place.projections.is_empty() { state.pop_results.get(&place.local).cloned() } else { None };
                 let known_tag = tag_at(&state, &target, place);
                 let predicate = if place.projections.is_empty() {
                     state.predicates.get(&place.local).cloned()
@@ -3160,6 +3240,8 @@ fn check_function_body(
                     }
                 }
                 put(&mut state, *dst, line)?;
+                if empty_vector { state.empty_vectors.push(Origin::local(*dst)); }
+                if let Some(owner) = pop_owner { state.pop_results.insert(*dst, owner); }
                 if let Some(tag) = predicate {
                     state.predicates.insert(*dst, tag);
                 }
@@ -3223,7 +3305,7 @@ fn check_function_body(
                 });
             }
             Op::Assign { place, src } => {
-                if !place.projections.is_empty() && must_consume(types, function.locals[place.local].ty) {
+                if obligation_ancestor(types, function, place) {
                     return Err(error(line, "E_OBLIGATION", "cannot replace an obligation payload"));
                 }
                 if !place.projections.is_empty() || state.maybe_live.at(place.local) {
@@ -3251,6 +3333,9 @@ fn check_function_body(
                     state.definitely_moved.iter().any(|moved| moved == place)
                 };
                 let pt = place_type(types, function, place).unwrap();
+                if !absent && facts.linear.at(pt) {
+                    return Err(error(line, "E_OBLIGATION", "cannot replace storage carrying a must-consume obligation"));
+                }
                 if !absent && heap_type(&types[pt].kind) {
                     return Err(error(
                         line,
@@ -3266,6 +3351,8 @@ fn check_function_body(
                     ));
                 }
                 let source = Place::local(*src);
+                let empty_vector = state.empty_vectors.contains(&Origin::local(*src));
+                let pop_owner = state.pop_results.get(src).cloned();
                 let destination = resolved.storage(place);
                 let mut carried =
                     carried_provenance(&state, types, function, &source, &destination, line)?;
@@ -3298,7 +3385,9 @@ fn check_function_body(
                     if let Some(tag) = predicate {
                         state.predicates.insert(place.local, tag);
                     }
+                    if let Some(owner) = pop_owner { state.pop_results.insert(place.local, owner); }
                 }
+                if empty_vector && resolved.exact() { state.empty_vectors.push(targets[0usize].clone()); }
                 if let Some(variant) = known_tag {
                     set_tag(
                         &mut state,
@@ -3364,26 +3453,18 @@ fn check_function_body(
                 if conditional && state.definitely_moved.iter().any(|moved| moved == place) {
                     continue;
                 }
-                // A successful field move discharges a standalone obligation.
-                // Ordinary destruction (including direct field destruction) does not.
-                if must_consume(types, function.locals[place.local].ty) {
-                    let mut payload = Place::local(place.local);
-                    payload.projections.push(Projection::Field(0));
-                    if !place.projections.is_empty()
-                        || !state.definitely_moved.iter().any(|moved| moved == &payload)
-                    {
-                        let local = &function.locals[place.local];
-                        let owner = if local.name.is_empty() || local.name.starts_with("$") {
-                            if types[local.ty].name.is_empty() { format!("type {}", local.ty) }
-                            else { types[local.ty].name.clone() }
-                        } else {
-                            place_name(types, function, place)
-                        };
-                        return Err(error(line, "E_OBLIGATION", &format!(
-                            "cannot drop {owner}: live must-consume obligation; move its payload in a discharging operation")));
-                    }
-                }
                 let pt = place_type(types, function, place).unwrap();
+                if obligation_ancestor(types, function, place) || has_live_obligation(&state, types, facts, place, pt) {
+                    let local = &function.locals[place.local];
+                    let owner = if local.name.is_empty() || local.name.starts_with("$") {
+                        if types[local.ty].name.is_empty() { format!("type {}", local.ty) }
+                        else { types[local.ty].name.clone() }
+                    } else {
+                        place_name(types, function, place)
+                    };
+                    return Err(error(line, "E_OBLIGATION", &format!(
+                        "cannot drop {owner}: live must-consume obligation; move its payload in a discharging operation")));
+                }
                 if facts.destructors[pt] {
                     if state
                         .moved
@@ -3697,6 +3778,14 @@ fn check_function_body(
                 }
             }
             Op::Intrinsic { dst, name, args } => {
+                let popped = if *name == IntrinsicOp::VecPop && facts.linear.at(function.locals[*dst].ty) {
+                    let receiver = Place { local: args[0usize], projections: vec![Projection::Deref] };
+                    let resolved = resolve_origin(&state, &receiver);
+                    if resolved.exact() && matches!(resolved.sources[0usize].origin.root, Root::Local(_))
+                        && resolved.sources[0usize].origin.projections.is_empty() {
+                        Some(resolved.sources[0usize].origin.clone())
+                    } else { None }
+                } else { None };
                 let acquires = *name == IntrinsicOp::RefCellTryBorrow
                     || *name == IntrinsicOp::RefCellTryBorrowMut;
                 if *name == IntrinsicOp::DisjointMut {
@@ -3823,6 +3912,10 @@ fn check_function_body(
                         consume(&mut state, types, function, *arg, line)?;
                     }
                     put(&mut state, *dst, line)?;
+                    if let Some(owner) = popped { state.pop_results.insert(*dst, owner); }
+                    if *name == IntrinsicOp::VecNew && facts.linear.at(function.locals[*dst].ty) {
+                        state.empty_vectors.push(Origin::local(*dst));
+                    }
                 }
             }
             Op::Return { src } => {
@@ -3940,7 +4033,8 @@ fn check_function_body(
                     let control = &mut controls[index];
                     if matches!(instruction.op, Op::Continue | Op::ContinueTo { .. }) {
                         validate_merge(&control.entry, &state, types, function, line)?;
-                        if control.entry.effects.join(&state.effects) {
+                        let effects_changed = control.entry.effects.join(&state.effects);
+                        if intersect_obligation_facts(&mut control.entry, &state) || effects_changed {
                             state = control.entry.clone();
                             control.breaks.clear();
                             pc = control.start;
@@ -4039,6 +4133,8 @@ fn reference_containment(types: &[Type]) -> Facts {
 // descriptor boundary: its referent is not part of the owned drop tree.
 struct TypeFacts {
     views: Facts,
+    linear: Facts,
+    opaque_linear: Facts,
     destructors: Vec<bool>,
     release_shells: Vec<bool>,
 }
@@ -4083,6 +4179,8 @@ impl TypeFacts {
         }
         Self {
             views: reference_containment(&program.types),
+            linear: obligation_containment(&program.types, false),
+            opaque_linear: obligation_containment(&program.types, true),
             destructors,
             release_shells,
         }
@@ -4091,6 +4189,90 @@ impl TypeFacts {
 
 fn must_consume(types: &[Type], ty: usize) -> bool {
     matches!(types[ty].kind, TypeKind::Struct { must_consume: true, .. })
+}
+
+fn opaque_obligation(kind: &TypeKind) -> bool {
+    matches!(kind, TypeKind::Struct { must_consume: true, fields, .. } if fields.is_empty())
+}
+
+fn carries_obligation(types: &[Type], facts: &Facts, ty: usize) -> bool {
+    facts.at(ty) || matches!(types[ty].kind, TypeKind::Ref { inner, .. } if facts.at(inner))
+}
+
+fn obligation_containment(types: &[Type], opaque_only: bool) -> Facts {
+    let mut contains = Facts::new(types.len());
+    let mut pending = Vec::new();
+    for (index, ty) in types.iter().enumerate() {
+        if must_consume(types, index) && (!opaque_only || opaque_obligation(&ty.kind)) {
+            contains.set(index, true);
+            pending.push(index);
+        }
+    }
+    if pending.is_empty() { return contains; }
+    let mut parents = vec![Vec::new(); types.len()];
+    for (parent, ty) in types.iter().enumerate() {
+        let mut children = direct_children(&ty.kind);
+        if let TypeKind::Vec { inner } | TypeKind::Box { inner } = ty.kind { children.push(inner); }
+        for child in children { parents[child].push(parent); }
+    }
+    while let Some(child) = pending.pop() {
+        for parent in &parents[child] {
+            if !contains.at(*parent) {
+                contains.set(*parent, true);
+                pending.push(*parent);
+            }
+        }
+    }
+    contains
+}
+
+fn obligation_ancestor(types: &[Type], function: &Function, place: &Place) -> bool {
+    let root = function.locals[place.local].ty;
+    for depth in 0usize..place.projections.len() {
+        if projected_type(types, root, &place.projections[..depth])
+            .is_some_and(|ty| must_consume(types, ty)) { return true; }
+    }
+    false
+}
+
+fn has_live_obligation(state: &State, types: &[Type], facts: &TypeFacts, place: &Place, ty: usize) -> bool {
+    let mut pending: Vec<(Place, usize)> = vec![(place.clone(), ty)];
+    while let Some((place, ty)) = pending.pop() {
+        if !facts.linear.at(ty) { continue; }
+        if obligation_absent(state, &place) { continue; }
+        match &types[ty].kind {
+            TypeKind::Struct { must_consume: true, fields, .. } => {
+                if fields.is_empty() { return true; }
+                let mut payload = place;
+                payload.projections.push(Projection::Field(0));
+                if !obligation_absent(state, &payload) { return true; }
+            }
+            TypeKind::Struct { fields, .. } => {
+                for (index, field) in fields.iter().enumerate() {
+                    let mut child = place.clone();
+                    child.projections.push(Projection::Field(index));
+                    pending.push((child, field.ty));
+                }
+            }
+            TypeKind::Enum { variants, .. } => {
+                let known = tag_at(state, &origin(state, &place).0, &place);
+                for (variant, row) in variants.iter().enumerate() {
+                    if known.is_some_and(|known| known != variant) { continue; }
+                    for (index, field) in row.fields.iter().enumerate() {
+                        let mut child = place.clone();
+                        child.projections.push(Projection::VariantField(variant, index));
+                        pending.push((child, field.ty));
+                    }
+                }
+            }
+            TypeKind::Vec { .. } => {
+                let owner = resolve_origin(state, &place);
+                if !owner.exact() || !state.empty_vectors.contains(&owner.sources[0].origin) { return true; }
+            }
+            _ => return true,
+        }
+    }
+    false
 }
 
 // All declared edges, including indirect storage and callable signatures.
@@ -4161,22 +4343,32 @@ fn check_types(types: &[Type]) -> Result<(), Diagnostic> {
             if child >= types.len() {
                 return Err(error(1, "E_IR", "unknown type reference"));
             }
-            // The initial obligation calculus deliberately has no nested,
-            // borrowed or erased obligations. Direct call signatures carry
-            // the exact standalone owner type.
-            if must_consume(types, child) {
-                return Err(error(1, "E_OBLIGATION", "must-consume type cannot be nested or borrowed"));
-            }
         }
     }
+    let linear = obligation_containment(types, false);
     if let Some((_, reason)) = invalid_obligation_payload(types) {
         return Err(error(1, "E_OBLIGATION", reason));
     }
+    let has_obligations = linear.any();
     for ty in types {
+        let carries_child = has_obligations && declared_children(&ty.kind).iter().any(|child| linear.at(*child));
+        if carries_child {
+            let supported = match &ty.kind {
+                TypeKind::Struct { sealed, copy: false, must_consume: false, .. } => *sealed || tuple_fields(ty).is_some(),
+                TypeKind::Enum { copy: false, .. } | TypeKind::Vec { .. } => true,
+                TypeKind::Ref { inner, .. } => matches!(types[*inner].kind, TypeKind::Vec { .. }),
+                _ => false,
+            };
+            if !supported {
+                return Err(error(1, "E_OBLIGATION", "must-consume type cannot be nested or borrowed through this storage"));
+            }
+        }
         if let TypeKind::Struct { must_consume: true, fields, copy, sealed } = &ty.kind {
             if *sealed { return Err(error(1, "E_OBLIGATION", "struct consume already implies a unit seal")); }
-            if *copy || fields.len() != 1 || is_copy(types, fields[0].ty) {
-                return Err(error(1, "E_OBLIGATION", "must-consume requires one affine field and a non-Copy owner"));
+            if *copy || fields.len() > 1 || (fields.len() == 1usize
+                && !matches!(types[fields[0usize].ty].kind, TypeKind::Bool | TypeKind::Char | TypeKind::Int { .. }
+                    | TypeKind::F32 | TypeKind::F64) && is_copy(types, fields[0usize].ty)) {
+                return Err(error(1, "E_OBLIGATION", "must-consume requires one scalar or affine field and a non-Copy owner"));
             }
         }
         match &ty.kind {
@@ -4370,6 +4562,7 @@ fn check_structure(program: &Program) -> Result<(), Diagnostic> {
             }
         }
     }
+    let linear = obligation_containment(&program.types, false);
     let mut declared = Vec::new();
     for (ty, called) in &program.destructors {
         if *ty >= program.types.len() || *called >= program.functions.len() || declared.contains(ty)
@@ -4381,6 +4574,9 @@ fn check_structure(program: &Program) -> Result<(), Diagnostic> {
             ));
         }
         declared.push(*ty);
+        if linear.at(*ty) {
+            return Err(error(1, "E_OBLIGATION", "custom Drop cannot settle a must-consume obligation"));
+        }
         if !matches!(
             program.types[*ty].kind,
             TypeKind::Struct { .. } | TypeKind::Enum { .. }
@@ -4405,7 +4601,7 @@ fn check_structure(program: &Program) -> Result<(), Diagnostic> {
         }
     }
     for witness in &program.dyn_witnesses {
-        if witness.payload < program.types.len() && must_consume(&program.types, witness.payload) {
+        if witness.payload < program.types.len() && linear.at(witness.payload) {
             return Err(error(1, "E_OBLIGATION", "must-consume type cannot be erased"));
         }
     }

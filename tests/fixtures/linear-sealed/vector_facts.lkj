@@ -1,0 +1,19 @@
+linear struct Ticket { id: i64 }
+fn settle(ticket: Ticket) -> i64 { let Ticket { id } = ticket; id }
+
+fn drain(mut queue: Vec<Ticket>) -> i64 {
+    let mut total = 0i64;
+    while let Some(ticket) = (&mut queue).pop() { total += settle(ticket); }
+    total
+}
+
+fn main() -> i64 {
+    let mut queue = Vec::new();
+    let first = (&mut queue).pop();
+    match first {
+        None => {},
+        Some(ticket) => { assert_eq!(settle(ticket), 0i64); }
+    }
+    queue.push(Ticket { id: 42i64 });
+    drain(queue)
+}

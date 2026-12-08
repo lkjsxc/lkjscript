@@ -680,15 +680,16 @@ Direct IR can express mixed per-leaf maps. [Static view](../tests/reference/stat
 
 ### Sealed structs and enums
 
-Use `#[sealed]` on a struct or nongeneric enum whose representation belongs
+Use `sealed struct` or `sealed enum` for a representation that belongs
 to its defining checking unit. Only that unit may construct it, inspect
 fields or variants, or borrow into its representation. Other units can hold
 the value, pass it through their own functions and call exported owner
 operations. For example, an owner can export a constructor that checks an
 integer is even and a reader that takes `&Even`. A client may forward the
 `Even` it receives. The IR checker rejects a client constructor even if
-the producer writes raw IR. A `#[must_consume]` declaration receives the
-same owner binding automatically.
+the producer writes raw IR. `linear struct` receives the same owner binding
+automatically. The spellings `#[sealed]` and `#[must_consume]` carry the same
+guarantees as their corresponding declaration modifiers.
 
 Field visibility continues to govern source modules. Ordinary generic
 functions, methods and derives can generate bodies in a dependent unit.
@@ -702,25 +703,43 @@ borrowed until the caller's last use of the returned element. The defining
 and consuming functions of a standalone source program share one checking
 unit. [Checked generic families](units.md#checked-generic-families)
 
-### Standalone must-consume obligations (D5 prototype)
+### Linear values and normal-return obligations
+
+<a id="standalone-must-consume-obligations-d5-prototype"></a>
 
 ```rust
-#[must_consume]
-struct Pending { request: Box<i64> }
+linear struct Pending { request: Box<i64> }
 fn settle(pending: Pending) -> i64 {
     let request = pending.request;
     *request
 }
 ```
 
-A marked struct is an affine obligation, not a destructor. Move it to another
-local, return it, or transfer it to a direct call. On every normal exit the
-owner must either have transferred the complete token or explicitly moved its
-sole non-Copy payload out. An implicit or explicit drop of a live token is
-`E_OBLIGATION`; an already extracted shell may be destroyed. This small
-calculus excludes nesting (including containers), references to the token,
-dynamic erasure and custom Drop; it rejects replacing the payload through the
-token's place. It is not a general linear container or continuation type.
+Move a linear value to another local, return it, or transfer it to a direct
+call. On every normal exit the owner must transfer each complete token or
+explicitly extract its sole payload. A non-Copy field move or a destructuring
+binding of the payload performs that extraction. An ordinary scalar field
+read copies the scalar and leaves the token live. Dropping a live token or
+replacing its attached payload raises `E_OBLIGATION`. An extracted shell can
+be destroyed.
+
+Sealed structs, tuples and affine enums can carry linear owners. `Vec<T>`
+transfers them with `push` and `pop`. A vector can be dropped after `Vec::new()`
+or after control flow observes `None` from a pop of that exact local vector,
+as in `while let Some(ticket) = queue.pop() { settle(ticket); }`. Mutation
+invalidates the emptiness evidence, and a join requires evidence on every
+incoming edge. The supported vector operations are construction, length,
+push and pop. Owning indirection such as `Box`, ordinary borrows of tokens,
+custom `Drop`, and dynamic erasure lie outside this fragment.
+
+`?Drop` on a named type parameter admits an actual with a linear obligation.
+The generic body must conserve the opaque parameter at its definition,
+including when the function is unused or later instantiated with a Copy
+actual. A sealed `Pair<T: ?Drop>` can store two private fields of type `T`
+and expose closed `pack`, `swap`, `identity` and `unpack` operations. The
+generic body can transfer either owner, and `unpack` can return both in
+`(T, T)`. It cannot create, drop, clone or call an undeclared sink with either
+owner. [Authenticated package contract](units.md#checked-generic-families)
 
 The payload must be private to the defining module. `pub(self)` and a
 visibility path resolving to that module are allowed. Sibling and descendant
@@ -741,14 +760,15 @@ for example `if cancel { compensate(pending) } else { complete(pending) }`.
 Both arms now reach the join with the local moved. See the
 [branch settlement fixture](../tests/fixtures/cancel-delivery/branch_settlement.lkj).
 
-Cancellation is still ordinary authored control flow. The type prevents silently
-discarding the token, not a dishonest settlement that extracts it without
-compensating the recipient. Pin such a law to the exact provider separately.
+Cancellation uses ordinary authored control flow. The type rules require each
+token to reach a discharging operation. The provider's compensation law
+separately determines whether that operation rolled back the recipient.
 Traps, including panic, retain the language's existing no-unwind behavior and
 are outside this normal-exit obligation. No scheduler or suspension guarantee
-is added. See the two-recipient pipe specimen in
+is added. See the two-recipient pipe specimen and runtime-sized vector specimen in
 [tests/fixtures/cancel-delivery](../tests/fixtures/cancel-delivery) and run
-`bash tools/cancel-delivery-test.sh` after bootstrap.
+`bash tools/cancel-delivery-test.sh` and `bash tools/linear-sealed-test.sh`
+after bootstrap.
 
 ## Inference, generics and traits
 

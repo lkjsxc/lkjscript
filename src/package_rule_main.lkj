@@ -339,6 +339,37 @@ fn refuses_stack_template(world: &mut World, value: ir::PackageTemplate, code: &
     assert!(errors[0usize].message.contains(message));
 }
 
+fn linear_pair(world: &mut World) {
+    let template = ir::PackageTemplate { family: "Pair".to_string(), operation: "owner::pack".to_string(),
+        parameter: 7usize, representation: 8usize, function: 0usize, program: load(world, "template-linear-pair") };
+    let owner = make_owner(world, "linear-pair", &[template.clone()]);
+    let header = owner.interface();
+    let producer = [7u8; 32]; let secret = [23u8; 32];
+    let stored = header.seal(&producer, &secret);
+    let restored = header.receipt().authenticate(&producer, &secret, header.name(),
+        header.input_identity(), header.dependencies(), &stored).unwrap();
+    assert!(restored.packages()[0usize].template.program == template.program);
+
+    let request = ir::PackageInstance { provider: "owner".to_string(), family: "Pair".to_string(),
+        operation: "owner::pack".to_string(), argument: 3usize, representation: 7usize, function: 0usize,
+        types: vec![0usize, 1usize, 2usize, 3usize, 4usize, 5usize, 6usize, 3usize, 7usize] };
+    let mut concrete = load(world, "client-linear-pair-copy");
+    let (previous, _) = admit("client", concrete.clone(), &owner, &[request.clone()], None).unwrap();
+    concrete.functions[0usize].body[0usize].op = ir::Op::Struct { dst: 2usize, fields: vec![1usize, 0usize] };
+    refused_warm(concrete, &owner, &[request], &previous);
+
+    let mut discard = template.clone();
+    discard.program.functions[0usize].body[0usize].op = ir::Op::Drop { place: ir::Place::local(1usize) };
+    refuses_stack_template(world, discard, "E_OBLIGATION", "live must-consume obligation");
+    let mut fabricate = template.clone();
+    fabricate.program.functions[0usize].body[0usize].op = ir::Op::Struct { dst: 1usize, fields: Vec::new() };
+    refuses_stack_template(world, fabricate, "E_OBLIGATION", "opaque ?Drop owners cannot be constructed");
+    let mut weaken = template;
+    if let ir::TypeKind::Struct { must_consume, .. } = &mut weaken.program.types[7usize].kind { *must_consume = false; }
+    refuses_stack_template(world, weaken, "E_PACKAGE", "one owned parameter field");
+    world.stdout().write(b"ok ?Drop template: authenticated restore, Copy specialization, cold/warm row mutation, discard, fabrication, weakened bound\n");
+}
+
 fn stack_frames(program: &ir::Program) {
     let mut origins = vec![None; program.types.len()];
     origins[7usize] = Some(0usize);
@@ -567,6 +598,7 @@ fn borrowed_stack(world: &mut World, context: &native::units::Context<'_>) {
 
 fn main(mut world: World) {
     world.stdout().write(b"checking package template admission\n");
+    linear_pair(&mut world);
     let values = templates(&mut world); let provider = make_owner(&mut world, "owner-v1", &values);
     world.stdout().write(b"package templates admitted\n");
     owner_family_agreement(&mut world, &values);

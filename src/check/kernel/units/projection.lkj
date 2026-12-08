@@ -251,11 +251,15 @@ pub(super) fn compact_body(mut program: ir::Program, facts: &super::super::TypeF
     }
     let mut types = Vec::new();
     let mut views = crate::facts::Facts::new(sources.len());
+    let mut linear = crate::facts::Facts::new(sources.len());
+    let mut opaque_linear = crate::facts::Facts::new(sources.len());
     let mut destructors = Vec::new();
     let mut release_shells = Vec::new();
     for (target, source) in sources.iter().enumerate() {
         types.push(super::mapped_type(&program.types[*source], &remap)?);
         views.set(target, facts.views.at(*source));
+        linear.set(target, facts.linear.at(*source));
+        opaque_linear.set(target, facts.opaque_linear.at(*source));
         destructors.push(facts.destructors[*source]); release_shells.push(facts.release_shells[*source]);
     }
     program.types = types;
@@ -272,5 +276,5 @@ pub(super) fn compact_body(mut program: ir::Program, facts: &super::super::TypeF
         witness.interface = super::mapped(&remap, witness.interface)?;
         witness.payload = super::mapped(&remap, witness.payload)?;
     }
-    Ok((program, super::super::TypeFacts { views, destructors, release_shells }, sources))
+    Ok((program, super::super::TypeFacts { views, linear, opaque_linear, destructors, release_shells }, sources))
 }

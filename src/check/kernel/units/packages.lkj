@@ -23,6 +23,22 @@ fn parameter_field(types: &[ir::Type], ty: usize, argument: usize) -> bool {
         || ir::package_option(&types[ty]) == Some(argument)
 }
 
+pub(super) fn no_drop(t: &ir::PackageTemplate) -> bool {
+    super::super::opaque_obligation(&t.program.types[t.parameter].kind)
+}
+
+pub(super) fn pair_shape(family: &ir::Type, argument: usize) -> bool {
+    matches!(&family.kind, ir::TypeKind::Struct { sealed: true, fields, copy: false, must_consume: false }
+        if fields.len() == 2usize && fields.iter().all(|field| field.ty == argument))
+}
+
+fn pair_result(t: &ir::PackageTemplate, ty: usize) -> bool {
+    let row = &t.program.types[ty];
+    !super::super::is_copy(&t.program.types, ty)
+        && ir::tuple_fields(row).is_some_and(|fields: &[ir::Field]|
+            fields.len() == 2usize && fields.iter().all(|field| field.ty == t.parameter))
+}
+
 // On a concrete scalar application several fields can have the argument's
 // type. One must be eligible as storage and all remaining fields must be scalar.
 pub(super) fn family_shape(types: &[ir::Type], family: &ir::Type, argument: usize) -> bool {
@@ -45,6 +61,7 @@ pub(super) fn family_shape(types: &[ir::Type], family: &ir::Type, argument: usiz
 fn auxiliary(t: &ir::PackageTemplate, ty: usize, depth: usize) -> bool {
     if scalar_type(t, ty) || ty == t.parameter { return true; }
     if depth == 0usize || ty == t.representation { return false; }
+    if no_drop(t) { return pair_result(t, ty); }
     match t.program.types[ty].kind {
         ir::TypeKind::Vec { inner } => inner == t.parameter,
         ir::TypeKind::Slice { inner, .. } => scalar_type(t, inner) || inner == t.parameter,
@@ -66,11 +83,15 @@ pub(super) fn structure(t: &ir::PackageTemplate) -> Result<(), Diagnostic> {
         return Err(problem("package requires one named family, parameter and closed operation"));
     }
     let parameter = p.types.get(t.parameter).ok_or_else(|| problem("parameter out of range"))?;
-    if !matches!(&parameter.kind, ir::TypeKind::Struct { sealed: false, fields, copy: false, must_consume: false } if fields.is_empty()) {
+    if !matches!(&parameter.kind, ir::TypeKind::Struct { sealed: false, fields, copy: false, .. } if fields.is_empty()) {
         return Err(problem("parameter must be a fresh opaque affine placeholder"));
     }
     let family = p.types.get(t.representation).ok_or_else(|| problem("family out of range"))?;
-    if !family_shape(&p.types, family, t.parameter) {
+    if no_drop(t) {
+        if !pair_shape(family, t.parameter) || p.functions.len() != 1usize {
+            return Err(problem("?Drop packages require a closed operation and two opaque fields"));
+        }
+    } else if !family_shape(&p.types, family, t.parameter) {
         return Err(problem("family requires one owned parameter field and scalar auxiliary fields"));
     }
     for i in 0usize..p.types.len() {
@@ -128,12 +149,13 @@ fn family_declaration(t: &ir::PackageTemplate) -> Result<Vec<ir::Type>, Diagnost
     let ir::TypeKind::Struct { fields, .. } = &t.program.types[t.representation].kind else {
         return Err(problem("not a family declaration"));
     };
-    let mut declaration = Vec::new();
+    let mut declaration = vec![t.program.types[t.parameter].clone()];
+    declaration[0usize].name = String::new();
     for field in fields {
         if types[field.ty].is_some() { continue; }
         let mut value = super::mapped_type(&t.program.types[field.ty], &types)?;
         if !scalar(&value.kind) { value.name = String::new(); }
-        types[field.ty] = Some(parameter + 1usize + declaration.len());
+        types[field.ty] = Some(parameter + declaration.len());
         declaration.push(value);
     }
     let mut family = super::mapped_type(&t.program.types[t.representation], &types)?;
@@ -157,18 +179,23 @@ pub(super) fn admit(owner: &str, templates: &[ir::PackageTemplate]) -> Result<Ve
         if let Some(previous) = previous {
             if previous != declaration { return Err(problem("package operations disagree on family declaration")); }
         } else { families.insert(t.family.clone(), declaration); }
-        let checked = super::super::check_all(t.program.clone()).map_err(|errors| errors[0usize].clone())?;
-        let mut denied = vec![false; t.program.types.len()];
-        denied[t.parameter] = true;
-        super::super::check_sealed_function(checked.program(), &checked.program().functions[0usize], &denied)?;
-        if t.program.functions.len() == 2usize {
-            denied[t.representation] = true;
-            super::super::check_sealed_function(checked.program(), &checked.program().functions[1usize], &denied)?;
-        }
+        check_body(t)?;
         contract(t)?;
         result.push(Package { owner: owner.to_string(), template: t.clone() });
     }
     Ok(result)
+}
+
+pub(super) fn check_body(t: &ir::PackageTemplate) -> Result<(), Diagnostic> {
+    let checked = super::super::check_all(t.program.clone()).map_err(|errors| errors[0usize].clone())?;
+    let mut denied = vec![false; t.program.types.len()];
+    denied[t.parameter] = true;
+    super::super::check_sealed_function(checked.program(), &checked.program().functions[0usize], &denied)?;
+    if t.program.functions.len() == 2usize {
+        denied[t.representation] = true;
+        super::super::check_sealed_function(checked.program(), &checked.program().functions[1usize], &denied)?;
+    }
+    Ok(())
 }
 
 pub(super) fn exports(local: &[Package], imports: &[Import], names: &[String]) -> Result<Vec<Package>, Diagnostic> {
@@ -197,7 +224,7 @@ pub(super) fn exports(local: &[Package], imports: &[Import], names: &[String]) -
     }
     Ok(result)
 }
-fn owned(p: &ir::Program, root: usize, facts: &super::super::TypeFacts) -> bool {
+fn owned(p: &ir::Program, root: usize, facts: &super::super::TypeFacts, allow_linear: bool) -> bool {
     if root >= p.types.len() || facts.views.at(root) { return false; }
     let mut pending = vec![root];
     let mut seen: BTreeSet<usize> = BTreeSet::new();
@@ -205,7 +232,7 @@ fn owned(p: &ir::Program, root: usize, facts: &super::super::TypeFacts) -> bool 
         if !seen.insert(i) { continue; }
         match &p.types[i].kind {
             ir::TypeKind::Struct { fields, must_consume, .. } => {
-                if *must_consume { return false; }
+                if *must_consume && !allow_linear { return false; }
                 for field in fields { pending.push(field.ty); }
             }
             ir::TypeKind::Enum { variants, .. } => {
@@ -260,7 +287,7 @@ fn correspondence(p: &ir::Program, package: &Package, r: &ir::PackageInstance,
     facts: &super::super::TypeFacts) -> Result<Option<usize>, Diagnostic> {
     let t = &package.template;
     if r.types.len() != t.program.types.len() || r.argument == r.representation
-        || !owned(p, r.argument, facts) || r.types[t.parameter] != r.argument
+        || !owned(p, r.argument, facts, no_drop(t)) || r.types[t.parameter] != r.argument
         || r.types[t.representation] != r.representation {
         return Err(problem("substitution violates owned parameter or family binding"));
     }
@@ -276,6 +303,9 @@ fn correspondence(p: &ir::Program, package: &Package, r: &ir::PackageInstance,
         let concrete = &p.types[r.types[i]];
         let mut expected = super::mapped_type(abstract_type, &types)?;
         if !scalar(&expected.kind) { expected.name = concrete.name.clone(); }
+        if no_drop(t) && pair_result(t, i) && ir::tuple_fields(concrete).is_none() {
+            return Err(problem("package pair result must map to a tuple"));
+        }
         if let Some(payload) = ir::package_option(abstract_type) {
             if ir::package_option(concrete) != Some(r.types[payload]) {
                 return Err(problem("package option differs from template"));
@@ -283,6 +313,9 @@ fn correspondence(p: &ir::Program, package: &Package, r: &ir::PackageInstance,
             if payload == t.parameter && super::super::is_copy(&p.types, r.argument) {
                 if let ir::TypeKind::Enum { copy, .. } = &mut expected.kind { *copy = true; }
             }
+        }
+        if no_drop(t) && pair_result(t, i) && super::super::is_copy(&p.types, r.argument) {
+            if let ir::TypeKind::Struct { copy, .. } = &mut expected.kind { *copy = true; }
         }
         if &expected != concrete { return Err(problem("package type differs from template")); }
     }
@@ -377,6 +410,7 @@ fn owns_parameter(t: &ir::PackageTemplate, ty: usize) -> bool {
 }
 
 fn parameter_cleanup(t: &ir::PackageTemplate) -> Result<bool, Diagnostic> {
+    if no_drop(t) { return Ok(false); }
     for f in &t.program.functions {
         for row in &f.body {
             let place = match &row.op {
@@ -406,7 +440,9 @@ pub(super) fn contract(t: &ir::PackageTemplate) -> Result<Vec<u8>, Diagnostic> {
     f.name = t.operation.clone(); f.file = 0usize;
     if let Some(bound) = &mut f.authority { bound.erase_location(); }
     let facts = super::super::TypeFacts::new(&p);
-    super::projection::opaque_shape(&mut p.types[t.representation], &facts.views);
+    if !no_drop(t) {
+        super::projection::opaque_shape(&mut p.types[t.representation], &facts.views);
+    }
     let (p, _, _) = super::projection::compact_body(p, &facts)?;
     let mut bytes = ir_binary::write(&p);
     bytes.push(parameter_cleanup(t)? as u8);

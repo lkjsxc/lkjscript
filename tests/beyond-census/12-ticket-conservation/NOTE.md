@@ -1,6 +1,8 @@
 # Conservation of linear values in containers
 
-Closest Rust: `Vec<Job>` with a `#[must_use]` job. `truncate`, `clear` or letting the
-vector go out of scope drops pending jobs. The lkjscript job owns an affine payload.
-Both twins and the right program are refused because `Vec<Job>` nests the must-consume
-token. Queue item #12 tracks admitting linear elements while preserving conservation.
+Closest Rust: `Vec<Job>` with a `#[must_use]` Job. `truncate`, `clear` or simply letting the
+Vec go out of scope drops pending jobs; Rust cannot state that every element leaves through
+`serve`. The lkjscript checker admits transfers through `push` and `pop`. The
+drain loop observes `None` from the exact queue before dropping it. Abandoning
+the queue leaves a live obligation, and `truncate` uses a library operation
+that borrows the elements through an unsupported callback.

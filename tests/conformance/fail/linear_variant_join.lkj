@@ -1,0 +1,15 @@
+// expect: reject E_OBLIGATION
+linear struct Ticket { id: i64 }
+
+fn settle(ticket: Ticket) -> i64 { let Ticket { id } = ticket; id }
+
+fn maybe_settle(result: Option<Ticket>, settle_now: bool) {
+    if settle_now {
+        match result {
+            None => {},
+            Some(ticket) => { settle(ticket); }
+        }
+    }
+}
+
+fn main() {}

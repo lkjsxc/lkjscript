@@ -284,7 +284,8 @@ pub(super) fn decode(
             if family.is_empty() != argument.is_none() { return None; }
             if let Some(actual) = argument {
                 if actual >= program.types.len() || slot != 0usize { return None; }
-                if !super::packages::family_shape(&program.types, ty, actual) { return None; }
+                if !super::packages::family_shape(&program.types, ty, actual)
+                    && !super::packages::pair_shape(ty, actual) { return None; }
             }
             let seal = Seal { unit, slot, family, argument };
             if seal.unit != name && !expected_dependencies.iter().any(|dependency| dependency.name == seal.unit) { return None; }
@@ -372,6 +373,7 @@ pub(super) fn decode(
         let program = ir_binary::read(&data[begin..end])?;
         let template = ir::PackageTemplate { family, operation, parameter, representation, function, program };
         super::packages::structure(&template).ok()?; super::packages::contract(&template).ok()?;
+        if super::packages::no_drop(&template) { super::packages::check_body(&template).ok()?; }
         if let Some(previous) = packages.last() {
             if previous.template.operation >= template.operation { return None; }
         }

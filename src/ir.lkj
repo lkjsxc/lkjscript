@@ -1054,6 +1054,17 @@ pub(crate) fn package_option(value: &Type) -> Option<usize> {
     }
     Some(variants[1usize].fields[0usize].ty)
 }
+
+/// Tuple type names use arena-local indices. Shape comparison across units
+/// compares the mapped fields instead of their diagnostic spelling.
+pub(crate) fn tuple_fields(value: &Type) -> Option<&[Field]> {
+    let TypeKind::Struct { sealed: false, must_consume: false, fields, .. } = &value.kind else { return None; };
+    if !value.name.starts_with('(') || !value.name.ends_with(')') { return None; }
+    for (index, field) in fields.iter().enumerate() {
+        if field.name != format!("{index}") { return None; }
+    }
+    Some(fields.as_slice())
+}
 impl Program {
     /// Explicit witness modes are authenticated independently of observed uses.
     pub(crate) fn owned_dyn_witnesses(&self) -> Vec<bool> {

@@ -52,13 +52,18 @@ fn type_map(program: &ir::Program, template: &ir::PackageTemplate, argument: usi
     for index in 0usize..ir::primitives().len() { mapping[index] = Some(index); }
     for (index, value) in template.program.types.iter().enumerate() {
         if mapping[index].is_some() { continue; }
-        let expected = crate::check::units::mapped_type(value, &mapping)
+        let mut expected = crate::check::units::mapped_type(value, &mapping)
             .map_err(|problem| error(&problem.message))?;
+        let pair = ir::tuple_fields(value).is_some_and(|fields: &[ir::Field]|
+            fields.len() == 2usize && fields.iter().all(|field| field.ty == template.parameter));
+        if pair && crate::check::is_copy(&program.types, argument) {
+            if let ir::TypeKind::Struct { copy, .. } = &mut expected.kind { *copy = true; }
+        }
         let target = if let Some(payload) = ir::package_option(value) {
             let actual = mapping[payload];
             program.types.iter().position(|ty| ir::package_option(ty).is_some_and(|inner| Some(inner) == actual))
         } else {
-            program.types.iter().position(|ty| ty.kind == expected.kind)
+            program.types.iter().position(|ty| ty.kind == expected.kind && (!pair || ir::tuple_fields(ty).is_some()))
         };
         mapping[index] = Some(target.ok_or_else(|| error("package auxiliary type is absent from the concrete program"))?);
     }
