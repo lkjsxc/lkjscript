@@ -14,11 +14,10 @@
 
 [Refusal yield](refusal-yield.md) · [Authenticated unit refusal yield](refusal-yield-units.md)
 
-- Both engines enforce scalar, view and owned Vec/String guards across units.
-  Source checks unconditional calls and inherited returns.
+- Both engines enforce guards across units. Source proofs include local fields.
   [Specifications](language.md#function-specifications)
-- Authority ceilings preserve callers after in-ceiling host edits.
-  [Contracts](language.md#declared-authority-ceilings)
+- [Ceilings](language.md#declared-authority-ceilings) preserve callers after in-ceiling edits.
+- [Arena brands](language.md#branded-arena-handles) refuse foreign handles.
 - World pipes and Unix listeners run on both engines. [Capabilities](language.md#world-and-capabilities)
 - Borrowed and owned dyn passed five IR refusals and 24 Rust drop-order comparisons.
   [Trait objects](language.md#owned-trait-objects)

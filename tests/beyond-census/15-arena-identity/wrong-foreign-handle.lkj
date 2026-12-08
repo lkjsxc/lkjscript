@@ -1,5 +1,5 @@
 // expect: reject E_BRAND
-// proposed: no static arena brand exists yet; a same-Kind foreign handle is a run-time question
+// reason: foreign arena handle: a handle from the arena created at
 // rust: accept (slotmap/typed-arena keys are not branded by their arena; GhostCell-style brands are opt-in)
 // run: --grant out
 // A handle issued by one arena is used on another arena of the same Kind.

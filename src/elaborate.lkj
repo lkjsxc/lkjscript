@@ -6,6 +6,7 @@ mod spec_contracts;
 mod associated_bindings;
 mod borrow_cleanup;
 mod borrow_order;
+mod brand;
 mod capabilities;
 mod cells;
 mod closures;
@@ -710,7 +711,8 @@ fn instantiate_type_headers(
 
 pub(crate) fn check_source_calls(program: &ir::Program, inherited: &BTreeSet<usize>, paths: &[String]) -> Result<()> {
     static_range::check_direct_calls(program)?;
-    spec_discharge::check(program, inherited, paths)
+    spec_discharge::check(program, inherited, paths)?;
+    brand::check_brands(program)
 }
 
 fn elaborate_definitions(

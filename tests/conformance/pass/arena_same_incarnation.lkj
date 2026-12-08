@@ -8,8 +8,8 @@ pub fn probe() -> i64 {
     let mut next: Arena<i64, Kind> = Arena::new();
     let token = old.insert(11i64);
     let _ = next.insert(22i64);
-    match next.get(&token) {
-        Some(v) => *v,
+    match next.recognize(token) {
+        Some(recognized) => *next.get(&recognized).unwrap(),
         None => -1i64,
     }
 }

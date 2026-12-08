@@ -3,6 +3,8 @@
 //! execution-local incarnation, even after an arena is dropped. Incarnations
 //! never wrap; exhaustion traps. Handles cannot authenticate persisted data in
 //! another execution. The arena itself is not Clone.
+//! Source checking refuses a handle provably issued by another arena (E_BRAND).
+//! Use `recognize` to check a handle's origin at runtime.
 //! A removed slot changes generation before reuse. Generation exhaustion retires
 //! the slot permanently, so a previously issued handle never becomes valid again.
 use crate::Option;
@@ -74,6 +76,10 @@ impl<T, Kind> Arena<T, Kind> {
             && self.slots[handle.index].generation == handle.generation
             && self.slots[handle.index].value.is_some()
     }
+    /// Re-issue a handle under this arena's brand when this arena issued it.
+    pub fn recognize(&self, handle: Handle<Kind>) -> Option<Handle<Kind>> {
+        if self.contains(&handle) { Option::Some(handle) } else { Option::None }
+    }
     pub fn get(&self, handle: &Handle<Kind>) -> Option<&T> {
         if !self.contains(handle) { return Option::None; }
         self.slots[handle.index].value.as_ref()
@@ -127,10 +133,8 @@ fn distinct_incarnations_reject_handle() {
     let handle = left.insert(40usize);
     right.insert(41usize);
     assert_ne!(left.owner(), right.owner());
-    assert!(!right.contains(&handle));
-    assert!(right.get(&handle).is_none());
-    assert!(right.get_mut(&handle).is_none());
-    assert!(right.remove(&handle).is_none());
+    assert!(right.recognize(handle).is_none());
+    assert_eq!(left.recognize(handle), Option::Some(handle));
     assert_eq!(left.len(), 1usize);
     assert_eq!(right.len(), 1usize);
 }

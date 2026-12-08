@@ -13,6 +13,6 @@ id	axis	baseline	queue
 12-ticket-conservation	linear-conservation	beyond	#12
 13-checked-arithmetic	checked-arithmetic	beyond	-
 14-client-pinned-law	client-pinned-law	gap	#10
-15-arena-identity	branded-handles	gap	new:static-brands
+15-arena-identity	branded-handles	beyond	-
 16-disjoint-loans	disjoint-footprints	unsupported	#13(footprints)
 17-commit-protocol	protocol-completion	beyond	-

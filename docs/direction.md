@@ -20,8 +20,8 @@ trusted semantics against an explicit model and real programs.
 
 Total scalar predicates and captured lengths belong in checked function interfaces;
 both engines enforce preconditions and normal-return postconditions.
-Diagnose inevitable overflow at direct source calls using exact operands, an
-available callee body and existing scalar semantics.
+Diagnose direct-call overflow using exact operands and existing scalar semantics.
+Infer brands for arena handles before publication. Keep runtime incarnation checks.
 Authority is explicit. Declared promises cover function calls, trait and erased
 dispatch, and owned dynamic cleanup. Prove each promise independently and retain
 it in interfaces and checked meaning. Views stay in locals, parameters, results
@@ -61,9 +61,9 @@ Keep exact refusal and differential controls. Prioritize complete real-program
 language refusals before optimizer work. Use the unchanged-source census when
 integration needs it. Revisit diagnostic recovery, query and help growth, predicate
 syntax, checkpoint scope and large-body edits when concrete workloads expose a
-gap. Keep diagnostic observations separate from admission. Use arenas and typed
-generational handles for long-lived object graphs. [Independent programs](real-programs.md)
-lead the Programs stream. The [runtime demand table](runtime-demands.md) maps its needs.
+gap. Separate diagnostic observations from admission. Use generational arena handles
+for long-lived graphs. [Independent programs](real-programs.md)
+lead Programs. The [runtime demand table](runtime-demands.md) maps its needs.
 
 Use ordinary source forms and check for large performance regressions.
 Function items use the resolved declaration and concrete type and const
