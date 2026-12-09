@@ -53,13 +53,13 @@ fn specification(clause: &ir::SpecClause) -> String {
     text.push_str(&format!("yield n{}", clause.nodes.len() - 1usize));
     text
 }
-fn specification_facts(identity: &str, kind: &str, clauses: &[ir::SpecClause], proofs: &[crate::check::ResultBoundProof]) -> Vec<String> {
+fn specification_facts(identity: &str, kind: &str, clauses: &[ir::SpecClause], proofs: &BTreeSet<usize>) -> Vec<String> {
     let mut result = Vec::new();
     for (index, clause) in clauses.iter().enumerate() {
         let text = specification(clause);
         let parts = chunks(&text);
         let total = parts.len();
-        let truth = if proofs.iter().any(|proof| proof.clause == index) { "statically-proven" } else { "not-statically-proven" };
+        let truth = if proofs.contains(&index) { "statically-proven" } else { "not-statically-proven" };
         for (part, text) in parts.iter().enumerate() {
             result.push(fact(identity, "checked-ir", "contract",
                 &format!("kind={kind} clause={index:016x} nodes={} fragment=checked enforcement=runtime truth={truth} parameters=entry chunk={part:016x} chunks={total} text={} complete={}",
@@ -75,6 +75,31 @@ fn bound_names(direction: crate::check::BoundDirection) -> (&'static str, &'stat
         crate::check::BoundDirection::Upper => ("upper-bound", "maximum"),
     }
 }
+
+fn signed_result_facts(result: &mut Facts, proved: &mut BTreeSet<usize>,
+    checked: &crate::check::CheckedProgram, index: usize, identity: &str, source: &str) {
+    let function = &checked.program().functions[index];
+    if !function.ensures.iter().any(|clause: &ir::SpecClause| crate::check::signed_result_bound(clause).is_some()) { return; }
+    let Some(range) = crate::check::signed_result_range(checked, index) else { return; };
+    for (clause, spec) in function.ensures.iter().enumerate() {
+        let Some((lower, bound)) = crate::check::signed_result_bound(spec) else { continue; };
+        let (endpoint, established) = if lower {
+            if range.interval.minimum < bound { continue; }
+            ("minimum", range.interval.minimum)
+        } else {
+            if range.interval.maximum > bound { continue; }
+            ("maximum", range.interval.maximum)
+        };
+        proved.insert(clause);
+        for site in &range.returns {
+            let proof = fact(identity, "checked-ir", "contract-proof",
+                &format!("kind=ensures clause={clause:016x} rule=guard-refined-signed-result-range scope=checked-instance bound={bound} {endpoint}={established} return-site={site:016x} enforcement=runtime"));
+            result.add("contracts", identity, proof.clone());
+            result.add("contracts", source, proof);
+        }
+    }
+}
+
 fn source_signature(item: &semantic::Item) -> Vec<String> {
     let signature = std::str::trim_ascii(item.signature.as_str());
     let parts = chunks(signature);
@@ -402,23 +427,32 @@ pub fn build_emitted(catalog: &semantic::Catalog, checked: &crate::check::Checke
         if !source.is_empty() { result.add("authority", source, summary); }
         // The catalog selects the display destination, never proof evidence.
         // Do not project this fact onto a trait declaration or its adapters.
-        let concrete_method = if let Some(item) = catalog.by_identity.get(source) {
-            catalog.by_identity.get(&catalog.items[*item].parent).is_some_and(|parent|
-                catalog.items[*parent].kind == "implementation")
-        } else { false };
+        let mut concrete_method = false;
+        let mut free_function = false;
+        if let Some(item) = catalog.by_identity.get(source) {
+            let item = &catalog.items[*item];
+            let parent = catalog.by_identity.get(&item.parent).map(|parent| catalog.items[*parent].kind.as_str());
+            concrete_method = parent == Some("implementation");
+            free_function = item.kind == "function" && (parent.is_none() || parent == Some("module"));
+        }
         let proofs = if concrete_method { crate::check::proved_result_bounds(checked, index) } else { Vec::new() };
-        let truth = if proofs.is_empty() { "not-statically-proven" } else { "see-clauses" };
+        let mut proved = BTreeSet::new();
+        for proof in &proofs { proved.insert(proof.clause); }
+        if free_function {
+            signed_result_facts(&mut result, &mut proved, checked, index, identity, source);
+        }
+        let truth = if proved.is_empty() { "not-statically-proven" } else { "see-clauses" };
         let summary = fact(identity, "checked-ir", "contracts",
             &format!("requires={} ensures={} fragment=checked enforcement=runtime truth={truth} parameters=entry",
                 function.requires.len(), function.ensures.len()));
         result.add("contracts", identity, summary.clone());
         if !source.is_empty() { result.add("contracts", source, summary); }
-        let no_proofs: [crate::check::ResultBoundProof; 0] = [];
+        let no_proofs = BTreeSet::new();
         for clause in specification_facts(identity, "requires", &function.requires, &no_proofs) {
             result.add("contracts", identity, clause.clone());
             if !source.is_empty() { result.add("contracts", source, clause); }
         }
-        for clause in specification_facts(identity, "ensures", &function.ensures, &proofs) {
+        for clause in specification_facts(identity, "ensures", &function.ensures, &proved) {
             result.add("contracts", identity, clause.clone());
             if !source.is_empty() { result.add("contracts", source, clause); }
         }

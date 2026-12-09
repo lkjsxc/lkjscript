@@ -89,10 +89,11 @@ locators, the previous key and one current row.
 
 ## Required scalar import laws
 
-`build-units --require-unit-law FILE --unit-law-tool TOOL` makes publication
-conditional on replaying a client requirement. Keep the requirement and replayer
-configuration under the client's control. A requirement can name an imported
-target or a local scalar function that uses the named imports.
+`build-units --require-unit-law FILE` makes publication conditional on
+replaying a client requirement. Keep the requirement and any replayer
+configuration under the client's control. A Lean requirement uses
+`--unit-law-tool TOOL` and names an imported target or a local scalar function
+that uses the named imports.
 
 ```text
 lkjscript-unit-law 1
@@ -120,6 +121,36 @@ pinned Lean executable, `--stdin`, and `-DwarningAsError=true` as separate
 arguments. Compile `ImportLaw` and its imports into the module directory. A
 failed replay or a changed requirement refuses publication and preserves the
 previous executable. The proof covers the checked IR call closure.
+
+A `signed-result-range MINIMUM MAXIMUM` law uses the built-in checked IR
+query. Pass only `--require-unit-law FILE` for this proposition.
+
+```text
+lkjscript-unit-law 1
+entry app::main
+target quota::clamp
+proposition signed-result-range 0 100
+import quota::clamp quota quota::clamp
+at app.lkj:7:13
+at app.lkj:8:13
+at app.lkj:9:13
+```
+
+The target names the single required import. Each `at` row identifies a
+unique direct call in the selected entry by its source-root-relative path,
+line and column. The driver resolves the call's function operand against
+the authenticated slot and selected provider interface on every build.
+It rechecks the selected local `i64 -> i64` scalar body and infers the
+interval from checked IR. Both required endpoints apply to every normal
+return for the full signed input domain. The proof is independent of
+declared postconditions. Termination and freedom from traps require their own proof.
+
+On publication, `LKJSCRIPT_UNIT_SIGNED_RANGE` reports the checked caller
+slot, original call PC and operand, provider interface and definition slot,
+both body identities, zero-based return PCs and signed endpoints. A missing
+or redirected call or an unproved bound refuses publication with
+`E_UNIT_LAW`. The source snapshot and requirement bytes are checked again
+before replacing the image.
 
 ## Finite transition laws
 

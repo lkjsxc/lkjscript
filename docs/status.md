@@ -5,8 +5,8 @@
 - One opcode table drives scalar-fact invalidation and Lean transfer decoding.
   The gate checks 48 fields, loans and slots.
 - Direct calls refuse provable overflow.
-- [Unit laws](units.md) replay cold and warm. Reader checks every exit.
-  HTTP checks the selected call against a model on 256 bytes.
+- [Unit laws](units.md) replay cold and warm. Reader checks exits.
+  HTTP checks 256 bytes at one call. Quota pins signed bounds.
 - Generic function items are callable. Diagnostics locate arguments or name lending callees.
 - Trait defaults and mixed-type operators lower to checked calls.
   [Operator cases](../tests/conformance/operator_traits/)

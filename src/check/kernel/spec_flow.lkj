@@ -4,6 +4,7 @@
 use crate::ir::{self, BinaryOp, Function, Op, Program};
 use std::collections::BTreeMap;
 mod effects;
+pub(super) mod signed;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum ScalarEvidence { Unknown, Constant(u64), Origin(usize) }

@@ -780,9 +780,54 @@ fn constant_return_controls() {
     }
 }
 
+fn signed_return_controls() {
+    let clamp = function("quota::clamp", 1usize,
+        vec![local("arg", ir::I64), local("copy", ir::I64), local("bound", ir::I64), local("guard", ir::BOOL)],
+        vec![
+            Op::Read { dst: 1usize, place: Place::local(0usize), moving: false },
+            Op::Int { dst: 2usize, value: -10i64 },
+            Op::Binary { dst: 3usize, op: BinaryOp::Lt, left: 1usize, right: 2usize },
+            Op::If { condition: 3usize },
+            Op::Int { dst: 1usize, value: -10i64 },
+            Op::Drop { place: Place::local(0usize) },
+            Op::Return { src: 1usize },
+            Op::End,
+            Op::Read { dst: 1usize, place: Place::local(0usize), moving: false },
+            Op::Int { dst: 2usize, value: -2i64 },
+            Op::Binary { dst: 3usize, op: BinaryOp::Gt, left: 1usize, right: 2usize },
+            Op::If { condition: 3usize },
+            Op::Int { dst: 1usize, value: -2i64 },
+            Op::Drop { place: Place::local(0usize) },
+            Op::Return { src: 1usize },
+            Op::End,
+            Op::Return { src: 0usize },
+        ]);
+    let original = ir::Program { sources: vec!["quota.lkj".to_string()], types: ir::primitives(),
+        functions: vec![clamp], destructors: Vec::new(), dyn_witnesses: Vec::new() };
+    let mut bypass = original.clone();
+    // This return bypasses the bounded result even though both copies and
+    // the other normal returns still follow the original clamp.
+    bypass.functions[0usize].body[12usize].op =
+        Op::Read { dst: 1usize, place: Place::local(0usize), moving: false };
+    for route in 0usize..3usize {
+        let admitted = check::check(decoded(&original, route)).unwrap();
+        let range = check::signed_result_range(&admitted, 0usize).unwrap();
+        assert_eq!(range.interval.minimum, -10i64);
+        assert_eq!(range.interval.maximum, -2i64);
+        assert_eq!(range.returns, vec![6usize, 14usize, 16usize]);
+        let admitted = check::check(decoded(&bypass, route)).unwrap();
+        let range = check::signed_result_range(&admitted, 0usize).unwrap();
+        assert_eq!(range.interval.minimum, -10i64);
+        assert_eq!(range.interval.maximum, i64::MAX);
+        assert_eq!(range.returns, vec![6usize, 14usize, 16usize]);
+    }
+}
+
 pub fn main(mut out: Stdout) {
     constant_return_controls();
     out.write(b"constant-return proof: 3 positive, 12 forged or unsupported checker routes passed\n");
+    signed_return_controls();
+    out.write(b"signed result range: 3 clamped and 3 bypass checker routes passed\n");
     truthful_controls();
     malformed_controls();
     unit_controls();

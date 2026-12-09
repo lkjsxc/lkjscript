@@ -674,7 +674,11 @@ fn run_selected(world: &mut World, options: &Options, stats: &mut Stats, memo: &
     let manifest_fingerprint = plan.fingerprint();
     let build = options.command == "build-units";
     let requirement = match &options.unit_law {
-        Some(path) => Some(law::Requirement::read(world, path, plan.entry())?),
+        Some(path) => {
+            let request = law::Requirement::read(world, path, plan.entry())?;
+            request.validate_tool(options)?;
+            Some(request)
+        }
         None => None,
     };
     let need_law_bodies = requirement.is_some() || plan.transition_law.is_some();
@@ -844,9 +848,10 @@ fn run_selected(world: &mut World, options: &Options, stats: &mut Stats, memo: &
         linked_image = Some(output);
         stats.count("emitted_bytes", bytes);
     }
-    if let Some(requirement) = &requirement {
-        law::replay(world, options, requirement, memo.store.as_mut().unwrap(), &mut records)?;
-    }
+    let law_receipt = match &requirement {
+        Some(requirement) => law::replay(world, options, requirement, &root, memo.store.as_mut().unwrap(), &mut records)?,
+        None => None,
+    };
     let mut call_certificate = None;
     if let Some(claim) = &plan.transition_law {
         stats.mark("unit_before_transition")?;
@@ -879,6 +884,7 @@ fn run_selected(world: &mut World, options: &Options, stats: &mut Stats, memo: &
         publication.as_mut().unwrap().finish(output)?;
         stats.mark("unit_publish")?;
     }
+    if let Some(receipt) = &law_receipt { world.stdout().write(receipt.as_bytes()); }
     if review.is_none() {
         world.stdout().write(format!("LKJSCRIPT_UNITS checked={checked} reused={reused} emitted={emitted} total={total}\n").as_bytes());
         if let Some(certificate) = call_certificate { world.stdout().write(certificate.as_bytes()); }

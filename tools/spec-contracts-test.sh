@@ -178,15 +178,18 @@ sh tools/harness-closure.sh tests/fixtures/spec_contracts_core.lkj "$work/core"
 grep -Fxq 'specification-core: 66 scalar, 75 length, 72 owned-length, 18 arithmetic and 24 dyn malformed routes, runtime truths/traps, encodings and authenticated units passed' \
     "$work/output" || fail 'independent core result'
 grep -Fxq "constant-return proof: 3 positive, 12 forged or unsupported checker routes passed" "$work/output" || fail "independent core proof result"
+grep -Fxq "signed result range: 3 clamped and 3 bypass checker routes passed" "$work/output" || fail "independent signed range result"
 cat "$work/output"
 "$compiler" run main.lkj --source-dir "$work/core" --library-dir "$library" --grant out \
     --engine interpreter --no-store > "$work/output" 2> "$work/error" || fail 'independent core interpreted execution'
 grep -Fxq 'specification-core: 66 scalar, 75 length, 72 owned-length, 18 arithmetic and 24 dyn malformed routes, runtime truths/traps, encodings and authenticated units passed' \
     "$work/output" || fail 'independent core interpreted result'
 grep -Fxq "constant-return proof: 3 positive, 12 forged or unsupported checker routes passed" "$work/output" || fail "independent core interpreted proof result"
+grep -Fxq "signed result range: 3 clamped and 3 bypass checker routes passed" "$work/output" || fail "independent signed range result"
 
 bash tools/spec-contracts-units-test.sh "$compiler"
 bash tools/proved-bound-test.sh "$compiler"
 bash tools/proved-requires-test.sh "$compiler"
+bash tools/signed-result-range-test.sh "$compiler"
 elapsed=$(awk -v start="$started" -v end="$(date +%s%N)" 'BEGIN { printf "%.3f", (end-start)/1000000000 }')
 printf 'ok specification contracts: %s values, %s located traps, %s source refusals, raw IR and units (%ss)\n' "$values" "$traps" "$refusals" "$elapsed"

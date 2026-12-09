@@ -34,7 +34,7 @@ For a published twin the table records what running it does (`trap:R0010`, or th
 output it prints).
 
 The real-program host check runs all 18 entries against the built compiler. The baseline
-has sixteen beyond, one gap and one unsupported verdict.
+has seventeen beyond and one unsupported verdict.
 
 Run each supplemental probe with `target/lkjscript test PATH` to check both engines.
 
@@ -54,6 +54,7 @@ Every file uses the existing `// expect:` conventions plus a few corpus headers:
 | `// run: ARGS` | Grants for `run`/`build-units`; `$WORK` names a fresh fixture directory. |
 | `// setup: PATH=TEXT ...` | Files created in the fixture directory before running. |
 | `// units: MANIFEST` | Unit manifest under `units/` for a `right.units` entry. |
+| `// require-unit-law: FILE` | Requirement relative to the staged unit graph. |
 | `// stage: compiler-check-units` | Stage the production compiler modules for a `right.units` entry. |
 | `// replaces: FILE` | Unit source a twin replaces. A `.sed` twin uses `#` headers and edits that file. A refusal must keep the previous executable. |
 | `// proposed: TEXT` | The expected code does not exist yet; the twin names the refusal the census asks for. |

@@ -89,6 +89,19 @@ pub struct ResultBoundProof {
 pub fn proved_result_bounds(checked: &CheckedProgram, function: usize) -> Vec<ResultBoundProof> {
     spec_contracts::proved_result_bounds(checked, function)
 }
+pub use self::spec_flow::signed::SignedResultRange;
+
+/// A conservative interval over every normal return of the checked instance.
+#[authority()]
+pub fn signed_result_range(checked: &CheckedProgram, index: usize) -> Option<SignedResultRange> {
+    spec_flow::signed::range(&checked.program().functions[index])
+}
+
+/// (clause, whether it is a lower bound, requested endpoint).
+#[authority()]
+pub fn signed_result_bound(clause: &SpecClause) -> Option<(bool, i64)> {
+    spec_flow::signed::requested(clause)
+}
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum RequiresEvidence {
     Literal { producer_site: usize },

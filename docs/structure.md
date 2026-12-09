@@ -770,6 +770,15 @@ from the declared predicate. Unknown and failing bounds remain
 The runtime guard stays present in both engines. Historical queries retain
 the authenticated producer's facts, not a current proof.
 
+For a concrete free `i64 -> i64` function, a checked body can prove an
+existing `result >= N` or `result <= N` clause. The
+`guard-refined-signed-result-range` rule follows acyclic structured edges,
+refines the entry input on signed comparison edges and joins numeric values
+under their respective incoming bounds. Each proof row identifies a
+zero-based checked IR `return-site` and gives the requested `bound` and the
+established `minimum` or `maximum` across all normal returns. Runtime
+enforcement stays in place.
+
 A caller's contracts query can also include a `contract-proof` row for an
 existing callee requires clause, with `scope=checked-call-site`, the caller
 instance as identity, a zero-based original IR instruction ordinal `site`,

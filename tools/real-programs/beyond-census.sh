@@ -125,11 +125,14 @@ score_twin_source() {
 # Unit entry: build the right graph, then rebuild with each replacement and the
 # same store and output path. A refusal must keep the previous executable.
 build_units() {
-    local tree=$1 out=$2 log=$3
+    local tree=$1 out=$2 log=$3 requirement
+    local -a law=()
+    requirement=$(header "$corpus/$id/right.units" require-unit-law)
+    if [[ -n $requirement ]]; then law=(--require-unit-law "$requirement"); fi
     # shellcheck disable=SC2046
     (cd "$tree" && "$compiler" build-units "$(header "$corpus/$id/right.units" units)" --source-dir . \
         --library-dir "$library" --store "$work/store" --store-key "$work/key" \
-        $(grants "$corpus/$id/right.units" "$work/$id.fixture") -o "$out") > "$log" 2>&1
+        $(grants "$corpus/$id/right.units" "$work/$id.fixture") "${law[@]}" -o "$out") > "$log" 2>&1
 }
 score_right_units() {
     local expected tree=$work/$id.tree
