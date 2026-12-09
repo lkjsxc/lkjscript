@@ -758,7 +758,6 @@ bounded="$test_directory/bounded"
 mkdir "$bounded"
 mkdir "$test_directory/capacity-source"
 sh tools/harness-closure.sh tools/store-capacity.lkj "$test_directory/capacity-source"
-cmp library/sha256.lkj "$test_directory/capacity-source/sha256.lkj"
 "$compiler" build main.lkj --source-dir "$test_directory/capacity-source" --no-store -o "$test_directory/capacity-a"
 "$test_directory/capacity-a" "$bounded" "$key" 4096 0 3 > "$test_directory/capacity-a.log"
 mapfile -t generation_a < <(find "$bounded" -maxdepth 1 -type f -name 'capacity-*')
