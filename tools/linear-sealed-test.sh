@@ -255,7 +255,7 @@ for engine in native interpreter; do
     cmp "$work/42" "$work/summary-ir.out"
     refuse "summary-selected-ir-$engine" E_OBLIGATION "$payload_reason" \
         "$compiler" run "$work/summary-selected.lkjir" --grant out --no-store --engine "$engine"
-    grep -Eq 'app.lkj:7:[0-9]+: E_OBLIGATION ' "$work/summary-selected-ir-$engine.err"
+    grep -Fq 'summary-selected.lkjir:7:13: E_OBLIGATION ' "$work/summary-selected-ir-$engine.err"
 done
 
 sed -i 's/::lawful(alias/::destructive(alias/' "$work/mutations/app.lkj"

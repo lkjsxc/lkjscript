@@ -322,6 +322,9 @@ pub(super) fn observe(body: &mut Body, program: &Program, facts: &TypeFacts, fun
         }
         Op::Intrinsic { name: IntrinsicOp::RefCellTryBorrow | IntrinsicOp::RefCellTryBorrowMut, args, .. } =>
             place_effect(body, types, function, state, &receiver(args[0]), Kind::Write, line)?,
+        // Standard stream writes use the authority and borrow the byte view
+        // for the operation. Neither IR place is changed or retained.
+        Op::Intrinsic { name: IntrinsicOp::StdoutWrite | IntrinsicOp::StderrWrite, .. } => {}
         Op::Intrinsic { name: IntrinsicOp::Clone | IntrinsicOp::VecLen | IntrinsicOp::CellGet
             | IntrinsicOp::StrLen | IntrinsicOp::StrAsBytes | IntrinsicOp::StrFromUtf8
             | IntrinsicOp::DisjointMut | IntrinsicOp::ReadRegionBytes | IntrinsicOp::ReadRegionLen, .. } => {}
