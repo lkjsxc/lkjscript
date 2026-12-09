@@ -138,16 +138,16 @@ def verdict (text : List String) (site : Nat) : Option Bool := do
   let selected ← select text site
   return admits selected.rows site 2 0
 
-def loopEdges (text : List String) : Option (List (Nat × Nat)) := do
+def probeRows (text : List String) : Option (List Row) := do
   let table ← Bundle.parse (text.filter fun line =>
     match line.toList with
     | [] | '#' :: _ => false
     | _ => true)
   guard (table.bodies.length == 1)
   let probe ← body table 0 "probe"
-  guard (probe.ops[11]? == some ["@12", "continue-to", "1"] &&
-    probe.ops[13]? == some ["@14", "break-to", "1"])
-  let rows ← recordRows probe
-  controlEdges rows
+  recordRows probe
+
+def loopEdges (text : List String) : Option (List (Nat × Nat)) :=
+  probeRows text >>= controlEdges
 
 end VecFieldBinding
