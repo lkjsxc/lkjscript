@@ -106,5 +106,6 @@ if compgen -G "$plan_root/.lkjscript-unit-*.tmp" > /dev/null; then
 fi
 printf 'ok streaming manifest commands: literal grammar, warm reuse, early cycle refusal, key exclusion and atomic publication\n'
 sh tools/transition-law-test.sh "$plan_compiler"
+sh tools/client-call-law-test.sh "$plan_compiler"
 sh tools/reader-law-test.sh "$plan_compiler"
 sh tools/witness-law-test.sh "$plan_compiler"

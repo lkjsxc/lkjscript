@@ -7,6 +7,8 @@
 - Source checks refuse provable overflow at direct calls.
 - [Unit laws](units.md) replay scalar and nominal witnesses cold and warm.
   Reader models compare payload and cursor on each exit.
+  The HTTP header-name [call law](units.md#finite-call-laws) compares the
+  selected checked target with a client model over all 256 bytes.
 - Generic function items are callable. Diagnostics point to the item argument or
   name the lending callee.
 - Trait defaults and mixed-type operators lower to checked calls.

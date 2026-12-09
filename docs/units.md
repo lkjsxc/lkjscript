@@ -7,7 +7,8 @@ The existing `check`/`build` routes retain their whole-program contract.
 
 ## Declaring the boundary
 
-Every manifest contains three literal declarations. It can also select a [finite transition law](#finite-transition-laws).
+Every manifest contains three literal declarations. It can also select a
+[finite transition law](#finite-transition-laws) or a [finite call law](#finite-call-laws).
 
 ```rust
 const UNITS: &[&str] = &["math=math.lkj", "app=app.lkj"];
@@ -191,6 +192,36 @@ The stats fields `unit_transition_valid_states` and `unit_transition_replay_ms`
 record the related physical states and replay interval. Run
 `sh tools/transition-law-test.sh target/lkjscript` to repeat the publication
 checks and both execution routes.
+
+## Finite call laws
+
+The same manifest field can compare the target of one checked direct call
+with an independently authored client function.
+
+```rust
+const TRANSITION_LAW: &str = "v1 client::allowed_header_byte at http_protocol::parse_with_methods http_protocol.lkj:327:17 http_protocol::token";
+```
+
+The entry's direct-call closure must reach an authenticated import of the
+named caller. The site is a source-root-relative file and one-based line and
+column. In the imported definition, exactly one direct call must have those
+coordinates. The checked call's numeric operand must select the named local
+target. An edit that moves or redirects the call requires review of the law.
+
+Both the client model and target must be local `u8 -> bool` definitions. Replay
+projects their local helper closures through the finite fragment, rechecks
+the projections and compares both normal results for all 256 input bytes.
+A trap or disagreement refuses check and build, including fully reused
+invocations. After completion, `LKJSCRIPT_UNIT_CALL_LAW` reports the selected
+entry, caller, site, zero-based instruction index, target, model, domain,
+input count and authenticated body identities.
+
+The HTTP fixture certifies the selected header-name classifier. Its
+caller-edit control changes acceptance of `Bad/Name: x` while preserving
+the classifier law. Complete-request acceptance and conformance with an
+external standard are outside the claim. Run
+`sh tools/client-call-law-test.sh target/lkjscript` to repeat the
+[production fixture](../formal/examples/import-law/call/) on both engines.
 
 ## Reader cursor laws
 
