@@ -12,6 +12,7 @@ pub mod check {
     mod kernel;
     pub use self::kernel::{CheckedProgram, Checked, Selection, units, RequiresEvidence,
         CallRequiresProof, IndexBoundsEvidence, IndexBoundsProof, proved_result_lower_bounds,
+        SignedResultRange, signed_result_range, signed_result_bound,
         proved_call_requires, proved_index_bounds, is_copy, is_data, place_type, is_view,
         authority_summaries, authority_fact, check_all, recheck_all, check_all_cached,
         recheck_all_cached, check};

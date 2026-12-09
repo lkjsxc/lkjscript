@@ -1,0 +1,181 @@
+//! Optional interval evidence over independently admitted acyclic scalar bodies.
+use super::{edges, Edge};
+use crate::ir::{self, BinaryOp, Function, Op, SpecClause, SpecOp};
+use std::collections::BTreeMap;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct Interval {
+    pub minimum: i64,
+    pub maximum: i64,
+}
+
+impl Interval {
+    fn literal(value: i64) -> Self { Self { minimum: value, maximum: value } }
+
+    fn hull(self, other: Self) -> Self {
+        Self { minimum: self.minimum.min(other.minimum), maximum: self.maximum.max(other.maximum) }
+    }
+}
+
+pub struct SignedResultRange {
+    pub interval: Interval,
+    pub returns: Vec<usize>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Guard { bound: i64, upper_when_true: bool }
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Value { Input, Number(Interval), Test(Guard) }
+
+impl Value {
+    fn interval(self, input: Interval) -> Option<Interval> {
+        match self {
+            Self::Input => Some(input),
+            Self::Number(interval) => Some(interval),
+            Self::Test(_) => None,
+        }
+    }
+}
+
+#[derive(Clone)]
+struct State {
+    input: Interval,
+    values: BTreeMap<usize, Value>,
+}
+
+impl State {
+    fn new() -> Self {
+        let mut values = BTreeMap::new();
+        values.insert(0usize, Value::Input);
+        Self { input: Interval { minimum: i64::MIN, maximum: i64::MAX }, values }
+    }
+
+    fn join(&mut self, other: &Self) {
+        let input = self.input;
+        self.values.retain(|slot: &usize, value: &mut Value| {
+            let Some(incoming) = other.values.get(slot).copied() else { return false; };
+            if *value == incoming { return true; }
+            // Resolve unequal numeric facts under their own predecessor bounds.
+            let Some(left) = value.interval(input) else { return false; };
+            let Some(right) = incoming.interval(other.input) else { return false; };
+            *value = Value::Number(left.hull(right));
+            true
+        });
+        self.input = self.input.hull(other.input);
+    }
+
+    fn refine(&mut self, guard: Guard, edge: bool) -> bool {
+        // Use inclusive approximations on strict edges as well. This keeps
+        // both transfers conservative at the signed endpoints.
+        if guard.upper_when_true == edge {
+            self.input.maximum = self.input.maximum.min(guard.bound);
+        } else {
+            self.input.minimum = self.input.minimum.max(guard.bound);
+        }
+        self.input.minimum <= self.input.maximum
+    }
+
+    fn transfer(&mut self, function: &Function, op: &Op) -> Option<()> {
+        match op {
+            Op::Int { dst, value } if function.locals[*dst].ty == ir::I64 => {
+                self.values.insert(*dst, Value::Number(Interval::literal(*value)));
+            }
+            Op::Read { dst, place, moving } if place.projections.is_empty() => {
+                let value = self.values.get(&place.local).copied()?;
+                if *moving { self.values.remove(&place.local); }
+                self.values.insert(*dst, value);
+            }
+            Op::Assign { place, src } if place.projections.is_empty() => {
+                let value = self.values.remove(src)?;
+                self.values.insert(place.local, value);
+            }
+            Op::Drop { place } | Op::DropIf { place } if place.projections.is_empty() => {
+                self.values.remove(&place.local);
+            }
+            Op::Binary { dst, op, left, right } => {
+                let lhs = self.values.get(left).copied()?;
+                let rhs = self.values.get(right).copied()?;
+                let test = match (lhs, rhs) {
+                    (Value::Input, Value::Number(bound)) => comparison(*op, bound)?,
+                    (Value::Number(bound), Value::Input) => {
+                        let test = comparison(*op, bound)?;
+                        Guard { bound: test.bound, upper_when_true: !test.upper_when_true }
+                    }
+                    _ => return None,
+                };
+                self.values.remove(left);
+                self.values.remove(right);
+                self.values.insert(*dst, Value::Test(test));
+            }
+            Op::End => {}
+            _ => return None,
+        }
+        Some(())
+    }
+}
+
+fn comparison(op: BinaryOp, bound: Interval) -> Option<Guard> {
+    if bound.minimum != bound.maximum { return None; }
+    let upper_when_true = match op {
+        BinaryOp::Lt | BinaryOp::Le => true,
+        BinaryOp::Gt | BinaryOp::Ge => false,
+        _ => return None,
+    };
+    Some(Guard { bound: bound.minimum, upper_when_true })
+}
+
+fn forward(pending: &mut BTreeMap<usize, State>, target: usize, state: State) {
+    if pending.contains_key(&target) { pending.get_mut(&target).unwrap().join(&state); }
+    else { pending.insert(target, state); }
+}
+
+pub(in crate::check::kernel) fn range(function: &Function) -> Option<SignedResultRange> {
+    if function.params != 1usize || function.result != ir::I64 || function.locals[0usize].ty != ir::I64 {
+        return None;
+    }
+    let edges = edges(function);
+    let mut pending = BTreeMap::new();
+    pending.insert(0usize, State::new());
+    let mut result: Option<Interval> = None;
+    let mut returns = Vec::new();
+    for (site, row) in function.body.iter().enumerate() {
+        let Some(mut state) = pending.remove(&site) else { continue; };
+        match edges[site] {
+            Edge::Branch(alternative) => {
+                let Op::If { condition } = &row.op else { return None; };
+                let Value::Test(guard) = state.values.remove(condition)? else { return None; };
+                let mut otherwise = state.clone();
+                if state.refine(guard, true) { forward(&mut pending, site + 1usize, state); }
+                if otherwise.refine(guard, false) { forward(&mut pending, alternative, otherwise); }
+            }
+            Edge::Next => {
+                state.transfer(function, &row.op)?;
+                forward(&mut pending, site + 1usize, state);
+            }
+            Edge::Jump(target) => forward(&mut pending, target, state),
+            Edge::Reset(_) => return None,
+            Edge::Stop => {
+                let Op::Return { src } = &row.op else { return None; };
+                let interval = state.values.get(src).copied()?.interval(state.input)?;
+                result = Some(match result { Some(previous) => previous.hull(interval), None => interval });
+                returns.push(site);
+            }
+        }
+    }
+    if !pending.is_empty() { return None; }
+    Some(SignedResultRange { interval: result?, returns })
+}
+
+// The clause supplies the requested endpoint, never the interval evidence.
+pub(in crate::check::kernel) fn requested(clause: &SpecClause) -> Option<(bool, i64)> {
+    if clause.nodes.len() != 3usize { return None; }
+    let SpecOp::Binary { op, left, right } = &clause.nodes[2usize] else { return None; };
+    if !matches!(clause.nodes.get(*left)?, SpecOp::Result) { return None; }
+    let SpecOp::Int(bound) = clause.nodes.get(*right)? else { return None; };
+    match op {
+        BinaryOp::Ge => Some((true, *bound)),
+        BinaryOp::Le => Some((false, *bound)),
+        _ => None,
+    }
+}

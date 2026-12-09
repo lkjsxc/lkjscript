@@ -6,6 +6,7 @@
   The gate checks 48 fields, loans and slots.
 - Direct calls refuse provable overflow.
 - [Unit laws](units.md) replay scalar and nominal witnesses cold and warm.
+  The quota client pins signed return bounds at three entry calls.
   Reader models compare payload and cursor on each exit.
 - Generic function items are callable. Diagnostics locate arguments or name lending callees.
 - Trait defaults and mixed-type operators lower to checked calls.

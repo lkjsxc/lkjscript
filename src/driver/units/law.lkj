@@ -5,6 +5,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 mod cursor;
 mod model;
+mod signed;
+mod site;
 mod transition;
 
 pub(super) fn replay_transition(claim: &str, entry: &str, store: &mut store::Store, records: &mut Records,
@@ -30,12 +32,18 @@ struct Slot {
     export: String,
 }
 
+enum Proposition {
+    Lean(String),
+    Signed { minimum: i64, maximum: i64, sites: Vec<site::Site> },
+}
+
 pub(super) struct Requirement {
     path: String,
     bytes: Vec<u8>,
+    entry: String,
     consumer: String,
     target: String,
-    proposition: String,
+    proposition: Proposition,
     slots: Vec<Slot>,
 }
 
@@ -53,14 +61,25 @@ impl Requirement {
             Some(name) if !name.is_empty() => name,
             _ => return Err(error("missing proof target")),
         };
-        let proposition = match lines.next() {
-            Some("proposition first-argument") => "firstArgument",
-            Some("proposition zero") => "zero",
-            _ => return Err(error("unknown scalar return proposition")),
+        let claim = lines.next().unwrap_or("");
+        let signed = match claim.strip_prefix("proposition signed-result-range ") {
+            Some(bounds) => Some(signed::bounds(bounds)?),
+            None => None,
         };
+        let mut sites = Vec::new();
+        let mut coordinates = BTreeSet::new();
         let mut slots = Vec::new();
         let mut names: BTreeSet<String> = BTreeSet::new();
         while let Some(line) = lines.next() {
+            if signed.is_some() {
+                if let Some(coordinate) = line.strip_prefix("at ") {
+                    let site = site::Site::read(coordinate)
+                        .ok_or_else(|| error("expected a source-root-relative FILE:LINE:COLUMN"))?;
+                    if !coordinates.insert(site.coordinate()) { return Err(error("duplicate call site")); }
+                    sites.push(site);
+                    continue;
+                }
+            }
             let words: Vec<String> = line.split(' ').map(|word: &str| word.to_string()).collect();
             if words.len() != 4usize || words[0] != "import" || words[1].is_empty() || words[2].is_empty()
                 || words[3].as_str() == words[2].as_str() || owner(&words[3]) != words[2].as_str() {
@@ -70,8 +89,31 @@ impl Requirement {
             slots.push(Slot { name: words[1].clone(), provider: words[2].clone(), export: words[3].clone() });
         }
         if slots.is_empty() { return Err(error("requirement must name at least one import")); }
-        Ok(Self { path: path.to_string(), bytes, consumer: owner(entry).to_string(), target: target.to_string(),
-            proposition: proposition.to_string(), slots })
+        let proposition = match signed {
+            Some((minimum, maximum)) => {
+                if sites.is_empty() || slots.len() != 1usize || slots[0usize].name.as_str() != target {
+                    return Err(error("signed result range requires one target import and at least one entry call site"));
+                }
+                Proposition::Signed { minimum, maximum, sites }
+            }
+            None => match claim {
+                "proposition first-argument" => Proposition::Lean("firstArgument".to_string()),
+                "proposition zero" => Proposition::Lean("zero".to_string()),
+                _ => return Err(error("unknown scalar return proposition")),
+            },
+        };
+        Ok(Self { path: path.to_string(), bytes, entry: entry.to_string(), consumer: owner(entry).to_string(),
+            target: target.to_string(), proposition, slots })
+    }
+
+    pub(super) fn validate_tool(&self, options: &Options) -> Result<(), String> {
+        match &self.proposition {
+            Proposition::Lean(_) if options.unit_law_tool.is_none() =>
+                Err("E_USAGE this import law requires --unit-law-tool TOOL".to_string()),
+            Proposition::Signed { .. } if options.unit_law_tool.is_some() || !options.unit_law_arguments.is_empty() =>
+                Err("E_USAGE signed-result-range uses built-in replay and takes no --unit-law-tool or --unit-law-arg".to_string()),
+            _ => Ok(()),
+        }
     }
 
     pub(super) fn validate_input(&self, world: &mut World) -> Result<(), String> {
@@ -81,6 +123,7 @@ impl Requirement {
 }
 
 struct Unit {
+    body_identity: String,
     program: ir::Program,
     imports: Vec<Option<Binding>>,
 }
@@ -125,7 +168,7 @@ fn open(store: &mut store::Store, record: &Record, header: &Interface) -> Option
     if !reader.done() || sha256::hex_digest(&encoded).as_str() != header.body_identity() { return None; }
     let program = ir_binary::read(&encoded)?;
     if program.functions.len() != count { return None; }
-    Some(Unit { program, imports })
+    Some(Unit { program, imports, body_identity: header.body_identity().to_string() })
 }
 
 pub(super) fn reusable(store: &mut store::Store, record: &Record, header: &Interface) -> bool {
@@ -242,8 +285,17 @@ fn quote(output: &mut String, value: &str) {
     output.push('"');
 }
 
-pub(super) fn replay(world: &mut World, options: &Options, request: &Requirement, store: &mut store::Store,
-    records: &mut Records) -> Result<(), String> {
+pub(super) fn replay(world: &mut World, options: &Options, request: &Requirement, root: &str,
+    store: &mut store::Store, records: &mut Records) -> Result<Option<String>, String> {
+    match &request.proposition {
+        Proposition::Lean(proposition) => replay_lean(world, options, request, proposition, store, records).map(|_| None),
+        Proposition::Signed { minimum, maximum, sites } =>
+            signed::replay(request, root, sites, *minimum, *maximum, store, records).map(|receipt: String| Some(receipt)),
+    }
+}
+
+fn replay_lean(world: &mut World, options: &Options, request: &Requirement, proposition: &str,
+    store: &mut store::Store, records: &mut Records) -> Result<(), String> {
     let program = project(request, store, records)?;
     let mut proof = "import ImportLaw\nopen Lkj.Calls\ndef rows : List String := [\n".to_string();
     let rows = ir_text::write(&program);
@@ -252,7 +304,7 @@ pub(super) fn replay(world: &mut World, options: &Options, request: &Requirement
     for line in lines {
         if !line.is_empty() { proof.push_str(",\n"); quote(&mut proof, line); }
     }
-    proof.push_str(&format!("\n]\nexample := certified_import rows 0 .{} (by decide)\n", request.proposition));
+    proof.push_str(&format!("\n]\nexample := certified_import rows 0 .{proposition} (by decide)\n"));
     proof.push_str("#eval IO.println \"lkjscript-import-law-accepted\"\n");
     let (parent, name) = location(options.unit_law_tool.as_ref().unwrap());
     let mut directory = world.directory(&parent).map_err(|_| error("could not open replayer directory"))?;

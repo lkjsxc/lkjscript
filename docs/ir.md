@@ -329,6 +329,15 @@ that argument predicate when the particular call is reached; it does not remove
 either runtime guard, prove other clauses, or establish termination. Runtime
 check elision needs a separately hardened admission authority.
 
+The optional signed result query accepts checked unary `i64 -> i64` bodies.
+It follows acyclic structured branches, whole-local scalar copies,
+assignments, drops and signed comparisons between the entry input and a
+literal. It resolves each incoming value using that edge's input interval
+before joining unequal numeric facts, including assignments to the same
+result slot. A missing fact at any reachable return prevents evidence. The
+interval and original return PCs are derived properties of a checked body
+and add no serialized IR or admission rule.
+
 A separate guard-refinement analysis proves a lower bound on the length of
 one live immutable slice descriptor. It accepts only an immutable local of
 shared reference to an immutable slice, with no descriptor storage address

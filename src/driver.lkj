@@ -345,8 +345,8 @@ fn options(bytes: Vec<Vec<u8>>) -> Result<Options, String> {
         }
     }
     if out.unit_law.is_some() || out.unit_law_tool.is_some() || !out.unit_law_arguments.is_empty() {
-        if out.command != "build-units" || out.unit_law.is_none() || out.unit_law_tool.is_none() {
-            return Err("E_USAGE required import laws use build-units with --require-unit-law FIXTURE and --unit-law-tool TOOL".to_string());
+        if out.command != "build-units" || out.unit_law.is_none() {
+            return Err("E_USAGE required import laws use build-units with --require-unit-law FIXTURE".to_string());
         }
     }
     if out.command == "test" && out.path.is_empty() { out.path = "tests/conformance".to_string(); }
