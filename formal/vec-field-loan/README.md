@@ -3,8 +3,8 @@
 Run `LEAN=/path/to/lean bash formal/check-vec-field-loan.sh` with Lean 4.19.0
 and a bootstrapped compiler. Set `LKJSCRIPT_COMPILER` to select a different
 binary. This optional check quotes the full accepted and refused IR files.
-Both production engines return `42` on the accepted file. The runner retains
-the emitted ELF and compiler, IR and ELF digests under
+Both production engines return `42` on the accepted loan fixture. The runner retains
+the emitted ELFs and compiler, IR and ELF digests under
 `target/formal-vec-field-loan.*`.
 
 [VecFieldLoan](../VecFieldLoan.lean) mirrors `linear_vector_ref` and the
@@ -17,13 +17,45 @@ the separate live-flow checks for resolved loans, consumption and discharge.
 
 In the [accepted fixture](../../tests/fixtures/linear-sealed/payload-push.lkjir),
 function 0 `record` borrows at offset 4 (`20:9`) into local 2 and consumes that
-receiver at offset 5 (`21:9`). The proof admits a structured jump only to the
-successor of a control delimiter, as in `control_jumps` in the
-[interpreter](../../src/interpreter.lkj). A borrow is a fallthrough operation
-and cannot also be the delimiter needed for a jump into the push. The actual
-origin is caller `probe`'s local 1. Its whole-local loan at offset 2 moves to
+receiver at offset 5 (`21:9`). The origin is caller `probe`'s local 1.
+Its whole-local loan at offset 2 moves to
 `record` through the call at offset 4, and `record` releases it before return.
 The caller moves the Vec out at offset 6 and discharges the shell at offset 7.
+
+## Incoming control edges
+
+[StructuredControl](../StructuredControl.lean) models the stack walk in
+`control_jumps` in the [interpreter](../../src/interpreter.lkj) and the delimiter
+placement in `emit` in the [native backend](../../src/native.lkj).
+The scan obtains a row witness when it opens a region, sees an `else`, or closes
+a region. Loop transfers count enclosing loops and defer breaks to the selected
+loop's close. Every emitted jump targets the row after an `else`, `end`, or
+`loop`. `protected_consumer` applies that result to decoded rows accepted by the
+borrow shape rule. A jump to the push would require a delimiter at the borrow
+row. The borrow has a single fallthrough edge to the push. The checker
+validates delimiter nesting and loop depths even on dormant paths.
+
+[The incoming-edge control](incoming-bypass.lkjir) places `vec_push` at offset
+6 (`26:5`). The `else` at offset 3 jumps directly to it after an ordinary
+borrow at offset 2. The other arm reaches it through the projected borrow at
+offset 4 and the `end` at offset 5. Lean binds both jump destinations, the
+receiver and the call argument that selects the branch. The checker refuses the
+linear fixture at `24:9` with `E_OBLIGATION`. Changing the Batch type to
+`sealed move` gives a passing twin. Its two entries return the Batch length
+after pushing into the ordinary Vec or into Batch, so both engines return
+`0` and `1` respectively. The
+[depth-indexed loop conformance fixture](../../tests/conformance/ir/targeted_loop_transfer.lkjir)
+binds both loop transfers and returns `3` on both engines.
+
+The proof uses function-relative rows of checked lkjscript IR and entry at row
+0. Direct calls enter the callee at row 0 and return to the caller's
+continuation. The correspondence to the production checker, interpreter and
+native labels is by source inspection and focused runs. The proof uses the
+opcode semantics, including fallthrough, and binds the fixtures by file, body
+and numeric offsets. The native controls use the unoptimized Linux x86-64
+backend, with ELF byte identities recorded by the runner.
+
+## Owner and trap state
 
 The production checker and Lean refuse replacement, a different push receiver,
 forwarding to a helper, an intervening branch, and a dormant projected borrow

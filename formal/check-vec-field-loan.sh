@@ -9,7 +9,7 @@ printf 'Vec field loan proof output %s\n' "$out"
 export LEAN_PATH="$out/lean"
 mkdir "$LEAN_PATH"
 
-for model in Scalar Native Input Bundle SplitPartitions SpatialPaths VecFieldLoan VecFieldBinding; do
+for model in Scalar Native Input Bundle SplitPartitions SpatialPaths StructuredControl VecFieldLoan VecFieldBinding; do
     "$lean" -DwarningAsError=true -o "$LEAN_PATH/$model.olean" "formal/$model.lean"
 done
 
@@ -36,17 +36,20 @@ sed '/^@21:9 /c\
     "$fixture" > "$out/Bypass.lkjir"
 sed -e '/^@20:9 /i @20:5 trap "dormant row"' \
     -e 's/^@21:9 .*/@21:9 call 3 1 2 1/' "$fixture" > "$out/Dormant.lkjir"
+cp formal/vec-field-loan/incoming-bypass.lkjir "$out/Incoming.lkjir"
 
 quoted="$out/VecFieldIR.lean"
 printf '%s\n' 'import VecFieldBinding' > "$quoted"
-for label in Push Replace WrongReceiver Forward Bypass Dormant; do
+for label in Push Replace WrongReceiver Forward Bypass Dormant Incoming; do
     ir="$out/$label.lkjir"
     if [[ $label != Push ]]; then
         if "$compiler" check "$ir" --no-store > "$out/$label.log" 2>&1; then
             printf 'Vec field loan control escaped %s\n' "$label" >&2
             exit 1
         fi
-        grep -F ':20:9: E_OBLIGATION a linear owner loan only allows a direct payload borrow consumed by Vec::push' \
+        site=20:9
+        if [[ $label == Incoming ]]; then site=24:9; fi
+        grep -Fx "$ir:$site: E_OBLIGATION a linear owner loan only allows a direct payload borrow consumed by Vec::push" \
             "$out/$label.log"
         sed 's/^type "Batch" struct consume /type "Batch" struct sealed move /' \
             "$ir" > "$out/$label.ordinary.lkjir"
@@ -55,6 +58,35 @@ for label in Push Replace WrongReceiver Forward Bypass Dormant; do
     "$lean" --run formal/QuoteIR.lean "$ir" "$out/$label.lean" Init "$label"
     sed -n '/^namespace /,$p' "$out/$label.lean" >> "$quoted"
 done
+
+# Both entrances execute the same record call with a different bool. The
+# ordinary branch leaves Batch empty and the other branch appends to it.
+twin="$out/Incoming.ordinary.lkjir"
+sha256sum "$out/Incoming.lkjir" "$twin" >> "$out/sha256.txt"
+for entry in branch_ordinary branch_batch; do
+    expect=0
+    if [[ $entry == branch_batch ]]; then expect=1; fi
+    printf '%s\n' "$expect" > "$out/$entry.expected"
+    "$compiler" build "$twin" --entry "$entry" --no-opt --no-store -o "$out/$entry.elf"
+    "$compiler" run "$twin" --entry "$entry" --engine native --no-opt --no-store > "$out/$entry.native"
+    "$compiler" run "$twin" --entry "$entry" --engine interpreter --no-store > "$out/$entry.interpreter"
+    cmp "$out/$entry.expected" "$out/$entry.native"
+    cmp "$out/$entry.expected" "$out/$entry.interpreter"
+    sha256sum "$out/$entry.elf" >> "$out/sha256.txt"
+done
+
+loop=tests/conformance/ir/targeted_loop_transfer.lkjir
+cp "$loop" "$out/TargetedLoop.lkjir"
+"$compiler" build "$out/TargetedLoop.lkjir" --no-opt --no-store -o "$out/targeted-loop.elf"
+"$compiler" run "$out/TargetedLoop.lkjir" --engine native --no-opt --no-store > "$out/targeted-loop.native"
+"$compiler" run "$out/TargetedLoop.lkjir" --engine interpreter --no-store > "$out/targeted-loop.interpreter"
+printf '3\n' > "$out/targeted-loop.expected"
+cmp "$out/targeted-loop.expected" "$out/targeted-loop.native"
+cmp "$out/targeted-loop.expected" "$out/targeted-loop.interpreter"
+sha256sum "$out/TargetedLoop.lkjir" "$out/targeted-loop.elf" >> "$out/sha256.txt"
+"$lean" --run formal/QuoteIR.lean "$out/TargetedLoop.lkjir" "$out/TargetedLoop.lean" Init TargetedLoop
+sed -n '/^namespace /,$p' "$out/TargetedLoop.lean" >> "$quoted"
+
 "$lean" -DwarningAsError=true -o "$LEAN_PATH/VecFieldIR.olean" "$quoted"
 "$lean" -DwarningAsError=true -o "$LEAN_PATH/Bindings.olean" formal/vec-field-loan/Bindings.lean
 
@@ -62,7 +94,7 @@ done
     printf '%s\n' 'import Bindings'
     awk '/^namespace / {name=$2}
         /^theorem / {sub(/:$/, "", $2); print "#print axioms " name "." $2}' \
-        formal/VecFieldLoan.lean formal/vec-field-loan/Bindings.lean
+        formal/StructuredControl.lean formal/VecFieldLoan.lean formal/vec-field-loan/Bindings.lean
 } > "$out/Audit.lean"
 "$lean" -DwarningAsError=true "$out/Audit.lean" | tee "$out/axioms.log"
 [[ $(grep -c '^#print axioms ' "$out/Audit.lean") == $(wc -l < "$out/axioms.log") ]]

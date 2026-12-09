@@ -7,6 +7,12 @@ open Lkj VecFieldLoan
 
 private def number (word : String) : Option Nat := Input.decimal word.toList
 
+private def rawLocation (word : String) : Bool :=
+  Input.location word ||
+    match word.toList with
+    | '@' :: line => (Input.decimal line).getD 0 > 0
+    | _ => false
+
 structure Body where
   params : Nat
   result : Nat
@@ -21,7 +27,7 @@ def body (table : Bundle.Table) (fn : Nat) (name : String) : Option Body := do
   return ⟨← number params, ← number result, ← locals.mapM Bundle.localType,
     ← ops.mapM fun line => do
         let loc :: op := Input.words line | none
-        guard (Input.location loc)
+        guard (rawLocation loc)
         return loc :: op⟩
 
 private def row : List String → Option Row
@@ -30,11 +36,18 @@ private def row : List String → Option Row
   | "intrinsic" :: dst :: name :: args => do
       let ["", name, ""] := Input.splitChar '"' name | none
       return .intrinsic name (← number dst) (← args.mapM number)
+  | ["if", cond] => (number cond).map (fun _ => .control .if_)
+  | ["else"] => some (.control .else_)
+  | ["end"] => some (.control .end)
+  | ["loop"] => some (.control .loop)
+  | ["break"] => some (.control (.break 0))
+  | ["continue"] => some (.control (.continue 0))
+  | ["break-to", depth] => (number depth).map (fun n => .control (.break n))
+  | ["continue-to", depth] => (number depth).map (fun n => .control (.continue n))
   | op :: _ =>
-      if ["if", "else", "end", "loop"].contains op then some .boundary
-      else if ["break", "break-to", "continue", "continue-to"].contains op then some .transfer
-      else if ["return", "trap"].contains op then some .stop
-      else if ["borrow", "call", "drop", "drop-if", "int", "unit"].contains op then some .ordinary
+      if ["return", "trap"].contains op then some (.control .stop)
+      else if ["assign", "binary", "borrow", "call", "drop", "drop-if", "int", "read", "unit"].contains op then
+        some .ordinary
       else none
   | [] => none
 
@@ -42,10 +55,10 @@ def recordRows (body : Body) : Option (List Row) := body.ops.mapM fun op => row 
 
 /-- The special reference is mutable and points to a one-field linear struct
     containing a Vec. Check the payload reference and push element types too. -/
-def signature (table : Bundle.Table) (callee : Body) : Option (Nat × Nat) := do
-  guard (callee.params == 2 && callee.result == 0)
+def signature (table : Bundle.Table) (callee : Body) (holder : Nat) : Option (Nat × Nat) := do
+  guard (callee.result == 0)
   let parent ← callee.locals[0]?
-  let fieldLoan ← callee.locals[2]?
+  let fieldLoan ← callee.locals[holder]?
   let ["ref", "mut", owner] ← table.types[parent]? >>= Bundle.typeWords | none
   let owner ← number owner
   let ["type ", _, " struct consume ", _, suffix] ←
@@ -54,15 +67,14 @@ def signature (table : Bundle.Table) (callee : Body) : Option (Nat × Nat) := do
   let field ← number field
   let ["vec", element] ← table.types[field]? >>= Bundle.typeWords | none
   let ["ref", "mut", target] ← table.types[fieldLoan]? >>= Bundle.typeWords | none
-  guard (number target == some field && number element == callee.locals[1]? &&
-    callee.locals[3]? == some 0)
+  guard (number target == some field && number element == callee.locals[1]?)
   return (owner, field)
 
 /-- Bind the resolved origin and retirement of the whole loan. Function 0's
     local 0 is the loan passed from function 2's local 2, rooted at its local 1. -/
 def ownerExit (table : Bundle.Table) (callee : Body) : Bool :=
   ((do
-    let (owner, field) ← signature table callee
+    let (owner, field) ← signature table callee 2
     let caller ← body table 2 "probe"
     let parent ← callee.locals[0]?
     guard (caller.params == 0 && caller.result == 3 &&
@@ -88,20 +100,54 @@ structure Selection where
   rows : List Row
   site : Nat
 
-def select (text : List String) (site : Nat) : Option Selection := do
+private def sealedTable (text : List String) (members : List String) :
+    Option (Bundle.Table × Nat) := do
   -- This raw fixture writes seal membership at the end of the file.
   let member :: reversed := (text.filter (!·.isEmpty)).reverse | none
-  let ["seal-members", memberOwner, "0", "2"] := Input.words member | none
+  let "seal-members" :: memberOwner :: actual := Input.words member | none
   let table ← Bundle.parse reversed.reverse
-  guard (table.members.isEmpty && table.bodies.length == 3)
+  guard (table.members.isEmpty && actual == members)
+  return (table, ← number memberOwner)
+
+def select (text : List String) (site : Nat) : Option Selection := do
+  let (table, memberOwner) ← sealedTable text ["0", "2"]
+  guard (table.bodies.length == 3)
   let callee ← body table 0 "record"
-  let (owner, _) ← signature table callee
-  guard (number memberOwner == some owner &&
+  let (owner, _) ← signature table callee 2
+  guard (memberOwner == owner && callee.params == 2 && callee.locals[3]? == some 0 &&
     callee.ops[site]? == some ["@20:9", "borrow", "2", "mut", "0", "deref", "field", "0"])
   return ⟨table, callee, ← recordRows callee, site⟩
+
+def selectIncoming (text : List String) : Option Selection := do
+  let (table, memberOwner) ← sealedTable text ["0", "1"]
+  guard (table.bodies.length == 4)
+  let callee ← body table 0 "record"
+  let (owner, field) ← signature table callee 3
+  let caller ← body table 1 "exercise"
+  let ordinary ← body table 2 "branch_ordinary"
+  let batch ← body table 3 "branch_batch"
+  guard (owner == memberOwner && callee.params == 3 && callee.locals[2]? == some 1 &&
+    callee.locals[4]? == some 0 && callee.locals[5]? == some field &&
+    caller.params == 1 && caller.locals[0]? == some 1 &&
+    caller.ops[4]? == some ["@45:5", "call", "5", "0", "3", "4", "0"] &&
+    ordinary.ops.take 2 == [["@61:5", "int", "0", "1"], ["@62:5", "call", "1", "1", "0"]] &&
+    batch.ops.take 2 == [["@71:5", "int", "0", "0"], ["@72:5", "call", "1", "1", "0"]])
+  return ⟨table, callee, ← recordRows callee, 4⟩
 
 def verdict (text : List String) (site : Nat) : Option Bool := do
   let selected ← select text site
   return admits selected.rows site 2 0
+
+def loopEdges (text : List String) : Option (List (Nat × Nat)) := do
+  let table ← Bundle.parse (text.filter fun line =>
+    match line.toList with
+    | [] | '#' :: _ => false
+    | _ => true)
+  guard (table.bodies.length == 1)
+  let probe ← body table 0 "probe"
+  guard (probe.ops[11]? == some ["@12", "continue-to", "1"] &&
+    probe.ops[13]? == some ["@14", "break-to", "1"])
+  let rows ← recordRows probe
+  controlEdges rows
 
 end VecFieldBinding
