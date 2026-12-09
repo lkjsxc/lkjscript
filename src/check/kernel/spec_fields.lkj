@@ -1,0 +1,51 @@
+//! Receiver-specific evidence for an immutable sealed scalar field.
+use crate::ir::{self, Function, Op, Program, Projection, TypeKind};
+use super::RequiresEvidence;
+
+fn literal_constructor(function: &Function) -> Option<u64> {
+    if function.body.len() != 3usize { return None; }
+    let Op::Int { dst: value_slot, value } = &function.body[0].op else { return None; };
+    let Op::Struct { dst: owner, fields } = &function.body[1].op else { return None; };
+    let Op::Return { src } = &function.body[2].op else { return None; };
+    if fields.as_slice() != &[*value_slot] || src != owner || *value < 0i64 { return None; }
+    Some(*value as u64)
+}
+
+fn field_getter(program: &Program, function: &Function, owner_type: usize) -> bool {
+    if function.params != 1usize || function.result != ir::U64 || function.body.len() != 3usize {
+        return false;
+    }
+    if !matches!(program.types[function.locals[0].ty].kind, TypeKind::Ref { inner, mutable: false }
+        if inner == owner_type) { return false; }
+    let Op::Read { dst, place, moving: false } = &function.body[0].op else { return false; };
+    let Op::Drop { place: receiver } = &function.body[1].op else { return false; };
+    let Op::Return { src } = &function.body[2].op else { return false; };
+    *src == *dst && place.local == 0usize && receiver.local == 0usize
+        && receiver.projections.is_empty()
+        && place.projections.as_slice() == &[Projection::Deref, Projection::Field(0usize)]
+}
+
+// Match a contiguous constructor, initialization, shared borrow and getter.
+// Checked structured edges cannot enter the middle of this sequence. Checked
+// ownership gives the assignment a fresh whole value, and the getter executes
+// only a read before returning. Neither aliases nor mutable effects need to
+// be tracked across arbitrary code for this proof.
+pub(super) fn literal_field(program: &Program, caller: &Function, producer_site: usize)
+    -> Option<(u64, RequiresEvidence)> {
+    if producer_site < 3usize { return None; }
+    let receiver_site = producer_site - 1usize;
+    let constructor_site = producer_site - 3usize;
+    let Op::Call { function: getter, args: receiver_args, .. } = &caller.body[producer_site].op else { return None; };
+    let Op::Borrow { dst: receiver, place: owner, mutable: false } = &caller.body[receiver_site].op else { return None; };
+    let Op::Assign { place: destination, src: fresh } = &caller.body[producer_site - 2usize].op else { return None; };
+    let Op::Call { dst, function: constructor, args } = &caller.body[constructor_site].op else { return None; };
+    if !owner.projections.is_empty() || destination != owner || caller.locals[owner.local].mutable
+        || receiver_args.as_slice() != &[*receiver] || dst != fresh || !args.is_empty() { return None; }
+    let owner_type = caller.locals[owner.local].ty;
+    let nominal = &program.types[owner_type];
+    let TypeKind::Struct { sealed: true, fields, .. } = &nominal.kind else { return None; };
+    if fields.len() != 1usize || fields[0].ty != ir::U64 || !nominal.seal_member(*constructor)
+        || !nominal.seal_member(*getter) || !field_getter(program, &program.functions[*getter], owner_type) { return None; }
+    let value = literal_constructor(&program.functions[*constructor])?;
+    Some((value, RequiresEvidence::SealedField { producer_site, constructor_site, receiver_site }))
+}

@@ -439,6 +439,12 @@ pub fn build_emitted(catalog: &semantic::Catalog, checked: &crate::check::Checke
                     let ir::Op::Call { function, .. } = &function.body[producer_site].op else { unreachable!() };
                     format!("producer-site={producer_site:016x} rule=proved-result-{rule} evidence-callee={} evidence-clause={producer_clause:016x}", semantic::quote(&catalog.instance_ids[*function]))
                 }
+                crate::check::RequiresEvidence::SealedField { producer_site, constructor_site, receiver_site } => {
+                    let ir::Op::Call { function: getter, .. } = &function.body[producer_site].op else { unreachable!() };
+                    let ir::Op::Call { function: constructor, .. } = &function.body[constructor_site].op else { unreachable!() };
+                    format!("producer-site={producer_site:016x} rule=sealed-field-{rule} evidence-callee={} constructor-site={constructor_site:016x} evidence-constructor={} receiver-site={receiver_site:016x} field=0",
+                        semantic::quote(&catalog.instance_ids[*getter]), semantic::quote(&catalog.instance_ids[*constructor]))
+                }
                 crate::check::RequiresEvidence::GuardRefinement => "rule=guard-refined-lower-bound".to_string(),
             };
             let row = fact(identity, "checked-ir", "contract-proof",

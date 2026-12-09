@@ -139,11 +139,49 @@ for variant in positive upper upper-redirect upper-false below mutable address c
     cmp "$work/native.out" "$work/interpreter.out" || fail "$variant engine output disagreement"
     cmp "$work/native.err" "$work/interpreter.err" || fail "$variant engine diagnostic disagreement"
 done
+sealed_proof='scope=checked-call-site site=0000000000000004 callee="ir:.*draw.*" parameter=0 bound=100 maximum=50 producer-site=0000000000000003 rule=sealed-field-upper-bound evidence-callee="ir:.*get.*" constructor-site=0000000000000000 evidence-constructor="ir:.*lawful.*" receiver-site=0000000000000002 field=0 enforcement=runtime'
+for variant in lawful redirected-constructor redirected-getter unsealed; do
+    cp tests/fixtures/proved_requires_sealed.lkj "$work/source/main.lkj"
+    trap_line=
+    case "$variant" in
+        redirected-constructor)
+            sed -i 's/let selected = Percent::lawful()/let selected = Percent::faulty()/' "$work/source/main.lkj"
+            trap_line=7 ;;
+        redirected-getter)
+            sed -i 's/draw(selected.get())/draw(selected.faulty_get())/' "$work/source/main.lkj"
+            trap_line=10 ;;
+        unsealed) sed -i 's/^sealed struct /struct /' "$work/source/main.lkj" ;;
+    esac
+    "$compiler" build main.lkj "${options[@]}" --index -o "$work/image" > "$work/build.out" 2> "$work/build.err" || fail "sealed $variant index build"
+    for caller in client main; do
+        query "$caller"
+        if [[ $variant == lawful || ($variant != unsealed && $caller == main) ]]; then
+            [[ $(grep -c 'scope=checked-call-site' "$work/query") == 1 ]] || fail "sealed $variant $caller proof count"
+            grep -Eq "$sealed_proof" "$work/query" || fail "sealed $variant $caller selected receiver proof"
+        elif grep -Fq 'scope=checked-call-site' "$work/query"; then
+            fail "sealed $variant $caller unexpected proof"
+        fi
+    done
+    for engine in native interpreter; do
+        status=0
+        "$compiler" run main.lkj "${options[@]}" --engine "$engine" > "$work/$engine.out" 2> "$work/$engine.err" || status=$?
+        if [[ -z $trap_line ]]; then
+            [[ $status == 0 && $(< "$work/$engine.out") == 100 && ! -s "$work/$engine.err" ]] || fail "sealed $variant/$engine output"
+        else
+            [[ $status == 1 && ! -s "$work/$engine.out" ]] || fail "sealed $variant/$engine trap status/output"
+            grep -Fq "main.lkj:$trap_line: R0010 postcondition failed" "$work/$engine.err" || fail "sealed $variant/$engine located trap"
+        fi
+    done
+    cmp "$work/native.out" "$work/interpreter.out" || fail "sealed $variant engine output disagreement"
+    cmp "$work/native.err" "$work/interpreter.err" || fail "sealed $variant engine diagnostic disagreement"
+done
+echo 'ok proved requires sealed field: selected constructor, redirected constructor and getter with a live decoy, unsealed control, both engines'
 mkdir "$work/core"
 sh tools/harness-closure.sh tests/fixtures/proved_requires_core.lkj "$work/core"
 for engine in native interpreter; do
     "$compiler" run main.lkj --source-dir "$work/core" --library-dir "$library" --grant out --engine "$engine" --no-store > "$work/core.out" 2> "$work/core.err" || fail "raw checker $engine"
     grep -Fxq 'upper bounds: 6 positive and 15 proof-absence routes passed' "$work/core.out" || fail "raw upper bounds $engine output"
+    grep -Fxq 'sealed field bounds: 3 positive and 15 proof-absence routes passed' "$work/core.out" || fail "raw sealed field bounds $engine output"
     grep -Fxq "proved requires core: 24 positive, 66 unsupported, 6 rejected checker routes; text and 3 binary proof forgeries refused" "$work/core.out" || fail "raw checker $engine output"
     [[ ! -s "$work/core.err" ]] || fail "raw checker $engine stderr"
 done

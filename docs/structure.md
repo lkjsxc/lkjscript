@@ -778,7 +778,12 @@ proved-result evidence also names `producer-site`. The rules
 `constant-argument-lower-bound` and `proved-result-lower-bound` use `minimum`.
 Their `upper-bound` counterparts use `maximum`. Proved-result evidence also
 names `evidence-callee` and `evidence-clause`. Its endpoint is the independently proved declared
-ensures bound, not merely a runtime assertion. These rows are not attached
+ensures bound, not merely a runtime assertion. `sealed-field-lower-bound` and
+`sealed-field-upper-bound` report the literal observed through the selected
+getter. Those rows give the getter in `evidence-callee` at `producer-site`, the
+selected `evidence-constructor` at `constructor-site`, the shared borrow at
+`receiver-site` and the numeric `field` ordinal. The [IR rule](ir.md#function-specifications)
+binds the proof to this receiver only. These rows are not attached
 to the callee as a general precondition proof; its clause remains
 `truth=not-statically-proven`. Both guards remain runtime-enforced.
 

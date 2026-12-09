@@ -72,6 +72,7 @@ mod io;
 mod dyn_objects;
 mod image_data;
 mod spec_contracts;
+mod spec_fields;
 mod spec_flow;
 mod spec_index;
 mod separation;
@@ -93,6 +94,7 @@ pub fn proved_result_bounds(checked: &CheckedProgram, function: usize) -> Vec<Re
 pub enum RequiresEvidence {
     Literal { producer_site: usize },
     ProvedResult { producer_site: usize, producer_clause: usize },
+    SealedField { producer_site: usize, constructor_site: usize, receiver_site: usize },
     GuardRefinement,
 }
 /// One existing requires clause discharged only at this direct IR call.

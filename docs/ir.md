@@ -301,6 +301,19 @@ target has an existing ensures bound in the same direction, independently
 proved above and at least as strong as the required bound. Only a normal
 returned value can initialize that destination.
 
+A selected getter call can also supply a literal field bound for its exact
+receiver. The caller must have a contiguous sequence that calls a zero-argument
+constructor, assigns the result to an immutable whole local, borrows that local
+by shared reference, and calls the getter with that reference alone. Checked
+structured edges reach those operations in order. The receiver must be a sealed
+struct with a single `usize` field, and both callees must be recorded seal
+members. The constructor body must create the struct from a single nonnegative
+literal and return it. The getter body must read that exact field through its
+shared parameter, drop the parameter and return the read. This evidence applies
+to the observed field of this constructed value at this call site. It does not
+assert a fact about other instances or about receivers that passed through other
+operations. The checker still enforces ordinary ownership and sealing rules.
+
 Guard-refinement evidence is derived independently from checked structured
 control flow. Its eligible origins are immutable scalar parameters with no body
 writer and immutable scalar locals with at most one supported syntactic
@@ -322,7 +335,8 @@ and uses sparse facts rather than an instruction-by-local state matrix.
 
 The query distinguishes `constant-argument-lower-bound`,
 `constant-argument-upper-bound`, `proved-result-lower-bound`,
-`proved-result-upper-bound`, and `guard-refined-lower-bound`. All retain
+`proved-result-upper-bound`, `sealed-field-lower-bound`,
+`sealed-field-upper-bound`, and `guard-refined-lower-bound`. All retain
 `enforcement=runtime`. Caller requires declarations are not assumptions. Signed
 or negative encoded constants, casts, narrowing, arithmetic (including wrapping
 and saturating forms), strict-bound increment transforms, projections, dereferences,

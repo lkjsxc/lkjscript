@@ -338,9 +338,97 @@ fn upper_bounds() {
     }
 }
 
+fn percent_constructor(name: &str, percent: usize, value: i64) -> Function {
+    let mut result = function(name, 0, vec![local("value", ir::U64), local("owner", percent)],
+        vec![Op::Int { dst: 0, value }, Op::Struct { dst: 1, fields: vec![0] }, Op::Return { src: 1 }]);
+    result.result = percent;
+    result
+}
+
+fn sealed_field_bounds() {
+    let mut original = program(8);
+    let percent = original.types.len();
+    let loan = percent + 1usize;
+    original.types.push(ir::Type { seal_members: Some(vec![0, 3, 4]), name: "Percent".to_string(),
+        kind: ir::TypeKind::Struct { fields: vec![ir::Field { name: "value".to_string(), ty: ir::U64 }],
+            copy: false, sealed: true, must_consume: false } });
+    original.types.push(ir::Type { seal_members: None, name: "&Percent".to_string(),
+        kind: ir::TypeKind::Ref { inner: percent, mutable: false } });
+    original.functions[0] = percent_constructor("lawful", percent, 50);
+    original.functions[1].requires[0] = clause(vec![SpecOp::Param(0), SpecOp::Usize(100),
+        SpecOp::Binary { op: BinaryOp::Le, left: 0, right: 1 }], 7);
+    original.functions[2] = function("client", 0, vec![local("fresh", percent), local("owner", percent),
+        local("loan", loan), local("value", ir::U64), local("answer", ir::I64), local("decoy", percent)],
+        vec![Op::Call { dst: 5, function: 0, args: Vec::new() },
+            Op::Call { dst: 0, function: 0, args: Vec::new() }, Op::Assign { place: Place::local(1), src: 0 },
+            Op::Borrow { dst: 2, place: Place::local(1), mutable: false }, Op::Call { dst: 3, function: 4, args: vec![2] },
+            Op::Call { dst: 4, function: 1, args: vec![3] }, Op::Drop { place: Place::local(1) },
+            Op::Drop { place: Place::local(5) }, Op::Return { src: 4 }]);
+    original.functions.push(percent_constructor("faulty", percent, 250));
+    let mut getter = function("get", 1, vec![local("self", loan), local("value", ir::U64)],
+        vec![Op::Read { dst: 1, place: Place { local: 0, projections: vec![ir::Projection::Deref, ir::Projection::Field(0)] }, moving: false },
+            Op::Drop { place: Place::local(0) }, Op::Return { src: 1 }]);
+    getter.result = ir::U64;
+    getter.ensures.push(clause(vec![SpecOp::Result, SpecOp::Usize(100),
+        SpecOp::Binary { op: BinaryOp::Le, left: 0, right: 1 }], 11));
+    original.functions.push(getter);
+
+    let arguments: [u64; 0] = [];
+    for variant in 0usize..6usize {
+        let mut trial = original.clone();
+        match variant {
+            1 => trial.functions[2].body[1].op = Op::Call { dst: 0, function: 3, args: Vec::new() },
+            2 => {
+                trial.functions[2].body[0].op = Op::Call { dst: 5, function: 3, args: Vec::new() };
+                trial.functions[2].body[3].op = Op::Borrow { dst: 2, place: Place::local(5), mutable: false };
+            }
+            3 => trial.functions[4].body[0].op = Op::Int { dst: 1, value: 250 },
+            4 => {
+                trial.types[percent].seal_members = None;
+                if let ir::TypeKind::Struct { sealed, .. } = &mut trial.types[percent].kind { *sealed = false; }
+            }
+            5 => trial.functions[2].locals[1].mutable = true,
+            _ => {}
+        }
+        for route in 0usize..3usize {
+            let ir = decoded(&trial, route);
+            let checked = check::check(ir.clone()).unwrap();
+            let proofs = check::proved_call_requires(&checked, 2);
+            if variant == 0 {
+                assert_eq!(proofs.len(), 1usize);
+                let proof = &proofs[0];
+                assert!(proof.direction == check::BoundDirection::Upper);
+                assert_eq!(proof.site, 5usize);
+                assert_eq!(proof.callee, 1usize);
+                assert_eq!(proof.clause, 0usize);
+                assert_eq!(proof.parameter, 0usize);
+                assert_eq!(proof.bound, 100u64);
+                assert_eq!(proof.established, 50u64);
+                assert!(matches!(proof.evidence, check::RequiresEvidence::SealedField {
+                    producer_site: 4, constructor_site: 1, receiver_site: 3 }));
+            } else { assert!(proofs.is_empty()); }
+            let mut host: Vec<u8> = Vec::new();
+            let answer = interpreter::run(&ir, 2, &arguments, &mut host);
+            assert!(host.is_empty());
+            if matches!(variant, 1 | 2 | 3) {
+                let problem = match answer { Err(problem) => problem, Ok(_) => panic!("sealed field guard missing") };
+                assert_eq!(problem.code(), "R0010");
+                assert_eq!(problem.line, 11usize);
+            } else {
+                match answer.unwrap().value {
+                    interpreter::Scalar::Int { value, .. } => assert_eq!(value, 42u64),
+                    _ => panic!("sealed field control did not return a scalar"),
+                }
+            }
+        }
+    }
+}
+
 pub fn main(mut out: Stdout) {
     upper_bounds();
     out.write(b"upper bounds: 6 positive and 15 proof-absence routes passed\n");
+    sealed_field_bounds();
+    out.write(b"sealed field bounds: 3 positive and 15 proof-absence routes passed\n");
     for variant in 0usize..14usize {
         let original = program(variant);
         for route in 0usize..3usize {

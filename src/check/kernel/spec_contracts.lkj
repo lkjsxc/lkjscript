@@ -215,8 +215,7 @@ fn local_producers(function: &Function) -> Vec<Option<Producer>> {
     producers
 }
 
-// All syntactic returns, including unreachable ones, must have a literal
-// producer. Calls remain ineligible for the previous result proof.
+// All syntactic returns, including unreachable ones, must have a literal producer.
 fn constant_return_extrema(function: &Function) -> Option<(u64, u64)> {
     if function.result != crate::ir::U64 { return None; }
     let producers = local_producers(function);
@@ -288,7 +287,7 @@ pub(super) fn parameter_bound(clause: &SpecClause) -> Option<(usize, Bound)> {
     Some((*parameter, bound))
 }
 
-fn producer_proof(checked: &crate::check::CheckedProgram, producer: &Producer, site: usize, bound: Bound)
+fn producer_proof(checked: &crate::check::CheckedProgram, caller: &Function, producer: &Producer, site: usize, bound: Bound)
     -> Option<(u64, RequiresEvidence)> {
     let (producer_site, established, evidence) = match producer {
         Producer::Literal { value, site } => (*site, *value, RequiresEvidence::Literal { producer_site: *site }),
@@ -303,8 +302,12 @@ fn producer_proof(checked: &crate::check::CheckedProgram, producer: &Producer, s
                     best = Some(proof);
                 }
             }
-            let proof = best?;
-            (*site, proof.bound, RequiresEvidence::ProvedResult { producer_site: *site, producer_clause: proof.clause })
+            if let Some(proof) = best {
+                (*site, proof.bound, RequiresEvidence::ProvedResult { producer_site: *site, producer_clause: proof.clause })
+            } else {
+                let (value, evidence) = super::spec_fields::literal_field(checked.program(), caller, *site)?;
+                (*site, value, evidence)
+            }
         }
     };
     if producer_site < site && bound.holds(established) { Some((established, evidence)) } else { None }
@@ -329,7 +332,7 @@ pub(super) fn proved_call_requires(checked: &crate::check::CheckedProgram, index
             if callee.locals[parameter].ty != crate::ir::U64 { continue; }
             let arg = args[parameter];
             let direct = match &producers[arg] {
-                Some(producer) => producer_proof(checked, producer, site, bound),
+                Some(producer) => producer_proof(checked, caller, producer, site, bound),
                 None => None,
             };
             let (established, evidence) = if let Some(proof) = direct { proof } else {
