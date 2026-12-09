@@ -2385,6 +2385,7 @@ impl Builder<'_, '_> {
         self.reachable = true;
     }
     fn guard_write(&self, place: &ir::Place, span: a::Span) -> Result<()> {
+        // A tested array index can overlap a borrow of a known slot.
         let protected = self.guard_shells.iter().any(|guarded| {
             place.local == guarded.local
                 && place.projections.len() <= guarded.projections.len()
@@ -2397,6 +2398,8 @@ impl Builder<'_, '_> {
                             || matches!(
                                 (a, b),
                                 (ir::Projection::Index(_), ir::Projection::Index(_))
+                                    | (ir::Projection::Index(_), ir::Projection::Field(_))
+                                    | (ir::Projection::Field(_), ir::Projection::Index(_))
                             )
                     })
         });
@@ -2555,6 +2558,9 @@ impl Builder<'_, '_> {
         self.place_with_mutability(id, false)
     }
     fn place_with_mutability(&mut self, id: usize, mutable: bool) -> Result<ir::Place> {
+        self.project_place(id, mutable, false)
+    }
+    fn project_place(&mut self, id: usize, mutable: bool, borrowing: bool) -> Result<ir::Place> {
         if let Some(place) = self.capture_aliases.get(&id) {
             return Ok(place.clone());
         }
@@ -2580,7 +2586,7 @@ impl Builder<'_, '_> {
                 if op != "*" {
                     return Err(err(node.span, "E_TYPE", "expression is not a place"));
                 }
-                let mut place = self.addressable_with_mutability(value, mutable)?;
+                let mut place = self.project_addressable(value, mutable, borrowing)?;
                 let receiver = match place_type(&self.compiler.types, self.function, &place) {
                     Some(receiver) => receiver,
                     None => return Err(err(node.span, "E_TYPE", "invalid dereference receiver")),
@@ -2598,7 +2604,7 @@ impl Builder<'_, '_> {
                 Ok(place)
             }
             a::Expr::Field { value, name } => {
-                let mut place = self.addressable_with_mutability(value, mutable)?;
+                let mut place = self.project_addressable(value, mutable, borrowing)?;
                 let mut ty = match place_type(&self.compiler.types, self.function, &place) {
                     Some(ty) => ty,
                     None => return Err(err(node.span, "E_TYPE", "invalid field base")),
@@ -2624,7 +2630,7 @@ impl Builder<'_, '_> {
                 if self.is_range(index) {
                     return self.range_place(value, index, mutable, node.span);
                 }
-                let mut place = self.addressable_with_mutability(value, mutable)?;
+                let mut place = self.project_addressable(value, mutable, borrowing)?;
                 let mut ty = match place_type(&self.compiler.types, self.function, &place) {
                     Some(ty) => ty,
                     None => return Err(err(node.span, "E_TYPE", "invalid index base")),
@@ -2674,17 +2680,40 @@ impl Builder<'_, '_> {
                     place.projections.push(ir::Projection::Deref);
                     return Ok(place);
                 }
-                let (index, _) = self.expr(index, Some(ir::U64))?;
-                place.projections.push(ir::Projection::Index(index));
+                let projection = if borrowing {
+                    self.literal_array_slot(ty, index)?
+                } else {
+                    None
+                };
+                place.projections.push(match projection {
+                    Some(slot) => ir::Projection::Field(slot),
+                    None => ir::Projection::Index(self.expr(index, Some(ir::U64))?.0),
+                });
                 Ok(place)
             }
             _ => Err(err(node.span, "E_TYPE", "expression is not a place")),
         }
     }
+    // A borrow can use the array's checked field identity after normal literal
+    // validation. Out-of-bounds literals still take the checked indexing path.
+    fn literal_array_slot(&self, ty: usize, index: usize) -> Result<Option<usize>> {
+        let ir::TypeKind::Array { len, .. } = self.compiler.types[ty].kind else {
+            return Ok(None);
+        };
+        let node = &self.compiler.source.exprs[index];
+        let a::Expr::Int(text) = &node.kind else { return Ok(None); };
+        let ((_, value), _) = integers::literal_bits(
+            &self.compiler.types, &self.compiler.type_names, text, Some(ir::U64), false, node.span,
+        )?;
+        Ok(if value < len as u64 { Some(value as usize) } else { None })
+    }
     fn addressable(&mut self, id: usize) -> Result<ir::Place> {
         self.addressable_with_mutability(id, false)
     }
     fn addressable_with_mutability(&mut self, id: usize, mutable: bool) -> Result<ir::Place> {
+        self.project_addressable(id, mutable, false)
+    }
+    fn project_addressable(&mut self, id: usize, mutable: bool, borrowing: bool) -> Result<ir::Place> {
         let place = match &self.compiler.source.exprs[id].kind {
             a::Expr::Path(path) => {
                 path.qualification.is_none() && (self.capture_aliases.contains_key(&id)
@@ -2696,7 +2725,7 @@ impl Builder<'_, '_> {
             _ => false,
         };
         if place {
-            self.place_with_mutability(id, mutable)
+            self.project_place(id, mutable, borrowing)
         } else if let Some(place) = self.image_place(id, mutable)? {
             Ok(place)
         } else {
@@ -3486,7 +3515,7 @@ impl Builder<'_, '_> {
                     _ => false,
                 };
                 let place = if is_place {
-                    self.place_with_mutability(value, mutable)?
+                    self.project_place(value, mutable, true)?
                 } else if let Some(place) = self.image_place(value, mutable)? {
                     place
                 } else {

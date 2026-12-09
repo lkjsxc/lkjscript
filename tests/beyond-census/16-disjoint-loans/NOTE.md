@@ -5,4 +5,11 @@ Closest Rust: `let (a, c) = (&mut cells[0], &mut cells[2]);` is refused (E0499);
 return an error for equal indices. The beyond-Rust program is the right one: distinct constant
 slots admitted statically, while the same-slot twin stays refused. lkjscript provides
 `disjoint_mut` with a checked distinctness test and can carry those loans in ordinary
-returns. Both direct indexing specimens still receive `E_BORROW`.
+returns. The dynamic-index twin still receives `E_BORROW`, and the
+[out-of-bounds literal](../../conformance/disjoint_loans/literal_out_of_bounds.lkj)
+traps on both engines.
+
+Export the checked source IR with
+`target/lkjscript ir tests/beyond-census/16-disjoint-loans/right.lkj --no-store -o target/row16.lkjir`.
+The two borrows use `field 0` and `field 2` of the same array local. The final
+reads use `index` projections.
