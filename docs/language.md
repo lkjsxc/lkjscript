@@ -695,11 +695,15 @@ definitions. Opening `U` from a method of `T` needs its own grant when
 `U` is sealed. The IR checker checks each representation operation against
 the definition executing it.
 
-Field visibility continues to govern source modules. Ordinary generic
-functions, methods and derives can generate bodies in a dependent unit.
-An explicit seal makes the stronger unit boundary a declaration choice.
+Field visibility continues to govern source modules. For sealed nominals
+with only lifetime parameters or no parameters, the defining unit supplies
+nongeneric derive bodies through its checked interface. A client cannot open
+a sealed representation by specializing a derive locally.
 A struct with only lifetime parameters, such as a reader over `&'a [u8]`,
 can keep borrowed data and a cursor behind ordinary owner methods.
+Within the defining unit, a generic sealed struct can use any supported
+layout. An operation that opens its representation in a dependent unit
+requires an authenticated package.
 For a sealed struct with one owned type parameter, an owner operation can
 return a reference into its receiver. For example, `Stack<T>` can keep a
 private `Vec<T>` and expose `peek(&self) -> Option<&T>`. The stack stays

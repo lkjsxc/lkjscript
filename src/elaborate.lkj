@@ -455,7 +455,7 @@ pub fn lower_definitions_recorded_semantic(
     definitions: TypedDefinitions<'_>, catalog: &mut Option<Vec<u8>>,
     structural: &mut Option<semantic::Evidence>,
 ) -> std::result::Result<ir::Program, Vec<a::Diagnostic>> {
-    lower_definitions_with_evidence(definitions, catalog, structural, &mut None, &BTreeSet::new())
+    lower_definitions_with_evidence(definitions, catalog, structural, &mut None, None)
 }
 
 /// The extra records are diagnostic metadata from ordinary lowering. The caller
@@ -466,7 +466,7 @@ pub(crate) fn lower_container_definitions(
     let mut footprint = Some(container_replay::Evidence::default());
     let mut structural = Some(semantic::Evidence::default());
     let meaning = match lower_definitions_with_evidence(
-        definitions, &mut None, &mut structural, &mut footprint, &BTreeSet::new(),
+        definitions, &mut None, &mut structural, &mut footprint, None,
     ) {
         std::result::Result::Ok(meaning) => meaning,
         std::result::Result::Err(problems) => return std::result::Result::Err(problems),
@@ -477,16 +477,16 @@ pub(crate) fn lower_container_definitions(
 /// A defining unit demands its opaque concrete methods even without local
 /// callers. The returned IR still requires independent checked-unit admission.
 pub(crate) fn lower_unit_definitions(
-    definitions: TypedDefinitions<'_>, methods: &BTreeSet<usize>,
+    definitions: TypedDefinitions<'_>, methods: &BTreeSet<usize>, derive_exports: &mut Vec<usize>,
 ) -> std::result::Result<ir::Program, Vec<a::Diagnostic>> {
-    lower_definitions_with_evidence(definitions, &mut None, &mut None, &mut None, methods)
+    lower_definitions_with_evidence(definitions, &mut None, &mut None, &mut None, Some((methods, derive_exports)))
 }
 
 fn lower_definitions_with_evidence(
     definitions: TypedDefinitions<'_>, catalog: &mut Option<Vec<u8>>,
     structural: &mut Option<semantic::Evidence>,
     footprint: &mut Option<container_replay::Evidence>,
-    unit_methods: &BTreeSet<usize>,
+    unit: Option<(&BTreeSet<usize>, &mut Vec<usize>)>,
 ) -> std::result::Result<ir::Program, Vec<a::Diagnostic>> {
     let source = definitions.compiler.source;
     if definitions.compiler.capture_references != definitions.verifier.capture_references
@@ -508,7 +508,7 @@ fn lower_definitions_with_evidence(
         definitions.verifier,
         definitions.evidence,
         definitions.all_library,
-        &mut problems, catalog, structural, footprint, unit_methods,
+        &mut problems, catalog, structural, footprint, unit,
     ) {
         std::result::Result::Ok(meaning) => meaning,
         std::result::Result::Err(error) => {
@@ -706,23 +706,6 @@ impl Compiler<'_> {
     }
 }
 
-fn direct_package_parameter(source: &a::Program, ty: usize, parameter: &str) -> bool {
-    matches!(&source.types[ty].kind,
-        a::Type::Path(path) if path.name == parameter && path.args.is_empty() && path.bindings.is_empty())
-}
-
-fn package_parameter_field(source: &a::Program, ty: usize, parameter: &str) -> bool {
-    let a::Type::Path(path) = &source.types[ty].kind else { return false; };
-    if path.name == parameter && path.args.is_empty() { return true; }
-    if path.args.len() != 1usize { return false; }
-    let name = match path.name.rfind("::") {
-        Some(at) => &path.name[at + 2usize..], None => path.name.as_str(),
-    };
-    if name != "Vec" && name != "Option" { return false; }
-    matches!(&source.types[path.args[0usize]].kind,
-        a::Type::Path(inner) if inner.name == parameter && inner.args.is_empty())
-}
-
 fn instantiate_type_headers(
     source: &a::Program,
     c: &mut Compiler<'_>,
@@ -731,36 +714,6 @@ fn instantiate_type_headers(
     let empty: BTreeMap<String, usize> = BTreeMap::new();
     for s in &source.structs {
         validate_seal(&s.attrs, !s.generics.is_empty())?;
-        let mut parameters = s.generics.iter().filter(|param| !param.lifetime);
-        if let Some(parameter) = parameters.next().filter(|_| s.attrs.iter().any(|attr| attr.name == "sealed")) {
-            let no_drop = crate::generics::parameter_may_be_linear(source, parameter);
-            let second = parameters.next();
-            let storage = if let Some(second) = second {
-                !no_drop && s.fields.len() == 2usize
-                    && direct_package_parameter(source, s.fields[0usize].ty, &parameter.name)
-                    && direct_package_parameter(source, s.fields[1usize].ty, &second.name)
-            } else if no_drop {
-                s.fields.len() == 2usize && s.fields.iter().all(|field|
-                    direct_package_parameter(source, field.ty, &parameter.name))
-            } else {
-                s.fields.iter().filter(|field| package_parameter_field(source, field.ty, &parameter.name)).count() == 1usize
-            };
-            let bounds = if no_drop { parameter.bounds.len() == 1usize } else { parameter.bounds.is_empty() };
-            let supported = !parameter.constant && bounds
-                && second.is_none_or(|param| !param.constant && param.bounds.is_empty())
-                && parameters.next().is_none()
-                && storage && s.fields.iter().all(|field| field.public == a::Visibility::Private)
-                && !s.attrs.iter().any(|attr| attr.name == "derive" && attr.args.iter().any(|name| name == "Copy"));
-            if !supported {
-                if no_drop {
-                    return Err(err(s.span, "E_SEAL", "a ?Drop sealed family requires one parameter stored in two private direct fields"));
-                }
-                if second.is_some() {
-                    return Err(err(s.span, "E_SEAL", "a two-parameter sealed family requires two private owned fields in parameter order"));
-                }
-                return Err(err(s.span, "E_SEAL", "sealed type family requires one owned type parameter stored in one private affine field"));
-            }
-        }
         // Visibility belongs to the declaration, even for an unused generic.
         if s.attrs.iter().any(|attr| attr.name == "must_consume") {
             if s.fields.len() != 1usize {
@@ -832,7 +785,7 @@ fn elaborate_definitions(
     catalog: &mut Option<Vec<u8>>,
     structural: &mut Option<semantic::Evidence>,
     footprint: &mut Option<container_replay::Evidence>,
-    unit_methods: &BTreeSet<usize>,
+    unit: Option<(&BTreeSet<usize>, &mut Vec<usize>)>,
 ) -> Result<ir::Program> {
     c.semantic_evidence = structural.take();
     c.container_evidence = footprint.take();
@@ -840,7 +793,12 @@ fn elaborate_definitions(
     c.definition_types = evidence.types;
     c.closures.evidence = evidence.closures;
     instantiate_type_headers(source, &mut c, all_library)?;
-    c.instantiate_concrete_implementations(unit_methods)?;
+    if let Some((methods, derive_exports)) = unit {
+        c.instantiate_concrete_implementations(methods, derive_exports)?;
+        c.instantiate_owner_derives(derive_exports)?;
+    } else {
+        c.instantiate_concrete_implementations(&BTreeSet::new(), &mut Vec::new())?;
+    }
     let empty: BTreeMap<String, usize> = BTreeMap::new();
     for i in 0..source.functions.len() {
         let f = &source.functions[i];

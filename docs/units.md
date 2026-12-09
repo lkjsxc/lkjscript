@@ -390,6 +390,10 @@ every textual edit is constant time.
 
 ## Checked generic families
 
+Nominal membership in the defining unit uses ordinary representation checks.
+The layout conditions below apply when the compiler builds a package for an
+operation that can specialize in a dependent unit.
+
 A public sealed struct can store one owned type parameter directly, in a
 `Vec<T>` or in a prelude `Option<T>`, alongside private scalar fields. A
 two-parameter family can store one private direct field of each type in binder
@@ -700,10 +704,12 @@ IR/transport modules and pure checker under explicit unit roots. Run
 The production checker is not replaced by a reduced fixture. Its admission
 and proof facade has explicit empty host ceilings.
 
-Source projection preserves compiler-generated derive declarations as
-templates: generated implementation spans are not authored bodies that can
-be erased. Independently lowered generic destructor identities retain the
-canonical owner origin rather than the local declaration-arena ordinal.
+Source projection retains the authored derive declarations. A sealed nominal's
+nongeneric derive bodies link from the defining unit through ordinary checked
+exports. The linker binds builtin derive methods by operation and canonical
+receiver type. A client-specialized derive has the client's principal and
+cannot open a sealed representation. Independently lowered generic destructor
+identities retain the canonical owner origin.
 Canonical ordering of those generic bindings makes the same specialization
 link across distinct unit elaborations.
 

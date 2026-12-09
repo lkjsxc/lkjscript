@@ -265,8 +265,8 @@ fn opaque_candidates(name: &str, program: &ast::Program) -> Vec<usize> {
         let ordinary = match program.function_owner(ast::FunctionId { index }) {
             ast::FunctionOwner::Free => true,
             // Derived implementations use declaration spans rather than authored
-            // function-body spans. Retain the derive declaration as a template;
-            // the consumer independently lowers its generated methods.
+            // function-body spans. Retain the derive declaration for caller
+            // selection, including when its concrete body is linked from here.
             ast::FunctionOwner::Implementation(owner) => program.impls[owner.index].authored.is_some()
                 && program.impls[owner.index].generics.iter().all(|parameter| parameter.lifetime),
             _ => false,
@@ -550,6 +550,15 @@ fn unit_binding_family(key: &str) -> String {
     format!("{}{}", &key[..number + 1usize], &key[at..])
 }
 fn function_name(source: &ast::Program, program: &ir::Program, raw: &str, free: &BTreeMap<String, usize>) -> String {
+    if raw.starts_with("$builtin:") {
+        if let Some(at) = raw.rfind(":t") {
+            if let Some(ty) = number(&raw[at + 2usize..]) {
+                if program.types.get(ty).is_some_and(|value| value.sealed()) {
+                    return format!("{}<{}>", &raw[..at], semantic::ir_identity_type_name(program, ty));
+                }
+            }
+        }
+    }
     if raw.starts_with("$trait-authority:") {
         let adapter = &raw[17usize..];
         if let Some(at) = adapter.find(':') {

@@ -79,6 +79,9 @@ records project decisions.
 
 - Authenticate generated derives independently, including exact qualified calls, lexical
  containers and field/tag order.
+- Link nongeneric derives on sealed nominals through the defining unit's checked exports.
+ Test one declaration at a time when removing a seal gate so later membership
+ refusals are counted at their actual cause.
 - Anchor Hash at the requesting attribute so generated siblings retain their census
  identities. See [Hash measurements](language.md#deterministic-hashing-and-hash-collections).
 

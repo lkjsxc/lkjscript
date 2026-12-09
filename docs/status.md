@@ -23,6 +23,9 @@
 - Seals require membership. `?Drop` pairs and vectors transfer linear owners.
   Borrowed batches append and must settle.
   [IR](ir.md) · [Batch](../tests/beyond-census/17-commit-protocol/NOTE.md)
+- Nongeneric derives on sealed nominals link from their defining units.
+  Local generic struct members use ordinary membership checks.
+  [Unit linkage](units.md#real-compiler-checker-partition) · [Package checks](units.md#checked-generic-families)
 - Private edits preserve clients of sealed Reader, Stack and Vault packages.
   [Package rule](../formal/package-rule.md)
 - Authenticated packages bind ordered owned pairs and prove concrete Ord
