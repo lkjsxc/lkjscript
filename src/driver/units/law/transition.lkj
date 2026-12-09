@@ -183,7 +183,7 @@ fn returned(unit: &Unit, id: usize, arg: Argument) -> Result<Vec<u64>, String> {
     Ok(out.result)
 }
 
-fn model_value(program: &ir::Program, id: usize, input: u64, role: &str) -> Result<Vec<u64>, String> {
+pub(super) fn scalar_result(program: &ir::Program, id: usize, input: u64, role: &str) -> Result<Vec<u64>, String> {
     let problem = match finite::invoke(program, id, Argument::Scalar(input), false) {
         Ok(out) => match out.failure {
             Some(problem) => problem,
@@ -191,7 +191,7 @@ fn model_value(program: &ir::Program, id: usize, input: u64, role: &str) -> Resu
         },
         Err(problem) => problem,
     };
-    Err(run_error(program, &problem, &format!("model {role} {input}")))
+    Err(run_error(program, &problem, &format!("{role} {input}")))
 }
 
 pub(crate) fn replay(claim: &str, entry: &str, store: &mut store::Store, records: &mut Records,
@@ -234,10 +234,10 @@ pub(crate) fn replay(claim: &str, entry: &str, store: &mut store::Store, records
             return Err(error("model signatures must be u8 -> i64 and i64 -> (bool, i64)"));
         }
     }
-    let model = model::project(consumer, client, init, step, &imports, store, records)?;
+    let model = model::project(consumer, client, &[init, step], &imports, store, records)?;
     let mut transitions = Vec::new();
     for state in 0usize..=bound {
-        let pair = model_value(model.program(), model::STEP, state as u64, "transition state")?;
+        let pair = scalar_result(model.program(), model::STEP, state as u64, "model transition state")?;
         if pair[1usize] > bound as u64 { return Err(error("model transition leaves its declared domain")); }
         transitions.push((pair[0usize] != 0u64, pair[1usize]));
     }
@@ -267,7 +267,7 @@ pub(crate) fn replay(claim: &str, entry: &str, store: &mut store::Store, records
     }
     fragment(&provider.program, &[make, read, change, relation], false)?;
     for seed in 0u64..256u64 {
-        let expected = model_value(model.program(), model::INIT, seed, "initializer seed")?[0usize];
+        let expected = scalar_result(model.program(), model::INIT, seed, "model initializer seed")?[0usize];
         let fields = returned(&provider, make, Argument::Scalar(seed))?;
         let observed = returned(&provider, relation, Argument::Receiver(fields))?[0usize];
         if expected > bound as u64 || observed != expected {

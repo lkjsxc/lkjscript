@@ -847,10 +847,16 @@ fn run_selected(world: &mut World, options: &Options, stats: &mut Stats, memo: &
     if let Some(requirement) = &requirement {
         law::replay(world, options, requirement, memo.store.as_mut().unwrap(), &mut records)?;
     }
+    let mut call_certificate = None;
     if let Some(claim) = &plan.transition_law {
         stats.mark("unit_before_transition")?;
-        let states = law::replay_transition(claim, plan.entry(), memo.store.as_mut().unwrap(), &mut records, options.configuration)?;
-        stats.count("unit_transition_valid_states", states);
+        match law::replay_transition(claim, plan.entry(), &root, memo.store.as_mut().unwrap(), &mut records, options.configuration)? {
+            law::Replay::States(states) => stats.count("unit_transition_valid_states", states),
+            law::Replay::Call { inputs, certificate } => {
+                stats.count("unit_call_law_inputs", inputs);
+                call_certificate = Some(certificate);
+            }
+        }
         stats.mark("unit_transition_replay")?;
     }
     // Publication is bound to one coherent source snapshot. No stored interface
@@ -873,7 +879,10 @@ fn run_selected(world: &mut World, options: &Options, stats: &mut Stats, memo: &
         publication.as_mut().unwrap().finish(output)?;
         stats.mark("unit_publish")?;
     }
-    if review.is_none() { world.stdout().write(format!("LKJSCRIPT_UNITS checked={checked} reused={reused} emitted={emitted} total={total}\n").as_bytes()); }
+    if review.is_none() {
+        world.stdout().write(format!("LKJSCRIPT_UNITS checked={checked} reused={reused} emitted={emitted} total={total}\n").as_bytes());
+        if let Some(certificate) = call_certificate { world.stdout().write(certificate.as_bytes()); }
+    }
     Ok(0u8)
 }
 

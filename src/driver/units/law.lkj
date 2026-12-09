@@ -3,15 +3,26 @@ use crate::{ir, ir_binary, ir_text, sha256, store};
 use crate::check::units::Binding;
 use std::collections::{BTreeMap, BTreeSet};
 
+mod call;
 mod cursor;
 mod model;
 mod transition;
 
-pub(super) fn replay_transition(claim: &str, entry: &str, store: &mut store::Store, records: &mut Records,
-    configuration: crate::ast::BuildConfiguration) -> Result<usize, String> {
-    match claim.split(' ').next() {
-        Some("cursor-v1") => cursor::replay(claim, entry, store, records, configuration),
-        _ => transition::replay(claim, entry, store, records, configuration),
+pub(super) enum Replay {
+    States(usize),
+    Call { inputs: usize, certificate: String },
+}
+
+pub(super) fn replay_transition(claim: &str, entry: &str, root: &str, store: &mut store::Store, records: &mut Records,
+    configuration: crate::ast::BuildConfiguration) -> Result<Replay, String> {
+    let mut words = claim.split(' ');
+    let version = words.next();
+    if version == Some("v1") && words.skip(1usize).next() == Some("at") {
+        return call::replay(claim, entry, root, store, records);
+    }
+    match version {
+        Some("cursor-v1") => Ok(Replay::States(cursor::replay(claim, entry, store, records, configuration)?)),
+        _ => Ok(Replay::States(transition::replay(claim, entry, store, records, configuration)?)),
     }
 }
 
@@ -83,6 +94,7 @@ impl Requirement {
 struct Unit {
     program: ir::Program,
     imports: Vec<Option<Binding>>,
+    body_identity: String,
 }
 
 fn key(record: &Record) -> String { Interface::store_key(&record.name, &record.input, &record.dependencies) }
@@ -125,7 +137,7 @@ fn open(store: &mut store::Store, record: &Record, header: &Interface) -> Option
     if !reader.done() || sha256::hex_digest(&encoded).as_str() != header.body_identity() { return None; }
     let program = ir_binary::read(&encoded)?;
     if program.functions.len() != count { return None; }
-    Some(Unit { program, imports })
+    Some(Unit { program, imports, body_identity: header.body_identity().to_string() })
 }
 
 pub(super) fn reusable(store: &mut store::Store, record: &Record, header: &Interface) -> bool {

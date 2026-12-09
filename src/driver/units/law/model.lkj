@@ -86,7 +86,7 @@ impl Source {
     }
 }
 
-pub(super) fn project(consumer: Unit, client: &str, init: usize, step: usize, entry_imports: &BTreeSet<usize>,
+pub(super) fn project(consumer: Unit, client: &str, roots: &[usize], entry_imports: &BTreeSet<usize>,
     store: &mut store::Store, records: &mut Records) -> Result<check::CheckedProgram, String> {
     let mut program = ir::Program { sources: Vec::new(), types: ir::primitives(),
         functions: Vec::new(), destructors: Vec::new(), dyn_witnesses: Vec::new() };
@@ -96,9 +96,15 @@ pub(super) fn project(consumer: Unit, client: &str, init: usize, step: usize, en
     let mut unit_ids: BTreeMap<String, usize> = BTreeMap::new();
     unit_ids.insert(client.to_string(), 0usize);
     let mut ids: BTreeMap<(usize, usize), usize> = BTreeMap::new();
-    ids.insert((0usize, init), INIT);
-    ids.insert((0usize, step), STEP);
-    let mut pending = vec![(0usize, init), (0usize, step)];
+    let mut pending = Vec::new();
+    let mut projected_roots = Vec::new();
+    for id in roots {
+        let key = (0usize, *id);
+        let index = pending.len();
+        if ids.insert(key, index).is_some() { return Err(error("duplicate finite projection root")); }
+        pending.push(key);
+        projected_roots.push(index);
+    }
     while program.functions.len() < pending.len() {
         let (unit_id, id) = pending[program.functions.len()];
         let mut body = units[unit_id].body(id, &mut program.types, &mut names)?;
@@ -159,7 +165,7 @@ pub(super) fn project(consumer: Unit, client: &str, init: usize, step: usize, en
         }
         program.functions.push(body);
     }
-    fragment(&program, &[INIT, STEP], true)?;
+    fragment(&program, &projected_roots, true)?;
     let files = program.sources.clone();
     match check::check(program) {
         Ok(checked) => Ok(checked),
