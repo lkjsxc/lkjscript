@@ -5,29 +5,16 @@ set -euo pipefail
 refuse() { printf 'FAIL bootstrap handoff: %s\n' "$*" >&2; exit 1; }
 
 inputs() {
-    local key=$1 unexpected link link_target
+    local key=$1 unexpected
     [[ -f $key && ! -L $key ]] || refuse 'invalid store key'
     # Include the actual tree (including untracked files), not just Git's index.
-    # The seed needs a plain source module for SHA. Share exactly the canonical
-    # library file; every other alias still refuses. Bind this one link spelling
-    # and the bytes actually read, without allowing an external input closure.
     [[ -d tools && ! -L tools ]] || refuse 'non-regular bootstrap input'
     local roots=(src library seed tools/bootstrap.sh tools/bootstrap-handoff.sh tools/store-key.sh)
-    unexpected=$(find "${roots[@]}" ! -type d ! -type f ! -type l -print -quit) || refuse 'cannot enumerate bootstrap inputs'
+    unexpected=$(find "${roots[@]}" ! -type d ! -type f -print -quit) || refuse 'cannot enumerate bootstrap inputs'
     [[ -z $unexpected ]] || refuse 'non-regular bootstrap input'
-    while IFS= read -r -d '' link; do
-        IFS= read -r -d '' link_target < <(readlink -z -- "$link") || refuse 'non-regular bootstrap input'
-        [[ $link == src/sha256.lkj && $link_target == ../library/sha256.lkj &&
-           -d library && ! -L library && -f library/sha256.lkj && ! -L library/sha256.lkj ]] \
-            || refuse 'non-regular bootstrap input'
-    done < <(find "${roots[@]}" -type l -print0)
     {
         find "${roots[@]}" -print0 | LC_ALL=C sort -z &&
-        find "${roots[@]}" \( -type f -o -type l \) -print0 | LC_ALL=C sort -z | xargs -0 -r sha256sum -z -- &&
-        while IFS= read -r -d '' link; do
-            printf 'alias=%s\0' "$link"
-            readlink -z -- "$link"
-        done < <(find "${roots[@]}" -type l -print0 | LC_ALL=C sort -z) &&
+        find "${roots[@]}" -type f -print0 | LC_ALL=C sort -z | xargs -0 -r sha256sum -z -- &&
         printf 'store=%s\0key=%s\0' "$2" "$key" &&
         sha256sum -z -- "$key"
     } | sha256sum | cut -d' ' -f1

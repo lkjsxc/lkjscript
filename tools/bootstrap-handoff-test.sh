@@ -19,7 +19,6 @@ restore() {
 }
 cleanup() {
     restore
-    if [[ -n ${alias_path:-} ]]; then ln -sfn -- "$alias_target" "$alias_path"; fi
     if [[ -n ${added:-} ]]; then rm -f -- "$added"; fi
     if [[ -n ${missing_directory:-} ]]; then rmdir -- "$missing_directory"; fi
     if [[ -n ${scratch:-} ]]; then rm -rf -- "$scratch"; fi
@@ -83,21 +82,10 @@ ln -s missing-source-file "$added"
 expect_check_refusal 'dangling source alias' 'non-regular bootstrap input' env
 rm -- "$added"
 added=
-# Only the declared canonical link is admitted, even when other spellings read identical bytes.
-IFS= read -r -d '' alias_target < <(readlink -z -- src/sha256.lkj)
-alias_path=src/sha256.lkj
-ln -sfn ../library/./sha256.lkj "$alias_path"
-expect_check_refusal 'retargeted source alias with identical bytes' 'non-regular bootstrap input' env
-ln -sfn -- "$alias_target" "$alias_path"
-# readlink command substitution would strip LF and impersonate the canonical link.
-newline_target=$'library/sha256.lkj\n'
-[[ ! -e $newline_target && ! -L $newline_target ]] || { echo 'unexpected newline-named SHA fixture' >&2; exit 1; }
-added=$newline_target
-cp -- library/sha256.lkj "$added"
-ln -sfn $'../library/sha256.lkj\n' "$alias_path"
-expect_check_refusal 'newline source alias with identical bytes' 'non-regular bootstrap input' env
-ln -sfn -- "$alias_target" "$alias_path"
-alias_path=
+[[ ! -e src/sha256.lkj && ! -L src/sha256.lkj ]]
+added=src/sha256.lkj
+ln -s ../library/sha256.lkj "$added"
+expect_check_refusal 'retired SHA source alias' 'non-regular bootstrap input' env
 rm -- "$added"
 added=
 

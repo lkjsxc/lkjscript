@@ -46,7 +46,6 @@ or diagnosis calls for it. Watch the hosted check for the exact landing commit.
 During bootstrap, keep `target/lkjscript` idle so the seed bridge can replace the
 ELF without ETXTBSY.
 Compiler source may use only the stored seed's embedded library surface.
-At the next seed refresh, restore the std::sha256 re-export and remove src/sha256.lkj.
 
 Prefix compiler gateway IDs with compiler- and recover uncertain operations before
 retrying. The compiler integration owner lands on main. Programs owns its

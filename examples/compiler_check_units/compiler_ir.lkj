@@ -3,7 +3,7 @@ pub mod ir;
 pub mod diagnostic;
 pub mod facts;
 pub mod ir_binary;
-pub mod sha256;
+pub use std::sha256;
 pub mod json;
 pub mod entry_grants;
 pub mod child_image;

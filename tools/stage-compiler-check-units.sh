@@ -18,7 +18,7 @@ qualify() {
         s/crate::check::/crate::compiler_check::check::/g
     ' "$1" > "$2"
 }
-for module in ir diagnostic facts ir_binary sha256 json entry_grants child_image reuse; do
+for module in ir diagnostic facts ir_binary json entry_grants child_image reuse; do
     qualify "src/$module.lkj" "$stage/compiler_ir/$module.lkj"
 done
 qualify src/check.lkj "$stage/compiler_check/check.lkj"
