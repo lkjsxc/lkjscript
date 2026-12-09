@@ -85,7 +85,8 @@ both "$payload"
 payload_reason='a linear owner loan only allows a direct payload borrow consumed by Vec::push'
 payload_refuse() {
     local label=$1
-    sed 's/struct consume/struct move/' "$work/$label.lkjir" > "$work/$label-ordinary.lkjir"
+    sed 's/^type "Batch" struct consume /type "Batch" struct sealed move /' \
+        "$work/$label.lkjir" > "$work/$label-ordinary.lkjir"
     "$compiler" check "$work/$label-ordinary.lkjir" --no-store
     refuse "$label" E_OBLIGATION "$payload_reason" "$compiler" check "$work/$label.lkjir" --no-store
     grep -q ':20:9: E_OBLIGATION ' "$work/$label.err"
@@ -107,15 +108,18 @@ sed -e '/^@20:9 /i @20:5 trap "dormant row"' \
 payload_refuse dormant-payload-loan
 
 loans=tests/conformance/linear_loans
-sed -e 's/^linear struct/struct/' -e '/^fn main()/,$d' "$loans/exchange_payload.lkj" > "$work/ordinary-exchange.lkj"
+sed -e 's/^linear struct/sealed struct/' -e '/^fn main()/,$d' "$loans/exchange_payload.lkj" > "$work/ordinary-exchange.lkj"
 cat >> "$work/ordinary-exchange.lkj" <<'LKJ'
-pub fn probe() -> i64 {
-    let mut batch = Batch { entries: vec![19i64] };
-    let mut other = vec![23i64];
-    batch.exchange(&mut other);
-    let Batch { entries } = batch;
-    entries[0usize] * 100i64 + other[0usize]
+impl Batch {
+    fn demo() -> i64 {
+        let mut batch = Batch { entries: vec![19i64] };
+        let mut other = vec![23i64];
+        batch.exchange(&mut other);
+        let Batch { entries } = batch;
+        entries[0usize] * 100i64 + other[0usize]
+    }
 }
+pub fn probe() -> i64 { Batch::demo() }
 LKJ
 printf '2319\n' > "$work/2319"
 for engine in native interpreter; do
@@ -123,7 +127,7 @@ for engine in native interpreter; do
     cmp "$work/2319" "$work/$engine.out"
 done
 "$compiler" ir "$work/ordinary-exchange.lkj" --no-store -o "$work/ordinary-exchange.lkjir"
-sed 's/^type "Batch" struct move /type "Batch" struct consume /' \
+sed 's/^type "Batch" struct sealed move /type "Batch" struct consume /' \
     "$work/ordinary-exchange.lkjir" > "$work/exchange-payload-raw.lkjir"
 refuse exchange-payload-raw E_OBLIGATION "$payload_reason" \
     "$compiler" check "$work/exchange-payload-raw.lkjir" --no-store
