@@ -33,6 +33,8 @@
 - `disjoint_mut(i, j)` lends Vec, array and slice elements from the owner.
   Affine `swap_remove` and `insert` use checked source operations.
   [Qualification](../tests/disjoint-loans/README.md)
+- In-bounds literal array indices use checked slots in explicit borrows.
+  [Disjoint-footprint census](../tests/beyond-census/16-disjoint-loans/NOTE.md)
 - Ordinary lifetimes carry two checked disjoint mutable results from one exclusive input.
   [Return contracts](../tests/transport/README.md)
 - Source BinaryHeap and stable Vec sort_by_key preserve affine payloads.

@@ -33,8 +33,8 @@ verdict moves, so a landing that closes a gap updates the baseline in the same c
 For a published twin the table records what running it does (`trap:R0010`, or the wrong
 output it prints).
 
-The real-program host check runs all 18 entries against the built compiler. The baseline
-has sixteen beyond, one gap and one unsupported verdict.
+The real-program host check runs all 18 entries against the built compiler, using
+[the recorded verdicts](corpus.tsv).
 
 Run each supplemental probe with `target/lkjscript test PATH` to check both engines.
 
