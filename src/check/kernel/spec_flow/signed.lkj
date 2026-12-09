@@ -130,7 +130,7 @@ fn forward(pending: &mut BTreeMap<usize, State>, target: usize, state: State) {
     else { pending.insert(target, state); }
 }
 
-pub(in crate::check::kernel) fn range(function: &Function) -> Option<SignedResultRange> {
+pub(in super::super) fn range(function: &Function) -> Option<SignedResultRange> {
     if function.params != 1usize || function.result != ir::I64 || function.locals[0usize].ty != ir::I64 {
         return None;
     }
@@ -168,7 +168,7 @@ pub(in crate::check::kernel) fn range(function: &Function) -> Option<SignedResul
 }
 
 // The clause supplies the requested endpoint, never the interval evidence.
-pub(in crate::check::kernel) fn requested(clause: &SpecClause) -> Option<(bool, i64)> {
+pub(in super::super) fn requested(clause: &SpecClause) -> Option<(bool, i64)> {
     if clause.nodes.len() != 3usize { return None; }
     let SpecOp::Binary { op, left, right } = &clause.nodes[2usize] else { return None; };
     if !matches!(clause.nodes.get(*left)?, SpecOp::Result) { return None; }
