@@ -2,13 +2,12 @@
 
 ## Compiler
 
-- One opcode table generates scalar-fact invalidation and the Lean transfer decoder.
-  The gate checks 48 operand fields, loans and slots.
-- Source checks refuse provable overflow at direct calls.
+- One opcode table drives scalar-fact invalidation and Lean transfer decoding.
+  The gate checks 48 fields, loans and slots.
+- Direct calls refuse provable overflow.
 - [Unit laws](units.md) replay scalar and nominal witnesses cold and warm.
   Reader models compare payload and cursor on each exit.
-- Generic function items are callable. Diagnostics point to the item argument or
-  name the lending callee.
+- Generic function items are callable. Diagnostics locate arguments or name lending callees.
 - Trait defaults and mixed-type operators lower to checked calls.
   [Operator cases](../tests/conformance/operator_traits/)
 
@@ -23,32 +22,31 @@
   [Trait objects](language.md#owned-trait-objects)
 - Sealed access requires membership. Linear owners transfer through `?Drop` pairs and vectors.
   [IR membership](ir.md) · [Obligations](language.md#linear-values-and-normal-return-obligations)
-- Sealed packages add borrowed Reader and Stack to Vault make/take.
-  Private edits preserve clients. [Package rule](../formal/package-rule.md)
-- Authenticated packages bind ordered pairs of owned arguments and prove
-  concrete Ord comparison closures over integers and small fieldless enums.
+- Private edits preserve clients of sealed Reader, Stack and Vault packages.
+  [Package rule](../formal/package-rule.md)
+- Authenticated packages bind ordered owned pairs and prove concrete Ord
+  comparisons for integers and small fieldless enums.
   [Package checking](ir.md#checked-owned-family-packages)
-- Const nominal types and checked array dimension products lower to monomorphic IR.
+- Const nominal types and checked array products lower to monomorphic IR.
   [Contract](language.md#inference-generics-and-traits)
-- `disjoint_mut(i, j)` creates checked owner-bound element loans for Vec, arrays
-  and slices. Affine `swap_remove` and `insert` use checked source operations.
+- `disjoint_mut(i, j)` lends Vec, array and slice elements from the owner.
+  Affine `swap_remove` and `insert` use checked source operations.
   [Qualification](../tests/disjoint-loans/README.md)
-- Ordinary lifetime signatures carry two independently checked disjoint
-  mutable result leaves from one exclusive input.
+- Ordinary lifetimes carry two checked disjoint mutable results from one exclusive input.
   [Return contracts](../tests/transport/README.md)
 - Source BinaryHeap and stable Vec sort_by_key preserve affine payloads.
   [Ordering, permutation and cleanup](../tests/collection-ordering/README.md)
 - Fixed arrays support consuming iteration. Cleanup refuses mixed whole and partial moves.
   [Drop and refusal controls](../tests/affine-arrays/README.md)
-- Private checker body edits reuse both neighboring units.
+- Private checker edits reuse neighboring units.
   [Checker partition](units.md#real-compiler-checker-partition)
-- Unit warm replay took 9.52 s. Warm parsing reused 312/313 packs.
+- Warm replay took 9.52 s and parsing reused 312/313 packs.
   [Warm recheck](../bench/compiler-warm-check.md) · [Unit scale](../bench/unit-scale.md)
-- `contracts-unchanged` accepts moved guards and refuses changed or deleted
-  graphs atomically. [Checked editing](structure.md#inspecting-function-specifications)
-- Checked cells preserve 112 checked objects and 7,352 item identities.
+- `contracts-unchanged` accepts moved guards and atomically refuses graph edits or deletion.
+  [Checked editing](structure.md#inspecting-function-specifications)
+- Checked cells preserve 112 objects and 7,352 item identities.
   [Pinned census](real-programs.md#checked-cells-in-the-pinned-census)
-- Stranger ran 51 submissions on 49 inputs. Five repeated commands passed.
+- Stranger ran 51 submissions on 49 inputs. Five repeats passed.
   [Benchmark](../bench/compiler-stranger.md#full-luna-commands-repeat)
 
 ## Next
