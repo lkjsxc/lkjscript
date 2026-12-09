@@ -223,7 +223,8 @@ compared symbolic read exits for the reached operations.
 The [production decoder manifest](../examples/compiler_check_units/cursor_units.lkj)
 names a constructor followed by method/model pairs. The entry calls the real
 `ir_binary::read`. Replay follows its authenticated call closure into the
-provider and requires the closure to reach every named method. Each client
+provider and requires the closure to reach every named method. The constructor
+and methods must be listed in the Reader's checked nominal seal. Each client
 model takes the input slice and current offset and returns the expected
 `(Option<T>, usize)` with the result and next offset. This lets the decoder's
 boolean read return `None` after consuming a malformed byte. The method-model

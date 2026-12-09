@@ -79,7 +79,8 @@ zero over the supplied slice. Each method starts with an arbitrary valid
 offset and is paired with an ordinary [client model](../examples/compiler_check_units/cursor_probe.lkj).
 Replay compares the optional payload and next offset independently on each
 joint exit. Construction, byte, fixed and boolean are four separate roots.
-The boolean body also calls the production byte method during replay.
+The constructor and methods must be members of the same checked nominal
+seal. The boolean body also calls the production byte method during replay.
 
 | Operation | Condition | Result | Next offset |
 | --- | --- | --- | --- |

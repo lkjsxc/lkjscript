@@ -243,7 +243,7 @@ pub fn write(program: &ir::Program) -> Vec<u8> {
     out
 }
 
-struct Reader<'a> { data: &'a [u8], at: usize }
+sealed struct Reader<'a> { data: &'a [u8], at: usize }
 impl<'a> Reader<'a> {
     fn new(data: &'a [u8]) -> Self { Self { data, at: 0 } }
     fn byte(&mut self) -> Option<u8> {

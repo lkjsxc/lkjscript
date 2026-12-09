@@ -263,10 +263,15 @@ fn method_models(words: &[String], entry: &str, store: &mut store::Store, record
 
     let client_replay = Replay { unit: &consumer, reader: None, cursor: None };
     let provider_replay = Replay { unit: &provider, reader: Some(repr), cursor: Some(cursor) };
+    let entry_slot = consumer.function(entry)?;
+    if !p.types[repr].seal_member(make) {
+        return Err(client_replay.at(entry_slot, 0usize,
+            &error("reader constructor is missing from the nominal seal")));
+    }
     let reached = reached_roles(&consumer, entry, principal, &roles, Some(&provider), store, records)?;
     for role in &roles {
         if !reached.contains(role) {
-            return Err(client_replay.at(consumer.function(entry)?, 0usize,
+            return Err(client_replay.at(entry_slot, 0usize,
                 &error(&format!("entry does not reach required reader role {role}"))));
         }
     }
@@ -283,6 +288,10 @@ fn method_models(words: &[String], entry: &str, store: &mut store::Store, record
     let reader = reader_at_symbolic_cursor(cursor);
     for (index, model_name) in models.iter().enumerate() {
         let method = methods[index];
+        if !p.types[repr].seal_member(method) {
+            return Err(client_replay.at(entry_slot, 0usize,
+                &error(&format!("reader method {} is missing from the nominal seal", p.functions[method].name))));
+        }
         let model = definition(&consumer, model_name, 2usize)?;
         let f = &p.functions[method];
         let m = &c.functions[model];

@@ -99,6 +99,9 @@ fn rust_bindings(input: &Path, text: String) -> String {
     if input.ends_with("src/lib.lkj") {
         out = out.replace("pub use std::sha256;", "#[path = \"../library/sha256.lkj\"]\npub mod sha256;");
     }
+    if input.ends_with("src/ir_binary.lkj") {
+        out = out.replacen("\nsealed struct Reader<'a>", "\n       struct Reader<'a>", 1);
+    }
     if input.ends_with("src/check.lkj") {
         out.push_str("\n#[path = \"driver.rs\"]\npub(crate) mod driver;\n");
     }

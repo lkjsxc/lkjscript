@@ -95,7 +95,7 @@ for edit in "$spec"/wrong-*.sed; do
 
     cat "$spec/behavior.lkj" >> "$provider"
     behavior interpreter > "$work/$name.behavior"
-    if [ "$name" = wrong-decoy-boolean ]; then
+    if [ "$name" = wrong-decoy-boolean ] || [ "$name" = wrong-unseal ]; then
         cmp "$work/behavior.expected" "$work/$name.behavior"
     elif cmp -s "$work/behavior.expected" "$work/$name.behavior"; then
         printf 'Reader behavior unchanged in %s\n' "$name" >&2
