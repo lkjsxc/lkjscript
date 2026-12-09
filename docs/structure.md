@@ -756,14 +756,15 @@ Facts distinguish `fragment=checked`, `enforcement=runtime` and
 `nN` an earlier scalar node. Shared nodes are printed once. Existing bounded
 query chunks and authenticated snapshots apply.
 
-For a concrete implementation method, an existing `result >= Nusize` clause
-can additionally report `truth=statically-proven` and a `contract-proof` fact
+For a concrete implementation method, an existing `result >= Nusize` or
+`result <= Nusize` clause can report `truth=statically-proven` and a `contract-proof` fact
 with `rule=constant-return-lower-bound scope=checked-instance bound=N
-minimum=M enforcement=runtime`. The summary uses `truth=see-clauses` when a
+minimum=M enforcement=runtime` or the corresponding `constant-return-upper-bound`
+and `maximum=M` fields. The summary uses `truth=see-clauses` when a
 proof exists. This fact addresses the checked instance, even when selected
 through its concrete source declaration; the source association remains a
 producer claim. It is not projected to a trait declaration, dynamic slot or
-other implementation. The checker derives the minimum from the body, not
+other implementation. The checker derives the minimum or maximum from the body, not
 from the declared predicate. Unknown and failing bounds remain
 `truth=not-statically-proven`; neither is a claim that the predicate is false.
 The runtime guard stays present in both engines. Historical queries retain
@@ -772,10 +773,11 @@ the authenticated producer's facts, not a current proof.
 A caller's contracts query can also include a `contract-proof` row for an
 existing callee requires clause, with `scope=checked-call-site`, the caller
 instance as identity, a zero-based original IR instruction ordinal `site`,
-the concrete `callee` instance, `clause`, `parameter`, `bound`, `minimum` and
-`producer-site`. The rule is `constant-argument-lower-bound` or
-`proved-result-lower-bound` (also names `evidence-callee` and
-`evidence-clause`). The latter minimum is the independently proved declared
+the concrete `callee` instance, `clause`, `parameter` and `bound`. Literal and
+proved-result evidence also names `producer-site`. The rules
+`constant-argument-lower-bound` and `proved-result-lower-bound` use `minimum`.
+Their `upper-bound` counterparts use `maximum`. Proved-result evidence also
+names `evidence-callee` and `evidence-clause`. Its endpoint is the independently proved declared
 ensures bound, not merely a runtime assertion. These rows are not attached
 to the callee as a general precondition proof; its clause remains
 `truth=not-statically-proven`. Both guards remain runtime-enforced.

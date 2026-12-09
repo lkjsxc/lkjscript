@@ -33,7 +33,7 @@ replace_main() { sed -i "/^fn main()/d" "$work/source/main.lkj"; printf "fn main
 routes=0
 guard_cases=0
 absent_cases=0
-for variant in positive below mutable address computed unproved forged-provider forged-requires weak dyn-good dyn-bad guard-true guard-false guard-reversed-true guard-reversed-false guard-stronger guard-merge guard-copy guard-loop guard-mutable guard-loan guard-capture guard-one-merge guard-prior-iteration guard-implicit-backedge guard-post-loop guard-inverted guard-other guard-signed guard-narrow guard-wrapped guard-declared guard-strict guard-bounds guard-projected ; do
+for variant in positive upper upper-redirect upper-false below mutable address computed unproved forged-provider forged-requires weak dyn-good dyn-bad guard-true guard-false guard-reversed-true guard-reversed-false guard-stronger guard-merge guard-copy guard-loop guard-mutable guard-loan guard-capture guard-one-merge guard-prior-iteration guard-implicit-backedge guard-post-loop guard-inverted guard-other guard-signed guard-narrow guard-wrapped guard-declared guard-strict guard-bounds guard-projected ; do
     cp "$fixture" "$work/source/main.lkj"
     trap_code=R0009
     query_id=main
@@ -41,6 +41,9 @@ for variant in positive below mutable address computed unproved forged-provider 
     guard_minimum=4
     case "$variant" in
         positive) trap_code=none ;;
+        upper) replace_main 'ceiling_pair(false)'; query_id=ceiling_pair; trap_code=none ;;
+        upper-redirect) replace_main 'ceiling_pair(true)'; query_id=ceiling_pair; trap_code=R0010 ;;
+        upper-false) replace_main 'ceiling(101usize)' ;;
         below) replace_main 'accept(1usize)' ;;
         mutable) replace_main 'let mut value = 3usize; value = 1usize; accept(value)' ;;
         address) replace_main 'let value = 1usize; let borrowed = &value; accept(*borrowed)' ;;
@@ -85,7 +88,7 @@ for variant in positive below mutable address computed unproved forged-provider 
         guard-projected) replace_main 'let values = [4usize]; guard_projected(&values)'; query_id=guard_projected; trap_code=none ;;
     esac
     case "$variant" in
-        below|mutable|address|computed|unproved|forged-requires|weak)
+        below|upper-false|mutable|address|computed|unproved|forged-requires|weak)
             if "$compiler" check main.lkj "${options[@]}" > "$work/build.out" 2> "$work/build.err"; then
                 fail "$variant unconditional call accepted"
             fi
@@ -109,6 +112,11 @@ for variant in positive below mutable address computed unproved forged-provider 
         query accept
         grep -Fq 'kind=requires clause=0000000000000000' "$work/query" || fail 'callee precondition absent'
         if grep -Eq 'scope=checked-call-site|truth=statically-proven' "$work/query"; then fail 'callee-wide discharge'; fi
+    elif [[ $variant == upper* && $query_id == ceiling_pair ]]; then
+        [[ $(grep -c 'scope=checked-call-site' "$work/query") == 2 ]] || fail "$variant expected two proofs"
+        grep -Eq 'scope=checked-call-site site=0000000000000001 callee="ir:.*ceiling.*" parameter=0 bound=100 maximum=50 producer-site=0000000000000000 rule=proved-result-upper-bound evidence-callee="ir:.*with_ceiling.*" evidence-clause=0000000000000000 enforcement=runtime' "$work/query" || fail "$variant selected result proof"
+        grep -Eq 'bound=100 maximum=100 producer-site=[0-9a-f]{16} rule=constant-argument-upper-bound enforcement=runtime' "$work/query" || fail "$variant literal upper proof"
+        if grep -Fq 'false_ceiling' "$work/query"; then fail "$variant false producer got proof"; fi
     elif ((guard_count)); then
         guard_cases=$((guard_cases + 1))
         [[ $(grep -c "scope=checked-call-site" "$work/query") == "$guard_count" ]] || fail "$variant guard proof count"
@@ -135,6 +143,7 @@ mkdir "$work/core"
 sh tools/harness-closure.sh tests/fixtures/proved_requires_core.lkj "$work/core"
 for engine in native interpreter; do
     "$compiler" run main.lkj --source-dir "$work/core" --library-dir "$library" --grant out --engine "$engine" --no-store > "$work/core.out" 2> "$work/core.err" || fail "raw checker $engine"
+    grep -Fxq 'upper bounds: 6 positive and 15 proof-absence routes passed' "$work/core.out" || fail "raw upper bounds $engine output"
     grep -Fxq "proved requires core: 24 positive, 66 unsupported, 6 rejected checker routes; text and 3 binary proof forgeries refused" "$work/core.out" || fail "raw checker $engine output"
     [[ ! -s "$work/core.err" ]] || fail "raw checker $engine stderr"
 done

@@ -278,8 +278,9 @@ nonnegative signed-64 literal. Any other destination writer, assignment to
 that local or address-taking of it disqualifies it. Drops/consumption cannot
 create a value; checked initialization guarantees a reached return has a
 live operand. Repeated execution of the single literal producer gives the
-same value. The minimum of those literals proves only an existing exact
-three-node `result >= usize:N` graph with minimum at least N. No returns,
+same value. The minimum of those literals proves an existing exact three-node
+`result >= usize:N` graph when it is at least N. The maximum proves
+`result <= usize:N` when it is at most N. No returns,
 imported/bodyless headers, negative literal encodings, copies, arithmetic,
 calls, parameter-dependent operands, mutable or borrowed locals, or
 unrecognized graph shapes supply evidence. This deliberately incomplete
@@ -290,14 +291,15 @@ runtime guard. The authenticated query projects the derived proof for the
 selected concrete implementation instance.
 
 A reachable direct checked call can additionally discharge one existing
-three-node `argP >= usize:N` requires clause at its own instruction ordinal.
+three-node `argP >= usize:N` or `argP <= usize:N` requires clause at its own instruction ordinal.
 The parameter and actual slot must be canonical `usize` (`ir::U64`). Literal
 and proved-result evidence use the same full-body producer analysis: an
 immutable nonparameter slot with exactly one writer, no Assign or address-taking,
-and a producer ordinal before the call. A nonnegative literal at least N is
-sufficient. Alternatively the producer is a direct Call whose concrete target
-has an existing exact ensures bound M >= N re-derived by the constant-return
-proof above. Only a normal returned value can initialize that destination.
+and a producer ordinal before the call. A nonnegative literal must satisfy the
+required bound. Alternatively the producer is a direct Call whose concrete
+target has an existing ensures bound in the same direction, independently
+proved above and at least as strong as the required bound. Only a normal
+returned value can initialize that destination.
 
 Guard-refinement evidence is derived independently from checked structured
 control flow. Its eligible origins are immutable scalar parameters with no body
@@ -319,7 +321,8 @@ receive no proof. The pass is skipped without a candidate direct-call clause
 and uses sparse facts rather than an instruction-by-local state matrix.
 
 The query distinguishes `constant-argument-lower-bound`,
-`proved-result-lower-bound`, and `guard-refined-lower-bound`; all retain
+`constant-argument-upper-bound`, `proved-result-lower-bound`,
+`proved-result-upper-bound`, and `guard-refined-lower-bound`. All retain
 `enforcement=runtime`. Caller requires declarations are not assumptions. Signed
 or negative encoded constants, casts, narrowing, arithmetic (including wrapping
 and saturating forms), strict-bound increment transforms, projections, dereferences,

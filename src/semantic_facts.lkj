@@ -53,13 +53,13 @@ fn specification(clause: &ir::SpecClause) -> String {
     text.push_str(&format!("yield n{}", clause.nodes.len() - 1usize));
     text
 }
-fn specification_facts(identity: &str, kind: &str, clauses: &[ir::SpecClause], proofs: &[(usize, u64, u64)]) -> Vec<String> {
+fn specification_facts(identity: &str, kind: &str, clauses: &[ir::SpecClause], proofs: &[crate::check::ResultBoundProof]) -> Vec<String> {
     let mut result = Vec::new();
     for (index, clause) in clauses.iter().enumerate() {
         let text = specification(clause);
         let parts = chunks(&text);
         let total = parts.len();
-        let truth = if proofs.iter().any(|proof| proof.0 == index) { "statically-proven" } else { "not-statically-proven" };
+        let truth = if proofs.iter().any(|proof| proof.clause == index) { "statically-proven" } else { "not-statically-proven" };
         for (part, text) in parts.iter().enumerate() {
             result.push(fact(identity, "checked-ir", "contract",
                 &format!("kind={kind} clause={index:016x} nodes={} fragment=checked enforcement=runtime truth={truth} parameters=entry chunk={part:016x} chunks={total} text={} complete={}",
@@ -67,6 +67,13 @@ fn specification_facts(identity: &str, kind: &str, clauses: &[ir::SpecClause], p
         }
     }
     result
+}
+
+fn bound_names(direction: crate::check::BoundDirection) -> (&'static str, &'static str) {
+    match direction {
+        crate::check::BoundDirection::Lower => ("lower-bound", "minimum"),
+        crate::check::BoundDirection::Upper => ("upper-bound", "maximum"),
+    }
 }
 fn source_signature(item: &semantic::Item) -> Vec<String> {
     let signature = std::str::trim_ascii(item.signature.as_str());
@@ -399,14 +406,14 @@ pub fn build_emitted(catalog: &semantic::Catalog, checked: &crate::check::Checke
             catalog.by_identity.get(&catalog.items[*item].parent).is_some_and(|parent|
                 catalog.items[*parent].kind == "implementation")
         } else { false };
-        let proofs = if concrete_method { crate::check::proved_result_lower_bounds(checked, index) } else { Vec::new() };
+        let proofs = if concrete_method { crate::check::proved_result_bounds(checked, index) } else { Vec::new() };
         let truth = if proofs.is_empty() { "not-statically-proven" } else { "see-clauses" };
         let summary = fact(identity, "checked-ir", "contracts",
             &format!("requires={} ensures={} fragment=checked enforcement=runtime truth={truth} parameters=entry",
                 function.requires.len(), function.ensures.len()));
         result.add("contracts", identity, summary.clone());
         if !source.is_empty() { result.add("contracts", source, summary); }
-        let no_proofs: [(usize, u64, u64); 0] = [];
+        let no_proofs: [crate::check::ResultBoundProof; 0] = [];
         for clause in specification_facts(identity, "requires", &function.requires, &no_proofs) {
             result.add("contracts", identity, clause.clone());
             if !source.is_empty() { result.add("contracts", source, clause); }
@@ -415,25 +422,28 @@ pub fn build_emitted(catalog: &semantic::Catalog, checked: &crate::check::Checke
             result.add("contracts", identity, clause.clone());
             if !source.is_empty() { result.add("contracts", source, clause); }
         }
-        for (clause, bound, minimum) in proofs {
-            let proof = fact(identity, "checked-ir", "contract-proof",
-                &format!("kind=ensures clause={clause:016x} rule=constant-return-lower-bound scope=checked-instance bound={bound} minimum={minimum} enforcement=runtime"));
-            result.add("contracts", identity, proof.clone());
-            if !source.is_empty() { result.add("contracts", source, proof); }
+        for proof in proofs {
+            let (rule, endpoint) = bound_names(proof.direction);
+            let row = fact(identity, "checked-ir", "contract-proof",
+                &format!("kind=ensures clause={:016x} rule=constant-return-{rule} scope=checked-instance bound={} {endpoint}={} enforcement=runtime",
+                    proof.clause, proof.bound, proof.established));
+            result.add("contracts", identity, row.clone());
+            if !source.is_empty() { result.add("contracts", source, row); }
         }
         for proof in crate::check::proved_call_requires(checked, index) {
+            let (rule, endpoint) = bound_names(proof.direction);
             let evidence = match proof.evidence {
                 crate::check::RequiresEvidence::Literal { producer_site } =>
-                    format!("producer-site={producer_site:016x} rule=constant-argument-lower-bound"),
+                    format!("producer-site={producer_site:016x} rule=constant-argument-{rule}"),
                 crate::check::RequiresEvidence::ProvedResult { producer_site, producer_clause } => {
                     let ir::Op::Call { function, .. } = &function.body[producer_site].op else { unreachable!() };
-                    format!("producer-site={producer_site:016x} rule=proved-result-lower-bound evidence-callee={} evidence-clause={producer_clause:016x}", semantic::quote(&catalog.instance_ids[*function]))
+                    format!("producer-site={producer_site:016x} rule=proved-result-{rule} evidence-callee={} evidence-clause={producer_clause:016x}", semantic::quote(&catalog.instance_ids[*function]))
                 }
                 crate::check::RequiresEvidence::GuardRefinement => "rule=guard-refined-lower-bound".to_string(),
             };
             let row = fact(identity, "checked-ir", "contract-proof",
-                &format!("kind=requires clause={:016x} scope=checked-call-site site={:016x} callee={} parameter={} bound={} minimum={} {evidence} enforcement=runtime",
-                    proof.clause, proof.site, semantic::quote(&catalog.instance_ids[proof.callee]), proof.parameter, proof.bound, proof.minimum));
+                &format!("kind=requires clause={:016x} scope=checked-call-site site={:016x} callee={} parameter={} bound={} {endpoint}={} {evidence} enforcement=runtime",
+                    proof.clause, proof.site, semantic::quote(&catalog.instance_ids[proof.callee]), proof.parameter, proof.bound, proof.established));
             result.add("contracts", identity, row.clone());
             if !source.is_empty() { result.add("contracts", source, row); }
         }
