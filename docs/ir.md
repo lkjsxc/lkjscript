@@ -737,7 +737,7 @@ empty row grants no access. Binary marker 50 precedes the member slot vector
 and the ordinary type tag.
 The unit binder assigns a local sealed declaration its manifest principal
 and original type-table slot. It binds member slots to local function
-identities. The authenticated `LKJUNIT5` interface carries this identity and
+identities. The authenticated `LKJUNIT6` interface carries this identity and
 the member audit set through export sorting, import remapping, reexport and
 restoration. The audit set includes private members without exporting them.
 A client cannot select its principal with an instruction, source map, symbol
@@ -777,11 +777,12 @@ See [unit boundary proofs](../formal/sealed-owners.md).
 ### Checked owned-family packages
 
 The unit input extends ordinary Program rows with explicit PackageTemplate and
-PackageInstance records. A template supplies stable family/operation keys, one
-abstract parameter slot, its representation slot and a self-contained Program.
+PackageInstance records. A template supplies stable family/operation keys,
+ordered abstract parameter slots, its representation slot and a self-contained
+Program.
 An instance selects a locally admitted or authenticated imported operation, binds
-its actual argument/representation, maps every template type and names the
-concrete function. These descriptors are untrusted checker inputs. Ordinary
+its ordered actual arguments and representation, maps every template type and
+names the concrete function. These descriptors are untrusted checker inputs. Ordinary
 .lkjir rows without a package descriptor remain concrete code.
 
 The affine package admits one opaque owned type parameter. Its actual must be
@@ -793,11 +794,27 @@ origin, and construct or inspect the selected Option envelope. The permitted
 vector intrinsics are new, len, push and pop. Reference and Option auxiliary
 types have a maximum nesting depth of five in the package schema.
 
-An operation can call one distinct leaf helper. The checker binds every call
+The two-parameter fragment stores two opaque owned types in two private
+direct fields in binder order. Actual bindings may coincide. A result tuple
+retains each abstract position through substitution, with Copy derived from
+its concrete fields. The ordered arguments participate in seal identity.
+
+An operation can call one distinct helper. The checker binds every call
 to the selected concrete body, checks its complete rows, and denies the
 abstract helper access to the family representation and the parameter.
 The concrete helper must be an ordinary local function. Dynamic dispatch,
 callable parameters and recursive package calls are outside this fragment.
+
+One owned parameter may carry an Ord requirement. Its helper may call a
+distinguished abstract comparison slot with signature `(&T, &T) -> Ordering`.
+The corresponding concrete call row selects an ordinary checked closure.
+The checker verifies every reached body and follows its actual typed call
+edges. It covers the three relative-order classes for integer input origins
+and all pairs of tags for an unsealed fieldless Copy enum of up to three
+variants. Only a bounded, acyclic closure of shared-input functions qualifies.
+The comparator has no constructor privilege, host operations, mutable loans,
+custom cleanup or reached trap. The proof allows at most eight functions,
+128 rows and 64 locals per function, and 512 row transfers per input class.
 
 The producer specializes admitted abstract rows directly, preserving moves
 and cleanup even for a Copy actual. The checker requires exact correspondence
@@ -807,16 +824,17 @@ instance frame can manipulate its original owner's family; ordinary client
 and destructor frames retain their principals. Distinct family keys do not
 unify, including within one owner and through reexports.
 
-The public package contract includes a conservative `cleanup(T)` bit for any
-drop of the parameter, its owning container or its family shell. Changing that obligation changes the
-contract. Every admission also recomputes concrete cleanup and host effects,
+The public package contract includes a conservative cleanup bit per binder for
+any drop of the parameter, its owning container, result tuple or family shell.
+Changing that obligation changes the contract. Every admission also recomputes
+concrete cleanup and host effects,
 including on a semantic receipt hit. Sized owning capability leaves may be
 actuals; references, guards, unsized values and dynamic views remain excluded.
 
 Correspondence is checked afresh before semantic reuse. The consumer receipt
 may replace certified instance bodies with their public signatures; native
 identity retains concrete code and layout. Complete template bytes remain
-authenticated in LKJUNIT5, separately from the public package contract.
+authenticated in LKJUNIT6, separately from the public package contract.
 The independent unit interpreter consumes validated instance bindings and
 still enforces every representation access dynamically. A certified frame is
 limited to its concrete family and the Option envelopes selected by its checked

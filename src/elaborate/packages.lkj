@@ -1,5 +1,6 @@
 //! Untrusted extraction of the bounded owned-family template projection.
 use super::{a, ir, Compiler, Instance, PendingFunction};
+use crate::generics::{bound_identity, TraitIdentity};
 use std::collections::BTreeSet;
 
 // Keep the representation slot available before walking receivers. Auxiliary
@@ -13,6 +14,7 @@ fn collect(program: &ir::Program, ty: usize, types: &mut Vec<ir::Type>,
     let child = match value.kind {
         ir::TypeKind::Ref { inner, .. } | ir::TypeKind::Slice { inner, .. }
         | ir::TypeKind::Vec { inner } => Some(inner),
+        ir::TypeKind::Enum { .. } if ir::package_ordering(value) => None,
         ir::TypeKind::Enum { .. } => Some(ir::package_option(value)?),
         ir::TypeKind::Struct { .. } => {
             for field in ir::tuple_fields(value)? { collect(program, field.ty, types, mapping, depth - 1usize)?; }
@@ -27,14 +29,6 @@ fn collect(program: &ir::Program, ty: usize, types: &mut Vec<ir::Type>,
     types.push(row);
     mapping[ty] = Some(target);
     Some(target)
-}
-
-fn owned_parameter<'a>(source: &a::Program, params: &'a [a::GenericParam]) -> Option<&'a a::GenericParam> {
-    let mut generics = params.iter().filter(|param| !param.lifetime);
-    let param = generics.next()?;
-    if generics.next().is_some() || param.constant || (!param.bounds.is_empty()
-        && (param.bounds.len() != 1usize || !crate::generics::parameter_may_be_linear(source, param))) { return None; }
-    Some(param)
 }
 
 fn instance(compiler: &Compiler<'_>, function: usize) -> Option<Instance> {
@@ -59,6 +53,22 @@ fn helper_visible(compiler: &Compiler<'_>, source: usize, prefix: &str) -> bool 
     let path = &compiler.source.files[declaration.span.file].path;
     declaration.body.is_some() && (path.starts_with("$std/")
         || (path.starts_with(prefix) && declaration.public == a::Visibility::Private))
+}
+
+fn ord_bound(source: &a::Program, param: &a::GenericParam) -> bool {
+    if param.bounds.len() != 1usize { return false; }
+    let a::Type::Path(path) = &source.types[param.bounds[0usize]].kind else { return false; };
+    path.args.is_empty() && path.bindings.is_empty()
+        && bound_identity(source, path) == TraitIdentity::Builtin("Ord".to_string())
+}
+
+fn ord_callee(compiler: &Compiler<'_>, function: usize, parameter: usize) -> bool {
+    let Some(selected) = instance(compiler, function) else { return false; };
+    let a::FunctionOwner::Implementation(owner) =
+        compiler.source.function_owner(a::FunctionId { index: selected.source }) else { return false; };
+    compiler.source.functions[selected.source].name == "cmp"
+        && super::methods::library_fallback(compiler.source, owner.index, "cmp")
+        && selected.substitutions.get(&"Self".to_string()).copied() == Some(parameter)
 }
 
 // The ordinary generic verifier stubs unneeded callees. Compile the one
@@ -106,13 +116,23 @@ fn extract(compiler: &Compiler<'_>, program: &ir::Program, function: usize, pref
     if implementation.trait_ty.is_some() || !implementation.predicates.is_empty()
         || declaration.generics.iter().any(|param| !param.lifetime) { return None; }
     let representation = *definition.substitutions.get(&"Self".to_string())?;
-    let generic = owned_parameter(compiler.source, &implementation.generics)?;
-    let parameter = *definition.substitutions.get(&generic.name)?;
-    if !compiler.contracts.as_ref()?.rigid.contains_key(&parameter) { return None; }
+    let arity = implementation.generics.iter().filter(|param| !param.lifetime).count();
+    if arity == 0usize || arity > 2usize { return None; }
+    let ordered = arity == 1usize && implementation.generics.iter().find(|param| !param.lifetime)
+        .is_some_and(|param| ord_bound(compiler.source, param));
+    let (family, parameters) = compiler.applications.get(&representation)?;
+    if parameters.len() != arity { return None; }
+    let rigid = &compiler.contracts.as_ref()?.rigid;
+    for param in implementation.generics.iter().filter(|param| !param.lifetime) {
+        if param.constant || (!param.bounds.is_empty() && !ordered && (arity != 1usize
+            || param.bounds.len() != 1usize || !crate::generics::parameter_may_be_linear(compiler.source, param))) {
+            return None;
+        }
+        let slot = *definition.substitutions.get(&param.name)?;
+        if !rigid.contains_key(&slot) || !parameters.contains(&slot) { return None; }
+    }
     let body = program.functions.get(function)?;
     if !body.requires.is_empty() || !body.ensures.is_empty() { return None; }
-    let (family, arguments) = compiler.applications.get(&representation)?;
-    if arguments.len() != 1usize || arguments[0usize] != parameter { return None; }
     let ir::TypeKind::Struct { sealed: true, must_consume: false, fields, copy: false } =
         &program.types.get(representation)?.kind else { return None; };
     let nominal = compiler.nominal_declaration(representation)?;
@@ -120,16 +140,20 @@ fn extract(compiler: &Compiler<'_>, program: &ir::Program, function: usize, pref
     let owner = &compiler.source.structs[owner];
     if !compiler.source.files[owner.span.file].path.starts_with(prefix)
         || owner.fields.iter().any(|field| field.public != a::Visibility::Private) { return None; }
-    if program.destructors.iter().any(|(ty, _)| *ty == parameter || *ty == representation) { return None; }
+    if program.destructors.iter().any(|(ty, _)| parameters.contains(ty) || *ty == representation) { return None; }
 
     let mut types = ir::primitives();
     let mut mapping = vec![None; program.types.len()];
     for index in 0usize..types.len() { mapping[index] = Some(index); }
-    let abstract_parameter = types.len();
-    let mut parameter_type = program.types[parameter].clone();
-    parameter_type.name = "$package:T".to_string();
-    types.push(parameter_type);
-    mapping[parameter] = Some(abstract_parameter);
+    let mut abstract_parameters = Vec::new();
+    for (position, parameter) in parameters.iter().enumerate() {
+        let target = types.len();
+        let mut parameter_type = program.types[*parameter].clone();
+        parameter_type.name = format!("$package:{position}");
+        types.push(parameter_type);
+        mapping[*parameter] = Some(target);
+        abstract_parameters.push(target);
+    }
     let abstract_representation = types.len();
     mapping[representation] = Some(abstract_representation);
     types.push(program.types[representation].clone());
@@ -143,16 +167,27 @@ fn extract(compiler: &Compiler<'_>, program: &ir::Program, function: usize, pref
     let mut functions = vec![body.clone()];
     if body.body.iter().any(|row| matches!(row.op, ir::Op::Call { .. })) {
         let target = helper(body)?;
-        let helper = instance(compiler, target)?;
-        if !helper_visible(compiler, helper.source, prefix) { return None; }
+        let callee = instance(compiler, target)?;
+        if !helper_visible(compiler, callee.source, prefix) { return None; }
         let mut definition = program.functions[target].clone();
         if definition.body.is_empty() { return None; }
         for row in &definition.body {
             if matches!(&row.op, ir::Op::Trap { message } if message == "abstract declared contract") { return None; }
         }
-        definition.name = super::semantic::function_origin(compiler.source, helper.source);
+        definition.name = super::semantic::function_origin(compiler.source, callee.source);
+        let witness = if ordered {
+            let comparison = helper(&definition)?;
+            if !ord_callee(compiler, comparison, parameters[0usize]) { return None; }
+            let mut witness = program.functions[comparison].clone();
+            witness.name = "$package:Ord::cmp".to_string();
+            witness.body = vec![ir::Instruction { file: None, line: 1usize, column: 1usize,
+                op: ir::Op::Trap { message: "abstract package Ord witness".to_string() } }];
+            Some(witness)
+        } else { None };
         functions.push(definition);
+        if let Some(witness) = witness { functions.push(witness); }
     }
+    if ordered && functions.len() != 3usize { return None; }
     let operation = super::semantic::function_origin(compiler.source, source);
     functions[0usize].name = operation.clone();
     for index in 0usize..functions.len() {
@@ -162,13 +197,13 @@ fn extract(compiler: &Compiler<'_>, program: &ir::Program, function: usize, pref
         }
         function.result = collect(program, function.result, &mut types, &mut mapping, 5usize)?;
         for at in 0usize..function.body.len() {
-            if let ir::Op::Call { function, .. } = &mut function.body[at].op { *function = 1usize; }
+            if let ir::Op::Call { function, .. } = &mut function.body[at].op { *function = index + 1usize; }
         }
     }
     let template = ir::Program { sources: program.sources.clone(), types,
         functions, destructors: Vec::new(), dyn_witnesses: Vec::new() };
     Some(ir::PackageTemplate { family: super::semantic::declaration_path(family), operation,
-        parameter: abstract_parameter, representation: abstract_representation,
+        parameters: abstract_parameters, representation: abstract_representation,
         function: 0usize, program: template })
 }
 

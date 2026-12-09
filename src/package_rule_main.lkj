@@ -30,9 +30,9 @@ fn load(world: &mut World, name: &str) -> ir::Program {
 }
 fn templates(world: &mut World) -> Vec<ir::PackageTemplate> {
     vec![ir::PackageTemplate { family: "Vault".to_string(), operation: "owner::make".to_string(),
-        parameter: 7usize, representation: 8usize, function: 0usize, program: load(world, "template-make") },
+        parameters: vec![7usize], representation: 8usize, function: 0usize, program: load(world, "template-make") },
         ir::PackageTemplate { family: "Vault".to_string(), operation: "owner::take".to_string(),
-        parameter: 7usize, representation: 8usize, function: 0usize, program: load(world, "template-take") }]
+        parameters: vec![7usize], representation: 8usize, function: 0usize, program: load(world, "template-take") }]
 }
 fn indices(count: usize) -> Vec<usize> {
     let mut result = Vec::new(); for i in 0usize..count { result.push(i); } result
@@ -58,9 +58,9 @@ fn imported(owner: &CheckedUnit) -> Import {
 fn instances(provider: &str, argument: usize, representation: usize) -> Vec<ir::PackageInstance> {
     let mut types = indices(7usize); types.push(argument); types.push(representation);
     vec![ir::PackageInstance { provider: provider.to_string(), family: "Vault".to_string(),
-        operation: "owner::make".to_string(), argument, representation, function: 0usize, types: types.clone() },
+        operation: "owner::make".to_string(), arguments: vec![argument], representation, function: 0usize, types: types.clone() },
         ir::PackageInstance { provider: provider.to_string(), family: "Vault".to_string(),
-        operation: "owner::take".to_string(), argument, representation, function: 1usize, types }]
+        operation: "owner::take".to_string(), arguments: vec![argument], representation, function: 1usize, types }]
 }
 fn admit(name: &str, program: ir::Program, owner: &CheckedUnit, requests: &[ir::PackageInstance],
     previous: Option<&Interface>) -> Result<(CheckedUnit, bool), Vec<diagnostic::Diagnostic>> {
@@ -347,7 +347,7 @@ fn refuses_stack_template(world: &mut World, value: ir::PackageTemplate, code: &
 
 fn linear_pair(world: &mut World) {
     let template = ir::PackageTemplate { family: "Pair".to_string(), operation: "owner::pack".to_string(),
-        parameter: 7usize, representation: 8usize, function: 0usize, program: load(world, "template-linear-pair") };
+        parameters: vec![7usize], representation: 8usize, function: 0usize, program: load(world, "template-linear-pair") };
     let owner = make_owner(world, "linear-pair", &[template.clone()]);
     let header = owner.interface();
     let producer = [7u8; 32]; let secret = [23u8; 32];
@@ -357,7 +357,7 @@ fn linear_pair(world: &mut World) {
     assert!(restored.packages()[0usize].template.program == template.program);
 
     let request = ir::PackageInstance { provider: "owner".to_string(), family: "Pair".to_string(),
-        operation: "owner::pack".to_string(), argument: 3usize, representation: 7usize, function: 0usize,
+        operation: "owner::pack".to_string(), arguments: vec![3usize], representation: 7usize, function: 0usize,
         types: vec![0usize, 1usize, 2usize, 3usize, 4usize, 5usize, 6usize, 3usize, 7usize] };
     let mut concrete = load(world, "client-linear-pair-copy");
     let (previous, _) = admit("client", concrete.clone(), &owner, &[request.clone()], None).unwrap();
@@ -374,6 +374,58 @@ fn linear_pair(world: &mut World) {
     if let ir::TypeKind::Struct { must_consume, .. } = &mut weaken.program.types[7usize].kind { *must_consume = false; }
     refuses_stack_template(world, weaken, "E_PACKAGE", "one owned parameter field");
     world.stdout().write(b"ok ?Drop template: authenticated restore, Copy specialization, cold/warm row mutation, discard, fabrication, weakened bound\n");
+}
+
+fn ordered_binders(world: &mut World) {
+    let mut abstract_body = load(world, "template-linear-pair");
+    let mut representation = abstract_body.types[8usize].clone();
+    abstract_body.types[7usize].kind = ir::TypeKind::Struct {
+        fields: Vec::new(), sealed: false, copy: false, must_consume: false,
+    };
+    abstract_body.types[8usize] = abstract_body.types[7usize].clone();
+    abstract_body.types[8usize].name = "B".to_string();
+    if let ir::TypeKind::Struct { fields, .. } = &mut representation.kind { fields[1usize].ty = 8usize; }
+    abstract_body.types.push(representation);
+    abstract_body.functions[0usize].result = 9usize;
+    abstract_body.functions[0usize].locals[1usize].ty = 8usize;
+    abstract_body.functions[0usize].locals[2usize].ty = 9usize;
+    let template = ir::PackageTemplate { family: "Pair".to_string(), operation: "owner::pack".to_string(),
+        parameters: vec![7usize, 8usize], representation: 9usize, function: 0usize, program: abstract_body };
+    let owner = make_owner(world, "ordered-binders", &[template.clone()]);
+    let mut bad_template = template;
+    bad_template.parameters = vec![8usize, 7usize];
+    refuses_stack_template(world, bad_template, "E_PACKAGE", "owned fields in parameter order");
+
+    let mut concrete = load(world, "client-linear-pair-copy");
+    let mut request = ir::PackageInstance { provider: "owner".to_string(), family: "Pair".to_string(),
+        operation: "owner::pack".to_string(), arguments: vec![3usize, 3usize], representation: 7usize, function: 0usize,
+        types: vec![0usize, 1usize, 2usize, 3usize, 4usize, 5usize, 6usize, 3usize, 3usize, 7usize] };
+    let (previous, _) = admit("client", concrete.clone(), &owner, &[request.clone()], None).unwrap();
+    assert_eq!(previous.type_seal(7usize).unwrap().arguments, vec![3usize, 3usize]);
+    let header = previous.interface();
+    let producer = [7u8; 32]; let secret = [23u8; 32];
+    let stored = header.seal(&producer, &secret);
+    let restored = header.receipt().authenticate(&producer, &secret, header.name(),
+        header.input_identity(), header.dependencies(), &stored).unwrap();
+    assert_eq!(restored.type_seal(7usize).unwrap().arguments, vec![3usize, 3usize]);
+    let mut swapped = concrete.clone();
+    swapped.functions[0usize].body[0usize].op = ir::Op::Struct { dst: 2usize, fields: vec![1usize, 0usize] };
+    refused_warm(swapped, &owner, &[request.clone()], &previous);
+    if let ir::TypeKind::Struct { fields, .. } = &mut concrete.types[7usize].kind { fields[1usize].ty = 5usize; }
+    concrete.functions[0usize].locals[1usize].ty = 5usize;
+    request.arguments = vec![3usize, 5usize];
+    request.types[8usize] = 5usize;
+    let (mixed, _) = admit("client", concrete.clone(), &owner, &[request.clone()], None).unwrap();
+    let header = mixed.interface();
+    let stored = header.seal(&producer, &secret);
+    let restored = header.receipt().authenticate(&producer, &secret, header.name(),
+        header.input_identity(), header.dependencies(), &stored).unwrap();
+    assert_eq!(restored.type_seal(7usize).unwrap().arguments, vec![3usize, 5usize]);
+    request.arguments = vec![5usize, 3usize];
+    request.types[7usize] = 5usize;
+    request.types[8usize] = 3usize;
+    refused_warm(concrete, &owner, &[request], &mixed);
+    world.stdout().write(b"ok package binders: ordered brands, coincident actuals and warm swap refusals\n");
 }
 
 fn stack_frames(program: &ir::Program) {
@@ -542,15 +594,15 @@ fn stack_cleanup_contract(world: &mut World, new: &ir::PackageTemplate) {
 
 fn borrowed_stack(world: &mut World, context: &native::units::Context<'_>) {
     let values = vec![ir::PackageTemplate { family: "Stack".to_string(), operation: "owner::stack_new".to_string(),
-        parameter: 7usize, representation: 8usize, function: 0usize, program: load(world, "template-stack-new") },
+        parameters: vec![7usize], representation: 8usize, function: 0usize, program: load(world, "template-stack-new") },
         ir::PackageTemplate { family: "Stack".to_string(), operation: "owner::peek".to_string(),
-        parameter: 7usize, representation: 8usize, function: 0usize, program: load(world, "template-stack-peek") }];
+        parameters: vec![7usize], representation: 8usize, function: 0usize, program: load(world, "template-stack-peek") }];
     let owner = make_owner(world, "stack", &values);
     let requests = vec![ir::PackageInstance { provider: "owner".to_string(), family: "Stack".to_string(),
-        operation: "owner::stack_new".to_string(), argument: 3usize, representation: 7usize, function: 0usize,
+        operation: "owner::stack_new".to_string(), arguments: vec![3usize], representation: 7usize, function: 0usize,
         types: vec![0usize, 1usize, 2usize, 3usize, 4usize, 5usize, 6usize, 3usize, 7usize, 8usize] },
         ir::PackageInstance { provider: "owner".to_string(), family: "Stack".to_string(),
-        operation: "owner::peek".to_string(), argument: 3usize, representation: 7usize, function: 1usize,
+        operation: "owner::peek".to_string(), arguments: vec![3usize], representation: 7usize, function: 1usize,
         types: vec![0usize, 1usize, 2usize, 3usize, 4usize, 5usize, 6usize, 3usize, 7usize, 8usize, 9usize, 10usize, 11usize, 12usize] }];
     let program = load(world, "client-stack");
     stack_frames(&program);
@@ -604,9 +656,72 @@ fn borrowed_stack(world: &mut World, context: &native::units::Context<'_>) {
     world.stdout().write(b"ok borrowed Stack: native/interpreter 42, raw E_SEAL/M_SEAL, six correspondence/schema controls, envelope alias and two frame controls\n");
 }
 
+fn rejects_comparison(program: ir::Program, provider: &CheckedUnit, requests: &[ir::PackageInstance],
+    previous: &CheckedUnit, message: &str) {
+    for warm in [false, true] {
+        let prior = if warm { Some(previous.interface()) } else { None };
+        let errors = admit("client", program.clone(), provider, requests, prior).err().unwrap();
+        assert_eq!(errors[0usize].code, "E_PACKAGE");
+        assert_eq!(errors[0usize].message, message);
+        assert_eq!(errors[0usize].line, 21usize);
+        assert_eq!(errors[0usize].column, 9usize);
+    }
+}
+
+fn ordered_package(world: &mut World, context: &native::units::Context<'_>) {
+    let values = vec![ir::PackageTemplate { family: "Winner".to_string(), operation: "owner::choose".to_string(),
+        parameters: vec![7usize], representation: 8usize, function: 0usize, program: load(world, "template-ord") }];
+    let provider = make_owner(world, "owner-ord", &values);
+    let mut types = indices(7usize);
+    types.extend_from_slice(&[3usize, 7usize, 8usize, 9usize]);
+    let requests = vec![ir::PackageInstance { provider: "owner".to_string(), family: "Winner".to_string(),
+        operation: "owner::choose".to_string(), arguments: vec![3usize], representation: 7usize, function: 0usize, types }];
+    let program = load(world, "client-ord");
+    let (client, reused) = match admit("client", program.clone(), &provider, &requests, None) {
+        Ok(result) => result,
+        Err(errors) => {
+            for error in &errors {
+                world.stderr().write(format!("{} at {}:{}: {}\n", error.code, error.line, error.column, error.message).as_bytes());
+            }
+            panic!("ordered package admission failed");
+        }
+    };
+    assert!(!reused);
+    assert!(admit("client", program.clone(), &provider, &requests, Some(client.interface())).unwrap().1);
+    assert!(matches!(execute(world, &provider, program.clone(), &requests).unwrap().value,
+        interpreter::Scalar::Int { value: 42, .. }));
+    let (status, bytes, errors) = native(world, &provider, &client, context);
+    assert_eq!(status, 0i64);
+    assert!(errors.is_empty());
+    assert_value(&bytes, 42u64);
+    let mut wrong_order = program.clone();
+    if let ir::Op::Binary { op, .. } = &mut wrong_order.functions[3usize].body[2usize].op {
+        *op = ir::BinaryOp::Gt;
+    }
+    rejects_comparison(wrong_order, &provider, &requests, &client, "selected package comparison violates the order law");
+    let mut wrong_edge = program.clone();
+    if let ir::Op::Call { args, .. } = &mut wrong_edge.functions[2usize].body[0usize].op {
+        *args = vec![1usize, 0usize];
+    }
+    rejects_comparison(wrong_edge, &provider, &requests, &client, "selected package comparison violates the order law");
+    let mut recursion = program.clone();
+    if let ir::Op::Call { function, .. } = &mut recursion.functions[2usize].body[0usize].op {
+        *function = 2usize;
+    }
+    rejects_comparison(recursion, &provider, &requests, &client, "package comparison closure is recursive or exceeds its function limit");
+    let mut outside = program;
+    outside.functions[3usize].body.extend_from_slice(&[
+        ir::Instruction { op: ir::Op::Loop, file: None, line: 66usize, column: 5usize },
+        ir::Instruction { op: ir::Op::End, file: None, line: 67usize, column: 5usize },
+    ]);
+    rejects_comparison(outside, &provider, &requests, &client, "package comparison uses an operation outside its proof domain");
+    world.stdout().write(b"ok package Ord: native/interpreter 42, warm correspondence and four checked call-closure refusals\n");
+}
+
 fn main(mut world: World) {
     world.stdout().write(b"checking package template admission\n");
     linear_pair(&mut world);
+    ordered_binders(&mut world);
     let values = templates(&mut world); let provider = make_owner(&mut world, "owner-v1", &values);
     world.stdout().write(b"package templates admitted\n");
     owner_family_agreement(&mut world, &values);
@@ -614,6 +729,7 @@ fn main(mut world: World) {
     world.stdout().write(b"package runtime checked\n");
     borrowed_reader(&mut world, &context);
     borrowed_stack(&mut world, &context);
+    ordered_package(&mut world, &context);
     let first = positive(&mut world, &provider, "client-i64", 3usize, 7usize, &context);
     positive(&mut world, &provider, "client-item", 7usize, 8usize, &context);
     positive(&mut world, &provider, "client-copy", 7usize, 8usize, &context);

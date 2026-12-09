@@ -222,4 +222,50 @@ impl<T> Slot<T> {
 LKJ
 take_line=$(awk '/pub fn take/ { print NR }' "$work/src/owner.lkj")
 refuse option-take-location "owner\.lkj:${take_line}:[0-9]+: E_PACKAGE unsupported package callee, loan or intrinsic in .*Slot.*take" "$work/factory-store"
+
+ordering="$PWD/tests/fixtures/package-rule/ordering"
+cp "$ordering/"*.lkj "$work/src/"
+# Keep the specialized shape and source columns fixed for the reuse comparison.
+sed -i 's/{ Self { value: max_of(a, b) } }/{ let _unused = 0i64; Self { value: max_of(a, b) } }/' "$work/src/owner.lkj"
+grants=()
+ordered_store="$work/ordering-store"
+build ordering-initial 42 "$ordered_store"
+counts ordering-initial 2 0 2
+build ordering-unchanged 42 "$ordered_store"
+counts ordering-unchanged 0 2 0
+sed -i 's/_unused = 0i64/_unused = 7i64/' "$work/src/owner.lkj"
+build ordering-private-edit 42 "$ordered_store"
+counts ordering-private-edit 1 1 1
+[[ $(field ordering-private-edit app checked_bodies) == 0 ]]
+[[ $(field ordering-initial app admission) == "$(field ordering-private-edit app admission)" ]]
+[[ $(field ordering-initial app object_key) != "$(field ordering-private-edit app object_key)" ]]
+cold_equal ordering-private-edit 42
+
+sed -i 's/fn max_of<T: Ord>/fn max_of<T>/' "$work/src/owner.lkj"
+refuse ordering-missing-bound 'owner\.lkj:6:[0-9]+: E_TRAIT cannot call cmp: .*does not implement Ord' "$ordered_store"
+refuse ordering-missing-bound-cold 'owner\.lkj:6:[0-9]+: E_TRAIT cannot call cmp: .*does not implement Ord' "$work/ordering-missing-bound-store"
+cp "$ordering/owner.lkj" "$work/src/"
+sed -i 's/(B, A) { (b, a) }/(B, A) { (a, b) }/' "$work/src/owner.lkj"
+pair_line=$(awk '/^fn pair/ { print NR }' "$work/src/owner.lkj")
+refuse ordering-swapped-slots "owner\\.lkj:${pair_line}:[0-9]+: E_TYPE" "$ordered_store"
+refuse ordering-swapped-slots-cold "owner\\.lkj:${pair_line}:[0-9]+: E_TYPE" "$work/ordering-swapped-slots-store"
+cp "$ordering/owner.lkj" "$work/src/"
+cat > "$work/src/app.lkj" <<'LKJ'
+use crate::owner::Winner;
+struct Unordered { value: u8 }
+pub fn main(world: World) {
+    let winner = Winner::choose(Unordered { value: 1u8 }, Unordered { value: 2u8 });
+    drop(winner);
+}
+LKJ
+refuse ordering-non-ord 'owner\.lkj:9:[0-9]+: E_TRAIT app::Unordered does not implement Ord' "$ordered_store"
+refuse ordering-non-ord-cold 'owner\.lkj:9:[0-9]+: E_TRAIT app::Unordered does not implement Ord' "$work/ordering-non-ord-store"
+cat > "$work/src/app.lkj" <<'LKJ'
+use crate::owner::Winner;
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Key { First, Second, Third, Fourth }
+pub fn main(world: World) { drop(Winner::choose(Key::First, Key::Fourth)); }
+LKJ
+refuse ordering-outside-domain 'owner\.lkj:6:[0-9]+: E_PACKAGE package Ord actual has no finite proof domain' "$ordered_store"
+refuse ordering-outside-domain-cold 'owner\.lkj:6:[0-9]+: E_PACKAGE package Ord actual has no finite proof domain' "$work/ordering-outside-domain-store"
 printf 'ok package rule; evidence %s\n' "$work"
