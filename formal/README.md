@@ -244,6 +244,8 @@ Run `LEAN=/path/to/lean sh formal/check-split-partitions.sh` with Lean 4.19.0.
 [Disjoint ownership models](ownership/README.md) adds guarded index selection,
 return-pair transport and affine-array slot transitions, with production IR
 bindings and checked mutants.
+[Linear Vec field loan](vec-field-loan/README.md) checks the adjacent `vec_push`
+rule, its incoming edge and the caller's owner discharge.
 `SplitPartitions.lean` transcribes the first-difference rule of the checker and
 models successful dynamic selections independently as disjoint subsets of logical
 owner cells. `reachable_sound` proves separation for every pair of admitted
