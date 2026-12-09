@@ -82,32 +82,45 @@ refuse erased-queue E_OBLIGATION 'must-consume type cannot be erased' \
 payload="$fixtures/payload-push.lkjir"
 "$compiler" check "$payload" --no-store
 both "$payload"
-payload_reason='a linear owner loan only allows a direct payload borrow consumed by Vec::push'
+payload_reason='a protected linear owner loan may not replace, move, drop or escape its payload'
 payload_refuse() {
-    local label=$1
+    local label=$1 site=$2
     sed 's/^type "Batch" struct consume /type "Batch" struct sealed move /' \
         "$work/$label.lkjir" > "$work/$label-ordinary.lkjir"
     "$compiler" check "$work/$label-ordinary.lkjir" --no-store
-    refuse "$label" E_OBLIGATION "$payload_reason" "$compiler" check "$work/$label.lkjir" --no-store
-    grep -q ':20:9: E_OBLIGATION ' "$work/$label.err"
+    for engine in native interpreter; do
+        refuse "$label-$engine" E_OBLIGATION "$payload_reason" \
+            "$compiler" run "$work/$label.lkjir" --no-store --engine "$engine"
+        grep -Fq ":$site: E_OBLIGATION " "$work/$label-$engine.err"
+    done
 }
 sed -e 's/^@21:9 .*/@21:9 intrinsic 7 "replace" 2 8/' \
     -e 's/^@23:5 .*/@23:5 drop 7\n@23:6 unit 3/' "$payload" > "$work/replace-payload.lkjir"
-payload_refuse replace-payload
+payload_refuse replace-payload 21:9
 sed -e 's/^@21:9 .*/@21:9 intrinsic 3 "vec_push" 5 1/' \
     -e 's/^@22:5 .*/@22:5 intrinsic 7 "replace" 2 8/' \
     -e 's/^@23:5 .*/@23:5 drop 7/' "$payload" > "$work/wrong-push-receiver.lkjir"
-payload_refuse wrong-push-receiver
+payload_refuse wrong-push-receiver 22:5
+both "$fixtures/payload-clean-release.lkjir"
 sed 's/^@21:9 .*/@21:9 call 3 1 2 1/' "$payload" > "$work/forward-payload.lkjir"
-payload_refuse forward-payload
+both "$work/forward-payload.lkjir"
 sed '/^@21:9 /c\
 @21:8 if 6\n@21:9 intrinsic 3 "vec_push" 2 1\n@21:10 else\n@21:11 drop 2\n@21:12 unit 3\n@21:13 end' "$payload" > "$work/branch-between-payload-and-push.lkjir"
-payload_refuse branch-between-payload-and-push
+both "$work/branch-between-payload-and-push.lkjir"
 sed -e '/^@20:9 /i @20:5 trap "dormant row"' \
     -e 's/^@21:9 .*/@21:9 call 3 1 2 1/' "$payload" > "$work/dormant-payload-loan.lkjir"
-payload_refuse dormant-payload-loan
+"$compiler" check "$work/dormant-payload-loan.lkjir" --no-store
+for engine in native interpreter; do
+    if "$compiler" run "$work/dormant-payload-loan.lkjir" --no-store --engine "$engine" \
+        > "$work/dormant-$engine.out" 2> "$work/dormant-$engine.err"; then
+        echo "expected a trap on the dormant control ($engine)" >&2
+        exit 1
+    fi
+    grep -Fq 'payload-push.lkjir:20: R0016 dormant row' "$work/dormant-$engine.err"
+done
 
 loans=tests/conformance/linear_loans
+both "$loans/copy_payload.lkj"
 sed -e 's/^linear struct/sealed struct/' -e '/^fn main()/,$d' "$loans/exchange_payload.lkj" > "$work/ordinary-exchange.lkj"
 cat >> "$work/ordinary-exchange.lkj" <<'LKJ'
 impl Batch {
@@ -131,9 +144,9 @@ sed 's/^type "Batch" struct sealed move /type "Batch" struct consume /' \
     "$work/ordinary-exchange.lkjir" > "$work/exchange-payload-raw.lkjir"
 refuse exchange-payload-raw E_OBLIGATION "$payload_reason" \
     "$compiler" check "$work/exchange-payload-raw.lkjir" --no-store
-grep -Fq ':5:37: E_OBLIGATION ' "$work/exchange-payload-raw.err"
+grep -Fq ':5:19: E_OBLIGATION ' "$work/exchange-payload-raw.err"
 
-for case in move_payload:4:48 copy_payload:4:34 drop_payload:4:34 exchange_payload:5:37 leak_payload:4:43; do
+for case in move_payload:4:48 drop_payload:4:34 exchange_payload:5:19 leak_payload:4:5; do
     name=${case%%:*}
     site=${case#*:}
     refuse "$name" E_OBLIGATION "$payload_reason" "$compiler" check "$loans/$name.lkj" --no-store
@@ -180,3 +193,87 @@ cp "$fixtures/cross-unit-forge.lkj" "$work/src/app.lkj"
 refuse cross-unit-forge E_SEAL 'sealed' \
     "$compiler" build-units "${common[@]}" --store "$work/store" -o "$work/image"
 cmp "$work/image" "$work/warm-image"
+
+effects="$fixtures/mutations"
+for action in replace take assign steal swap return-alias; do
+    case "$action" in
+        replace) statement='let _ = std::mem::replace(&mut self.entries, vec![31i64]);'; result=42 ;;
+        take) statement='let _ = std::mem::take(&mut self.entries);'; result=41 ;;
+        assign) statement='let payload = &mut self.entries; *payload = Vec::new();'; result=41 ;;
+        steal) statement='let _ = steal(&mut self.entries);'; result=41 ;;
+        swap) statement='swap(&mut self.entries, other);'; result=42 ;;
+        return-alias) statement='let (loan, _) = alias_pair(&mut self.entries); drop(loan);'; result=42 ;;
+    esac
+    sed "s|ACTION|${statement//&/\\&}|" "$effects/actions.lkj.in" > "$work/$action.lkj"
+    sed 's/^linear struct/sealed struct/' "$work/$action.lkj" > "$work/$action-ordinary.lkj"
+    "$compiler" ir "$work/$action-ordinary.lkj" --no-store -o "$work/$action-ordinary.lkjir"
+    sed 's/^type "Batch" struct sealed move /type "Batch" struct consume /' \
+        "$work/$action-ordinary.lkjir" > "$work/$action.lkjir"
+
+    for engine in native interpreter; do
+        [[ $("$compiler" run "$work/$action-ordinary.lkjir" --no-store --engine "$engine") == "$result" ]]
+        for form in lkj lkjir; do
+            label="$action-$engine-$form"
+            refuse "$label" E_OBLIGATION "$payload_reason" \
+                "$compiler" run "$work/$action.$form" --no-store --engine "$engine"
+            grep -Eq ':17:[0-9]+: E_OBLIGATION ' "$work/$label.err"
+        done
+    done
+done
+
+mkdir "$work/mutations" "$work/summary-store" "$work/summary-cold"
+cp "$effects/"{owner,app,whole,units}.lkj "$work/mutations/"
+summary_options=(units.lkj --source-dir "$work/mutations" --library-dir library --store-key "$work/key"
+    --stats --grant out -o "$work/summary-image")
+"$compiler" build-units "${summary_options[@]}" --store "$work/summary-store"
+"$compiler" build-units "${summary_options[@]}" --store "$work/summary-store" > "$work/summary-warm"
+grep -Fx 'LKJSCRIPT_UNITS checked=0 reused=2 emitted=0 total=2' "$work/summary-warm"
+cp "$work/summary-image" "$work/summary-before"
+"$work/summary-image" > "$work/summary.out"
+cmp "$work/42" "$work/summary.out"
+whole=(whole.lkj --source-dir "$work/mutations" --library-dir library --no-store)
+"$compiler" ir "${whole[@]}" -o "$work/summary.lkjir"
+awk '
+    FNR == NR {
+        if ($1 != "fn") next
+        if ($2 == "\"owner::lawful\"") lawful = functions
+        if ($2 == "\"owner::destructive\"") destructive = functions
+        functions++
+        next
+    }
+    $2 == "call" && $4 == lawful {
+        sub(" call " $3 " " $4 " ", " call " $3 " " destructive " ")
+        edited++
+    }
+    { print }
+    END { if (lawful == "" || destructive == "" || edited != 1) exit 1 }
+' "$work/summary.lkjir" "$work/summary.lkjir" > "$work/summary-selected.lkjir"
+for engine in native interpreter; do
+    "$compiler" run "${whole[@]}" --grant out --engine "$engine" > "$work/summary.out"
+    cmp "$work/42" "$work/summary.out"
+    "$compiler" run "$work/summary.lkjir" --grant out --no-store --engine "$engine" > "$work/summary-ir.out"
+    cmp "$work/42" "$work/summary-ir.out"
+    refuse "summary-selected-ir-$engine" E_OBLIGATION "$payload_reason" \
+        "$compiler" run "$work/summary-selected.lkjir" --grant out --no-store --engine "$engine"
+    grep -Eq 'app.lkj:7:[0-9]+: E_OBLIGATION ' "$work/summary-selected-ir-$engine.err"
+done
+
+sed -i 's/::lawful(alias/::destructive(alias/' "$work/mutations/app.lkj"
+for store in summary-cold summary-store; do
+    refuse "summary-$store" E_OBLIGATION "$payload_reason" \
+        "$compiler" build-units "${summary_options[@]}" --store "$work/$store"
+    grep -Eq 'app.lkj:7:[0-9]+: E_OBLIGATION ' "$work/summary-$store.err"
+    cmp "$work/summary-image" "$work/summary-before"
+done
+for engine in native interpreter; do
+    refuse "summary-selected-$engine" E_OBLIGATION "$payload_reason" \
+        "$compiler" run "${whole[@]}" --grant out --engine "$engine"
+    grep -Eq 'app.lkj:7:[0-9]+: E_OBLIGATION ' "$work/summary-selected-$engine.err"
+done
+cp "$effects/app.lkj" "$work/mutations/app.lkj"
+sed -i 's/drop(first);/replace_first(first);/' "$work/mutations/owner.lkj"
+refuse summary-provider-widened E_OBLIGATION "$payload_reason" \
+    "$compiler" build-units "${summary_options[@]}" --store "$work/summary-store"
+grep -Eq 'app.lkj:7:[0-9]+: E_OBLIGATION ' "$work/summary-provider-widened.err"
+cmp "$work/summary-image" "$work/summary-before"
+echo 'ok checked mutation summaries across source, raw IR, engines and cold and warm units'

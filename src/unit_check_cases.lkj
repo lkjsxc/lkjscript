@@ -248,7 +248,55 @@ fn auth_mutations() -> usize {
 pub fn run() -> usize {
     checked_imports_and_local_mutants() + destructor_and_return_contracts()
         + private_changes_keep_public_identity() + inherited_effects_and_drop_layout() + auth_mutations() + shared_destructor_imports()
-        + restoration_semantic_spans() + sealed_type_bindings()
+        + restoration_semantic_spans() + sealed_type_bindings() + mutation_summaries()
+}
+
+fn mutation_summaries() -> usize {
+    let mut frame = crate::ir_text::read(include_str!(
+        "../tests/fixtures/linear-sealed/mutations/write-frame.lkjir")).unwrap();
+    let input = ir::InputLeaf { index: 0usize, projections: Vec::new() };
+    let allowed = vec![vec![ir::Projection::Field(0usize)]];
+    let checked = check::check(frame.clone()).unwrap();
+    check::check_call_write_frame(&checked, 3usize, 4usize, &input, &allowed).unwrap();
+    // Keep the outer call and both same-signature writers. The forwarding body
+    // selects a different direct operand that writes and restores field one.
+    frame.functions[2usize].body[0usize].op = ir::Op::Call {
+        dst: 1usize, function: 1usize, args: vec![0usize],
+    };
+    let edited = check::check(frame).unwrap();
+    let refusal = check::check_call_write_frame(&edited, 3usize, 4usize, &input, &allowed).err().unwrap();
+    assert_eq!(refusal.code, "E_OBLIGATION");
+    assert_eq!(refusal.line, 55usize);
+    assert_eq!(refusal.column, 9usize);
+    assert_eq!(refusal.message, "call may write outside its declared frame");
+
+    let mut vector = crate::ir_text::read(include_str!(
+        "../tests/fixtures/linear-sealed/payload-push.lkjir")).unwrap();
+    vector.functions[0usize].body[5usize].op = ir::Op::Call {
+        dst: 3usize, function: 1usize, args: vec![2usize, 1usize],
+    };
+    let original = check::check(vector.clone()).unwrap();
+    let (_, reused) = check::recheck_all(&original, vector.clone()).unwrap();
+    assert_eq!(reused, vector.functions.len());
+
+    // An optimizer can leave the protected caller byte-for-byte unchanged
+    // while widening the selected helper's effect on its input.
+    vector.functions[1usize].locals.push(local("new", 7usize));
+    vector.functions[1usize].locals.push(local("old", 7usize));
+    vector.functions[1usize].body = function("ignored", 0usize, ir::UNIT, Vec::new(), vec![
+        ir::Op::Intrinsic { dst: 3usize, name: ir::IntrinsicOp::VecNew, args: Vec::new() },
+        ir::Op::Intrinsic { dst: 4usize, name: ir::IntrinsicOp::Replace, args: vec![0usize, 3usize] },
+        ir::Op::Drop { place: ir::Place::local(4usize) },
+        ir::Op::Drop { place: ir::Place::local(1usize) },
+        ir::Op::Unit { dst: 2usize },
+        ir::Op::Return { src: 2usize },
+    ]).body;
+    let problems = check::recheck_all(&original, vector).err().unwrap();
+    assert_eq!(problems.len(), 1usize);
+    assert_eq!(problems[0usize].code, "E_OBLIGATION");
+    assert_eq!(problems[0usize].line, 21usize);
+    assert_eq!(problems[0usize].column, 9usize);
+    2usize
 }
 
 fn shared_destructor_imports() -> usize {

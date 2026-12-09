@@ -7,13 +7,12 @@ Both production engines return `42` on the accepted loan fixture. The runner ret
 the emitted ELFs and compiler, IR and ELF digests under
 `target/formal-vec-field-loan.*`.
 
-[VecFieldLoan](../VecFieldLoan.lean) mirrors `linear_vector_ref` and the
-`pushed_payload` decision in `check_shape` in the
-[IR kernel](../../src/check/kernel.lkj). The qualifier is an exclusive reference
-to a one-field linear struct containing a Vec. Its mutable `deref field 0`
-borrow must feed the first argument of the adjacent two-argument `vec_push`.
-The shape check includes dormant instructions. `check_function_body` performs
-the separate live-flow checks for resolved loans, consumption and discharge.
+[VecFieldLoan](../VecFieldLoan.lean) models the direct push witness. The
+qualifier is an exclusive reference to a one-field linear struct containing a
+Vec. Its mutable `deref field 0` borrow feeds the first argument of the
+adjacent two-argument `vec_push`. The
+[IR kernel](../../src/check/kernel/mutations.lkj) checks a broader rule using
+callee summaries and resolved origins on reachable edges.
 
 In the [accepted fixture](../../tests/fixtures/linear-sealed/payload-push.lkjir),
 function 0 `record` borrows at offset 4 (`20:9`) into local 2 and consumes that
@@ -30,20 +29,19 @@ placement in `emit` in the [native backend](../../src/native.lkj).
 The scan obtains a row witness when it opens a region, sees an `else`, or closes
 a region. Loop transfers count enclosing loops and defer breaks to the selected
 loop's close. Every emitted jump targets the row after an `else`, `end`, or
-`loop`. `protected_consumer` applies that result to decoded rows accepted by the
-borrow shape rule. A jump to the push would require a delimiter at the borrow
-row. The borrow has a single fallthrough edge to the push. The checker
-validates delimiter nesting and loop depths even on dormant paths.
+`loop`. `protected_consumer` applies that result to the direct adjacent-push
+model. A jump to that push would require a delimiter at the borrow row, which
+instead has a single fallthrough edge to the push. The checker validates
+delimiter nesting and loop depths even on dormant paths.
 
 [The incoming-edge control](incoming-bypass.lkjir) places `vec_push` at offset
 6 (`26:5`). The `else` at offset 3 jumps directly to it after an ordinary
 borrow at offset 2. The other arm reaches it through the projected borrow at
 offset 4 and the `end` at offset 5. Lean binds both jump destinations, the
-receiver and the call argument that selects the branch. The checker refuses the
-linear fixture at `24:9` with `E_OBLIGATION`. Changing the Batch type to
-`sealed move` gives a passing twin. Its two entries return the Batch length
-after pushing into the ordinary Vec or into Batch, so both engines return
-`0` and `1` respectively. The
+receiver and the call argument that selects the branch. The checker admits the
+linear fixture by checking the push against both incoming origins. The two
+entries return the Batch length after pushing into the ordinary Vec or into
+Batch, so both engines return `0` and `1` respectively. The
 [depth-indexed loop conformance fixture](../../tests/conformance/ir/targeted_loop_transfer.lkjir)
 binds both loop transfers and returns `3` on both engines.
 
@@ -77,11 +75,11 @@ ELF byte identities.
 
 ## Owner and trap state
 
-The production checker and Lean refuse replacement, a different push receiver,
-forwarding to a helper, an intervening branch, and a dormant projected borrow
-with a forwarding consumer. Lean requires each negative file to decode the
-typed borrow and obtain a negative rule verdict. The checker accepts the
-ordinary non-linear twin of each control.
+The runner checks that the production checker refuses replacement and the
+different-receiver control with a replacement through the protected loan.
+It checks admission of forwarding, an intervening branch, and a dormant
+projected borrow. Lean requires each control to decode the typed borrow and
+checks its verdict under the direct adjacent-push model.
 
 The transition proof starts with one initialized owner, a faithful field
 layout and resolved origins for all competing loans. It preserves the owner

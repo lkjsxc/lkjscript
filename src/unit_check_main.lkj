@@ -4,6 +4,7 @@ pub mod diagnostic;
 pub(crate) mod facts;
 pub mod ir;
 pub mod ir_binary;
+mod ir_text;
 pub mod reuse;
 pub mod entry_grants;
 pub mod child_image;

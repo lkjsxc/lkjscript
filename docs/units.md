@@ -405,11 +405,17 @@ Interface restoration reads the framed IR directly from its bounded payload
 span. It still verifies structure, origins, layouts, effects, exact EOF and the
 complete canonical encoding. Each bounded row must advertise exactly its declared
 host ceiling. Restoration derives the linkage identity from the canonical public header.
-Interface version 6 binds ordered parameter and actual slots in templates
-and seals. It retains the sorted definition identities that can open each
-sealed declaration, separate admission and native digests, and authenticated
-package templates.
-Its framing is `LKJUNIT6` and namespace `lkjscript-unit-interface-6`. Native
+Interface version 7 authenticates checked mutation summaries in function slot
+order alongside each signature. A consumer maps the row to the same numeric
+import slot as the signature. Private fields of a sealed referent widen to
+their nearest visible ancestor. Admission keys bind the imported rows and
+permit reuse of a prior checked projection only when its judgment and summary
+agree with concrete admission. A provider may change its implementation while
+preserving the public row. Widening that row invalidates dependent admission.
+The format retains the ordered template and seal slots, identities that can
+open sealed declarations, separate admission and native digests, and
+authenticated package templates.
+Its framing is `LKJUNIT7` and namespace `lkjscript-unit-interface-7`. Native
 objects retain `LKJUNITOBJECT3` and `unit-native-3`; their keys still bind the
 current compiler, concrete bodies, layouts and linkage. Old interface records
 require fresh admission.

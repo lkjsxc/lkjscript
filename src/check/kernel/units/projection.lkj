@@ -113,6 +113,7 @@ pub(super) fn project(
     let mut defined = Vec::new();
     let mut origins = Vec::new();
     let mut effects = Vec::new();
+    let mut mutations = Vec::new();
     for source in &function_order {
         let mut function = program.functions[*source].clone();
         function.result = super::mapped(&type_map, function.result)?;
@@ -135,6 +136,7 @@ pub(super) fn project(
         defined.push(interface.defined[*source]);
         origins.push(interface.origins[*source].clone());
         effects.push(interface.effects[*source].clone());
+        mutations.push(interface.mutations[*source].clone());
     }
     let mut destructors = Vec::new();
     for (ty, function) in &program.destructors {
@@ -151,7 +153,7 @@ pub(super) fn project(
         name: interface.name, input: interface.input, body: interface.body,
         admission: interface.admission, native_body: interface.native_body, identity: String::new(),
         program: projected, defined, seals, origins, dependencies: interface.dependencies,
-        layouts: projected_layouts, effects, packages: interface.packages,
+        layouts: projected_layouts, effects, mutations, packages: interface.packages,
     };
     Ok((result, selected_functions, interface.layouts, type_map))
 }
@@ -167,7 +169,10 @@ fn view_fields(fields: &mut Vec<ir::Field>, views: &crate::facts::Facts) {
     while fields.len() > keep { fields.pop(); }
 }
 pub(super) fn opaque_shape(ty: &mut ir::Type, views: &crate::facts::Facts) {
-    if ty.name == "$std::string::String" { return; }
+    // Linear Vec owners need their eligible-loan classification in the
+    // admission projection even when their representation is foreign.
+    if ty.name == "$std::string::String"
+        || matches!(ty.kind, ir::TypeKind::Struct { must_consume: true, .. }) { return; }
     match &mut ty.kind {
         ir::TypeKind::Struct { fields, .. } => view_fields(fields, views),
         ir::TypeKind::Enum { variants, .. } => {

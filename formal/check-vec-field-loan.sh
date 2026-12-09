@@ -42,34 +42,36 @@ quoted="$out/VecFieldIR.lean"
 printf '%s\n' 'import VecFieldBinding' > "$quoted"
 for label in Push Replace WrongReceiver Forward Bypass Dormant Incoming; do
     ir="$out/$label.lkjir"
-    if [[ $label != Push ]]; then
-        if "$compiler" check "$ir" --no-store > "$out/$label.log" 2>&1; then
-            printf 'Vec field loan control escaped %s\n' "$label" >&2
-            exit 1
-        fi
-        site=20:9
-        if [[ $label == Incoming ]]; then site=24:9; fi
-        grep -Fx "$ir:$site: E_OBLIGATION a linear owner loan only allows a direct payload borrow consumed by Vec::push" \
-            "$out/$label.log"
-        sed 's/^type "Batch" struct consume /type "Batch" struct sealed move /' \
-            "$ir" > "$out/$label.ordinary.lkjir"
-        "$compiler" check "$out/$label.ordinary.lkjir" --no-store
-    fi
+    case "$label" in
+        Replace|WrongReceiver)
+            site=21:9
+            [[ $label != WrongReceiver ]] || site=22:5
+            if "$compiler" check "$ir" --no-store > "$out/$label.log" 2>&1; then
+                printf 'Vec field loan control escaped %s\n' "$label" >&2
+                exit 1
+            fi
+            grep -F "$ir:$site: E_OBLIGATION a protected linear owner loan" "$out/$label.log"
+            sed 's/^type "Batch" struct consume /type "Batch" struct sealed move /' \
+                "$ir" > "$out/$label.ordinary.lkjir"
+            "$compiler" check "$out/$label.ordinary.lkjir" --no-store
+            ;;
+        Forward|Bypass|Dormant|Incoming) "$compiler" check "$ir" --no-store ;;
+    esac
     "$lean" --run formal/QuoteIR.lean "$ir" "$out/$label.lean" Init "$label"
     sed -n '/^namespace /,$p' "$out/$label.lean" >> "$quoted"
 done
 
 # Both entrances execute the same record call with a different bool. The
 # ordinary branch leaves Batch empty and the other branch appends to it.
-twin="$out/Incoming.ordinary.lkjir"
-sha256sum "$out/Incoming.lkjir" "$twin" >> "$out/sha256.txt"
+incoming="$out/Incoming.lkjir"
+sha256sum "$incoming" >> "$out/sha256.txt"
 for entry in branch_ordinary branch_batch; do
     expect=0
     if [[ $entry == branch_batch ]]; then expect=1; fi
     printf '%s\n' "$expect" > "$out/$entry.expected"
-    "$compiler" build "$twin" --entry "$entry" --no-opt --no-store -o "$out/$entry.elf"
-    "$compiler" run "$twin" --entry "$entry" --engine native --no-opt --no-store > "$out/$entry.native"
-    "$compiler" run "$twin" --entry "$entry" --engine interpreter --no-store > "$out/$entry.interpreter"
+    "$compiler" build "$incoming" --entry "$entry" --no-opt --no-store -o "$out/$entry.elf"
+    "$compiler" run "$incoming" --entry "$entry" --engine native --no-opt --no-store > "$out/$entry.native"
+    "$compiler" run "$incoming" --entry "$entry" --engine interpreter --no-store > "$out/$entry.interpreter"
     cmp "$out/$entry.expected" "$out/$entry.native"
     cmp "$out/$entry.expected" "$out/$entry.interpreter"
     sha256sum "$out/$entry.elf" >> "$out/sha256.txt"
