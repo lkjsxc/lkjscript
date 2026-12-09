@@ -264,3 +264,7 @@ and retention transitions, not correspondence of the full production checker,
 control flow, interpreter or machine code. The runner checks warnings as errors,
 audits the acceptance theorems and controls, and detects drift in the modeled
 source rule.
+
+[Resolved write invalidation](write-invalidation/README.md) models dependencies
+through aggregate loans, descriptor replacement and the selected callee's
+checked write summary.
