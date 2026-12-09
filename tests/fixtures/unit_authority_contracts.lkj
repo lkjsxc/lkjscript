@@ -60,8 +60,8 @@ fn imports(interface: &Interface) -> Import {
     Import { interface: interface.clone(), types, functions }
 }
 fn unbounded_identity() {
-    // Golden for the canonical LKJUNIT6 identity with nested LKJIRB10 bytes.
-    // No seals are present; the framing ends in an empty package-count word.
+    // Golden for the canonical LKJUNIT7 identity with nested LKJIRB10 bytes.
+    // No seals are present, and the mutation and package rows are empty.
     // Recompute it when either framing format changes, including when this
     // specimen has no instances of the new IR forms.
     let program = ir::Program { sources: Vec::new(), types: ir::primitives(),
@@ -73,7 +73,7 @@ fn unbounded_identity() {
     let imports: Vec<Import> = Vec::new();
     let unit = units::check_unit("numbers", "numbers-v1", program, &imports).unwrap();
     assert_eq!(unit.interface().identity(),
-        "280e80716448798bf7a2f78a28794cc3eba35bdd817fb2e97d3c07120a4aaec6");
+        "423d1c36187f4579b432136f67466ab5a8cd3c2bd49a0d76d3292f14bf991133");
 }
 fn restore(interface: &Interface, payload: &[u8]) -> Option<Interface> {
     let producer = [31u8; 32]; let secret = [17u8; 32];
@@ -95,7 +95,8 @@ fn restored_rows(interface: &Interface, out: &mut Stdout) {
     // This specimen has one row with one operation. Re-sign deliberately
     // malformed canonical payloads so these test structural admission, not HMAC.
     let mut suffix = Vec::new(); word(&mut suffix, 1usize); text(&mut suffix, "stdout_write");
-    word(&mut suffix, 0usize); // empty package vector follows the effect row
+    word(&mut suffix, 0usize); // empty mutation row
+    word(&mut suffix, 0usize); // empty package vector
     assert_eq!(&original[original.len() - suffix.len()..], suffix.as_slice());
     let prefix = original[..original.len() - suffix.len()].to_vec();
     for variant in 0usize..5usize {
@@ -107,7 +108,8 @@ fn restored_rows(interface: &Interface, out: &mut Stdout) {
             3 => { word(&mut forged, 2usize); text(&mut forged, "stdout_write"); text(&mut forged, "stderr_write"); }
             _ => { word(&mut forged, 2usize); text(&mut forged, "stderr_write"); text(&mut forged, "stdout_write"); }
         }
-        word(&mut forged, 0usize); // preserve the canonical empty package vector
+        word(&mut forged, 0usize); // preserve the empty mutation row
+        word(&mut forged, 0usize); // preserve the empty package vector
         assert!(restore(interface, &forged).is_none());
     }
     // A bodyless declaration copied from an authenticated interface cannot
@@ -124,10 +126,12 @@ fn restored_rows(interface: &Interface, out: &mut Stdout) {
     let empty = checked("empty", empty, out);
     let original = empty.interface().encode();
     let mut suffix = Vec::new(); word(&mut suffix, 0usize);
+    word(&mut suffix, 0usize); // empty mutation row
     word(&mut suffix, 0usize); // empty package vector
     assert_eq!(&original[original.len() - suffix.len()..], suffix.as_slice());
     let mut forged = original[..original.len() - suffix.len()].to_vec();
     word(&mut forged, 1usize); text(&mut forged, "stdout_write");
+    word(&mut forged, 0usize); // empty mutation row
     word(&mut forged, 0usize); // empty package vector
     assert!(restore(empty.interface(), &forged).is_none());
     let mut dropped = empty.interface().program().clone();
@@ -140,7 +144,8 @@ pub fn run(out: &mut Stdout) {
     let original = checked("idle", provider(false, false), out);
     let changed = checked("invoking", provider(true, false), out);
     assert_eq!(original.interface().effects(0usize), &names("stdout_write")[..]);
-    assert_eq!(original.interface().identity(), changed.interface().identity());
+    assert_eq!(original.interface().effects(0usize), changed.interface().effects(0usize));
+    assert!(original.interface().identity() != changed.interface().identity());
     assert!(original.interface().body_identity() != changed.interface().body_identity());
     assert!(original.interface().encode() != changed.interface().encode());
     restored_rows(original.interface(), out);

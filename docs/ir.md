@@ -749,7 +749,7 @@ empty row grants no access. Binary marker 50 precedes the member slot vector
 and the ordinary type tag.
 The unit binder assigns a local sealed declaration its manifest principal
 and original type-table slot. It binds member slots to local function
-identities. The authenticated `LKJUNIT6` interface carries this identity and
+identities. The authenticated `LKJUNIT7` interface carries this identity and
 the member audit set through export sorting, import remapping, reexport and
 restoration. The audit set includes private members without exporting them.
 A client cannot select its principal with an instruction, source map, symbol
@@ -846,7 +846,7 @@ actuals; references, guards, unsized values and dynamic views remain excluded.
 Correspondence is checked afresh before semantic reuse. The consumer receipt
 may replace certified instance bodies with their public signatures; native
 identity retains concrete code and layout. Complete template bytes remain
-authenticated in LKJUNIT6, separately from the public package contract.
+authenticated in LKJUNIT7, separately from the public package contract.
 The independent unit interpreter consumes validated instance bindings and
 still enforces every representation access dynamically. A certified frame is
 limited to its concrete family and the Option envelopes selected by its checked
@@ -880,15 +880,28 @@ dynamic erasure, custom Drop and intrinsics other than the checked vector
 transfer operations. Indirect signatures and captured environments also
 exclude loans that provide access to a linear owner. An exclusive reference
 to a one-field linear owner with a `Vec` payload may live in a direct local or
-parameter. Its borrow must name the whole local. The only access through the
-reference is a mutable `deref field 0` borrow immediately followed by a typed
-`vec_push` whose receiver is that exact borrow destination. Structured control
-flow cannot enter or leave between the two instructions. The push consumes
-the exclusive descriptor and returns unit. Releasing the owner reference
-leaves the token's obligation live. The checker refuses payload replacement
-and all other mutable borrowing into a linear payload. It follows the
-payload's declared type graph, including indirect and recursive edges. It
-rejects `cell` and `refcell` because
+parameter. The loan starts from a whole local. Its payload can be reborrowed.
+At each reachable instruction the
+checker resolves descriptor origins and records writes, extraction of affine
+storage, and escaping aliases. `vec_push` writes and consumes its receiver
+descriptor. `vec_pop` also removes storage from the logical payload. Copies and
+releasing a descriptor leave the owner live. Destructive or escaping uses of
+a protected loan are refused at the instruction or direct call that performs
+them.
+
+Each summary is indexed by input reference leaf, with field and variant paths
+for affected storage. A path denotes its subtree. Dynamic or unresolved paths
+widen to their visible prefix, and paths longer than 16 steps widen to the
+first 16. The checker composes reachable calls to a fixed point using the
+numeric callee operand and the resolved argument origins at each site.
+Optimizer recheck recomposes these calls even when the caller body is reused.
+The same write paths support a frame check at a selected call site. Writing a
+field and restoring its value still counts as writing it. See
+[unit interface restoration](units.md#what-an-interface-proves)
+for separate compilation.
+
+The checker follows the payload's declared type graph, including indirect and
+recursive edges. It rejects `cell` and `refcell` because
 a shared loan can replace their contents. It also rejects any reachable
 `dyn` type: a witness can hide such storage behind a shared receiver method.
 This restriction applies even when the current witness is cell-free.

@@ -7,6 +7,8 @@ use std::collections::{BTreeMap, BTreeSet};
 /// Immutable admission. Raw producers cannot construct or mutate this payload.
 pub struct CheckedProgram {
     program: Program,
+    mutation_bodies: Vec<mutations::Body>,
+    mutation_summaries: Vec<mutations::Summary>,
 }
 impl CheckedProgram {
     #[authority()]
@@ -75,6 +77,7 @@ mod spec_contracts;
 mod spec_flow;
 mod spec_index;
 mod separation;
+mod mutations;
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum BoundDirection { Lower, Upper }
 
@@ -2357,6 +2360,7 @@ fn check_shape(
     facts: &TypeFacts,
     function: &Function,
     index: usize,
+    state: &State,
 ) -> Result<(), Diagnostic> {
     let instruction = &function.body[index];
     let types = &program.types;
@@ -2366,36 +2370,13 @@ fn check_shape(
         place_type(types, function, place)
             .ok_or_else(|| error(line, "E_TYPE", "invalid place projection"))
     };
-    // A projected Vec loan is consumed in the next row. No control edge can
-    // enter or leave between these rows, and VecPush returns no loan.
-    let pushed_payload = match &instruction.op {
-        Op::Borrow { dst, place, mutable: true } if place.projections.as_slice() == &[Projection::Deref, Projection::Field(0usize)]
-            && linear_vector_ref(types, ty(place.local)?) =>
-        {
-            matches!(function.body.get(index + 1usize).map(|row| &row.op),
-                Some(Op::Intrinsic { name: IntrinsicOp::VecPush, args, .. })
-                    if args.len() == 2usize && args[0usize] == *dst)
-        }
-        _ => false,
-    };
-    // A loan of the complete owner may cross a direct call. Access through
-    // that descriptor is restricted to the certified projection above.
-    match &instruction.op {
-        Op::Read { place, .. } | Op::Borrow { place, .. } | Op::SliceBorrow { place, .. }
-        | Op::ViewRange { place, .. } | Op::Assign { place, .. } | Op::Drop { place }
-        | Op::DropIf { place } | Op::TagTest { place, .. }
-            if !place.projections.is_empty() && linear_vector_ref(types, ty(place.local)?) && !pushed_payload =>
-        {
-            return Err(error(line, "E_OBLIGATION", "a linear owner loan only allows a direct payload borrow consumed by Vec::push"));
-        }
-        _ => {}
-    }
     if let Op::Borrow { place, mutable: true, .. }
         | Op::SliceBorrow { place, mutable: true, .. }
         | Op::ViewRange { place, mutable: true, .. } = &instruction.op
     {
         ty(place.local)?;
-        if obligation_ancestor(types, function, place) && !pushed_payload {
+        if obligation_ancestor(types, function, place)
+            && !mutations::eligible_ancestor(types, function, place) {
             return Err(error(line, "E_OBLIGATION", "cannot mutably borrow an obligation payload; move it out first"));
         }
     }
@@ -2499,6 +2480,7 @@ fn check_shape(
                 return Err(error(line, "E_MOVE", "non-Copy value must move"));
             }
             if *moving && borrowed_projection(types, function, place) {
+                mutations::check_destructive(types, function, state, place, line)?;
                 return Err(error(
                     line,
                     "E_BORROW",
@@ -2646,6 +2628,7 @@ fn check_shape(
         Op::Drop { place } | Op::DropIf { place } => {
             let dropped = place_ty(place)?;
             if borrowed_projection(types, function, place) {
+                mutations::check_destructive(types, function, state, place, line)?;
                 return Err(error(
                     line,
                     "E_BORROW",
@@ -2998,16 +2981,17 @@ fn check_function(
     function: &Function,
     facts: &TypeFacts,
 ) -> Result<(), Diagnostic> {
-    check_function_scoped(program, function, facts, None)
+    check_function_observed(program, function, facts, None, None)
 }
-fn check_function_scoped(
+fn check_function_observed(
     program: &Program,
     function: &Function,
     facts: &TypeFacts,
     scope: Option<&scoped::Scope>,
+    mutations: Option<&mut mutations::Body>,
 ) -> Result<(), Diagnostic> {
     let mut site = None;
-    check_function_body(program, function, facts, &mut site, None, scope, None).map_err(
+    check_function_body(program, function, facts, &mut site, None, scope, None, mutations).map_err(
         |mut problem| {
             problem.file = function.file;
             if let Some((line, column, file)) = site {
@@ -3028,6 +3012,7 @@ fn check_function_body(
     mut observation: Option<&mut ReturnObservation>,
     scope: Option<&scoped::Scope>,
     mut locals: Option<&mut scoped::LocalPass<'_>>,
+    mut mutations: Option<&mut mutations::Body>,
 ) -> Result<(), Diagnostic> {
     let types = &program.types;
     let linear = facts.linear.any();
@@ -3140,7 +3125,7 @@ fn check_function_body(
         let line = instruction.line;
         *site = Some((line, instruction.column, instruction.file.unwrap_or(function.file)));
         state.site = Some((line, instruction.column));
-        check_shape(program, facts, function, instruction_index)?;
+        check_shape(program, facts, function, instruction_index, &state)?;
         if state.reachable {
             if let Some(pass) = locals.as_mut() {
                 let pass = &mut **pass;
@@ -3252,6 +3237,9 @@ fn check_function_body(
         }
         if !state.reachable {
             continue;
+        }
+        if let Some(body) = &mut mutations {
+            mutations::observe(*body, program, facts, function, &state, instruction_index)?;
         }
         match &instruction.op {
             Op::Text { dst, .. } | Op::ImageRef { dst, .. } => {
@@ -4257,7 +4245,10 @@ fn must_consume(types: &[Type], ty: usize) -> bool {
 
 fn linear_vector_ref(types: &[Type], ty: usize) -> bool {
     let TypeKind::Ref { inner, mutable: true } = types[ty].kind else { return false; };
-    matches!(&types[inner].kind, TypeKind::Struct { must_consume: true, fields, .. }
+    linear_vector_owner(types, inner)
+}
+fn linear_vector_owner(types: &[Type], ty: usize) -> bool {
+    matches!(&types[ty].kind, TypeKind::Struct { must_consume: true, fields, .. }
         if fields.len() == 1usize && matches!(types[fields[0usize].ty].kind, TypeKind::Vec { .. }))
 }
 
@@ -4731,6 +4722,7 @@ fn observed_return_contract(
         Some(&mut observation),
         None,
         None,
+        None,
     )
     .map_err(|mut problem| {
         problem.file = function.file;
@@ -4945,24 +4937,39 @@ pub fn authority_fact(function: &Function, operations: &[String]) -> String {
 /// An error list never contains CheckedProgram authority and cannot reach emit.
 #[authority()]
 pub fn check_all(program: Program) -> Result<CheckedProgram, Vec<Diagnostic>> {
-    check_structure(&program).map_err(|problem| vec![problem])?;
-    let mut problems = Vec::new();
-    let facts = TypeFacts::new(&program);
-    let restricted = program.types.iter().any(|ty| ty.sealed());
-    for (index, function) in program.functions.iter().enumerate() {
-        if let Err(problem) = check_function(&program, function, &facts) {
-            problems.push(problem);
-        } else if restricted {
-            let denied = seal_denials(&program, index);
-            if let Err(problem) = check_sealed_function(&program, function, &denied) { problems.push(problem); }
+    check_reusing_proof(None, program).map(|(checked, _)| checked)
+}
+
+/// Check the write frame of one selected formal at an admitted direct call.
+#[authority()]
+pub fn check_call_write_frame(checked: &CheckedProgram, caller: usize, site: usize,
+    input: &InputLeaf, allowed: &[Vec<Projection>]) -> Result<(), Diagnostic> {
+    let function = checked.program.functions.get(caller)
+        .ok_or_else(|| error(1, "E_OBLIGATION", "write frame has no such caller"))?;
+    let row = function.body.get(site)
+        .ok_or_else(|| error(1, "E_OBLIGATION", "write frame has no such call site"))?;
+    let problem = |message: &str| {
+        let mut problem = error(row.line, "E_OBLIGATION", message);
+        problem.file = row.file.unwrap_or(function.file);
+        problem.column = row.column;
+        problem
+    };
+    let Op::Call { function: callee, .. } = row.op else {
+        return Err(problem("write frame requires a direct call"));
+    };
+    if mutations::input_referent(&checked.program.types, &checked.program.functions[callee], input).is_none() {
+        return Err(problem("write frame has no such input loan"));
+    }
+    for effect in &checked.mutation_summaries[callee] {
+        if &effect.input == input && effect.kind == mutations::Kind::Write {
+            let mut inside = false;
+            for prefix in allowed {
+                if is_prefix(prefix, &effect.path) { inside = true; break; }
+            }
+            if !inside { return Err(problem("call may write outside its declared frame")); }
         }
     }
-    if problems.is_empty() {
-        check_pure_bindings(&program).map_err(|problem| vec![problem])?;
-        Ok(CheckedProgram { program })
-    } else {
-        Err(problems)
-    }
+    Ok(())
 }
 
 /// Recheck transformed IR against an immutable, already admitted original.
@@ -5008,7 +5015,7 @@ fn check_reusing_proof(
     let prior = match original {
         Some(checked) => {
             if crate::reuse::same_check_graph(checked.program(), &program) {
-                Some(checked.program())
+                Some(checked)
             } else { None }
         }
         None => None,
@@ -5016,17 +5023,22 @@ fn check_reusing_proof(
     let facts = TypeFacts::new(&program);
     let mut problems = Vec::new();
     let mut reused = 0usize;
+    let mut mutation_bodies = Vec::new();
     let restricted = program.types.iter().any(|ty| ty.sealed());
     for (index, function) in program.functions.iter().enumerate() {
         let unchanged = match &prior {
-            Some(prior) => prior.functions[index] == *function,
+            Some(prior) => prior.program.functions[index] == *function,
             None => false,
         };
         if unchanged {
             reused += 1;
+            mutation_bodies.push(prior.unwrap().mutation_bodies[index].clone());
             continue;
         }
-        if let Err(problem) = check_function(&program, function, &facts) {
+        let mut body = mutations::Body::default();
+        let checked = check_function_observed(&program, function, &facts, None, Some(&mut body));
+        mutation_bodies.push(body);
+        if let Err(problem) = checked {
             problems.push(problem);
         } else if restricted {
             let denied = seal_denials(&program, index);
@@ -5035,7 +5047,10 @@ fn check_reusing_proof(
     }
     if problems.is_empty() {
         check_pure_bindings(&program).map_err(|problem| vec![problem])?;
-        Ok((CheckedProgram { program }, reused))
+        let imported = vec![Vec::new(); program.functions.len()];
+        let mutation_summaries = mutations::finish(&program, &mutation_bodies, imported)
+            .map_err(|problem| vec![problem])?;
+        Ok((CheckedProgram { program, mutation_bodies, mutation_summaries }, reused))
     } else {
         Err(problems)
     }

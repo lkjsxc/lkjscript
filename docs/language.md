@@ -762,11 +762,13 @@ The payload must be private to the defining module. `pub(self)` and a
 visibility path resolving to that module are allowed. Sibling and descendant
 modules may pass the whole token to a provider function, but only the defining
 module may access its field. This also applies to tuple patterns. An exclusive
-loan of a local token with a `Vec` payload can cross a direct function call.
-A receiver such as `fn record(&mut self, value: i64)` can use
-`self.entries.push(value)`. This borrows the attached vector for that one push
-and leaves the obligation on the token. Taking any other mutable loan into
-the payload requires moving the payload out first. The payload type cannot
+loan of a token with a `Vec` payload can cross direct function calls. A
+receiver such as `fn record(&mut self, value: i64)` can use
+`self.entries.push(value)` or pass `&mut self.entries` to a helper that only
+appends. The checker follows the loan and the selected callees through
+branches and forwarding. Copies and clean loan release leave the obligation
+on the token. Moving, replacing, dropping, or returning an alias of the
+borrowed payload is refused. The payload type cannot
 contain `Cell` or `RefCell` at any depth in its declared type graph because
 a shared reference to that storage can replace its contents. The same graph
 may not contain a trait object such as `Box<dyn Store>`: the concrete type

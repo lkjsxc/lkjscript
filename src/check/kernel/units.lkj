@@ -6,12 +6,13 @@ pub(super) mod layout;
 mod projection;
 mod packages;
 use crate::{ir, ir_binary, reuse, sha256};
+use super::mutations;
 use crate::diagnostic::Diagnostic;
 use std::collections::{BTreeMap, BTreeSet};
 pub use layout::Layout;
 
 pub const TARGET_ABI: &str = "linux-x86_64-lkjscript-layout-1";
-pub const STORE_NAMESPACE: &str = "lkjscript-unit-interface-6";
+pub const STORE_NAMESPACE: &str = "lkjscript-unit-interface-7";
 
 #[derive(Clone, PartialEq, Eq)]
 pub struct Dependency {
@@ -66,6 +67,7 @@ pub struct Interface {
     dependencies: Vec<Dependency>,
     layouts: Vec<Layout>,
     effects: Vec<Vec<String>>,
+    mutations: Vec<mutations::Summary>,
     packages: Vec<Package>,
 }
 /// Exact prior admission, independent of the caller's authentication key.
@@ -226,6 +228,7 @@ pub struct UnitBindings {
     imported: Vec<bool>,
     origins: Vec<Binding>,
     known_effects: Vec<Vec<String>>,
+    known_mutations: Vec<mutations::Summary>,
     dependencies: BTreeMap<String, String>,
     instances: Vec<Option<packages::Instance>>,
 }
@@ -427,14 +430,31 @@ fn check_unit_inner(
     packages::bind(name, &program, imports, &local_packages, instances, &facts, &mut bindings)?;
     let exported_packages = packages::exports(&local_packages, imports, package_exports)?;
     let body = sha256::hex_digest(&ir_binary::write(&program));
-    let (admission_key, native_body, projection) = encoding::body_keys(name, &program, &bindings, &facts, &body, function_exports)?;
+    let (admission_key, native_body, projection) = encoding::body_keys(name, &program, &bindings, &facts, &body, function_exports, type_exports)?;
+    // Concrete package bodies can change behind an unchanged abstract contract.
+    // Reobserve their protected call sites when this graph can construct such loans.
+    let protected_instances = bindings.instances.iter().any(|value| value.is_some())
+        && (0usize..program.types.len()).any(|ty| super::linear_vector_owner(&program.types, ty));
     let reused = match previous {
-        Some(prior) => prior.name.as_str() == name && prior.admission.as_str() == admission_key.as_str()
+        Some(prior) => !protected_instances
+            && prior.name.as_str() == name && prior.admission.as_str() == admission_key.as_str()
             && (projection.is_some() || prior.input.as_str() == input),
         None => false,
     };
     let mut transferable = true;
-    let UnitBindings { seals, imported, origins, known_effects, dependencies, instances: admitted_instances } = bindings;
+    let UnitBindings { seals, imported, origins, known_effects, mut known_mutations, dependencies,
+        instances: admitted_instances } = bindings;
+    let mut mutation_bodies = vec![mutations::Body::default(); program.functions.len()];
+    let mut projected_bodies = if projection.is_some() && !reused {
+        vec![mutations::Body::default(); program.functions.len()]
+    } else { Vec::new() };
+    let mut prior_rows: BTreeMap<String, mutations::Summary> = BTreeMap::new();
+    if reused {
+        let prior = previous.unwrap();
+        for (index, signature) in prior.program.functions.iter().enumerate() {
+            prior_rows.insert(signature.name.clone(), prior.mutations[index].clone());
+        }
+    }
     let restrict = seals.iter().any(|seal| seal.is_some());
     for index in 0usize..program.functions.len() {
         if !imported[index] {
@@ -471,10 +491,23 @@ fn check_unit_inner(
                         super::check_intrinsic(&program.types, &facts, &program.functions[index], *dst, *name, args, row.line)?;
                     }
                 }
-            } else if admitted_instances[index].is_none() {
-                super::check_function(&program, &program.functions[index], &facts)?;
-                if let Some((candidate, candidate_facts)) = &projection {
-                    if transferable && super::check_function(candidate, &candidate.functions[index], candidate_facts).is_err() {
+                if let Some(row) = prior_rows.get(&program.functions[index].name) {
+                    if !mutations::valid(&program.types, &program.functions[index], row) {
+                        return Err(problem("prior mutation summary differs from the admitted signature"));
+                    }
+                    known_mutations[index] = row.clone();
+                } else {
+                    // A previous projection need not have exported this definition.
+                    known_mutations[index] = mutations::conservative(&program.types, &program.functions[index]);
+                }
+            } else {
+                super::check_function_observed(&program, &program.functions[index], &facts, None,
+                    Some(&mut mutation_bodies[index]))?;
+                if admitted_instances[index].is_some() {
+                    known_mutations[index] = mutations::conservative(&program.types, &program.functions[index]);
+                } else if let Some((candidate, candidate_facts)) = &projection {
+                    if transferable && super::check_function_observed(candidate, &candidate.functions[index],
+                        candidate_facts, None, Some(&mut projected_bodies[index])).is_err() {
                         // A program needing more than the projection is still
                         // admitted concretely, but cannot issue a replay receipt.
                         transferable = false;
@@ -482,6 +515,30 @@ fn check_unit_inner(
                 }
             }
         }
+    }
+    let mutation_rows = if reused { known_mutations } else {
+        let rows = mutations::finish(&program, &mutation_bodies, known_mutations.clone())?;
+        if let Some((candidate, _)) = &projection {
+            if transferable {
+                match mutations::finish(candidate, &projected_bodies, known_mutations) {
+                    Ok(projected) => {
+                        for (index, function) in program.functions.iter().enumerate() {
+                            if mutations::opaque(&program.types, function, &rows[index])
+                                != mutations::opaque(&program.types, function, &projected[index]) {
+                                transferable = false;
+                                break;
+                            }
+                        }
+                    }
+                    Err(_) => { transferable = false; }
+                }
+            }
+        }
+        rows
+    };
+    let mut mutation_exports = Vec::new();
+    for (index, function) in program.functions.iter().enumerate() {
+        mutation_exports.push(mutations::opaque(&program.types, function, &mutation_rows[index]));
     }
     let layouts = layout::derive(&program)?;
     for import in imports {
@@ -503,7 +560,7 @@ fn check_unit_inner(
         name: name.to_string(), input: input.to_string(),
         body, admission, native_body, identity: String::new(),
         program: header(&program), defined, seals: seals.clone(), origins: origins.clone(), dependencies: dependency_list, layouts,
-        effects: effects::contracts(&program, operations.clone()), packages: exported_packages,
+        effects: effects::contracts(&program, operations.clone()), mutations: mutation_exports, packages: exported_packages,
     };
     let (projected, exported, layouts, interface_types) = projection::project(interface, function_exports, type_exports)?;
     interface = projected;
@@ -523,6 +580,7 @@ pub fn unit_bindings(name: &str, program: &ir::Program, imports: &[Import]) -> R
     let mut imported = vec![false; program.functions.len()];
     let mut origins = Vec::new();
     let mut known_effects = Vec::new();
+    let mut known_mutations = vec![Vec::new(); program.functions.len()];
     for function in &program.functions {
         origins.push(Binding { unit: name.to_string(), interface_identity: String::new(),
             name: function.name.clone() });
@@ -586,13 +644,18 @@ pub fn unit_bindings(name: &str, program: &ir::Program, imports: &[Import]) -> R
             }
             let binding = interface.binding(*source);
             if imported[*target] {
-                if origins[*target] != binding || known_effects[*target].as_slice() != interface.effects(*source) {
-                    return Err(problem("repeated imported function has a different defining identity or authority summary"));
+                if origins[*target] != binding || known_effects[*target].as_slice() != interface.effects(*source)
+                    || known_mutations[*target] != interface.mutations[*source] {
+                    return Err(problem("repeated imported function has a different defining identity or effect summary"));
                 }
             } else {
                 imported[*target] = true;
                 origins[*target] = binding;
                 known_effects[*target] = interface.effects(*source).to_vec();
+                known_mutations[*target] = interface.mutations[*source].clone();
+                if !mutations::valid(&program.types, &program.functions[*target], &known_mutations[*target]) {
+                    return Err(problem("imported mutation summary differs from the authenticated signature"));
+                }
             }
         }
     }
@@ -627,7 +690,7 @@ pub fn unit_bindings(name: &str, program: &ir::Program, imports: &[Import]) -> R
             return Err(problem("one sealed declaration maps to two local type slots"));
         }
     }
-    Ok(UnitBindings { seals, imported, origins, known_effects, dependencies, instances: vec![None; program.functions.len()] })
+    Ok(UnitBindings { seals, imported, origins, known_effects, known_mutations, dependencies, instances: vec![None; program.functions.len()] })
 }
 
 

@@ -2,6 +2,7 @@
 //! reaches decode; decoding ordinary IR bytes cannot mint unit authority.
 use super::{Binding, Dependency, Interface, Layout, Package, Seal, TARGET_ABI};
 use crate::{ir, ir_binary, sha256};
+use super::mutations;
 use crate::diagnostic::Diagnostic;
 use std::collections::BTreeSet;
 
@@ -71,8 +72,8 @@ fn link_header(interface: &Interface) -> Vec<u8> {
 // authenticated owner. All local IR rows, including instructions, scopes,
 // witnesses and destructor bindings, are inputs to both keys.
 pub(super) fn body_keys(name: &str, program: &ir::Program, bindings: &super::UnitBindings,
-    facts: &super::super::TypeFacts, body: &str, exports: &[usize]) -> Result<(String, String, Option<(ir::Program, super::super::TypeFacts)>), Diagnostic> {
-    let mut semantic = b"lkjscript-opaque-admission-1\0"[..].to_vec();
+    facts: &super::super::TypeFacts, body: &str, exports: &[usize], type_exports: &[usize]) -> Result<(String, String, Option<(ir::Program, super::super::TypeFacts)>), Diagnostic> {
+    let mut semantic = b"lkjscript-opaque-admission-2\0"[..].to_vec();
     let mut native = b"lkjscript-native-body-1\0"[..].to_vec();
     text(&mut semantic, name);
     text(&mut native, name);
@@ -146,6 +147,7 @@ pub(super) fn body_keys(name: &str, program: &ir::Program, bindings: &super::Uni
             text(&mut semantic, &origin.unit); text(&mut semantic, &origin.name);
             word(&mut semantic, bindings.known_effects[at].len());
             for operation in &bindings.known_effects[at] { text(&mut semantic, operation); }
+            mutation_row(&mut semantic, &bindings.known_mutations[at]);
             text(&mut native, &origin.unit); text(&mut native, &origin.name);
             text(&mut native, &origin.interface_identity);
         }
@@ -159,14 +161,42 @@ pub(super) fn body_keys(name: &str, program: &ir::Program, bindings: &super::Uni
             indices(&mut semantic, &value.arguments); word(&mut semantic, value.frame.representation);
         }
     }
+    indices(&mut semantic, exports);
+    indices(&mut semantic, type_exports);
     word(&mut native, exports.len());
     for at in exports { word(&mut native, *at); }
     word(&mut native, bindings.dependencies.len());
     for (unit, identity) in &bindings.dependencies { text(&mut native, unit); text(&mut native, identity); }
     Ok((sha256::hex_digest(&semantic), sha256::hex_digest(&native), checked_projection))
 }
+fn mutation_path(out: &mut Vec<u8>, path: &[ir::Projection]) {
+    word(out, path.len());
+    for step in path {
+        match step {
+            ir::Projection::Field(slot) => { word(out, 0usize); word(out, *slot); }
+            ir::Projection::VariantField(tag, slot) => {
+                word(out, 1usize); word(out, *tag); word(out, *slot);
+            }
+            _ => unreachable!("checked mutation path"),
+        }
+    }
+}
+fn mutation_row(out: &mut Vec<u8>, row: &[mutations::Effect]) {
+    word(out, row.len());
+    for effect in row {
+        word(out, effect.input.index);
+        mutation_path(out, &effect.input.projections);
+        mutation_path(out, &effect.path);
+        let kind = match effect.kind {
+            mutations::Kind::Write => 0usize,
+            mutations::Kind::Extract => 1usize,
+            mutations::Kind::Escape => 2usize,
+        };
+        word(out, kind);
+    }
+}
 pub(super) fn encode(interface: &Interface, semantic: bool) -> Vec<u8> {
-    let mut out = b"LKJUNIT6"[..].to_vec();
+    let mut out = b"LKJUNIT7"[..].to_vec();
     text(&mut out, TARGET_ABI); text(&mut out, &interface.name);
     if semantic { text(&mut out, ""); text(&mut out, ""); }
     else {
@@ -202,6 +232,7 @@ pub(super) fn encode(interface: &Interface, semantic: bool) -> Vec<u8> {
     for row in &interface.effects {
         word(&mut out, row.len()); for value in row { text(&mut out, value); }
     }
+    for row in &interface.mutations { mutation_row(&mut out, row); }
     word(&mut out, interface.packages.len());
     for package in &interface.packages {
         text(&mut out, &package.owner); let t = &package.template;
@@ -260,6 +291,36 @@ impl<'a> Reader<'a> {
         for _ in 0usize..count { slots.push(self.word()?); }
         Some(slots)
     }
+    fn mutation_path(&mut self) -> Option<Vec<ir::Projection>> {
+        let count = self.count(16usize)?;
+        let mut path = Vec::new();
+        for _ in 0usize..count {
+            let step = match self.word()? {
+                0usize => ir::Projection::Field(self.word()?),
+                1usize => ir::Projection::VariantField(self.word()?, self.word()?),
+                _ => return None,
+            };
+            path.push(step);
+        }
+        Some(path)
+    }
+    fn mutation_row(&mut self) -> Option<mutations::Summary> {
+        let count = self.count(32usize)?;
+        let mut row = Vec::new();
+        for _ in 0usize..count {
+            let index = self.word()?;
+            let projections = self.mutation_path()?;
+            let path = self.mutation_path()?;
+            let kind = match self.word()? {
+                0usize => mutations::Kind::Write,
+                1usize => mutations::Kind::Extract,
+                2usize => mutations::Kind::Escape,
+                _ => return None,
+            };
+            row.push(mutations::Effect { input: ir::InputLeaf { index, projections }, path, kind });
+        }
+        Some(row)
+    }
     fn offsets(&mut self) -> Option<Vec<u64>> {
         let count = self.count(8usize)?;
         let mut values = Vec::new();
@@ -277,7 +338,7 @@ fn digest(text: &str) -> bool {
 pub(super) fn decode(
     data: &[u8], expected_name: &str, expected_input: &str, expected_dependencies: &[Dependency],
 ) -> Option<Interface> {
-    if data.len() < 8usize || &data[..8usize] != b"LKJUNIT6" { return None; }
+    if data.len() < 8usize || &data[..8usize] != b"LKJUNIT7" { return None; }
     let mut reader = Reader { data, at: 8usize };
     if reader.text()? != TARGET_ABI { return None; }
     let name = reader.text()?;
@@ -389,6 +450,12 @@ pub(super) fn decode(
         }
         effects.push(row);
     }
+    let mut mutations = Vec::new();
+    for function in &program.functions {
+        let row = reader.mutation_row()?;
+        if !mutations::valid(&program.types, function, &row) { return None; }
+        mutations.push(row);
+    }
     let count = reader.count(48usize)?;
     let mut packages: Vec<Package> = Vec::new();
     for _ in 0usize..count {
@@ -410,7 +477,7 @@ pub(super) fn decode(
     }
     if reader.at != data.len() { return None; }
     let mut result = Interface { name, input, body, admission, native_body, identity: String::new(), program,
-        defined, seals, origins, dependencies, layouts, effects, packages };
+        defined, seals, origins, dependencies, layouts, effects, mutations, packages };
     // Reject alternate framings and trailing bytes before hashing semantic spans.
     if encode(&result, false).as_slice() != data { return None; }
     result.identity = sha256::hex_digest(&encode(&result, true));

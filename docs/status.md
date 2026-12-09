@@ -20,8 +20,9 @@
 - World pipes and Unix listeners run on both engines. [Capabilities](language.md#world-and-capabilities)
 - Borrowed and owned dyn passed five IR refusals and 24 Rust drop-order comparisons.
   [Trait objects](language.md#owned-trait-objects)
-- `?Drop` pairs and vectors transfer linear owners. Borrowed batches append and settle.
-  [Batch](../tests/beyond-census/17-commit-protocol/NOTE.md)
+- `?Drop` pairs and vectors transfer linear owners. Checked call summaries allow
+  borrowed batches to append through helpers and refuse payload extraction or alias escape.
+  [IR](ir.md#linear-structs-and-containers) · [Batch](../tests/beyond-census/17-commit-protocol/NOTE.md)
 - Sealed derives link from defining units. Local generic members check membership.
 - Private edits preserve sealed Reader, Stack and Vault clients.
   [Package rule](../formal/package-rule.md)
