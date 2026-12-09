@@ -704,6 +704,13 @@ For a sealed struct with one owned type parameter, an owner operation can
 return a reference into its receiver. For example, `Stack<T>` can keep a
 private `Vec<T>` and expose `peek(&self) -> Option<&T>`. The stack stays
 borrowed until the caller's last use of the returned element.
+
+A sealed family can store two owned parameters in private fields in their
+declaration order. For example, `Duo<A, B>` can call a private
+`fn pair<A, B>(a: A, b: B) -> (B, A)`. A one-parameter operation can call a
+private `fn max_of<T: Ord>(a: T, b: T) -> T` whose body uses `a.cmp(&b)`.
+For authenticated units, the checker proves the selected comparison for
+integer operands or fieldless Copy enums with at most three variants.
 [Checked generic families](units.md#checked-generic-families)
 
 ### Linear values and normal-return obligations

@@ -1019,12 +1019,12 @@ pub struct Program {
     pub dyn_witnesses: Vec<DynWitness>,
 }
 /// Untrusted polymorphic unit input. Only the package judgment binds the
-/// parameter slot and grants a specialization its family representation access.
+/// ordered parameter slots and grants a specialization its family representation access.
 #[derive(Clone, PartialEq)]
 pub struct PackageTemplate {
     pub family: String,
     pub operation: String,
-    pub parameter: usize,
+    pub parameters: Vec<usize>,
     pub representation: usize,
     pub function: usize,
     pub program: Program,
@@ -1034,7 +1034,7 @@ pub struct PackageInstance {
     pub provider: String,
     pub family: String,
     pub operation: String,
-    pub argument: usize,
+    pub arguments: Vec<usize>,
     pub representation: usize,
     pub function: usize,
     pub types: Vec<usize>,
@@ -1045,6 +1045,14 @@ pub struct PackageInstance {
 pub struct PackageFrame {
     pub representation: usize,
     pub options: Vec<usize>,
+}
+
+pub(crate) fn package_ordering(value: &Type) -> bool {
+    if value.name != "$std::cmp::Ordering" && value.name != "std::cmp::Ordering" { return false; }
+    let TypeKind::Enum { copy: true, sealed: false, variants } = &value.kind else { return false; };
+    variants.len() == 3usize && variants.iter().all(|variant| variant.fields.is_empty())
+        && variants[0usize].name == "Less" && variants[1usize].name == "Equal"
+        && variants[2usize].name == "Greater"
 }
 
 /// The source library's two-variant Option envelope. Spelling identifies the

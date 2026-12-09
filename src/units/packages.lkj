@@ -25,29 +25,32 @@ fn representation(program: &ir::Program, function: &ir::Function, family: &str) 
     selected
 }
 
-fn argument(program: &ir::Program, representation: usize, template: &ir::PackageTemplate) -> Option<usize> {
+fn argument(program: &ir::Program, representation: usize, template: &ir::PackageTemplate,
+    parameter: usize) -> Option<usize> {
     let ir::TypeKind::Struct { fields: abstract_fields, .. } =
         &template.program.types[template.representation].kind else { return None; };
     let ir::TypeKind::Struct { fields, .. } = &program.types[representation].kind else { return None; };
     if fields.len() != abstract_fields.len() { return None; }
     for (index, field) in abstract_fields.iter().enumerate() {
         let concrete = fields[index].ty;
-        if field.ty == template.parameter { return Some(concrete); }
+        if field.ty == parameter { return Some(concrete); }
         let abstract_type = &template.program.types[field.ty];
-        if matches!(abstract_type.kind, ir::TypeKind::Vec { inner } if inner == template.parameter) {
+        if matches!(abstract_type.kind, ir::TypeKind::Vec { inner } if inner == parameter) {
             if let ir::TypeKind::Vec { inner } = program.types[concrete].kind { return Some(inner); }
         }
-        if ir::package_option(abstract_type) == Some(template.parameter) {
+        if ir::package_option(abstract_type) == Some(parameter) {
             return ir::package_option(&program.types[concrete]);
         }
     }
     None
 }
 
-fn type_map(program: &ir::Program, template: &ir::PackageTemplate, argument: usize,
+fn type_map(program: &ir::Program, template: &ir::PackageTemplate, arguments: &[usize],
     representation: usize) -> Result<Vec<usize>, String> {
     let mut mapping = vec![None; template.program.types.len()];
-    mapping[template.parameter] = Some(argument);
+    for (position, parameter) in template.parameters.iter().enumerate() {
+        mapping[*parameter] = Some(arguments[position]);
+    }
     mapping[template.representation] = Some(representation);
     for index in 0usize..ir::primitives().len() { mapping[index] = Some(index); }
     for (index, value) in template.program.types.iter().enumerate() {
@@ -55,17 +58,22 @@ fn type_map(program: &ir::Program, template: &ir::PackageTemplate, argument: usi
         let mut expected = crate::check::units::mapped_type(value, &mapping)
             .map_err(|problem| error(&problem.message))?;
         let pair = ir::tuple_fields(value).is_some_and(|fields: &[ir::Field]|
-            fields.len() == 2usize && fields.iter().all(|field| field.ty == template.parameter));
-        if pair && crate::check::is_copy(&program.types, argument) {
-            if let ir::TypeKind::Struct { copy, .. } = &mut expected.kind { *copy = true; }
+            fields.len() == 2usize && fields.iter().all(|field| template.parameters.contains(&field.ty)));
+        if pair {
+            if let ir::TypeKind::Struct { copy, fields, .. } = &mut expected.kind {
+                *copy = fields.iter().all(|field| crate::check::is_copy(&program.types, field.ty));
+            }
         }
-        let target = if let Some(payload) = ir::package_option(value) {
+        let target = if ir::package_ordering(value) {
+            program.types.iter().position(|ty| ir::package_ordering(ty))
+        } else if let Some(payload) = ir::package_option(value) {
             let actual = mapping[payload];
             program.types.iter().position(|ty| ir::package_option(ty).is_some_and(|inner| Some(inner) == actual))
         } else {
             program.types.iter().position(|ty| ty.kind == expected.kind && (!pair || ir::tuple_fields(ty).is_some()))
         };
-        mapping[index] = Some(target.ok_or_else(|| error("package auxiliary type is absent from the concrete program"))?);
+        mapping[index] = Some(target.ok_or_else(|| error(&format!(
+            "package auxiliary type {} is absent from the concrete program for {}", value.name, template.operation)))?);
     }
     Ok(mapping.into_iter().map(|value| value.unwrap()).collect())
 }
@@ -121,12 +129,16 @@ fn specialize(program: &mut ir::Program, instance: &ir::PackageInstance,
         files.push(program.sources.iter().position(|candidate| candidate == path));
     }
     let mut helper = None;
-    if template.program.functions.len() == 2usize {
+    if template.program.functions.len() >= 2usize {
         let target = concrete_helper(&program.functions[instance.function])
             .ok_or_else(|| error("package helper has no concrete target"))?;
         if target == instance.function { return Err(error("package helper selects its caller")); }
+        let witness = if template.program.functions.len() == 3usize {
+            Some(concrete_helper(&program.functions[target])
+                .ok_or_else(|| error("package helper has no concrete Ord target"))?)
+        } else { None };
         specialize_function(&mut program.functions[target], &template.program.functions[1usize],
-            &instance.types, &files, None)?;
+            &instance.types, &files, witness)?;
         helper = Some(target);
     }
     specialize_function(&mut program.functions[instance.function], &template.program.functions[template.function],
@@ -161,11 +173,14 @@ pub(crate) fn instances(name: &str, program: &mut ir::Program, local: &[ir::Pack
         } else { continue; };
         let representation = representation(program, function, &template.family)
             .ok_or_else(|| error("package operation lacks one concrete family representation"))?;
-        let argument = argument(program, representation, template)
-            .ok_or_else(|| error("package operation lacks its concrete owned argument"))?;
-        let types = type_map(program, template, argument, representation)?;
+        let mut arguments = Vec::new();
+        for parameter in &template.parameters {
+            arguments.push(argument(program, representation, template, *parameter)
+                .ok_or_else(|| error("package operation lacks its concrete owned argument"))?);
+        }
+        let types = type_map(program, template, &arguments, representation)?;
         let instance = ir::PackageInstance { provider: provider.to_string(), family: template.family.clone(),
-            operation: template.operation.clone(), argument, representation, function: index, types };
+            operation: template.operation.clone(), arguments, representation, function: index, types };
         specialize(program, &instance, template)?;
         result.push(instance);
     }

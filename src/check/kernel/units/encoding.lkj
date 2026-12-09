@@ -26,6 +26,10 @@ fn dependencies(out: &mut Vec<u8>, values: &[Dependency]) {
     word(out, values.len());
     for value in values { text(out, &value.name); text(out, &value.identity); }
 }
+fn indices(out: &mut Vec<u8>, values: &[usize]) {
+    word(out, values.len());
+    for value in values { word(out, *value); }
+}
 fn offsets(out: &mut Vec<u8>, values: &[u64]) {
     word(out, values.len());
     for value in values { wide(out, *value); }
@@ -105,7 +109,7 @@ pub(super) fn body_keys(name: &str, program: &ir::Program, bindings: &super::Uni
             word(&mut semantic, bindings.seals[*source].is_some() as usize);
             let Some(owner) = &bindings.seals[*source] else { continue; };
             text(&mut semantic, &owner.unit); word(&mut semantic, owner.slot);
-            text(&mut semantic, &owner.family); word(&mut semantic, owner.argument.map_or(0usize, |value| value + 1usize));
+            text(&mut semantic, &owner.family); indices(&mut semantic, &owner.arguments);
             members(&mut semantic, owner);
             if owner.unit.as_str() == name { continue; }
             word(&mut semantic, super::super::is_copy(&program.types, *source) as usize);
@@ -129,7 +133,7 @@ pub(super) fn body_keys(name: &str, program: &ir::Program, bindings: &super::Uni
         word(&mut native, bindings.seals[at].is_some() as usize);
         if let Some(owner) = &bindings.seals[at] {
             word(&mut native, at); text(&mut native, &owner.unit); word(&mut native, owner.slot);
-            text(&mut native, &owner.family); word(&mut native, owner.argument.map_or(0usize, |value| value + 1usize));
+            text(&mut native, &owner.family); indices(&mut native, &owner.arguments);
             members(&mut native, owner);
         }
     }
@@ -152,7 +156,7 @@ pub(super) fn body_keys(name: &str, program: &ir::Program, bindings: &super::Uni
             word(&mut semantic, at); text(&mut semantic, &value.owner);
             text(&mut semantic, &value.family); text(&mut semantic, &value.operation);
             text(&mut semantic, &value.contract);
-            word(&mut semantic, value.argument); word(&mut semantic, value.frame.representation);
+            indices(&mut semantic, &value.arguments); word(&mut semantic, value.frame.representation);
         }
     }
     word(&mut native, exports.len());
@@ -162,7 +166,7 @@ pub(super) fn body_keys(name: &str, program: &ir::Program, bindings: &super::Uni
     Ok((sha256::hex_digest(&semantic), sha256::hex_digest(&native), checked_projection))
 }
 pub(super) fn encode(interface: &Interface, semantic: bool) -> Vec<u8> {
-    let mut out = b"LKJUNIT5"[..].to_vec();
+    let mut out = b"LKJUNIT6"[..].to_vec();
     text(&mut out, TARGET_ABI); text(&mut out, &interface.name);
     if semantic { text(&mut out, ""); text(&mut out, ""); }
     else {
@@ -174,7 +178,7 @@ pub(super) fn encode(interface: &Interface, semantic: bool) -> Vec<u8> {
     for seal in &interface.seals {
         if let Some(owner) = seal {
             text(&mut out, &owner.unit); word(&mut out, owner.slot); text(&mut out, &owner.family);
-            word(&mut out, owner.argument.map_or(0usize, |value| value + 1usize));
+            indices(&mut out, &owner.arguments);
             members(&mut out, owner);
         }
     }
@@ -209,7 +213,7 @@ pub(super) fn encode(interface: &Interface, semantic: bool) -> Vec<u8> {
             bytes(&mut out, &contract);
         }
         else {
-            word(&mut out, t.parameter); word(&mut out, t.representation); word(&mut out, t.function);
+            indices(&mut out, &t.parameters); word(&mut out, t.representation); word(&mut out, t.function);
             bytes(&mut out, &ir_binary::write(&t.program));
         }
     }
@@ -249,6 +253,13 @@ impl<'a> Reader<'a> {
         Some(self.data[start..end].to_vec())
     }
     fn text(&mut self) -> Option<String> { String::from_utf8(self.bytes()?).ok() }
+    fn package_slots(&mut self) -> Option<Vec<usize>> {
+        let count = self.count(8usize)?;
+        if count > 2usize { return None; }
+        let mut slots = Vec::new();
+        for _ in 0usize..count { slots.push(self.word()?); }
+        Some(slots)
+    }
     fn offsets(&mut self) -> Option<Vec<u64>> {
         let count = self.count(8usize)?;
         let mut values = Vec::new();
@@ -266,7 +277,7 @@ fn digest(text: &str) -> bool {
 pub(super) fn decode(
     data: &[u8], expected_name: &str, expected_input: &str, expected_dependencies: &[Dependency],
 ) -> Option<Interface> {
-    if data.len() < 8usize || &data[..8usize] != b"LKJUNIT5" { return None; }
+    if data.len() < 8usize || &data[..8usize] != b"LKJUNIT6" { return None; }
     let mut reader = Reader { data, at: 8usize };
     if reader.text()? != TARGET_ABI { return None; }
     let name = reader.text()?;
@@ -285,19 +296,16 @@ pub(super) fn decode(
         if function.locals.len() != function.params || !function.body.is_empty() { return None; }
     }
     let mut seals = Vec::new();
-    let mut identities: std::collections::BTreeSet<(String, usize, String, Option<usize>)> = std::collections::BTreeSet::new();
+    let mut identities: BTreeSet<(String, usize, String, Vec<usize>)> = std::collections::BTreeSet::new();
     for ty in &program.types {
         if ty.seal_members.is_some() { return None; }
         if ty.sealed() {
             let unit = reader.text()?; let slot = reader.word()?; let family = reader.text()?;
-            let argument = reader.word()?;
-            let argument = if argument == 0usize { None } else { Some(argument - 1usize) };
-            if family.is_empty() != argument.is_none() { return None; }
-            if let Some(actual) = argument {
-                if actual >= program.types.len() || slot != 0usize { return None; }
-                if !super::packages::family_shape(&program.types, ty, actual)
-                    && !super::packages::pair_shape(ty, actual) { return None; }
-            }
+            let arguments = reader.package_slots()?;
+            if family.is_empty() != arguments.is_empty() { return None; }
+            if !arguments.is_empty() && (slot != 0usize
+                || arguments.iter().any(|actual| *actual >= program.types.len())
+                || !super::packages::application_shape(&program.types, ty, &arguments)) { return None; }
             let members = if reader.boolean()? {
                 let count = reader.count(8usize)?;
                 let mut names: Vec<String> = Vec::new();
@@ -308,9 +316,9 @@ pub(super) fn decode(
                 }
                 Some(names)
             } else { None };
-            let seal = Seal { unit, slot, family, argument, members };
+            let seal = Seal { unit, slot, family, arguments, members };
             if seal.unit != name && !expected_dependencies.iter().any(|dependency| dependency.name == seal.unit) { return None; }
-            if !identities.insert((seal.unit.clone(), seal.slot, seal.family.clone(), seal.argument)) { return None; }
+            if !identities.insert((seal.unit.clone(), seal.slot, seal.family.clone(), seal.arguments.clone())) { return None; }
             seals.push(Some(seal));
         } else { seals.push(None); }
     }
@@ -389,10 +397,10 @@ pub(super) fn decode(
         for dependency in &dependencies { if dependency.name == owner { known = true; } }
         if !known { return None; }
         let family = reader.text()?; let operation = reader.text()?;
-        let parameter = reader.word()?; let representation = reader.word()?; let function = reader.word()?;
+        let parameters = reader.package_slots()?; let representation = reader.word()?; let function = reader.word()?;
         let (begin, end) = reader.span()?;
         let program = ir_binary::read(&data[begin..end])?;
-        let template = ir::PackageTemplate { family, operation, parameter, representation, function, program };
+        let template = ir::PackageTemplate { family, operation, parameters, representation, function, program };
         super::packages::structure(&template).ok()?; super::packages::contract(&template).ok()?;
         super::packages::check_body(&template).ok()?;
         if let Some(previous) = packages.last() {

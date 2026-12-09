@@ -734,19 +734,29 @@ fn instantiate_type_headers(
         let mut parameters = s.generics.iter().filter(|param| !param.lifetime);
         if let Some(parameter) = parameters.next().filter(|_| s.attrs.iter().any(|attr| attr.name == "sealed")) {
             let no_drop = crate::generics::parameter_may_be_linear(source, parameter);
-            let storage = if no_drop {
+            let second = parameters.next();
+            let storage = if let Some(second) = second {
+                !no_drop && s.fields.len() == 2usize
+                    && direct_package_parameter(source, s.fields[0usize].ty, &parameter.name)
+                    && direct_package_parameter(source, s.fields[1usize].ty, &second.name)
+            } else if no_drop {
                 s.fields.len() == 2usize && s.fields.iter().all(|field|
                     direct_package_parameter(source, field.ty, &parameter.name))
             } else {
                 s.fields.iter().filter(|field| package_parameter_field(source, field.ty, &parameter.name)).count() == 1usize
             };
             let bounds = if no_drop { parameter.bounds.len() == 1usize } else { parameter.bounds.is_empty() };
-            let supported = parameters.next().is_none() && !parameter.constant && bounds
+            let supported = !parameter.constant && bounds
+                && second.is_none_or(|param| !param.constant && param.bounds.is_empty())
+                && parameters.next().is_none()
                 && storage && s.fields.iter().all(|field| field.public == a::Visibility::Private)
                 && !s.attrs.iter().any(|attr| attr.name == "derive" && attr.args.iter().any(|name| name == "Copy"));
             if !supported {
                 if no_drop {
                     return Err(err(s.span, "E_SEAL", "a ?Drop sealed family requires one parameter stored in two private direct fields"));
+                }
+                if second.is_some() {
+                    return Err(err(s.span, "E_SEAL", "a two-parameter sealed family requires two private owned fields in parameter order"));
                 }
                 return Err(err(s.span, "E_SEAL", "sealed type family requires one owned type parameter stored in one private affine field"));
             }
@@ -5376,11 +5386,15 @@ impl Builder<'_, '_> {
                                     let inputs = sub.clone();
                                     let mut application = sub.clone();
                                     if !self.complete_method_application(expression, index, *method, &mut application) { continue; }
+                                    let fallback = methods::library_fallback(self.compiler.source, index, name);
                                     if let Err(problem) = self.compiler.implementation_bounds(index, &application) {
+                                        let problem = if fallback && name == "cmp" && problem.code == "E_TRAIT" {
+                                            err(span, "E_TRAIT", &format!("cannot call cmp: {}", problem.message))
+                                        } else { problem };
                                         prerequisite_problem.get_or_insert(problem);
                                         continue;
                                     }
-                                    if methods::library_fallback(self.compiler.source, index, name) {
+                                    if fallback {
                                         library_fallback.push((*method, inputs, application));
                                     } else if im.trait_ty.is_none() {
                                         inherent_candidates.push((*method, inputs, application));

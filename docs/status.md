@@ -1,4 +1,4 @@
-# Status — 2026-12-08
+# Status — 2026-12-09
 
 ## Compiler
 
@@ -25,6 +25,9 @@
   [IR membership](ir.md) · [Obligations](language.md#linear-values-and-normal-return-obligations)
 - Sealed packages add borrowed Reader and Stack to Vault make/take.
   Private edits preserve clients. [Package rule](../formal/package-rule.md)
+- Authenticated packages bind ordered pairs of owned arguments and prove
+  concrete Ord comparison closures over integers and small fieldless enums.
+  [Package checking](ir.md#checked-owned-family-packages)
 - Const nominal types and checked array dimension products lower to monomorphic IR.
   [Contract](language.md#inference-generics-and-traits)
 - `disjoint_mut(i, j)` creates checked owner-bound element loans for Vec, arrays
@@ -50,8 +53,8 @@
 
 ## Next
 
-Bind constrained callees and witnesses before library-scale packages. Measure
-definition-only replay and unspecialized bodies.
+Extend witness coverage before library-scale packages. Measure definition-only
+replay and unspecialized bodies.
 
 Prove callable input regions.
 Lending `Fn` and `FnMut` use checked argument origins on both engines.

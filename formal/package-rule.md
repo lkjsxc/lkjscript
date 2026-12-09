@@ -1,4 +1,4 @@
-# Checked package rule for one owned generic family
+# Checked package rule for owned generic families
 
 ## Production judgment
 
@@ -54,6 +54,19 @@ mutate the cursor through an exclusive receiver.
 
 ## IR and unit API delta
 
+A two-parameter family has one private direct field per binder in declaration
+order. The rigid slots are distinct. Concrete actuals may coincide, with both
+positions retained in the application seal. The template checks tuple field
+order before substitution and correspondence checks every mapped field.
+
+A one-parameter template can require a shared Ord comparator in its helper.
+The concrete comparator is selected from the matching helper call row.
+Its checked closure has no family access. The checker proves the result for
+every integer order class or every pair of tags in the supported fieldless
+enum domain. See [the IR contract](../docs/ir.md#checked-owned-family-packages)
+for limits and supported operations. The bounded Lean judgment below still
+covers the one-parameter transfer case.
+
 A typed package envelope extends checked unit IR around its monomorphic
 Program projections. The existing .lkjir rows describe those projections.
 Raw controls parse them and pass untrusted descriptors to the same kernel.
@@ -61,12 +74,12 @@ An empty nominal is a parameter only inside a validated descriptor.
 
 ```
 PackageTemplate {
- family:String, operation:String, parameter:usize,
+ family:String, operation:String, parameters:Vec<usize>,
  representation:usize, function:usize, program:Program
 }
 PackageInstance {
  provider:String, family:String, operation:String,
- argument:usize, representation:usize, function:usize,
+ arguments:Vec<usize>, representation:usize, function:usize,
  types:Vec<usize>
 }
 ```

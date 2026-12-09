@@ -103,7 +103,9 @@ pub(super) fn project(
         projected_layouts.push(interface.layouts[*source].clone());
         let mut seal = interface.seals[*source].clone();
         if let Some(value) = &mut seal {
-            value.argument = match value.argument { Some(argument) => Some(super::mapped(&type_map, argument)?), None => None };
+            for at in 0usize..value.arguments.len() {
+                value.arguments[at] = super::mapped(&type_map, value.arguments[at])?;
+            }
         }
         seals.push(seal);
     }

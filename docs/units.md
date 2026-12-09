@@ -229,11 +229,11 @@ judgment from a prior authenticated interface after validating fresh imports.
 
 Each sealed struct or enum in the interface carries its defining unit and
 original declaration slot. A package application additionally binds its
-original family key and actual type. Sorting exports or reexporting the type through
-another unit preserves this pair. Two units may declare the same name and
-layout. An import that maps their two seals to the same local slot is
-refused. The manifest selects distinct principals and the authenticated
-interface identifies the body and layouts that may be linked.
+original family key and ordered actual types. Sorting exports or reexporting
+the type through another unit preserves the seal. Two units may declare
+the same name and layout. An import that maps their two seals to the same
+local slot is refused. The manifest selects distinct principals and the
+authenticated interface identifies the body and layouts that may be linked.
 
 A consumer of sealed data can call owner exports or transport intact
 values. Each access to the representation requires the defining principal.
@@ -333,10 +333,11 @@ Interface restoration reads the framed IR directly from its bounded payload
 span. It still verifies structure, origins, layouts, effects, exact EOF and the
 complete canonical encoding. Each bounded row must advertise exactly its declared
 host ceiling. Restoration derives the linkage identity from the canonical public header.
-Interface version 5 adds the sorted, authenticated definition identities that
-can open each sealed declaration. It retains separate admission and native
-digests, authenticated package templates and application seals.
-Its framing is `LKJUNIT5` and namespace `lkjscript-unit-interface-5`. Native
+Interface version 6 binds ordered parameter and actual slots in templates
+and seals. It retains the sorted definition identities that can open each
+sealed declaration, separate admission and native digests, and authenticated
+package templates.
+Its framing is `LKJUNIT6` and namespace `lkjscript-unit-interface-6`. Native
 objects retain `LKJUNITOBJECT3` and `unit-native-3`; their keys still bind the
 current compiler, concrete bodies, layouts and linkage. Old interface records
 require fresh admission.
@@ -380,16 +381,18 @@ every textual edit is constant time.
 ## Checked generic families
 
 A public sealed struct can store one owned type parameter directly, in a
-`Vec<T>` or in a prelude `Option<T>`, alongside private scalar fields.
-The owner admits each operation at an opaque affine parameter. A concrete
-owner-local factory and a dependent submit the same kind of instance request.
-Both bind the type map, family declaration, return origins and complete
-operation body. A direct call can select one fully checked leaf helper.
-Moves remain moves for Copy actuals. The concrete ownership and effect checks
-run on every admission.
+`Vec<T>` or in a prelude `Option<T>`, alongside private scalar fields. A
+two-parameter family can store one private direct field of each type in binder
+order. The owner admits each operation with opaque affine parameters. A
+concrete owner-local factory and a dependent submit the same kind of request,
+binding the ordered type map, family declaration, return origins and complete
+operation body. One direct call can select a checked private helper.
+Moves remain moves for Copy actuals. Concrete ownership and effect checks run
+on every admission.
 
 The original owner plus family key is stable through reexports. An application
-also binds its actual type. Only correspondence-certified operation frames get
+also binds each actual type in binder order, including coincident actuals.
+Only correspondence-certified operation frames get
 family representation access. A caller, local callback or client destructor
 keeps its own principal. A client-owned Drop type therefore needs no reverse
 owner-to-client unit edge: the package was checked at abstract T and its local
@@ -401,8 +404,8 @@ helper runs under its ordinary local principal.
 A returned view can borrow the receiver, as in `Stack<T>::peek(&self) ->
 Option<&T>`. A lifetime-only sealed struct such as `Reader<'a>` uses ordinary
 owner operations and the existing view-origin rules. The affine package
-fragment excludes reference-bearing and linear actuals, multiple type parameters,
-family destructors, explicit callbacks, dyn and trait witnesses.
+fragment excludes reference-bearing and linear actuals, family destructors,
+explicit callbacks and dynamic dispatch.
 
 A closed sealed family declared with one `T: ?Drop` parameter can store two
 private fields of type `T`. The definition is checked with an opaque owner
@@ -413,11 +416,18 @@ the current abstract proof and exact current concrete body match, including
 on warm admission. Callbacks, dynamic dispatch, helper calls, and producer
 claims of sinks are outside the closed package.
 
-The public package contract includes a conservative `cleanup(T)` bit for any
-drop of the parameter, its owning container or its family shell. Changing that obligation changes the
-contract. Every admission also recomputes concrete cleanup and host effects,
-including on a semantic receipt hit. Sized owning capability leaves may be
-actuals; references, guards, unsized values and dynamic views remain excluded.
+Two-parameter operations can return either field ordering in a tuple.
+Parameter order and repeated actuals survive import, specialization and
+restoration. A one-parameter Ord helper uses the current checked shared
+comparator closure. Verification runs before reuse and follows the concrete
+call targets.
+
+The public package contract includes a conservative cleanup bit per binder
+for any drop of the parameter, its owning container, result tuple or family
+shell. Changing that obligation changes the contract. Every admission also
+recomputes concrete cleanup and host effects, including on a semantic receipt
+hit. Sized owning capability leaves may be actuals. References, guards,
+unsized values and dynamic views remain excluded.
 
 The interface authenticates complete template bodies. Its public/link identity
 contains package contracts separately, so a private template edit can leave
