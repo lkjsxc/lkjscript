@@ -4,10 +4,10 @@ The [source census](../../docs/real-programs.md) measures distance from real Rus
 corpus measures the other direction: what lkjscript can check that Rust cannot. Each entry
 is a small real program in one axis:
 
-- `right.lkj` (or `right.units` for a unit graph under `units/`) must be accepted and, where
-  it runs, print its expected output on the native and interpreter routes;
-- each `wrong-*.lkj` is a twin that Rust accepts (or catches only at run time or with
-  `unsafe`) and that lkjscript must refuse before publication, at `check` or `build-units`;
+- `right.lkj` must be accepted and print any expected output on both engines.
+  `right.units` builds a unit graph and checks the expected native output.
+- Each `wrong-*.lkj` or staged `wrong-*.sed` edit is a twin that Rust accepts
+  or detects only at runtime. lkjscript must refuse it at `check` or `build-units`.
 - an optional `control-*.lkj` must stay accepted, so a twin's refusal is not a blanket ban;
 - `NOTE.md` names the closest Rust program and why Rust cannot refuse the twin.
 
@@ -33,8 +33,8 @@ verdict moves, so a landing that closes a gap updates the baseline in the same c
 For a published twin the table records what running it does (`trap:R0010`, or the wrong
 output it prints).
 
-The real-program host check runs all 17 entries against the built compiler. The baseline
-has fourteen beyond, two gap and one unsupported verdicts.
+The real-program host check runs all 18 entries against the built compiler. The baseline
+has sixteen beyond, one gap and one unsupported verdict.
 
 Run each supplemental probe with `target/lkjscript test PATH` to check both engines.
 
@@ -54,6 +54,7 @@ Every file uses the existing `// expect:` conventions plus a few corpus headers:
 | `// run: ARGS` | Grants for `run`/`build-units`; `$WORK` names a fresh fixture directory. |
 | `// setup: PATH=TEXT ...` | Files created in the fixture directory before running. |
 | `// units: MANIFEST` | Unit manifest under `units/` for a `right.units` entry. |
-| `// replaces: FILE` | Unit source a twin replaces; it is rebuilt with the same store and output, and a refusal must keep the previous executable. |
+| `// stage: compiler-check-units` | Stage the production compiler modules for a `right.units` entry. |
+| `// replaces: FILE` | Unit source a twin replaces. A `.sed` twin uses `#` headers and edits that file. A refusal must keep the previous executable. |
 | `// proposed: TEXT` | The expected code does not exist yet; the twin names the refusal the census asks for. |
 | `// rust: VERDICT (why)` | What rustc does with the corresponding Rust twin. |

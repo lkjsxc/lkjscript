@@ -37,10 +37,11 @@ two-word constants are bounded before retention. A proof outside this fragment
 refuses conservatively.
 
 - Checked word operations are addition, subtraction, concrete multiplication,
-  and ordered comparisons. Branch guards partition integer inputs using a
-  bound and its strict complement. Boolean negation exchanges those guards,
-  including in a lowered `while` condition. Control targets come from the
-  interpreter's ordinary structured control map.
+  and ordered comparisons. Word equality reduces to the converse weak
+  inequality when the path already proves one ordering. Branch guards
+  partition integer inputs using a bound and its strict complement. Boolean
+  negation exchanges those guards, including in a lowered `while` condition.
+  Control targets come from the interpreter's ordinary structured control map.
 - Products and tagged `Option` values preserve their selected fields. Local
   moves, copies and destruction rely on checked liveness and on the replay's
   type and cleanup restrictions. The fragment excludes custom destruction and
@@ -56,6 +57,9 @@ refuses conservatively.
 - A loaded byte denotes one symbolic input octet. Its widening cast puts it
   in the low lane. Whole-octet shifts move lanes and bitwise OR combines
   disjoint or equal lanes. The result check compares every output lane.
+  Equality with a literal at the original cursor splits the set of possible
+  values at that one address. The client and provider share the partition,
+  including byte 255. Every load still needs a proved bound.
 - The client model selects the expected exit and next position for every
   path. The replayer checks the constructor, receiver domain on return,
   shared-view endpoints, and the byte or fixed-word projection for each
@@ -65,6 +69,37 @@ Replay allows 2,048 instruction visits shared across a root call and its
 paths, up to eight call frames and 512 locals per function. It validates
 plain types to depth five. The fixture's fixed-width loop runs eight
 iterations under those bounds.
+
+## Production decoder
+
+The [staged compiler unit manifest](../examples/compiler_check_units/cursor_units.lkj)
+selects the actual binary IR decoder through the checked call from
+`cursor_probe::main` to `ir_binary::read`. The constructor establishes offset
+zero over the supplied slice. Each method starts with an arbitrary valid
+offset and is paired with an ordinary [client model](../examples/compiler_check_units/cursor_probe.lkj).
+Replay compares the optional payload and next offset independently on each
+joint exit. Construction, byte, fixed and boolean are four separate roots.
+The boolean body also calls the production byte method during replay.
+
+| Operation | Condition | Result | Next offset |
+| --- | --- | --- | --- |
+| Byte | EOF | `None` | `p` |
+| Byte | One or more bytes left | `Some(B[p])` | `p + 1` |
+| Fixed | Fewer than eight bytes left | `None` | `p` |
+| Fixed | Eight or more bytes left | `Some` of the little-endian word | `p + 8` |
+| Boolean | EOF | `None` | `p` |
+| Boolean | Byte 0 or 1 | `Some(false)` or `Some(true)` | `p + 1` |
+| Boolean | Byte 2–255 | `None` | `p + 1` |
+
+The theorem covers normal exits of these four methods on the x86-64
+64-bit representation under the checked lifetime and exclusive receiver
+contract. The input and other receivers retain their own storage and
+lifetime. The larger decoder supplies the checked call roots. Its unrelated
+methods and the validity of the decoded program are outside this theorem.
+
+Run `sh tools/production-reader-law-test.sh target/lkjscript` for three paired
+measurements, native and interpreter controls, and the cold/warm refusals.
+Each refusal must preserve the last accepted executable byte for byte.
 
 ## Reproduction and cost
 
