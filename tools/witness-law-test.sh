@@ -200,7 +200,7 @@ sed -e 's/enum Key { A, B, C }/enum Key { A, B, C, D }/' \
     "$fixtures/witness.lkj" >"$src/witness.lkj"
 match_line=$(source_line "$src/client.lkj" 'let digit = match')
 if build domain-change "$tmp/domain-store"; then fail 'accepted an incomplete key map'; fi
-grep -Eq "units.lkj:$match_line:[0-9]+: E_TYPE match is not exhaustive; missing enum variants: witness::Key::D" "$log" ||
+grep -Eq "client.lkj:$match_line:[0-9]+: E_TYPE match is not exhaustive; missing enum variants: witness::Key::D" "$log" ||
     fail 'wrong incomplete key map refusal'
 [ ! -e "$image" ]
 
