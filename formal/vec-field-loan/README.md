@@ -1,7 +1,7 @@
 # Linear Vec field loan
 
 Run `LEAN=/path/to/lean bash formal/check-vec-field-loan.sh` with Lean 4.19.0
-and a bootstrapped compiler. Set `LKJSCRIPT_COMPILER` to select a different
+a bootstrapped compiler, and Python 3 for the control-map observer. Set `LKJSCRIPT_COMPILER` to select a different
 binary. This optional check quotes the full accepted and refused IR files.
 Both production engines return `42` on the accepted loan fixture. The runner retains
 the emitted ELFs and compiler, IR and ELF digests under
@@ -47,13 +47,33 @@ after pushing into the ordinary Vec or into Batch, so both engines return
 [depth-indexed loop conformance fixture](../../tests/conformance/ir/targeted_loop_transfer.lkjir)
 binds both loop transfers and returns `3` on both engines.
 
-The proof uses function-relative rows of checked lkjscript IR and entry at row
-0. Direct calls enter the callee at row 0 and return to the caller's
-continuation. The correspondence to the production checker, interpreter and
-native labels is by source inspection and focused runs. The proof uses the
-opcode semantics, including fallthrough, and binds the fixtures by file, body
-and numeric offsets. The native controls use the unoptimized Linux x86-64
-backend, with ELF byte identities recorded by the runner.
+[ControlMap](../ControlMap.lean) compares the checker targets from
+[spec_flow](../../src/check/kernel/spec_flow.lkj) with the interpreter's
+control jumps and successful same-frame fallthrough. This includes both
+arms of an if, including the alternative of an if without an else, and
+loop entry, loop close, and depth-indexed break and continue. The target
+projection retains the destination of every Reset. Return and trap have
+no same-frame successor. The end-of-body index can appear as a destination
+but has no instruction. Vec adjacency follows from coverage and the typed
+delimiter at the predecessor of each jump target.
+
+The model uses the shared structured delimiter scan as a reverse trace of
+writes to the two maps. Source inspection establishes which production writes
+correspond to each case. The observer also compiles the two production map
+builders against opcode projections of the four raw IR fixtures. Lean checks
+the captured cells against both model projections. The ordinary-owner twin
+executes the jump from offset 3 to 6. Removing that checker cell's successor
+while leaving the interpreter map intact fails the coverage check. The
+[sentinel fixture](control-sentinel.lkjir) checks a final break target equal
+to body length in dormant code. The scan proof covers control targets only.
+The empty state used by `calls::forward` on backedges remains a separate
+dataflow obligation.
+
+All PCs use function-relative rows of checked lkjscript IR and entry at row 0.
+A call enters another frame at row 0. Its successful same-frame continuation
+is the next row. The proof binds the fixtures by file, body and numeric offsets.
+The native runs use the unoptimized Linux x86-64 backend and the runner records
+ELF byte identities.
 
 ## Owner and trap state
 

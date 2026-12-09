@@ -9,7 +9,7 @@ printf 'Vec field loan proof output %s\n' "$out"
 export LEAN_PATH="$out/lean"
 mkdir "$LEAN_PATH"
 
-for model in Scalar Native Input Bundle SplitPartitions SpatialPaths StructuredControl VecFieldLoan VecFieldBinding; do
+for model in Scalar Native Input Bundle SplitPartitions SpatialPaths StructuredControl VecFieldLoan VecFieldBinding ControlMap; do
     "$lean" -DwarningAsError=true -o "$LEAN_PATH/$model.olean" "formal/$model.lean"
 done
 
@@ -87,14 +87,24 @@ sha256sum "$out/TargetedLoop.lkjir" "$out/targeted-loop.elf" >> "$out/sha256.txt
 "$lean" --run formal/QuoteIR.lean "$out/TargetedLoop.lkjir" "$out/TargetedLoop.lean" Init TargetedLoop
 sed -n '/^namespace /,$p' "$out/TargetedLoop.lean" >> "$quoted"
 
+sentinel=formal/vec-field-loan/control-sentinel.lkjir
+"$compiler" check "$sentinel" --no-store
+"$lean" --run formal/QuoteIR.lean "$sentinel" "$out/Sentinel.lean" Init Sentinel
+sed -n '/^namespace /,$p' "$out/Sentinel.lean" >> "$quoted"
+python3 formal/vec-field-loan/control-observe.py "$compiler" "$out"
+sha256sum "$sentinel" "$out/control-observer.elf" "$out/control-maps.txt" >> "$out/sha256.txt"
+
 "$lean" -DwarningAsError=true -o "$LEAN_PATH/VecFieldIR.olean" "$quoted"
 "$lean" -DwarningAsError=true -o "$LEAN_PATH/Bindings.olean" formal/vec-field-loan/Bindings.lean
+"$lean" -DwarningAsError=true -o "$LEAN_PATH/ControlObservations.olean" "$out/ControlObservations.lean"
+"$lean" -DwarningAsError=true -o "$LEAN_PATH/ControlBindings.olean" formal/vec-field-loan/ControlBindings.lean
 
 {
-    printf '%s\n' 'import Bindings'
+    printf '%s\n' 'import ControlBindings'
     awk '/^namespace / {name=$2}
         /^theorem / {sub(/:$/, "", $2); print "#print axioms " name "." $2}' \
-        formal/StructuredControl.lean formal/VecFieldLoan.lean formal/vec-field-loan/Bindings.lean
+        formal/StructuredControl.lean formal/VecFieldLoan.lean formal/ControlMap.lean \
+        formal/vec-field-loan/{Bindings,ControlBindings}.lean
 } > "$out/Audit.lean"
 "$lean" -DwarningAsError=true "$out/Audit.lean" | tee "$out/axioms.log"
 [[ $(grep -c '^#print axioms ' "$out/Audit.lean") == $(wc -l < "$out/axioms.log") ]]

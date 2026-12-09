@@ -104,14 +104,17 @@ private def scan (ops : List Op) (pc : Nat) (frames : List (Frame ops))
         | none => none
       scan ops (pc + 1) frames jumps fuel
 
+def jumps (ops : List Op) : Option (List (Jump ops)) :=
+  scan ops 0 [] [] ops.length
+
 def edges (ops : List Op) : Option (List (Nat × Nat)) :=
-  (scan ops 0 [] [] ops.length).map (List.map Jump.edge)
+  (StructuredControl.jumps ops).map (List.map Jump.edge)
 
 theorem decoded_jump {ops : List Op} {jumps : List (Nat × Nat)} {source target : Nat}
     (decoded : edges ops = some jumps) (edge : (source, target) ∈ jumps) :
     ∃ jump : Jump ops, jump.edge = (source, target) := by
   unfold edges at decoded
-  cases result : scan ops 0 [] [] ops.length with
+  cases result : StructuredControl.jumps ops with
   | none => simp [result] at decoded
   | some found =>
     simp [result] at decoded
