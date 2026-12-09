@@ -251,13 +251,102 @@ fn decoded(program: &ir::Program, route: usize) -> ir::Program {
     else if route == 1 { ir_text::read(&ir_text::write(program)).unwrap() }
     else { ir_binary::read(&ir_binary::write(program)).unwrap() }
 }
+
+fn upper_bounds() {
+    let mut original = program(1);
+    let provider = &mut original.functions[0];
+    // Both syntactic returns count, including the unreachable second return.
+    provider.locals.push(local("greater", ir::U64));
+    provider.body.push(instruction(Op::Int { dst: 1, value: 7 }));
+    provider.body.push(instruction(Op::Return { src: 1 }));
+    provider.ensures.push(clause(vec![SpecOp::Result, SpecOp::Usize(9),
+        SpecOp::Binary { op: BinaryOp::Le, left: 0, right: 1 }], 12));
+    provider.ensures.push(clause(vec![SpecOp::Result, SpecOp::Usize(8),
+        SpecOp::Binary { op: BinaryOp::Le, left: 0, right: 1 }], 13));
+    original.functions[1].requires[0] = clause(vec![SpecOp::Param(0), SpecOp::Usize(10),
+        SpecOp::Binary { op: BinaryOp::Le, left: 0, right: 1 }], 7);
+    let mut other = original.functions[0].clone();
+    other.name = "other".to_string();
+    other.body[0].op = Op::Int { dst: 0, value: 12 };
+    original.functions.push(other);
+    // The good provider remains reachable from both caller twins.
+    let caller = &mut original.functions[2];
+    caller.locals.push(local("decoy", ir::U64));
+    caller.body.insert(0, instruction(Op::Call { dst: 2, function: 0, args: Vec::new() }));
+    caller.body.insert(1, instruction(Op::Drop { place: Place::local(2) }));
+
+    let arguments: [u64; 0] = [];
+    for variant in 0usize..7usize {
+        let mut trial = original.clone();
+        match variant {
+            1 => trial.functions[2].body[2].op = Op::Int { dst: 0, value: 10 },
+            2 => {
+                trial.functions[0].ensures[1].nodes[1] = SpecOp::Usize(6);
+                trial.functions[0].ensures[2].nodes[1] = SpecOp::Usize(6);
+            }
+            3 => trial.functions[2].body[2].op = Op::Call { dst: 0, function: 3, args: Vec::new() },
+            4 => trial.functions[2].body[2].op = Op::Int { dst: 0, value: 11 },
+            5 => trial.functions[2].body[2].op = Op::Int { dst: 0, value: -1 },
+            6 => trial.functions[0].ensures.truncate(1),
+            _ => {}
+        }
+        for route in 0usize..3usize {
+            let ir = decoded(&trial, route);
+            let checked = check::check(ir.clone()).unwrap();
+            let result = check::proved_result_bounds(&checked, 0);
+            if variant == 2 || variant == 6 { assert_eq!(result.len(), 1usize); }
+            else {
+                assert_eq!(result.len(), 3usize);
+                assert_eq!(result[2].clause, 2usize);
+                assert_eq!(result[2].bound, 8u64);
+                assert_eq!(result[2].established, 7u64);
+                assert!(result[2].direction == check::BoundDirection::Upper);
+            }
+            let proofs = check::proved_call_requires(&checked, 2);
+            if variant <= 1 {
+                assert_eq!(proofs.len(), 1usize);
+                let proof = &proofs[0];
+                assert_eq!(proof.site, 3usize);
+                assert_eq!(proof.callee, 1usize);
+                assert_eq!(proof.clause, 0usize);
+                assert_eq!(proof.parameter, 0usize);
+                assert_eq!(proof.bound, 10u64);
+                assert!(proof.direction == check::BoundDirection::Upper);
+                if variant == 0 {
+                    assert_eq!(proof.established, 8u64);
+                    assert!(matches!(proof.evidence, check::RequiresEvidence::ProvedResult { producer_site: 2, producer_clause: 2 }));
+                } else {
+                    assert_eq!(proof.established, 10u64);
+                    assert!(matches!(proof.evidence, check::RequiresEvidence::Literal { producer_site: 2 }));
+                }
+            } else { assert!(proofs.is_empty()); }
+            let mut host: Vec<u8> = Vec::new();
+            let answer = interpreter::run(&ir, 2, &arguments, &mut host);
+            assert!(host.is_empty());
+            match variant {
+                3 | 4 | 5 => {
+                    let problem = match answer { Err(problem) => problem, Ok(_) => panic!("upper bound guard missing") };
+                    assert_eq!(problem.code(), if variant == 3 { "R0010" } else { "R0009" });
+                    assert_eq!(problem.line, if variant == 3 { 12usize } else { 7usize });
+                }
+                _ => match answer.unwrap().value {
+                    interpreter::Scalar::Int { value, .. } => assert_eq!(value, 42u64),
+                    _ => panic!("upper bound control did not return a scalar"),
+                },
+            }
+        }
+    }
+}
+
 pub fn main(mut out: Stdout) {
+    upper_bounds();
+    out.write(b"upper bounds: 6 positive and 15 proof-absence routes passed\n");
     for variant in 0usize..14usize {
         let original = program(variant);
         for route in 0usize..3usize {
             let decoded = decoded(&original, route);
             let checked = check::check(decoded.clone()).unwrap();
-            if variant == 12 { assert!(check::proved_result_lower_bounds(&checked, 0).is_empty()); }
+            if variant == 12 { assert!(check::proved_result_bounds(&checked, 0).is_empty()); }
             let proofs = check::proved_call_requires(&checked, 2);
             if variant <= 1 {
                 assert_eq!(proofs.len(), 1usize);
@@ -267,7 +356,8 @@ pub fn main(mut out: Stdout) {
                 assert_eq!(proof.clause, 0usize);
                 assert_eq!(proof.parameter, 0usize);
                 assert_eq!(proof.bound, 2u64);
-                assert_eq!(proof.minimum, if variant == 0 { 2u64 } else { 3u64 });
+                assert_eq!(proof.established, if variant == 0 { 2u64 } else { 3u64 });
+                assert!(proof.direction == check::BoundDirection::Lower);
                 if variant == 0 {
                     assert!(matches!(proof.evidence, check::RequiresEvidence::Literal { producer_site: 0 }));
                 } else {
@@ -313,7 +403,8 @@ pub fn main(mut out: Stdout) {
                 assert_eq!(proof.clause, 0usize);
                 assert_eq!(proof.parameter, 0usize);
                 assert_eq!(proof.bound, 4u64);
-                assert_eq!(proof.minimum, 4u64);
+                assert_eq!(proof.established, 4u64);
+                assert!(proof.direction == check::BoundDirection::Lower);
                 assert!(matches!(proof.evidence, check::RequiresEvidence::GuardRefinement));
                 assert!(matches!(decoded.functions[2].body[proof.site].op, Op::Call { function: 1, .. }));
                 if let Some(previous) = sites.last() { assert!(*previous < proof.site); }

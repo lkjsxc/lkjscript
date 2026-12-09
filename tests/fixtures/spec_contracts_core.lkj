@@ -758,11 +758,11 @@ fn constant_return_controls() {
         functions: vec![provider], destructors: Vec::new(), dyn_witnesses: Vec::new() };
     for route in 0usize..3usize {
         let admitted = check::check(decoded(&original, route)).unwrap();
-        let proof = check::proved_result_lower_bounds(&admitted, 0);
+        let proof = check::proved_result_bounds(&admitted, 0);
         assert_eq!(proof.len(), 1usize);
-        assert_eq!(proof[0].0, 0usize);
-        assert_eq!(proof[0].1, 1u64);
-        assert_eq!(proof[0].2, 1u64);
+        assert_eq!(proof[0].clause, 0usize);
+        assert_eq!(proof[0].bound, 1u64);
+        assert_eq!(proof[0].established, 1u64);
         for mutant in 0usize..4usize {
             let mut forged = original.clone();
             match mutant {
@@ -775,7 +775,7 @@ fn constant_return_controls() {
                 }
             }
             let admitted = check::check(decoded(&forged, route)).unwrap();
-            assert!(check::proved_result_lower_bounds(&admitted, 0).is_empty());
+            assert!(check::proved_result_bounds(&admitted, 0).is_empty());
         }
     }
 }

@@ -8,6 +8,21 @@ impl Provider {
     fn provide(&self, input: usize) -> usize { 3usize }
 }
 
+#[requires(input <= 100usize)]
+fn ceiling(input: usize) -> i64 { 21i64 }
+
+#[ensures(result <= 50usize)]
+fn with_ceiling() -> usize { 50usize }
+
+#[ensures(result <= 50usize)]
+fn false_ceiling() -> usize { 250usize }
+
+fn ceiling_pair(redirect: bool) -> i64 {
+    let first = ceiling(with_ceiling());
+    if redirect { return first + ceiling(false_ceiling()); }
+    first + ceiling(100usize)
+}
+
 trait Dynamic {
     #[requires(input >= 2usize)]
     fn accept(&self, input: usize) -> i64;

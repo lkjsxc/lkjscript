@@ -254,7 +254,7 @@ pub(super) fn calls(program: &Program, function: &Function) -> Vec<CallSite> {
         let Some(mut state) = pending.remove(&site) else { continue; };
         if let Op::Call { function: target, args, .. } = &instruction.op {
             let callee = &program.functions[*target];
-            if callee.requires.iter().any(|clause| super::spec_contracts::parameter_lower_bound(clause).is_some()) {
+            if callee.requires.iter().any(|clause| super::spec_contracts::parameter_bound(clause).is_some()) {
                 let mut minima = BTreeMap::new();
                 for arg in args {
                     if let ScalarEvidence::Origin(origin) = state.scalar(function, &eligible, *arg) {

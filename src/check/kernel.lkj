@@ -75,9 +75,19 @@ mod spec_contracts;
 mod spec_flow;
 mod spec_index;
 mod separation;
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum BoundDirection { Lower, Upper }
+
+pub struct ResultBoundProof {
+    pub clause: usize,
+    pub direction: BoundDirection,
+    pub bound: u64,
+    pub established: u64,
+}
+
 #[authority()]
-pub fn proved_result_lower_bounds(checked: &CheckedProgram, function: usize) -> Vec<(usize, u64, u64)> {
-    spec_contracts::proved_result_lower_bounds(checked, function)
+pub fn proved_result_bounds(checked: &CheckedProgram, function: usize) -> Vec<ResultBoundProof> {
+    spec_contracts::proved_result_bounds(checked, function)
 }
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum RequiresEvidence {
@@ -91,8 +101,9 @@ pub struct CallRequiresProof {
     pub callee: usize,
     pub clause: usize,
     pub parameter: usize,
+    pub direction: BoundDirection,
     pub bound: u64,
-    pub minimum: u64,
+    pub established: u64,
     pub evidence: RequiresEvidence,
 }
 #[authority()]
