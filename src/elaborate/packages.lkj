@@ -106,6 +106,46 @@ pub(super) fn prepare_helpers(compiler: &mut Compiler<'_>, roots: &[(usize, Stri
     compiler.closures.evidence = closures;
 }
 
+fn direct_package_parameter(source: &a::Program, ty: usize, parameter: &str) -> bool {
+    matches!(&source.types[ty].kind,
+        a::Type::Path(path) if path.name == parameter && path.args.is_empty() && path.bindings.is_empty())
+}
+
+fn package_parameter_field(source: &a::Program, ty: usize, parameter: &str) -> bool {
+    let a::Type::Path(path) = &source.types[ty].kind else { return false; };
+    if path.name == parameter && path.args.is_empty() { return true; }
+    if path.args.len() != 1usize { return false; }
+    let name = match path.name.rfind("::") {
+        Some(at) => &path.name[at + 2usize..], None => path.name.as_str(),
+    };
+    if name != "Vec" && name != "Option" { return false; }
+    matches!(&source.types[path.args[0usize]].kind,
+        a::Type::Path(inner) if inner.name == parameter && inner.args.is_empty())
+}
+
+fn supported_header(source: &a::Program, s: &a::Struct) -> bool {
+    let mut parameters = s.generics.iter().filter(|param| !param.lifetime);
+    let Some(parameter) = parameters.next() else { return false; };
+    let no_drop = crate::generics::parameter_may_be_linear(source, parameter);
+    let second = parameters.next();
+    let storage = if let Some(second) = second {
+        !no_drop && s.fields.len() == 2usize
+            && direct_package_parameter(source, s.fields[0usize].ty, &parameter.name)
+            && direct_package_parameter(source, s.fields[1usize].ty, &second.name)
+    } else if no_drop {
+        s.fields.len() == 2usize && s.fields.iter().all(|field|
+            direct_package_parameter(source, field.ty, &parameter.name))
+    } else {
+        s.fields.iter().filter(|field| package_parameter_field(source, field.ty, &parameter.name)).count() == 1usize
+    };
+    let bounds = if no_drop { parameter.bounds.len() == 1usize } else { parameter.bounds.is_empty() };
+    !parameter.constant && bounds
+        && second.is_none_or(|param| !param.constant && param.bounds.is_empty())
+        && parameters.next().is_none()
+        && storage && s.fields.iter().all(|field| field.public == a::Visibility::Private)
+        && !s.attrs.iter().any(|attr| attr.name == "derive" && attr.args.iter().any(|name| name == "Copy"))
+}
+
 fn extract(compiler: &Compiler<'_>, program: &ir::Program, function: usize, prefix: &str) -> Option<ir::PackageTemplate> {
     let definition = instance(compiler, function)?;
     let source = definition.source;
@@ -139,7 +179,7 @@ fn extract(compiler: &Compiler<'_>, program: &ir::Program, function: usize, pref
     let a::Item::Struct(owner) = compiler.source.declarations[nominal].item else { return None; };
     let owner = &compiler.source.structs[owner];
     if !compiler.source.files[owner.span.file].path.starts_with(prefix)
-        || owner.fields.iter().any(|field| field.public != a::Visibility::Private) { return None; }
+        || !supported_header(compiler.source, owner) { return None; }
     if program.destructors.iter().any(|(ty, _)| parameters.contains(ty) || *ty == representation) { return None; }
 
     let mut types = ir::primitives();

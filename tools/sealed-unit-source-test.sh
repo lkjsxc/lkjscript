@@ -54,6 +54,40 @@ LKJ
 if "$compiler" check generic.lkj --source-dir "$work/src" --library-dir library > "$work/generic.log" 2>&1; then exit 1; fi
 grep -q 'E_SEAL.*sealed generic enums' "$work/generic.log"
 
+# A concrete derive first called by a client links to the owner. Local members
+# of RangeInclusive use the ordinary nominal rule despite its package shape.
+derive_fixture=tests/fixtures/sealed-derive-units
+mkdir "$work/derive" "$work/derive-parent"
+for file in owner app units; do
+    cp "$derive_fixture/$file.lkj" "$work/derive/$file.lkj"
+    sed 's/ sealed struct / struct /g' "$derive_fixture/$file.lkj" > "$work/derive-parent/$file.lkj"
+done
+derive_store=(--store "$work/store" --store-key "$work/key")
+"$compiler" build-units units.lkj --source-dir "$work/derive" --library-dir library \
+    "${derive_store[@]}" --grant out -o "$work/derive-image"
+[[ $("$work/derive-image") == 42 ]]
+"$compiler" certificate units.lkj --against units.lkj --unit-builds \
+    --source-dir "$work/derive" --against-source-dir "$work/derive-parent" \
+    --library-dir library --against-library-dir library "${derive_store[@]}" \
+    --format json --limit 100000 > "$work/derive.json"
+jq -e --arg clone 'ir:$builtin:clone<owner::Item>' '
+    .counts.omitted == 0 and
+    any(.changes[]; .kind == "instance" and .identity == $clone and .unit == "owner"
+        and .before == "absent" and .after != "absent") and
+    any(.changes[]; .kind == "instance" and .identity == $clone and .unit == "app"
+        and .before != "absent" and .after == "absent") and
+    any(.changes[]; .kind == "type-identity" and .identity == "ir:type:owner::RangeInclusive<i64>"
+        and .unit == "owner" and .after != "absent")
+' "$work/derive.json" >/dev/null
+
+cp "$derive_fixture/app-client-derive.lkj" "$work/derive/app.lkj"
+if "$compiler" check-units units.lkj --source-dir "$work/derive" --library-dir library \
+    "${derive_store[@]}" > "$work/derive-refusal.log" 2>&1; then
+    echo 'client-specialized sealed derive unexpectedly accepted' >&2; exit 1
+fi
+grep -Eq 'app\.lkj:[0-9]+:[0-9]+: E_SEAL only the defining unit may access a sealed representation.*RangeInclusive.*emitted in unit app' \
+    "$work/derive-refusal.log" || { cat "$work/derive-refusal.log" >&2; exit 1; }
+
 
 cat > "$work/src/units.lkj" <<'LKJ'
 const UNITS: &[&str] = &["even=even.lkj", "app=app.lkj"];

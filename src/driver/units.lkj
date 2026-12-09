@@ -499,7 +499,8 @@ fn admit(
     let template_calls = definitions.take_template_calls();
     let templates = definitions.take_packages();
     let methods = crate::units::method_roots(&unit.name, &source);
-    let mut program = elaborate::lower_unit_definitions(definitions, &methods)
+    let mut derive_exports = Vec::new();
+    let mut program = elaborate::lower_unit_definitions(definitions, &methods, &mut derive_exports)
         .map_err(|problems: Vec<ast::Diagnostic>| -> String { located_failure(manifest, &selected_paths, problems) })?;
     drop(selected_paths);
     // The same origin projection is used by whole-program review. Keep it
@@ -507,7 +508,12 @@ fn admit(
     // only after the unit's ordinary independent checker admits its IR.
     let labels = crate::meaning::certificate_names::OriginLabels::capture(&program);
     let instances = crate::units::normalize(&source, &mut program)?;
-    let projected = crate::units::project(&unit.name, &source, &files, &instances)?;
+    let mut projected = crate::units::project(&unit.name, &source, &files, &instances)?;
+    for index in derive_exports {
+        let name = &program.functions[index].name;
+        if !projected.opaque.contains(name) { projected.opaque.push(name.clone()); }
+    }
+    projected.opaque.sort();
     // Ordinary unit builds prepare disposable review evidence as well. A
     // review-only refusal must never change ordinary unit admission.
     let review_source = match crate::units::review_source(&unit.name, plan.entry(), &source, &instances, &projected) {

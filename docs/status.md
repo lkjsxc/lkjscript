@@ -13,20 +13,19 @@
 
 [Refusal yield](refusal-yield.md) · [Authenticated unit refusal yield](refusal-yield-units.md)
 
-- Both engines enforce guards across units. Source proofs include local fields.
+- Both engines enforce guards across units.
   [Specifications](language.md#function-specifications)
 - [Ceilings](language.md#declared-authority-ceilings) preserve callers after in-ceiling edits.
 - [Arena brands](language.md#branded-arena-handles) refuse foreign handles.
 - World pipes and Unix listeners run on both engines. [Capabilities](language.md#world-and-capabilities)
 - Borrowed and owned dyn passed five IR refusals and 24 Rust drop-order comparisons.
   [Trait objects](language.md#owned-trait-objects)
-- Seals require membership. `?Drop` pairs and vectors transfer linear owners.
-  Borrowed batches append and must settle.
-  [IR](ir.md) · [Batch](../tests/beyond-census/17-commit-protocol/NOTE.md)
-- Private edits preserve clients of sealed Reader, Stack and Vault packages.
+- `?Drop` pairs and vectors transfer linear owners. Borrowed batches append and settle.
+  [Batch](../tests/beyond-census/17-commit-protocol/NOTE.md)
+- Sealed derives link from defining units. Local generic members check membership.
+- Private edits preserve sealed Reader, Stack and Vault clients.
   [Package rule](../formal/package-rule.md)
-- Authenticated packages bind ordered owned pairs and prove concrete Ord
-  comparisons for integers and small fieldless enums.
+- Ordered owned packages prove integer and small fieldless-enum comparisons.
   [Package checking](ir.md#checked-owned-family-packages)
 - Const nominal types and checked array products lower to monomorphic IR.
   [Contract](language.md#inference-generics-and-traits)

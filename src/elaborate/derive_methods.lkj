@@ -30,6 +30,61 @@ pub(super) struct DerivedInstance {
 }
 
 impl Compiler<'_> {
+    pub(super) fn defining_sealed_derive(&self, implementation: &a::Impl) -> bool {
+        let Some(prefix) = &self.unit_prefix else { return false; };
+        if implementation.authored.is_some() { return false; }
+        let a::Type::Path(target) = &self.source.types[implementation.target].kind else { return false; };
+        let Some(owner) = target.declaration else { return false; };
+        let declaration = &self.source.declarations[owner];
+        if !self.source.files[declaration.span.file].path.starts_with(prefix) { return false; }
+        let attributes = match declaration.item {
+            a::Item::Struct(index) => &self.source.structs[index].attrs,
+            a::Item::Enum(index) => &self.source.enums[index].attrs,
+            _ => return false,
+        };
+        attributes.iter().any(|attribute| attribute.name == "sealed")
+    }
+
+    /// Concrete sealed derives have an ordinary defining-unit linkage entry,
+    /// even when first used by a dependent. Open applications still require
+    /// the defining unit to supply a checked operation.
+    pub(super) fn instantiate_owner_derives(&mut self, exports: &mut Vec<usize>) -> Result<()> {
+        let Some(prefix) = self.unit_prefix.clone() else { return Ok(()); };
+        let source = self.source;
+        let mut requests = Vec::new();
+        for receiver in 0usize..self.types.len() {
+            if !self.types[receiver].sealed() { continue; }
+            let Some(owner) = self.nominal_declaration(receiver) else { continue; };
+            let (parameters, attributes) = match source.declarations[owner].item {
+                a::Item::Struct(index) => {
+                    let item = &source.structs[index];
+                    (&item.generics, &item.attrs)
+                }
+                a::Item::Enum(index) => {
+                    let item = &source.enums[index];
+                    (&item.generics, &item.attrs)
+                }
+                _ => continue,
+            };
+            if parameters.iter().any(|parameter| !parameter.lifetime) { continue; }
+            for attribute in attributes {
+                if attribute.name != "derive" || !source.files[attribute.span.file].path.starts_with(&prefix) { continue; }
+                for method in [BuiltinMethod::Clone, BuiltinMethod::CloneFrom,
+                    BuiltinMethod::Eq, BuiltinMethod::Ne, BuiltinMethod::Order,
+                    BuiltinMethod::Lt, BuiltinMethod::Le, BuiltinMethod::Gt, BuiltinMethod::Ge] {
+                    if !attribute.args.iter().any(|name: &String| -> bool { name.as_str() == method.required() }) { continue; }
+                    if method == BuiltinMethod::CloneFrom && self.has_view(receiver) { continue; }
+                    requests.push((receiver, method, attribute.span));
+                }
+            }
+        }
+        for (receiver, method, span) in requests {
+            let function = self.builtin_operation(receiver, method, span)?;
+            if !exports.contains(&function) { exports.push(function); }
+        }
+        Ok(())
+    }
+
     /// Select the exact builtin trait, including explicit source implementations.
     /// A same-spelled inherent method is never a candidate for a field operation.
     pub(super) fn builtin_operation(
