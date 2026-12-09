@@ -20,16 +20,23 @@ fn candidate(value: i64) -> ir::Program {
         }], destructors: Vec::new(), dyn_witnesses: Vec::new(),
     }
 }
+fn assert_lower_bound(proofs: &[check::ResultBoundProof], established: u64) {
+    assert_eq!(proofs.len(), 1usize);
+    assert_eq!(proofs[0].clause, 0usize);
+    assert!(proofs[0].direction == check::BoundDirection::Lower);
+    assert_eq!(proofs[0].bound, 4u64);
+    assert_eq!(proofs[0].established, established);
+}
 #[authority(stdout_write)]
 pub fn main(mut out: Stdout) {
     let raw = candidate(42);
     let admitted = check::check_all(ir_binary::read(&ir_binary::write(&raw)).unwrap()).unwrap();
     assert_eq!(admitted.program(), &raw);
-    let proofs = check::proved_result_lower_bounds(&admitted, 0);
-    assert_eq!(proofs, vec![(0usize, 4u64, 42u64)]);
+    let proofs = check::proved_result_bounds(&admitted, 0);
+    assert_lower_bound(&proofs, 42u64);
     let changed = check::recheck_all(&admitted, candidate(43)).unwrap();
     assert_eq!(changed.1, 0usize);
-    assert_eq!(check::proved_result_lower_bounds(&changed.0, 0), vec![(0usize, 4u64, 43u64)]);
+    assert_lower_bound(&check::proved_result_bounds(&changed.0, 0), 43u64);
     let mut bad = candidate(42);
     bad.functions[0].body[1].op = ir::Op::Return { src: 10 };
     let diagnostics = check::check_all(bad).err().unwrap();

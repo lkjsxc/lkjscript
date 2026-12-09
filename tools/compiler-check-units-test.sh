@@ -74,8 +74,8 @@ cmp "$work/body.output" "$work/whole-body.output"
 cmp -s "$work/cold.image" "$work/body.image" && fail 'changed checker image unchanged'
 # A genuine exported authority-ceiling edit; the caller has no file_close
 # permission, and must be independently refused rather than relink stale code.
-sed -i '/^#\[authority()\]$/{N;/\npub fn proved_result_lower_bounds(/s/authority()/authority(file_close)/;P;D;}' "$kernel"
-grep -B1 '^pub fn proved_result_lower_bounds(' "$kernel" | grep -Fq '#[authority(file_close)]' || fail 'ceiling mutation did not apply'
+sed -i '/^#\[authority()\]$/{N;/\npub fn proved_result_bounds(/s/authority()/authority(file_close)/;P;D;}' "$kernel"
+grep -B1 '^pub fn proved_result_bounds(' "$kernel" | grep -Fq '#[authority(file_close)]' || fail 'ceiling mutation did not apply'
 # Refusal preserves an already published image.
 cp "$work/body.image" "$work/previous.image"
 if measure interface "$compiler" build-units units.lkj "${common[@]}" --store "$work/store" --grant out --stats -o "$work/body.image"; then
@@ -92,7 +92,7 @@ detail() { grep -F "LKJSCRIPT_UNIT_DETAIL name=$2 " "$work/$1.log"; }
 field() { detail "$1" "$2" | tr ' ' '\n' | sed -n "s/^$3=//p"; }
 for phase in cold noop body; do
     grep -F 'LKJSCRIPT_UNIT_AUTHORITY unit=compiler_check function=compiler_check::check::kernel::check_all declared="" host=""' "$work/$phase.log"
-    grep -F 'LKJSCRIPT_UNIT_AUTHORITY unit=compiler_check function=compiler_check::check::kernel::proved_result_lower_bounds declared="" host=""' "$work/$phase.log"
+    grep -F 'LKJSCRIPT_UNIT_AUTHORITY unit=compiler_check function=compiler_check::check::kernel::proved_result_bounds declared="" host=""' "$work/$phase.log"
 done
 for unit in compiler_ir compiler_check compiler_check_probe; do
     test "$(field cold "$unit" checked_bodies)" -gt 0
