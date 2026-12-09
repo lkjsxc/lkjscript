@@ -1,4 +1,5 @@
 import SpatialPaths
+import StructuredControl
 
 namespace VecFieldLoan
 
@@ -6,26 +7,25 @@ namespace VecFieldLoan
 inductive Row where
   | fieldBorrow (holder parent : Nat)
   | intrinsic (name : String) (dst : Nat) (args : List Nat)
-  | boundary
-  | transfer
-  | stop
+  | control (op : StructuredControl.Op)
   | ordinary
   deriving DecidableEq
 
-def Row.fallsThrough : Row → Prop
-  | .transfer | .stop => False
+def Row.controlOp : Row → StructuredControl.Op
+  | .control op => op
+  | _ => .plain
+
+def controlEdges (rows : List Row) : Option (List (Nat × Nat)) :=
+  StructuredControl.edges (rows.map Row.controlOp)
+
+def Row.fallsThrough (jumps : List (Nat × Nat)) (pc : Nat) : Row → Prop
+  | .control .else_ | .control (.break _) | .control (.continue _) | .control .stop => False
+  | .control .end => ∀ dest, (pc, dest) ∉ jumps
   | _ => True
 
-def Row.canJump : Row → Prop
-  | .boundary | .transfer => True
-  | _ => False
-
-/-- An overapproximation of the structured IR edges. Every nonfallthrough
-    transfer targets the successor of a control boundary. -/
-inductive Edge (rows : List Row) : Nat → Nat → Prop where
-  | next {pc row} : rows[pc]? = some row → row.fallsThrough → Edge rows pc (pc + 1)
-  | jump {pc row anchor} : rows[pc]? = some row → row.canJump →
-      rows[anchor]? = some .boundary → Edge rows pc (anchor + 1)
+inductive Edge (rows : List Row) (jumps : List (Nat × Nat)) : Nat → Nat → Prop where
+  | next {pc row} : rows[pc]? = some row → row.fallsThrough jumps pc → Edge rows jumps pc (pc + 1)
+  | jump {source target} : (source, target) ∈ jumps → Edge rows jumps source target
 
 def consumer (row : Row) (holder : Nat) : Bool :=
   match row with
@@ -38,21 +38,40 @@ def admits (rows : List Row) (pc holder parent : Nat) : Bool :=
   decide (rows[pc]? = some (.fieldBorrow holder parent)) &&
     (rows[pc + 1]?).any (fun row => consumer row holder)
 
-theorem unique_incoming {rows : List Row} {pc holder parent pred : Nat}
+theorem unique_incoming {rows : List Row} {jumps : List (Nat × Nat)} {pc holder parent pred : Nat}
+    (decoded : controlEdges rows = some jumps)
     (borrow : rows[pc]? = some (.fieldBorrow holder parent))
-    (edge : Edge rows pred (pc + 1)) : pred = pc := by
+    (edge : Edge rows jumps pred (pc + 1)) : pred = pc := by
   cases edge with
   | next => rfl
-  | jump _ _ boundary => simp [borrow] at boundary
+  | jump edge =>
+    obtain ⟨jump, matched⟩ := StructuredControl.decoded_jump decoded edge
+    have same : jump.target.anchor = pc := Nat.add_right_cancel (congrArg Prod.snd matched)
+    have target := StructuredControl.target_has_delimiter jump.target
+    rw [same] at target
+    simp [List.getElem?_map, borrow, Row.controlOp] at target
 
-theorem unique_outgoing {rows : List Row} {pc holder parent succ : Nat}
+theorem incoming_edge {rows : List Row} {jumps : List (Nat × Nat)} {pc holder parent pred : Nat}
+    (decoded : controlEdges rows = some jumps)
+    (borrow : rows[pc]? = some (.fieldBorrow holder parent)) :
+    Edge rows jumps pred (pc + 1) ↔ pred = pc := by
+  constructor
+  · exact unique_incoming decoded borrow
+  · rintro rfl
+    exact Edge.next borrow trivial
+
+theorem unique_outgoing {rows : List Row} {jumps : List (Nat × Nat)} {pc holder parent succ : Nat}
+    (decoded : controlEdges rows = some jumps)
     (borrow : rows[pc]? = some (.fieldBorrow holder parent))
-    (edge : Edge rows pc succ) : succ = pc + 1 := by
+    (edge : Edge rows jumps pc succ) : succ = pc + 1 := by
   cases edge with
   | next => rfl
-  | jump source jumps =>
-    obtain rfl : _ = _ := Option.some.inj (source.symm.trans borrow)
-    exact False.elim jumps
+  | jump edge =>
+    obtain ⟨jump, matched⟩ := StructuredControl.decoded_jump decoded edge
+    have same : jump.source.pc = pc := congrArg Prod.fst matched
+    have source := StructuredControl.source_not_plain jump.source
+    rw [same] at source
+    simp [List.getElem?_map, borrow, Row.controlOp] at source
 
 theorem exact_receiver {rows : List Row} {pc holder parent : Nat}
     (admitted : admits rows pc holder parent = true) : ∃ dst value,
@@ -65,6 +84,14 @@ theorem exact_receiver {rows : List Row} {pc holder parent : Nat}
     cases row <;> simp [lookup, consumer] at admitted
     case intrinsic name dst args =>
       split at admitted <;> simp_all
+
+theorem protected_consumer {rows : List Row} {jumps : List (Nat × Nat)} {pc holder parent : Nat}
+    (decoded : controlEdges rows = some jumps) (admitted : admits rows pc holder parent = true) :
+    (∃ dst value, rows[pc + 1]? = some (.intrinsic "vec_push" dst [holder, value])) ∧
+    (∀ pred, Edge rows jumps pred (pc + 1) ↔ pred = pc) := by
+  have borrow : rows[pc]? = some (.fieldBorrow holder parent) :=
+    of_decide_eq_true (Bool.and_eq_true_iff.mp admitted).1
+  exact ⟨exact_receiver admitted, fun _ => incoming_edge decoded borrow⟩
 
 structure Origin where
   owner : Nat
