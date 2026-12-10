@@ -8,6 +8,7 @@ pub(super) struct Access {
     pub(super) write: Option<Origin>,
     pub(super) receiver: Option<Origin>,
     pub(super) borrowed: Option<Origin>,
+    pub(super) index: Option<(Origin, usize)>,
     pub(super) effects: BTreeSet<ActualEffect>,
     pub(super) observed: BTreeSet<Origin>,
     pub(super) ending: BTreeSet<Origin>,
@@ -113,11 +114,21 @@ fn slice_descriptor(program: &Program, function: &Function, place: &Place) -> Op
     Some(descriptor)
 }
 
+fn indexed_descriptor(program: &Program, function: &Function, state: &State, place: &Place) -> Option<(Origin, usize)> {
+    let Some(Projection::Index(index)) = place.projections.last() else { return None; };
+    let mut slice = place.clone();
+    slice.projections.pop();
+    if slice.projections.iter().any(|projection: &Projection| matches!(projection, Projection::Index(_))) { return None; }
+    let descriptor = slice_descriptor(program, function, &slice)?;
+    Some((read(state, &descriptor)?, *index))
+}
+
 pub(super) fn observe(program: &Program, function: &Function, ownership: &State, op: &Op, summaries: &[Summary]) -> Access {
     let mut row = Access::default();
     match op {
         Op::Read { place, moving, .. } => {
             row.read = read(ownership, place);
+            if !*moving { row.index = indexed_descriptor(program, function, ownership, place); }
             if *moving {
                 effect(ownership, place, Kind::Extract, &mut row);
             }
@@ -143,6 +154,7 @@ pub(super) fn observe(program: &Program, function: &Function, ownership: &State,
         Op::Borrow { place, mutable: false, .. } => {
             row.borrowed = read(ownership, place);
             row.read = slice_descriptor(program, function, place).and_then(|descriptor| read(ownership, &descriptor));
+            row.index = indexed_descriptor(program, function, ownership, place);
         }
         Op::Call { function: called, args, .. } => {
             if let Some(actual) = args.first() {
@@ -201,6 +213,7 @@ impl Access {
         if self.write != other.write { self.write = None; }
         if self.receiver != other.receiver { self.receiver = None; }
         if self.borrowed != other.borrowed { self.borrowed = None; }
+        if self.index != other.index { self.index = None; }
         for effect in other.effects { self.effects.insert(effect); }
         for origin in other.observed { self.observed.insert(origin); }
         for origin in other.ending { self.ending.insert(origin); }

@@ -1879,6 +1879,16 @@ fact. Writes, moves, borrows, calls, intrinsics, joins and loop boundaries forge
 facts, even when unrelated. False branches use the state from before their
 condition, never the true arm's mutations. The trap remains in IR and native code.
 
+In a program with [sealed invariants](#mutable-sealed-invariants), the report can
+also discount a single shared-slice index and an integer increment by one. The
+checker records these proofs at exact instructions after joining the incoming
+states. The index must be strictly below the length of the same resolved slice
+descriptor. The increment needs a strict upper bound at its integer width.
+Writes to a dependency invalidate the corresponding fact. Both engines retain
+their runtime checks. The [Reader control](../tests/fixtures/invariant_reader.lkj)
+exercises the successful read, the end-of-input exit and the residual index
+without a strict bound. Run `bash tools/invariant-reader-test.sh COMPILER`.
+
 The ordinary test batch matches observed trap diagnostics to residual instructions
 in each engine's exact checked selection, including rechecked inlining. Its
 `--stats` reports instruction matches, pre-entry cases and excluded resources.

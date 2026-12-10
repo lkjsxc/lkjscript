@@ -28,6 +28,25 @@ fn number(program: &Program, function: &Function, state: &scalar::State, local: 
     Some(value(function, program, state, local).and_then(|v| state.materialize(&v)).unwrap_or(integer.bounds()))
 }
 
+fn increment(program: &Program, function: &Function, state: &scalar::State, op: &Op) -> Option<Value> {
+    let Op::Binary { dst, op: BinaryOp::Add, left, right } = op else { return None; };
+    let integer = Integer::of(scalar::local_kind(program, function, *dst))?;
+    if number(program, function, state, *right)?.exact() != Some(1i128) { return None; }
+    state.increment(&value(function, program, state, *left)?, integer)
+}
+
+pub(super) fn increment_proved(program: &Program, function: &Function, state: &scalar::State, op: &Op) -> bool {
+    increment(program, function, state, op).is_some()
+}
+
+pub(super) fn index_proved(program: &Program, function: &Function, state: &scalar::State, access: &Access) -> bool {
+    let Some((descriptor, index)) = &access.index else { return false; };
+    let Some(index) = value(function, program, state, *index) else { return false; };
+    let area = Term::Length(descriptor.clone());
+    let Some(integer) = Integer::of(&program.types[U64].kind) else { return false; };
+    state.comparison(BinaryOp::Lt, &index, &Value::Origin(area), integer.bounds()) == Some(true)
+}
+
 fn produced(program: &Program, function: &Function, state: &scalar::State, op: &Op, access: &Access,
     predicates: &BTreeMap<usize, Predicate>) -> Option<(usize, Value)> {
     let (dst, value) = match op {
@@ -71,11 +90,12 @@ fn produced(program: &Program, function: &Function, state: &scalar::State, op: &
                 (*dst, Value::Test(Box::new(Test { op: *op, left: lhs, right: rhs, bounds: ty.bounds() })))
             }
         }
-        Op::Binary { dst, op, left, right } if scalar::arithmetic(*op) => {
+        Op::Binary { dst, op: arithmetic, left, right } if scalar::arithmetic(*arithmetic) => {
+            if let Some(increased) = increment(program, function, state, op) { return Some((*dst, increased)); }
             let integer = Integer::of(scalar::local_kind(program, function, *dst))?;
             let lhs = number(program, function, state, *left)?;
             let rhs = number(program, function, state, *right)?;
-            (*dst, Value::Number(integer.arithmetic(*op, lhs, rhs)?))
+            (*dst, Value::Number(integer.arithmetic(*arithmetic, lhs, rhs)?))
         }
         Op::Call { dst, function: callee, .. } => (*dst, predicates.get(callee)?.value(program, access.receiver.as_ref()?)),
         _ => return None,
@@ -153,6 +173,21 @@ pub(super) fn transfer(program: &Program, function: &Function, state: &mut scala
     access: &Access, eligible: &[bool], predicates: &BTreeMap<usize, Predicate>) {
     let mut result = produced(program, function, state, op, access, predicates);
     let writes = write_facts(program, function, state, op, access);
+    let assignment = match op {
+        Op::Assign { src, .. } => Some(*src),
+        Op::Intrinsic { name: IntrinsicOp::Replace, args, .. } => Some(args[1usize]),
+        _ => None,
+    };
+    let mut copied_bounds: Vec<(Term, Term)> = Vec::new();
+    if let (Some(dst), Some(src)) = (&access.write, assignment) {
+        if let Some(value) = value(function, program, state, src) {
+            for upper in state.upper_bounds(&value, false) {
+                if upper.overlaps(dst) || upper.overlaps(&Origin::local(src)) { continue; }
+                if access.effects.iter().any(|effect: &mutations::ActualEffect| upper.overlaps(&effect.origin)) { continue; }
+                copied_bounds.push((Term::Value(dst.clone()), upper));
+            }
+        }
+    }
     for effect in &access.effects {
         if result.as_ref().is_some_and(|(_, value): &(usize, Value)| value.depends_on(&effect.origin)) { result = None; }
         state.invalidate(&effect.origin);
@@ -170,6 +205,7 @@ pub(super) fn transfer(program: &Program, function: &Function, state: &mut scala
     if !dependencies_survive { result = None; }
     invalidate_slots(state, op, eligible);
     for (term, interval) in writes { state.constrain(term, interval); }
+    for (lower, upper) in copied_bounds { state.bind_upper(lower, upper); }
     if let Some((dst, value)) = result { state.set(Place::local(dst), value); }
 }
 

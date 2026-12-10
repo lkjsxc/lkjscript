@@ -122,15 +122,17 @@ fn reachable(function: &Function) -> Vec<bool> {
 fn add(sites: &mut Vec<Site>, instruction: usize, kind: &str, discharged: bool) {
     sites.push(Site { origin: Origin::Instruction(instruction), kind: kind.to_string(), discharged });
 }
-fn index_site(sites: &mut Vec<Site>, position: usize, place: &Place) {
+fn index_site(sites: &mut Vec<Site>, position: usize, place: &Place, discharged: bool) {
     for projection in &place.projections {
         if matches!(projection, Projection::Index(_)) {
-            add(sites, position, "index-bounds", false);
+            add(sites, position, "index-bounds", discharged);
             return;
         }
     }
 }
-fn local_sites(program: &Program, function: &Function) -> Vec<Site> {
+fn local_sites(checked: &CheckedProgram, index: usize) -> Vec<Site> {
+    let program = checked.program();
+    let function = &program.functions[index];
     let live = reachable(function);
     let mut sites = Vec::new();
     for index in 0..function.requires.len() {
@@ -150,7 +152,8 @@ fn local_sites(program: &Program, function: &Function) -> Vec<Site> {
                     add(&mut sites, position, "checked-arithmetic", false),
                 Op::Binary { op, left, .. } if matches!(program.types[function.locals[*left].ty].kind, TypeKind::Int { .. }) => {
                     match op {
-                        BinaryOp::Add | BinaryOp::Sub | BinaryOp::Mul => add(&mut sites, position, "checked-arithmetic", false),
+                        BinaryOp::Add | BinaryOp::Sub | BinaryOp::Mul => add(&mut sites, position, "checked-arithmetic",
+                            checked.invariant_increment_bound(index, position)),
                         BinaryOp::Div | BinaryOp::Rem => add(&mut sites, position, "division-remainder", false),
                         BinaryOp::Shl | BinaryOp::Shr => add(&mut sites, position, "shift", false),
                         _ => {}
@@ -176,7 +179,8 @@ fn local_sites(program: &Program, function: &Function) -> Vec<Site> {
             match &instruction.op {
                 Op::Read { place, .. } | Op::Borrow { place, .. } | Op::SliceBorrow { place, .. }
                 | Op::ViewRange { place, .. } | Op::Assign { place, .. } | Op::Drop { place }
-                | Op::DropIf { place } | Op::TagTest { place, .. } => index_site(&mut sites, position, place),
+                | Op::DropIf { place } | Op::TagTest { place, .. } =>
+                    index_site(&mut sites, position, place, checked.invariant_index_bound(index, position)),
                 _ => {}
             }
         }
@@ -255,7 +259,7 @@ pub fn analyze(checked: &CheckedProgram, entry: usize) -> Result<Report, String>
     let mut raw = vec![false; count];
     let mut residual = vec![false; count];
     for index in 0usize..count {
-        let listed = if live[index] { local_sites(program, &program.functions[index]) } else { Vec::new() };
+        let listed = if live[index] { local_sites(checked, index) } else { Vec::new() };
         raw[index] = !listed.is_empty();
         for site in &listed { if !site.discharged { residual[index] = true; } }
         sites.push(listed);
@@ -308,7 +312,7 @@ pub fn render(checked: &CheckedProgram, report: &Report) -> String {
     let mut out = format!("residual entry {}\n", quoted(&program.functions[report.entry].name));
     out.push_str("scope: checked instructions and contract guards after entry grant acquisition; arguments already supplied\n");
     out.push_str("excluded: allocation and stack exhaustion (including allocation identity representation exhaustion)\n");
-    out.push_str("status: untrusted conservative report; tag discount changes no IR or checked judgment\n");
+    out.push_str("status: untrusted conservative report; site discounts change no IR or checked judgment\n");
     out.push_str("coordinates: current input only; instruction numbers and requires:/ensures: clause indices are not persistent identities\n");
     let kinds = vec!["precondition".to_string(), "postcondition".to_string(), "explicit-trap".to_string(), "checked-arithmetic".to_string(), "division-remainder".to_string(), "shift".to_string(), "index-bounds".to_string(), "range-bounds".to_string(), "utf8-boundary".to_string(), "assert".to_string(), "argument-bounds".to_string(), "host-write".to_string()];
     for kind in kinds {

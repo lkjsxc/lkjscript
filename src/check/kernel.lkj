@@ -10,10 +10,19 @@ pub struct CheckedProgram {
     program: Program,
     mutation_bodies: Vec<mutations::Body>,
     mutation_summaries: Vec<mutations::Summary>,
+    invariant_bounds: BTreeSet<(usize, usize, invariants::Bound)>,
 }
 impl CheckedProgram {
     #[authority()]
     pub fn program(&self) -> &Program { &self.program }
+
+    pub(crate) fn invariant_index_bound(&self, function: usize, site: usize) -> bool {
+        self.invariant_bounds.contains(&(function, site, invariants::Bound::Index))
+    }
+
+    pub(crate) fn invariant_increment_bound(&self, function: usize, site: usize) -> bool {
+        self.invariant_bounds.contains(&(function, site, invariants::Bound::Increment))
+    }
 }
 
 /// Only the checker creates a cached pair. Normal checked callers need not hash.
@@ -5013,8 +5022,9 @@ fn check_reusing_proof(
         let imported = vec![Vec::new(); program.functions.len()];
         let mutation_summaries = mutations::finish(&program, &mutation_bodies, imported)
             .map_err(|problem| vec![problem])?;
-        invariants::check(&program, &facts, &mutation_summaries, false).map_err(|problem| vec![problem])?;
-        Ok((CheckedProgram { program, mutation_bodies, mutation_summaries }, reused))
+        let invariant_bounds = invariants::check(&program, &facts, &mutation_summaries, false)
+            .map_err(|problem| vec![problem])?.bounds;
+        Ok((CheckedProgram { program, mutation_bodies, mutation_summaries, invariant_bounds }, reused))
     } else {
         Err(problems)
     }
@@ -5032,7 +5042,7 @@ pub(crate) fn invariant_guards(program: &Program) -> Result<Vec<super::GuardSite
         bodies.push(body);
     }
     let summaries = mutations::finish(program, &bodies, vec![Vec::new(); program.functions.len()])?;
-    invariants::check(program, &facts, &summaries, true)
+    Ok(invariants::check(program, &facts, &summaries, true)?.guards)
 }
 
 #[authority()]

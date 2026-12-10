@@ -4,6 +4,12 @@ use crate::facts::scalar::{self, Integer, Interval, Term, Test};
 mod access;
 mod flow;
 mod placement;
+pub(super) use placement::Bound;
+
+pub(super) struct Findings {
+    pub(super) guards: Vec<GuardSite>,
+    pub(super) bounds: BTreeSet<(usize, usize, Bound)>,
+}
 use crate::check::GuardSite;
 
 const INTERFACE: &str = "dyn $std::marker::Invariant";
@@ -269,7 +275,7 @@ pub(super) fn present(program: &Program) -> bool {
 }
 
 pub(super) fn check(program: &Program, facts: &TypeFacts, summaries: &[mutations::Summary], plan: bool)
-    -> Result<Vec<GuardSite>, Diagnostic> {
+    -> Result<Findings, Diagnostic> {
     let declarations = declarations(program)?;
     check_placements(program, facts, summaries, &declarations, &[false; 0], plan)
 }
@@ -297,8 +303,9 @@ pub(super) fn check_unit(name: &str, program: &Program, facts: &TypeFacts, summa
 
 fn check_placements(program: &Program, facts: &TypeFacts, summaries: &[mutations::Summary],
     declarations: &BTreeMap<usize, Declaration>, imported: &[bool], plan: bool)
-    -> Result<Vec<GuardSite>, Diagnostic> {
-    if declarations.is_empty() { return Ok(Vec::new()); }
+    -> Result<Findings, Diagnostic> {
+    let mut findings = Findings { guards: Vec::new(), bounds: BTreeSet::new() };
+    if declarations.is_empty() { return Ok(findings); }
     let mut methods = BTreeMap::new();
     for (_, declaration) in declarations {
         if let Some(method) = declaration.method { methods.insert(method, declaration.predicate.clone()); }
@@ -309,7 +316,11 @@ fn check_placements(program: &Program, facts: &TypeFacts, summaries: &[mutations
         let mut trace = Observation::new(summaries);
         let mut location = None;
         check_function_body(program, function, facts, &mut location, None, None, None, None, Some(&mut trace))?;
-        placement::check(program, index, declarations, trace, &methods, if plan { Some(&mut guards) } else { None })?;
+        for (site, bound) in placement::check(program, index, declarations, trace, &methods,
+            if plan { Some(&mut guards) } else { None })? {
+            findings.bounds.insert((index, site, bound));
+        }
     }
-    Ok(guards.into_iter().collect())
+    findings.guards = guards.into_iter().collect();
+    Ok(findings)
 }

@@ -167,7 +167,7 @@ pub(crate) fn path_overlaps(a: &[Projection], b: &[Projection]) -> bool {
 }
 
 impl Term {
-    fn overlaps(&self, target: &Storage) -> bool {
+    pub(crate) fn overlaps(&self, target: &Storage) -> bool {
         let storage = match self {
             Self::Value(storage) | Self::Length(storage) => storage,
             Self::Snapshot(_) => return false,
@@ -227,6 +227,7 @@ pub(crate) enum Value {
     Origin(Term),
     Guard(Guard),
     Test(Box<Test>),
+    Bounded { interval: Interval, upper: Vec<Term> },
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -273,6 +274,7 @@ impl Value {
             Self::Descriptor(descriptor) => descriptor.overlaps(target),
             Self::Guard(guard) => guard.depends_on(target),
             Self::Test(test) => test.left.depends_on(target) || test.right.depends_on(target),
+            Self::Bounded { upper, .. } => upper.iter().any(|term: &Term| term.overlaps(target)),
             _ => false,
         }
     }
@@ -353,11 +355,15 @@ impl State {
             Value::Number(interval) => Some(*interval),
             Value::Literal { number, .. } => Some(Interval::literal(*number)),
             Value::Origin(origin) => self.interval(origin),
+            Value::Bounded { interval, .. } => Some(*interval),
             _ => None,
         }
     }
 
     fn proves_order(&self, lower: &Value, upper: &Value, strict: bool, bounds: Interval) -> bool {
+        if let (Value::Bounded { upper: known, .. }, Value::Origin(upper)) = (lower, upper) {
+            if !strict && known.contains(upper) { return true; }
+        }
         if let (Value::Origin(lower), Value::Origin(upper)) = (lower, upper) {
             if lower == upper { return !strict; }
             let order = Order { lower: lower.clone(), upper: upper.clone() };
@@ -366,6 +372,38 @@ impl State {
         let lower = self.materialize(lower).unwrap_or(bounds);
         let upper = self.materialize(upper).unwrap_or(bounds);
         lower.maximum < upper.minimum || (!strict && lower.maximum == upper.minimum)
+    }
+
+    pub(crate) fn upper_bounds(&self, value: &Value, strict: bool) -> Vec<Term> {
+        if let Value::Bounded { upper, .. } = value {
+            if !strict { return upper.clone(); }
+        }
+        let Value::Origin(origin) = value else { return Vec::new(); };
+        let mut upper = Vec::new();
+        for (order, known_strict) in &self.orders {
+            if order.lower == *origin && (!strict || *known_strict) { upper.push(order.upper.clone()); }
+        }
+        upper
+    }
+
+    // The strict relation bounds a unit increment at the operand width.
+    // The snapshot no longer depends on the old lower term after addition.
+    pub(crate) fn increment(&self, value: &Value, integer: Integer) -> Option<Value> {
+        let upper = self.upper_bounds(value, true);
+        if upper.is_empty() { return None; }
+        let bounds = integer.bounds();
+        let value = self.materialize(value).unwrap_or(bounds);
+        let capped = Interval { minimum: value.minimum, maximum: value.maximum.min(bounds.maximum - 1i128) };
+        if capped.minimum > capped.maximum { return None; }
+        let interval = integer.arithmetic(BinaryOp::Add, capped, Interval::literal(1i128))?;
+        Some(Value::Bounded { interval, upper })
+    }
+
+    pub(crate) fn bind_upper(&mut self, lower: Term, upper: Term) {
+        if lower != upper {
+            let order = Order { lower, upper };
+            if !self.orders.contains_key(&order) { self.orders.insert(order, false); }
+        }
     }
 
     pub(crate) fn comparison(&self, op: BinaryOp, left: &Value, right: &Value, bounds: Interval) -> Option<bool> {
@@ -465,6 +503,7 @@ impl State {
                 Value::Number(interval) => Some(*interval),
                 Value::Literal { number, .. } => Some(Interval::literal(*number)),
                 Value::Origin(origin) => bounds.get(origin).copied(),
+                Value::Bounded { interval, .. } => Some(*interval),
                 _ => None,
             };
             let (Some(left), Some(right)) = (left, other.materialize(incoming)) else { return false; };

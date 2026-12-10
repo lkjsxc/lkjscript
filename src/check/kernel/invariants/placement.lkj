@@ -16,6 +16,9 @@ struct Incoming {
     dirty: BTreeSet<Owner>,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum Bound { Index, Increment }
+
 fn prefixes(program: &Program, function: &Function, origin: &Origin, declarations: &BTreeMap<usize, Declaration>)
     -> Vec<Owner> {
     let types = &program.types;
@@ -261,7 +264,7 @@ fn forward(inputs: &mut BTreeMap<usize, Incoming>, queued: &mut BTreeSet<usize>,
 
 pub(super) fn check(program: &Program, index: usize, declarations: &BTreeMap<usize, Declaration>,
     trace: Observation<'_>, methods: &BTreeMap<usize, Predicate>, guards: Option<&mut BTreeSet<GuardSite>>)
-    -> Result<(), Diagnostic> {
+    -> Result<Vec<(usize, Bound)>, Diagnostic> {
     let function = &program.functions[index];
     let mut placement = Placement { program, function, index, declarations, trace, methods, guards };
     let edges = spec_flow::edges(function);
@@ -307,5 +310,13 @@ pub(super) fn check(program: &Program, index: usize, declarations: &BTreeMap<usi
             spec_flow::Edge::Stop => {}
         }
     }
-    Ok(())
+    let mut bounds = Vec::new();
+    // Record evidence on the joined incoming state, before the operation consumes operands.
+    for (site, incoming) in inputs {
+        let Some(row) = function.body.get(site) else { continue; };
+        let Some(access) = placement.trace.rows.get(&site) else { continue; };
+        if flow::index_proved(program, function, &incoming.numbers, access) { bounds.push((site, Bound::Index)); }
+        if flow::increment_proved(program, function, &incoming.numbers, &row.op) { bounds.push((site, Bound::Increment)); }
+    }
+    Ok(bounds)
 }
