@@ -8,8 +8,8 @@
 #   unsupported  the right program itself is refused or prints the wrong output
 #   drift        a twin is refused for another reason, or a control is refused
 #
-# Gaps are the census's output, not failures. --check compares every verdict
-# with the recorded baseline in corpus.tsv and fails only on a change.
+# Gaps are the census's output, not failures. --check compares verdicts and
+# production measurements with the recorded baseline in corpus.tsv.
 set -euo pipefail
 
 usage() { printf 'usage: beyond-census.sh [--check] [--corpus DIR] [ENTRY...]\n' >&2; exit 2; }
@@ -193,10 +193,11 @@ score_twin_units() {
     else printf 'other %s\n' "${code:-none}"; fi
 }
 
-declare -A axis=() baseline=()
-while IFS=$'\t' read -r cid caxis cbase _; do
+declare -A axis=() baseline=() measurement=() recorded_counts=()
+while IFS=$'\t' read -r cid caxis cbase _ cmeasurement ccounts; do
     [[ $cid == id || -z $cid ]] && continue
     axis[$cid]=$caxis; baseline[$cid]=$cbase
+    measurement[$cid]=$cmeasurement; recorded_counts[$cid]=$ccounts
 done < "$corpus/corpus.tsv"
 
 entries=()
@@ -210,10 +211,27 @@ else
     fi
 fi
 
-printf 'entry\taxis\tright\ttwins_refused\tverdict\ttwins\n'
+printf 'entry\taxis\tright\ttwins_refused\tverdict\ttwins\tresiduals\n'
 changed=0; declare -A totals
 for id in "${entries[@]}"; do
     [[ -n ${axis[$id]:-} ]] || { printf 'beyond-census: %s is not listed in corpus.tsv\n' "$id" >&2; exit 2; }
+    if [[ -n ${measurement[$id]} ]]; then
+        if observation=$(bash "$repo/tools/real-programs/census-gaps.sh" "${measurement[$id]}" \
+                       "$compiler" "$repo" "$corpus/$id" "$work/$id"); then
+            IFS=$'\t' read -r right details counts <<< "$observation"
+            verdict=gap
+            if [[ $counts != "${recorded_counts[$id]}" ]]; then
+                verdict=drift
+                printf 'beyond-census: %s measured %s; expected %s\n' "$id" "$counts" "${recorded_counts[$id]}" >&2
+            fi
+        else
+            verdict=drift right=control-failed details=- counts=-
+        fi
+        totals[$verdict]=$(( ${totals[$verdict]:-0} + 1 ))
+        printf '%s\t%s\t%s\t-\t%s\t%s\t%s\n' "$id" "${axis[$id]}" "$right" "$verdict" "$details" "$counts"
+        if [[ $verdict != "${baseline[$id]}" ]]; then changed=$((changed+1)); fi
+        continue
+    fi
     right=; right_detail=
     if [[ -f $corpus/$id/right.units ]]; then
         score_right_units; kind=units
@@ -246,7 +264,7 @@ for id in "${entries[@]}"; do
     elif [[ $published -gt 0 ]]; then verdict=gap
     else verdict=beyond; fi
     totals[$verdict]=$(( ${totals[$verdict]:-0} + 1 ))
-    printf '%s\t%s\t%s\t%s/%s\t%s\t%s\n' "$id" "${axis[$id]}" "$right${right_detail:+:$right_detail}" \
+    printf '%s\t%s\t%s\t%s/%s\t%s\t%s\t-\n' "$id" "${axis[$id]}" "$right${right_detail:+:$right_detail}" \
         "$refused" "$total" "$verdict" "${details[*]}"
     if [[ $verdict != "${baseline[$id]}" ]]; then
         changed=$((changed+1))
