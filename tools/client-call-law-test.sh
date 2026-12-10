@@ -18,7 +18,7 @@ site=$(sed -n "s/.* at $caller \(http_protocol\.lkj:[0-9][0-9]*:[0-9][0-9]*\) ht
 line_and_column=${site#*:}
 header_line=${line_and_column%:*}
 : "${header_line:?missing header token call site}"
-method_site=http_protocol.lkj:283:13
+method_site=http_protocol.lkj:361:13
 log="$tmp/build.log"
 cp "$source" "$provider"
 cp "$fixtures/client.lkj" "$client"
