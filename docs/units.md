@@ -292,6 +292,13 @@ model takes the input slice and current offset and returns the expected
 boolean read return `None` after consuming a malformed byte. The method-model
 state counter includes the constructor exit.
 
+The [exact-slice manifest](../examples/compiler_check_units/cursor_slice_units.lkj)
+selects the decoder's length-prefixed byte read through its `take` method.
+The pair accepts one additional unsigned word, the requested slice length.
+Replay compares both endpoints of a successful shared byte slice in the
+original input loan. A request that exceeds the remaining length returns
+`None` and preserves the cursor.
+
 ## What an interface proves
 
 `CheckedUnit` and `Interface` are separate from `CheckedProgram`. A bodyless

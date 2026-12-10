@@ -52,6 +52,8 @@ impl Value {
         let guards = &world.guards;
         match (self, other) {
             (Self::Word(left), Self::Word(right)) => left.proves_equal(*right, guards),
+            (Self::Buffer(left_start, left_end), Self::Buffer(right_start, right_end)) =>
+                left_start.proves_equal(*right_start, guards) && left_end.proves_equal(*right_end, guards),
             (Self::Octets(left), Self::Octets(right)) => {
                 for at in 0usize..8usize {
                     match (left[at], right[at]) {

@@ -91,15 +91,23 @@ seal. The boolean body also calls the production byte method during replay.
 | Boolean | EOF | `None` | `p` |
 | Boolean | Byte 0 or 1 | `Some(false)` or `Some(true)` | `p + 1` |
 | Boolean | Byte 2–255 | `None` | `p + 1` |
+| Exact slice | Request `n > L - p` | `None` | `p` |
+| Exact slice | Request `n <= L - p` | `Some(B[p..p + n])` | `p + n` |
 
-The theorem covers normal exits of these four methods on the x86-64
-64-bit representation under the checked lifetime and exclusive receiver
-contract. The input and other receivers retain their own storage and
-lifetime. The larger decoder supplies the checked call roots. Its unrelated
-methods and the validity of the decoded program are outside this theorem.
+The [exact-slice manifest](../examples/compiler_check_units/cursor_slice_units.lkj)
+adds an arbitrary request word and selects `Reader::take` through the
+decoder's length-prefixed byte-copy path. Construction and the two slice
+branches are three symbolic exits. Replay accepts empty requests including
+at EOF, and compares both endpoints within the original input loan.
+
+These method laws assume the x86-64 64-bit representation, the checked
+lifetime and an exclusive receiver. The input and other receivers retain
+their own storage and lifetime. The larger decoder supplies the checked call
+roots. The full decoder and decoded program validity require separate proofs.
 
 Run `sh tools/production-reader-law-test.sh target/lkjscript` for three paired
 measurements, native and interpreter controls, and the cold/warm refusals.
+The exact-slice replay refuses a changed start endpoint on both cache paths.
 Each refusal must preserve the last accepted executable byte for byte.
 
 ## Reproduction and cost
