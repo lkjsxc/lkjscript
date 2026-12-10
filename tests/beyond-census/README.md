@@ -36,16 +36,16 @@ output it prints).
 The real-program host check runs all 21 entries against the built compiler, using
 [the recorded verdicts](corpus.tsv).
 
-## Production gaps
+## Production measurements
 
 These rows use existing checker, execution and reporting commands. The `residuals`
-column prints instruction/class counts for totality and open obligations with
-control counts for the write frame and header rejection.
+column prints instruction counts for totality and outstanding obligations for
+the write-frame and header-rejection checks.
 
 | Row | Baseline |
 | --- | --- |
 | [Total on untrusted input](19-total-untrusted/NOTE.md) | 59 decoder and 113 HTTP parser residual sites. |
-| [Mutable write frame](20-write-frame/NOTE.md) | One open frame. The production body and lawful forwarding path have zero out-of-frame writes. The accepted write-and-restore twin has two. |
+| [Mutable write frame](20-write-frame/NOTE.md) | The checked summary proves the production frame through both forwarders. Both routes refuse the write-and-restore twin, leaving zero residuals. |
 | [Universal HTTP rejection](21-universal-http-rejection/NOTE.md) | One open obligation. Both engines check 93 template inputs, flag two counterfactual results and reproduce one status-precedence counterexample. |
 
 ### Frozen specimens

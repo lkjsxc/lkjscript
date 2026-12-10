@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Measurements for open claims staged from the current production source.
+# Measurements staged from the current production source.
 # Stdout is one TSV record consumed by beyond-census.sh.
 set -euo pipefail
 
@@ -27,21 +27,25 @@ total_on_untrusted_input() {
     printf 'checked-report\tallocation-and-stack-excluded\tread=%s,parse_with_methods=%s\n' "$decoder" "$parser"
 }
 
-verify_frame() {
-    local stem=$1 engine result
-    "$compiler" ir "$work/$stem/main.lkj" --library-dir "$library" --no-store -o "$work/$stem.lkjir"
-    for engine in native interpreter; do
-        result=$("$compiler" run "$work/$stem/main.lkj" --entry http_server::frame_probe \
-            --library-dir "$library" --no-store --engine "$engine" --grant "root=$work/root")
-        [[ $result == true ]] || { printf 'write-frame %s %s: %s\n' "$stem" "$engine" "$result" >&2; return 1; }
-    done
-    awk -f "$fixture/writes.awk" "$work/$stem.lkjir" ||
-        { printf 'write-frame %s: expected checked forwarding edges and receiver writes\n' "$stem" >&2; return 1; }
+run_frame_entry() {
+    local ir=$1 engine=$2 image=$3
+    local entry=(--entry http_server::frame_probe --no-store --grant "root=$work/root" --grant out)
+    if [[ $engine == native ]]; then
+        "$compiler" build "$ir" "${entry[@]}" --no-opt -o "$image" && "$image"
+    else
+        "$compiler" run "$ir" "${entry[@]}" --engine interpreter
+    fi
+}
+
+run_framed_entry() {
+    local stem=$1 engine=$2 ir=$work/$1.lkjir
+    "$work/verify-frame" < "$ir" > "$work/$stem.$engine.frame" || return
+    run_frame_entry "$ir" "$engine" "$work/$stem.native"
 }
 
 write_frame() {
-    local right_writes twin_writes body forwarded twin_body twin
-    mkdir -p "$work/right" "$work/twin" "$work/root"
+    local stem engine result status line expected
+    mkdir -p "$work/right" "$work/twin" "$work/root" "$work/verifier"
     touch "$work/root/file"
     cp "$library/http_protocol.lkj" "$library/http_policy.lkj" "$work/right"
     printf 'mod http_protocol;\nmod http_policy;\nmod http_server;\n' > "$work/right/main.lkj"
@@ -49,13 +53,35 @@ write_frame() {
     cp -R "$work/right/." "$work/twin/"
     cat "$library/http_server.lkj" > "$work/twin/http_server.lkj"
     sed -f "$fixture/write-restore.sed" "$fixture/probe.lkj" >> "$work/twin/http_server.lkj"
-    right_writes=$(verify_frame right)
-    twin_writes=$(verify_frame twin)
-    IFS=, read -r body forwarded <<< "$right_writes"
-    IFS=, read -r twin_body twin <<< "$twin_writes"
-    [[ -n $body && -n $twin && $body == "$twin_body" ]] || return 1
-    printf 'native+interpreter\twrite-restore=accepted:same-result\tunproved=1,body_outside=%s,forwarded_outside=%s,twin_outside=%s\n' \
-        "$body" "$forwarded" "$twin"
+    for stem in right twin; do
+        "$compiler" ir "$work/$stem/main.lkj" --library-dir "$library" --no-store -o "$work/$stem.lkjir"
+    done
+    sh "$repo/tools/harness-closure.sh" "$fixture/verify.lkj" "$work/verifier"
+    "$compiler" build "$work/verifier/main.lkj" --no-store --no-opt \
+        --grant input --grant output --grant errors --grant status -o "$work/verify-frame"
+
+    line=$(awk '/^    forward_clamp\(&mut connection\);$/ { print NR; exit }' "$work/twin/http_server.lkj")
+    [[ -n $line ]] || return 1
+    expected="$work/twin/http_server.lkj:$line:5: E_OBLIGATION call may write outside its declared frame"
+    for engine in native interpreter; do
+        result=$(run_framed_entry right "$engine")
+        [[ $result == true ]] || { printf 'write-frame right %s: %s\n' "$engine" "$result" >&2; return 1; }
+        status=0
+        run_framed_entry twin "$engine" > "$work/twin.$engine.out" 2> "$work/twin.$engine.err" || status=$?
+        if [[ $status != 1 || $(cat "$work/twin.$engine.err") != "$expected" ||
+            -s $work/twin.$engine.out || -e $work/twin.native ]]; then
+            printf 'write-frame twin %s: expected %s\n' "$engine" "$expected" >&2
+            cat "$work/twin.$engine.err" >&2
+            return 1
+        fi
+
+        # The ordinary entry check admits the twin and it observes the same values.
+        result=$(run_frame_entry "$work/twin.lkjir" "$engine" "$work/unframed-twin.native")
+        [[ $result == true ]] || { printf 'write-frame unframed twin %s: %s\n' "$engine" "$result" >&2; return 1; }
+    done
+    cmp "$work/right.native.frame" "$work/right.interpreter.frame"
+    sha256sum "$work/right.lkjir" "$work/right.native" "$work/twin.lkjir" "$work/verify-frame" > "$work/frame.sha256"
+    printf 'native+interpreter\twrite-restore=refused:E_OBLIGATION\t0\t1/1\n'
 }
 
 http_rejection() {

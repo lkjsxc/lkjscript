@@ -1,0 +1,132 @@
+// Recheck the emitted IR and select the concrete receiver on each call edge.
+pub mod check;
+pub mod diagnostic;
+pub(crate) mod facts;
+pub mod ir;
+pub mod ir_binary;
+mod ir_text;
+pub mod reuse;
+pub mod entry_grants;
+pub mod child_image;
+pub mod json;
+pub use std::sha256;
+
+use ir::{Function, InputLeaf, Op, Place, Program, Projection, TypeKind};
+
+fn function(program: &Program, name: &str, method: bool) -> Result<usize, String> {
+    let mut found = None;
+    for (index, function) in program.functions.iter().enumerate() {
+        let matches = if method { function.name.starts_with(name) } else { function.name == name };
+        if matches {
+            if found.is_some() { return Err(format!("multiple functions match {name}")); }
+            found = Some(index);
+        }
+    }
+    found.ok_or_else(|| -> String { format!("missing function {name}") })
+}
+
+fn receiver(program: &Program, index: usize, connection: usize) -> Result<(), String> {
+    let function = &program.functions[index];
+    if function.params == 1usize {
+        if let TypeKind::Ref { inner, mutable: true } = program.types[function.locals[0usize].ty].kind {
+            if inner == connection { return Ok(()); }
+        }
+    }
+    Err(format!("expected &mut Connection receiver on {}", function.name))
+}
+
+fn call_sites(caller: &Function, callee: usize, origin: &Place, count: usize)
+    -> Result<Vec<usize>, String> {
+    let mut sites = Vec::new();
+    for (site, row) in caller.body.iter().enumerate() {
+        let Op::Call { function, args, .. } = &row.op else { continue; };
+        if *function != callee { continue; }
+        // The immediately preceding instruction dominates the call and defines
+        // its sole argument. No other reference can supply this input leaf.
+        if site == 0usize || args.len() != 1usize {
+            return Err(format!("invalid receiver at {}:{site}", caller.name));
+        }
+        match &caller.body[site - 1usize].op {
+            Op::Borrow { dst, place, mutable: true } if *dst == args[0usize] && place == origin => {}
+            _ => return Err(format!("unexpected receiver origin at {}:{site}", caller.name)),
+        }
+        sites.push(site);
+    }
+    if sites.len() != count {
+        return Err(format!("expected {count} calls to {callee} in {}", caller.name));
+    }
+    Ok(sites)
+}
+
+fn format_diagnostic(program: &Program, error: &diagnostic::Diagnostic) -> String {
+    format!("{}:{}:{}: {} {}", program.sources[error.file], error.line, error.column,
+        error.code, error.message)
+}
+
+fn verify(checked: &check::CheckedProgram) -> Result<String, String> {
+    let program = checked.program();
+    let connection = program.types.iter().position(|ty: &ir::Type| ty.name == "http_server::Connection")
+        .ok_or_else(|| -> String { "missing Connection type".to_string() })?;
+    let TypeKind::Struct { fields, .. } = &program.types[connection].kind else {
+        return Err("expected Connection struct".to_string());
+    };
+    let deadline = fields.iter().position(|field: &ir::Field| field.name == "expires" && field.ty == ir::U64)
+        .ok_or_else(|| -> String { "missing Connection.expires: usize".to_string() })?;
+    // The encoded implementation origin is http_server::Connection::clamp_deadline.
+    let method = function(program, concat!("http_server::clamp_deadline$origin_",
+        "687474705f7365727665723a3a436f6e6e656374696f6e3a3a636c616d705f646561646c696e65", "$"), true)?;
+    let helper = function(program, "http_server::clamp_helper", false)?;
+    let forward = function(program, "http_server::forward_clamp", false)?;
+    let entry = function(program, "http_server::frame_probe", false)?;
+    for index in [method, helper, forward] { receiver(program, index, connection)?; }
+
+    let entry_fn = &program.functions[entry];
+    let local = entry_fn.locals.iter().position(|local: &ir::Local| local.name == "connection"
+        && local.ty == connection && local.mutable)
+        .ok_or_else(|| -> String { "missing mutable Connection in frame_probe".to_string() })?;
+    let reborrow = Place { local: 0usize, projections: vec![Projection::Deref] };
+    let direct = call_sites(&program.functions[helper], method, &reborrow, 1usize)?[0usize];
+    let forwarded = call_sites(&program.functions[forward], helper, &reborrow, 1usize)?[0usize];
+    let sites = call_sites(entry_fn, forward, &Place::local(local), 3usize)?;
+
+    let input = InputLeaf { index: 0usize, projections: Vec::new() };
+    let allowed = [vec![Projection::Field(deadline)]];
+    let frame = |caller: usize, site: usize| -> Result<(), String> {
+        check::check_call_write_frame(checked, caller, site, &input, &allowed)
+            .map_err(|error: diagnostic::Diagnostic| format_diagnostic(program, &error))
+    };
+    // Both specimens retain the production deadline write.
+    let empty: [Vec<Projection>; 0] = [];
+    match check::check_call_write_frame(checked, helper, direct, &input, &empty) {
+        Err(error) if error.code == "E_OBLIGATION"
+            && error.message == "call may write outside its declared frame" => {}
+        _ => return Err("expected a write at the direct clamp call".to_string()),
+    }
+    frame(helper, direct)?;
+    for site in &sites { frame(entry, *site)?; }
+    frame(forward, forwarded)?;
+    Ok(format!("Connection type={connection} expires field={deadline} receiver-local={local}\n        {entry}:{} -> {forward}, {entry}:{} -> {forward}, {entry}:{} -> {forward}\n        {forward}:{forwarded} -> {helper}, {helper}:{direct} -> {method}\n",
+        sites[0usize], sites[1usize], sites[2usize]))
+}
+
+fn run(input: &mut Stdin) -> Result<String, String> {
+    let bytes = input.read_to_end().map_err(|error: i64| -> String { format!("read IR: {error}") })?;
+    let text = String::from_utf8(bytes).map_err(|_| -> String { "IR must be UTF-8".to_string() })?;
+    let program = ir_text::read(text.as_str()).map_err(|error: diagnostic::Diagnostic| -> String {
+        format!("parse IR: {} {}", error.code, error.message)
+    })?;
+    let checked = check::check(program).map_err(|error: diagnostic::Diagnostic| -> String {
+        format!("ordinary IR check: {}", error.code)
+    })?;
+    verify(&checked)
+}
+
+pub fn main(mut input: Stdin, mut output: Stdout, mut errors: Stderr, mut status: ExitStatus) {
+    match run(&mut input) {
+        Ok(receipt) => output.write(receipt.as_bytes()),
+        Err(error) => {
+            errors.write(format!("{error}\n").as_bytes());
+            status.set_status(1u8);
+        }
+    }
+}

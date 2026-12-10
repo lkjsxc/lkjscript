@@ -218,17 +218,22 @@ for id in "${entries[@]}"; do
     if [[ -n ${measurement[$id]} ]]; then
         if observation=$(bash "$repo/tools/real-programs/census-gaps.sh" "${measurement[$id]}" \
                        "$compiler" "$repo" "$corpus/$id" "$work/$id"); then
-            IFS=$'\t' read -r right details counts <<< "$observation"
-            verdict=gap
+            IFS=$'\t' read -r right details counts twins_refused <<< "$observation"
+            case $twins_refused in
+                '') verdict=gap twins_refused=- ;;
+                1/1) verdict=beyond ;;
+                *) verdict=drift ;;
+            esac
             if [[ $counts != "${recorded_counts[$id]}" ]]; then
                 verdict=drift
                 printf 'beyond-census: %s measured %s; expected %s\n' "$id" "$counts" "${recorded_counts[$id]}" >&2
             fi
         else
-            verdict=drift right=control-failed details=- counts=-
+            verdict=drift right=control-failed details=- counts=- twins_refused=-
         fi
         totals[$verdict]=$(( ${totals[$verdict]:-0} + 1 ))
-        printf '%s\t%s\t%s\t-\t%s\t%s\t%s\n' "$id" "${axis[$id]}" "$right" "$verdict" "$details" "$counts"
+        printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$id" "${axis[$id]}" "$right" "$twins_refused" \
+            "$verdict" "$details" "$counts"
         if [[ $verdict != "${baseline[$id]}" ]]; then changed=$((changed+1)); fi
         continue
     fi
