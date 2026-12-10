@@ -132,7 +132,13 @@ enum LengthValue { Literal(u64), Observed(usize), Scalar(usize) }
 enum Bound { Length(u64), Index(usize) }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-struct Guard { descriptor: usize, bound: Bound, when_true: bool }
+struct Guard { upper: usize, bound: Bound, when_true: bool }
+
+impl Guard {
+    fn depends_on(&self, slot: usize) -> bool {
+        self.upper == slot || self.bound == Bound::Index(slot)
+    }
+}
 
 #[derive(Clone)]
 struct State {
@@ -161,7 +167,7 @@ impl State {
         self.values.retain(|key: &usize, value: &mut LengthValue|
             *key != slot && *value != LengthValue::Observed(slot) && *value != LengthValue::Scalar(slot));
         self.guards.retain(|key: &usize, guard: &mut Guard|
-            *key != slot && guard.descriptor != slot && guard.bound != Bound::Index(slot));
+            *key != slot && !guard.depends_on(slot));
         self.minima.remove(&slot);
         self.before.retain(|key: &(usize, usize), _present: &mut bool| key.0 != slot && key.1 != slot);
     }
@@ -175,10 +181,10 @@ impl State {
             if guard.when_true == edge {
                 match guard.bound {
                     Bound::Length(minimum) => {
-                        let old = self.minima.get(&guard.descriptor).copied().unwrap_or(0u64);
-                        self.minima.insert(guard.descriptor, old.max(minimum));
+                        let old = self.minima.get(&guard.upper).copied().unwrap_or(0u64);
+                        self.minima.insert(guard.upper, old.max(minimum));
                     }
-                    Bound::Index(origin) => { self.before.insert((origin, guard.descriptor), true); }
+                    Bound::Index(origin) => { self.before.insert((origin, guard.upper), true); }
                 }
             }
         }
@@ -199,7 +205,7 @@ impl State {
 }
 
 fn comparison(op: BinaryOp, left: Option<LengthValue>, right: Option<LengthValue>) -> Option<Guard> {
-    let (descriptor, bound, when_true) = match (left, right, op) {
+    let (upper, bound, when_true) = match (left, right, op) {
         (Some(LengthValue::Observed(d)), Some(LengthValue::Literal(n)), BinaryOp::Ge | BinaryOp::Lt) =>
             (d, Bound::Length(n), op == BinaryOp::Ge),
         (Some(LengthValue::Literal(n)), Some(LengthValue::Observed(d)), BinaryOp::Le | BinaryOp::Gt) =>
@@ -208,9 +214,13 @@ fn comparison(op: BinaryOp, left: Option<LengthValue>, right: Option<LengthValue
             (d, Bound::Index(i), op == BinaryOp::Lt),
         (Some(LengthValue::Observed(d)), Some(LengthValue::Scalar(i)), BinaryOp::Gt | BinaryOp::Le) =>
             (d, Bound::Index(i), op == BinaryOp::Gt),
+        (Some(LengthValue::Scalar(i)), Some(LengthValue::Scalar(end)), BinaryOp::Lt | BinaryOp::Ge) =>
+            (end, Bound::Index(i), op == BinaryOp::Lt),
+        (Some(LengthValue::Scalar(end)), Some(LengthValue::Scalar(i)), BinaryOp::Gt | BinaryOp::Le) =>
+            (end, Bound::Index(i), op == BinaryOp::Gt),
         _ => return None,
     };
-    Some(Guard { descriptor, bound, when_true })
+    Some(Guard { upper, bound, when_true })
 }
 
 fn transfer(state: &mut State, program: &Program, function: &Function, eligible: &[bool], op: &Op) {
@@ -265,8 +275,7 @@ fn transfer(state: &mut State, program: &Program, function: &Function, eligible:
             state.kill(eligible, *dst);
             if eligible[*dst] && function.locals[*dst].ty == ir::BOOL {
                 if let Some(guard) = guard {
-                    if guard.bound != Bound::Index(*left) && guard.bound != Bound::Index(*right)
-                        && guard.bound != Bound::Index(*dst) {
+                    if !guard.depends_on(*left) && !guard.depends_on(*right) && !guard.depends_on(*dst) {
                         state.guards.insert(*dst, guard);
                     }
                 }
@@ -338,8 +347,8 @@ fn forward(pending: &mut BTreeMap<usize, State>, site: usize, target: usize, sta
     else { pending.insert(target, state); }
 }
 
-// A strict bound below a live descriptor length gives at least one
-// representable successor, even at the maximum representable length.
+// A strict upper bound representable as usize gives one representable
+// successor. A bound on another scalar does not prove a slice index.
 fn bounded_successor(state: &State, function: &Function, eligible: &[bool], left: usize, right: usize) -> bool {
     let left = state.value(function, eligible, left);
     let right = state.value(function, eligible, right);
@@ -397,20 +406,26 @@ pub(super) fn proofs(checked: &crate::check::CheckedProgram, index: usize, inclu
     let program = checked.program();
     let function = &program.functions[index];
     let mut proved = Proofs { constant: Vec::new(), relative: Vec::new(), successors: Vec::new(), ranges: Vec::new() };
-    // Allocate per-local state only for possible proof sites paired with
-    // an actual immutable slice length observation.
-    if !function.body.iter().any(|instruction| {
+    // Allocate per-local state only when a matching bound and proof site
+    // can occur in this function.
+    let has_slice_access = function.body.iter().any(|instruction| {
         index_place(&instruction.op).is_some_and(|place| slice(program, function, place.local))
-            || (include_report_sites && match &instruction.op {
-                Op::Binary { op: BinaryOp::Add, left, .. } => function.locals[*left].ty == ir::U64,
-                Op::ViewRange { place, inclusive: false, mutable: false, .. } =>
-                    deref(place) && slice(program, function, place.local),
-                _ => false,
-            })
-    }) || !function.body.iter().any(|instruction| {
+            || (include_report_sites && matches!(&instruction.op,
+                Op::ViewRange { place, inclusive: false, mutable: false, .. }
+                    if deref(place) && slice(program, function, place.local)))
+    });
+    let has_length = (has_slice_access || include_report_sites) && function.body.iter().any(|instruction| {
         matches!(&instruction.op, Op::Intrinsic { name: IntrinsicOp::VecLen, args, .. }
             if args.len() == 1usize && slice(program, function, args[0]))
-    }) { return proved; }
+    });
+    let has_advance = include_report_sites && function.body.iter().any(|instruction| {
+        matches!(instruction.op, Op::Binary { op: BinaryOp::Add, left, .. } if function.locals[left].ty == ir::U64)
+    });
+    let has_order = has_advance && function.body.iter().any(|instruction| {
+        matches!(instruction.op, Op::Binary { op: BinaryOp::Lt | BinaryOp::Le | BinaryOp::Gt | BinaryOp::Ge, left, .. }
+            if function.locals[left].ty == ir::U64)
+    });
+    if !((has_slice_access && has_length) || (has_advance && (has_length || has_order))) { return proved; }
     let eligible = eligible_slots(program, function);
     let edges = spec_flow::edges(function);
     let mut pending = BTreeMap::new();
