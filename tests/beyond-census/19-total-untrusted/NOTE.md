@@ -14,8 +14,8 @@ include several instruction/class pairs on one source line.
 
 | Entry | Explicit | Arithmetic | Division | Shift | Index | Range | Total |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `ir_binary::read` | 0 | 3 | 0 | 0 | 2 | 1 | 6 |
-| `http_protocol::parse_with_methods` | 0 | 39 | 0 | 0 | 27 | 16 | 82 |
+| `ir_binary::read` | 0 | 2 | 0 | 0 | 0 | 1 | 3 |
+| `http_protocol::parse_with_methods` | 0 | 39 | 0 | 0 | 26 | 16 | 81 |
 
 Exact Boolean-edge replay discharges the decoder fallback instructions.
 Decoder operation names use a checked borrowed UTF-8 view. The HTTP parser
@@ -50,6 +50,13 @@ slices. Its indices 10/14 and 10/66, advances 10/37 and 10/88, and ranges
 the returned remainder and no longer recomputes their endpoints. This
 removes nine residual sites in the selected parser closure.
 
-The remaining decoder sites concern the binary input magic, text comparison
-and decoder dispatch counters. The parser still needs byte arithmetic and
-range evidence. Both whole-entry judgments remain open.
+Checked equality or ordering between immutable slice parameter lengths
+survives a loop. It discharges the second slice index at 0/36 for equal
+extents and 2/36 for ordered extents in the focused fixture. The unrelated
+third slice's 1/37 stays residual. The UTF-8 equality helper compares
+through the same generic byte-slice equality, retiring its remaining
+decoder comparison sites and one parser index.
+
+The remaining decoder sites concern the binary input magic and decoder
+dispatch counters. The parser still needs byte arithmetic and range evidence.
+Both whole-entry judgments remain open.
