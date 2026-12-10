@@ -1849,6 +1849,7 @@ shared borrow on an immutable slice descriptor. A checked guard relates
 the current index to a length observed on that descriptor. Writes and
 consumption clear affected facts. A join retains facts common to its
 incoming states. Loop entries and exits begin with fresh facts.
+A projected copy of an immutable slice descriptor starts with its own extent.
 A strict bound below a checked `usize` proves an exact checked addition
 of one to the current value. The proof can use either a live immutable slice
 length or another current `usize` value. Slice access still requires the

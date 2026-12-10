@@ -269,6 +269,22 @@ for check in count_until:checked-arithmetic:1 reversed:checked-arithmetic:1 \
     ' "$test_directory/word-$entry.report" || fail "$entry has the wrong scalar-bound disposition"
 done
 
+# A copied field has its own extent, independent of other fields.
+projected_slice=tests/fixtures/residual_projected_slice.lkj
+for entry in copied different_field; do
+    "$compiler" ir "$projected_slice" --entry "$entry" --no-library \
+        --no-store -o "$test_directory/field-$entry.lkjir"
+    "$compiler" residual "$test_directory/field-$entry.lkjir" --entry "$entry" \
+        --no-store -o "$test_directory/field-$entry.report"
+    awk -F '\t' -v entry="$entry" '
+        $1=="site" && $4=="index-bounds" {
+            count++
+            if ($5=="discharged") proved++
+        }
+        END {exit !(count==1 && proved+0==(entry=="copied"))}
+    ' "$test_directory/field-$entry.report" || fail "$entry has the wrong copied-field disposition"
+done
+
 # A copied bounds check reports the callee's source file and source line in the
 # native trap record. Compare raw records, before the driver renders a path.
 cat > "$source_directory/main.lkj" <<'SOURCE'
