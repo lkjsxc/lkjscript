@@ -13,7 +13,7 @@ pub struct Request {
 }
 fn lower(byte: u8) -> u8 {
     if byte >= b'A' && byte <= b'Z' {
-        byte + (b'a' - b'A')
+        byte | (b'a' ^ b'A')
     } else {
         byte
     }
@@ -22,10 +22,12 @@ fn same(bytes: &[u8], text: &[u8]) -> bool {
     if bytes.len() != text.len() {
         return false;
     }
-    for index in 0usize..bytes.len() {
+    let mut index = 0usize;
+    while index < bytes.len() {
         if lower(bytes[index]) != text[index] {
             return false;
         }
+        index += 1;
     }
     true
 }
@@ -49,37 +51,108 @@ fn token(byte: u8) -> bool {
         || byte == b'|'
         || byte == b'~'
 }
+fn whitespace(byte: u8) -> bool {
+    byte == b' ' || byte == b'\t'
+}
 fn trim(bytes: &[u8]) -> &[u8] {
-    let mut start = 0usize;
+    let mut first = 0usize;
+    while first < bytes.len() {
+        if !whitespace(bytes[first]) {
+            break;
+        }
+        first += 1;
+    }
     let mut end = bytes.len();
-    while start < end && (bytes[start] == b' ' || bytes[start] == b'\t') {
-        start += 1;
+    while end > 0usize {
+        let last = end - 1;
+        if last < first {
+            break;
+        }
+        if last >= bytes.len() {
+            break;
+        }
+        if !whitespace(bytes[last]) {
+            break;
+        }
+        end = last;
     }
-    while end > start && (bytes[end - 1] == b' ' || bytes[end - 1] == b'\t') {
-        end -= 1;
+    if first > end {
+        return &bytes[..0];
     }
-    &bytes[start..end]
+    if end > bytes.len() {
+        return &bytes[..0];
+    }
+    &bytes[first..end]
+}
+fn split_delimiter<'a>(bytes: &'a [u8], delimiter: u8) -> (&'a [u8], &'a [u8], bool) {
+    let mut index = 0usize;
+    while index < bytes.len() {
+        let byte = bytes[index];
+        let next = index + 1;
+        if byte == delimiter {
+            if next <= bytes.len() {
+                return (&bytes[..index], &bytes[next..], true);
+            }
+        }
+        index = next;
+    }
+    (bytes, &bytes[..0], false)
+}
+fn all_tokens(bytes: &[u8]) -> bool {
+    let mut index = 0usize;
+    while index < bytes.len() {
+        if !token(bytes[index]) {
+            return false;
+        }
+        index += 1;
+    }
+    true
+}
+fn comma_field(bytes: &[u8], start: usize) -> (&[u8], usize, bool) {
+    let mut end = start;
+    while end < bytes.len() {
+        let next = end + 1;
+        if bytes[end] == b',' {
+            if start <= end {
+                return (&bytes[start..end], next, true);
+            }
+        }
+        end = next;
+    }
+    if start <= bytes.len() {
+        (&bytes[start..], start, false)
+    } else {
+        (&bytes[..0], start, false)
+    }
+}
+fn valid_field_value(bytes: &[u8]) -> bool {
+    let mut index = 0usize;
+    while index < bytes.len() {
+        let byte = bytes[index];
+        if (byte < 32u8 && byte != b'\t') || byte == 127u8 {
+            return false;
+        }
+        index += 1;
+    }
+    true
 }
 fn connection_options(bytes: &[u8]) -> Result<(bool, bool), u16> {
     let mut close = false;
     let mut keep_alive = false;
     let mut start = 0usize;
-    let mut end = 0usize;
-    while end <= bytes.len() {
-        if end == bytes.len() || bytes[end] == b',' {
-            let option = trim(&bytes[start..end]);
-            for byte in option {
-                if !token(*byte) {
-                    return Err(400u16);
-                }
-            }
-            close = close || same(option, b"close");
-            keep_alive = keep_alive || same(option, b"keep-alive");
-            start = end + 1;
+    loop {
+        let (option, next, found) = comma_field(bytes, start);
+        let option = trim(option);
+        if !all_tokens(option) {
+            return Err(400u16);
         }
-        end += 1;
+        close = close || same(option, b"close");
+        keep_alive = keep_alive || same(option, b"keep-alive");
+        if !found {
+            return Ok((close, keep_alive));
+        }
+        start = next;
     }
-    Ok((close, keep_alive))
 }
 fn number(bytes: &[u8]) -> Result<usize, u16> {
     if bytes.is_empty() {
@@ -263,57 +336,61 @@ fn crlf<'a>(bytes: &'a [u8]) -> Result<(&'a [u8], &'a [u8]), u16> {
 fn allowed(method: &[u8], methods: &str) -> bool {
     let bytes = methods.as_bytes();
     let mut start = 0usize;
-    let mut end = 0usize;
-    while end <= bytes.len() {
-        if end == bytes.len() || bytes[end] == b',' {
-            if method == trim(&bytes[start..end]) { return true; }
-            start = end + 1usize;
+    loop {
+        let (allowed, next, found) = comma_field(bytes, start);
+        if method == trim(allowed) {
+            return true;
         }
-        end += 1usize;
+        if !found {
+            return false;
+        }
+        start = next;
     }
-    false
 }
 pub fn parse(bytes: &[u8]) -> Result<Request, u16> {
     parse_with_methods(bytes, "GET, HEAD")
 }
 pub fn parse_with_methods(bytes: &[u8], methods: &str) -> Result<Request, u16> {
     let (line, headers) = crlf(bytes)?;
-    let mut first = 0usize;
-    while first < line.len() && line[first] != b' ' {
-        if !token(line[first]) {
-            return Err(400u16);
-        }
-        first += 1;
-    }
-    if first == 0 || first == line.len() {
+    let (method, rest, has_target) = split_delimiter(line, b' ');
+    if !has_target || method.is_empty() {
         return Err(400u16);
     }
-    let mut second = first + 1;
-    while second < line.len() && line[second] != b' ' {
-        if line[second] <= 32u8 || line[second] >= 127u8 {
+    let mut method_index = 0usize;
+    while method_index < method.len() {
+        if !token(method[method_index]) {
             return Err(400u16);
         }
-        second += 1;
+        method_index += 1;
     }
-    if second == first + 1 || second == line.len() {
+    let (target, version, has_version) = split_delimiter(rest, b' ');
+    if !has_version || target.is_empty() {
         return Err(400u16);
     }
-    let version = &line[second + 1..];
+    let mut index = 0usize;
+    while index < target.len() {
+        let byte = target[index];
+        if byte <= 32u8 || byte >= 127u8 {
+            return Err(400u16);
+        }
+        index += 1;
+    }
     if version != b"HTTP/1.1" && version != b"HTTP/1.0" {
-        if version.len() == 8
-            && &version[..5] == b"HTTP/"
-            && version[5] >= b'0'
-            && version[5] <= b'9'
-            && version[6] == b'.'
-            && version[7] >= b'0'
-            && version[7] <= b'9'
-        {
-            return Err(505u16);
+        if version.len() == 8 {
+            if &version[..5] == b"HTTP/"
+                && version[5] >= b'0'
+                && version[5] <= b'9'
+                && version[6] == b'.'
+                && version[7] >= b'0'
+                && version[7] <= b'9'
+            {
+                return Err(505u16);
+            }
         }
         return Err(400u16);
     }
-    let head = &line[..first] == b"HEAD";
-    let supported = allowed(&line[..first], methods);
+    let head = method == b"HEAD";
+    let supported = allowed(method, methods);
     let mut host = false;
     let mut length = None;
     let mut transfer = false;
@@ -332,22 +409,20 @@ pub fn parse_with_methods(bytes: &[u8], methods: &str) -> Result<Request, u16> {
             }
             break;
         }
-        let mut colon = 0usize;
-        while colon < field.len() && field[colon] != b':' {
-            if !token(field[colon]) {
-                return Err(400u16);
-            }
-            colon += 1;
-        }
-        if colon == 0 || colon == field.len() {
+        let (name, value, has_value) = split_delimiter(field, b':');
+        if !has_value || name.is_empty() {
             return Err(400u16);
         }
-        let name = &field[..colon];
-        let value = trim(&field[colon + 1..]);
-        for byte in value {
-            if (*byte < 32u8 && *byte != b'\t') || *byte == 127u8 {
+        let mut index = 0usize;
+        while index < name.len() {
+            if !token(name[index]) {
                 return Err(400u16);
             }
+            index += 1;
+        }
+        let value = trim(value);
+        if !valid_field_value(value) {
+            return Err(400u16);
         }
         if same(name, b"host") {
             if host || !authority(value) {
@@ -395,9 +470,9 @@ pub fn parse_with_methods(bytes: &[u8], methods: &str) -> Result<Request, u16> {
     if transfer {
         return Err(501u16);
     }
-    let (path, raw_path, query) = target_path(&line[first + 1..second])?;
+    let (path, raw_path, query) = target_path(target)?;
     Ok(Request {
-        method: request_text(line[..first].to_vec())?,
+        method: request_text(method.to_vec())?,
         authorization,
         x_desk,
         last_event_id,
