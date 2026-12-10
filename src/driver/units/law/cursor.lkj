@@ -208,13 +208,19 @@ impl Law<'_> {
 
 fn compare_method(client: &Replay, model: usize, provider: &Replay, method: usize,
     reader: &Value, cursor: usize) -> Result<usize, String> {
+    let mut model_args = vec![input(), Value::Word(initial_cursor())];
+    let mut method_args = vec![Value::Receiver];
+    if provider.unit.program.functions[method].params == 2usize {
+        model_args.push(Value::Word(request_word()));
+        method_args.push(Value::Word(request_word()));
+    }
     let mut checked = 0usize;
-    for expected in client.run(model, vec![input(), Value::Word(initial_cursor())], empty_state())? {
+    for expected in client.run(model, model_args, empty_state())? {
         let Value::Product(fields) = expected.value else { return Err(error("reader method model did not return a pair")); };
         let next = fields[1usize].word().map_err(|problem: String| client.at(model, expected.pc, &error(&problem)))?;
         let mut state = expected.world;
         state.receiver = reader.clone();
-        for observed in provider.run(method, vec![Value::Receiver], state)? {
+        for observed in provider.run(method, method_args.clone(), state)? {
             let at = |problem: &str| provider.at(method, observed.pc, &error(problem));
             let word = physical(&observed.world.receiver, cursor, &observed.world.guards)
                 .map_err(|problem: String| provider.at(method, observed.pc, &problem))?;
@@ -233,6 +239,13 @@ fn compare_method(client: &Replay, model: usize, provider: &Replay, method: usiz
         }
     }
     Ok(checked)
+}
+
+fn method_payload_matches(provider: &ir::Program, result: usize, client: &ir::Program, model: usize) -> bool {
+    let (Some(actual), Some(expected)) =
+        (ir::package_option(&provider.types[result]), ir::package_option(&client.types[model])) else { return false; };
+    if actual == ir::U8 || actual == ir::U64 || actual == ir::BOOL { return expected == actual; }
+    execute::shared_bytes(provider, actual) && execute::shared_bytes(client, expected)
 }
 
 fn method_models(words: &[String], entry: &str, store: &mut store::Store, records: &mut Records) -> Result<usize, String> {
@@ -257,7 +270,14 @@ fn method_models(words: &[String], entry: &str, store: &mut store::Store, record
     let p = &provider.program;
     let make = definition(&provider, &roles[0usize], 1usize)?;
     let mut methods: Vec<usize> = Vec::new();
-    for name in &roles[1usize..] { methods.push(definition(&provider, name, 1usize)?); }
+    for name in &roles[1usize..] {
+        let id = provider.function(name)?;
+        let params = p.functions[id].params;
+        if provider.imports[id].is_some() || (params != 1usize && params != 2usize) {
+            return Err(error(&format!("unexpected reader law signature for {name}")));
+        }
+        methods.push(id);
+    }
     let repr = p.functions[make].result;
     let cursor = representation(p, repr, p.functions[make].locals[0usize].ty)?;
 
@@ -292,15 +312,14 @@ fn method_models(words: &[String], entry: &str, store: &mut store::Store, record
             return Err(client_replay.at(entry_slot, 0usize,
                 &error(&format!("reader method {} is missing from the nominal seal", p.functions[method].name))));
         }
-        let model = definition(&consumer, model_name, 2usize)?;
         let f = &p.functions[method];
+        let model = definition(&consumer, model_name, f.params + 1usize)?;
         let m = &c.functions[model];
-        let payload = ir::package_option(&p.types[f.result]);
         if !matches!(p.types[f.locals[0usize].ty].kind, ir::TypeKind::Ref { inner, mutable: true } if inner == repr)
-            || !payload.is_some_and(|ty: usize| ty == ir::U8 || ty == ir::U64 || ty == ir::BOOL)
             || !execute::shared_bytes(c, m.locals[0usize].ty) || m.locals[1usize].ty != ir::U64
+            || (f.params == 2usize && (f.locals[1usize].ty != ir::U64 || m.locals[2usize].ty != ir::U64))
             || !ir::tuple_fields(&c.types[m.result]).is_some_and(|fields: &[ir::Field]| fields.len() == 2usize
-                && fields[1usize].ty == ir::U64 && ir::package_option(&c.types[fields[0usize].ty]) == payload) {
+                && fields[1usize].ty == ir::U64 && method_payload_matches(p, f.result, c, fields[0usize].ty)) {
             return Err(error(&format!("reader model {} must match {} and return the next cursor", m.name, f.name)));
         }
         checked += compare_method(&client_replay, model, &provider_replay, method, &reader, cursor)?;
