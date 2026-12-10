@@ -315,6 +315,26 @@ awk -F '\t' '
     END {exit !(found==1)}
 ' "$test_directory/word-range-checked_range.report" || fail "weak endpoint guards omitted the checked range"
 
+# Loop boundaries preserve only relations between immutable parameter extents.
+extent_source=tests/fixtures/residual_extents.lkj
+for entry in equal_extents one_coherent_pair one_order; do
+    "$compiler" ir "$extent_source" --entry "$entry" --no-library \
+        --no-store -o "$test_directory/extents-$entry.lkjir"
+    "$compiler" residual "$test_directory/extents-$entry.lkjir" --entry "$entry" \
+        --no-store -o "$test_directory/extents-$entry.report"
+done
+awk -F '\t' '
+    $1=="site" && $4=="index-bounds" {
+        equality+=($2==0 && ($3==34 || $3==36) && $5=="discharged")
+        unrelated+=($2==1 && $3==37 && $5=="residual")
+        known+=($2==1 && $3==35 && $5=="discharged")
+        order+=($2==2 && ($3==34 || $3==36) && $5=="discharged")
+        sites++
+    }
+    END {exit !(sites==6 && equality==2 && unrelated==1 && known==1 && order==2)}
+' "$test_directory/extents-equal_extents.report" "$test_directory/extents-one_coherent_pair.report" \
+    "$test_directory/extents-one_order.report" || fail "wrong index evidence for related parameter extents"
+
 # A closed representation checks creation and every preserving writer.
 cursor_source=tests/fixtures/residual_cursor.lkj
 "$compiler" ir "$cursor_source" --entry closed --no-store -o "$test_directory/cursor.lkjir"
