@@ -247,8 +247,13 @@ sealed struct Reader<'a> { data: &'a [u8], at: usize }
 impl<'a> Reader<'a> {
     fn new(data: &'a [u8]) -> Self { Self { data, at: 0 } }
     fn byte(&mut self) -> Option<u8> {
-        if self.at == self.data.len() { return None; }
-        let value = self.data[self.at]; self.at += 1; Some(value)
+        let data = self.data;
+        let at = self.at;
+        if at >= data.len() { return None; }
+        let next = at + 1;
+        let value = data[at];
+        self.at = next;
+        Some(value)
     }
     fn boolean(&mut self) -> Option<bool> {
         match self.byte()? { 0 => Some(false), 1 => Some(true), _ => None }

@@ -34,7 +34,7 @@ fn dependency(dependents: &mut BTreeMap<usize, Vec<usize>>, src: usize, dst: usi
 
 // A descriptor slot can name only its own current extent, never the extent
 // of another slot. Restrict its producers to parameters, fresh shared slice
-// borrows, and whole descriptor transfers / exact shared reborrows. Propagate
+// borrows and copies, and whole transfers or exact shared reborrows. Propagate
 // disqualification through those producer dependencies. Storage address-taking
 // and any second syntactic writer disqualify even immutable locals.
 fn eligible_slots(program: &Program, function: &Function) -> Vec<bool> {
@@ -50,9 +50,12 @@ fn eligible_slots(program: &Program, function: &Function) -> Vec<bool> {
         match &instruction.op {
             Op::Int { dst, value } => writer(function, &mut eligible, &mut written, *dst, *value >= 0i64),
             Op::Read { dst, place, moving } => {
-                let supported = !*moving && place.projections.is_empty();
+                let descriptor = slice(program, function, *dst);
+                // A projected copy produces a fresh shared descriptor value.
+                // It starts without any bound or link to the supplying place.
+                let supported = !*moving && (descriptor || place.projections.is_empty());
                 writer(function, &mut eligible, &mut written, *dst, supported);
-                if supported && slice(program, function, *dst) {
+                if supported && descriptor && place.projections.is_empty() {
                     dependency(&mut dependents, place.local, *dst);
                 }
             }
