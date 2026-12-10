@@ -14,8 +14,8 @@ include several instruction/class pairs on one source line.
 
 | Entry | Explicit | Arithmetic | Division | Shift | Index | Range | Total |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `ir_binary::read` | 0 | 33 | 1 | 2 | 4 | 2 | 42 |
-| `http_protocol::parse_with_methods` | 0 | 51 | 1 | 0 | 31 | 19 | 102 |
+| `ir_binary::read` | 0 | 30 | 1 | 2 | 4 | 2 | 39 |
+| `http_protocol::parse_with_methods` | 0 | 43 | 1 | 0 | 31 | 19 | 94 |
 
 Exact Boolean-edge replay discharges the decoder fallback instructions.
 Decoder operation names use a checked borrowed UTF-8 view. The HTTP parser
@@ -24,6 +24,8 @@ returns status 400 when request text fails UTF-8 validation.
 Strict checked guards against an exact immutable slice length discharge three
 decoder indices and ten parser indices. The proof tracks the scalar slot
 occupant and applies at the numeric instruction that indexes the slice.
+The same relation proves that adding one to that index stays representable.
+This discharges three decoder additions and eight parser additions.
 
 Discharge needs a checked zero-residual judgment for each actual entry and
 closure. Start with place-keyed facts for `Reader::at <= Reader::data.len()`

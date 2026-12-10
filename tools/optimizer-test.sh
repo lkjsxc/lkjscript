@@ -213,6 +213,21 @@ for entry in before in_loop in_while after_write other_descriptor addressed part
     ' "$test_directory/$entry.report" || fail "$entry has the wrong slice-bound disposition"
 done
 
+# A proven strict bound permits one addition to the same current index.
+for entry in advance advance_after_write larger_step; do
+    "$compiler" ir "$slice_guards" --entry "$entry" --no-library \
+        --no-store -o "$test_directory/$entry.lkjir"
+    "$compiler" residual "$test_directory/$entry.lkjir" --entry "$entry" \
+        --no-store -o "$test_directory/$entry.report"
+    awk -F '\t' -v entry="$entry" '
+        $1=="site" && $4=="checked-arithmetic" {
+            count++
+            if ($5=="discharged") proved++
+        }
+        END {exit !(count==1 && proved+0==(entry=="advance"))}
+    ' "$test_directory/$entry.report" || fail "$entry has the wrong slice-advance disposition"
+done
+
 # A copied bounds check reports the callee's source file and source line in the
 # native trap record. Compare raw records, before the driver renders a path.
 cat > "$source_directory/main.lkj" <<'SOURCE'

@@ -1826,6 +1826,8 @@ shared borrow on an immutable slice descriptor. A checked guard relates
 the current index to a length observed on that descriptor. Writes and
 consumption clear affected facts. A join retains facts common to its
 incoming states. Loop entries and exits begin with fresh facts.
+The same strict bound proves an exact checked `usize` addition of one to
+the current index. The slice length itself is representable as `usize`.
 
 The table below comes from the language-trap paths in `interpreter.lkj`,
 `interpreter/scalar.lkj` and `interpreter/io.lkj`. Invariant errors from malformed

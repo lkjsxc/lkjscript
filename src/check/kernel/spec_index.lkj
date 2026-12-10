@@ -338,19 +338,38 @@ fn forward(pending: &mut BTreeMap<usize, State>, site: usize, target: usize, sta
     else { pending.insert(target, state); }
 }
 
+// A strict bound below a live descriptor length gives at least one
+// representable successor, even at the maximum representable length.
+fn bounded_successor(state: &State, function: &Function, eligible: &[bool], left: usize, right: usize) -> bool {
+    let left = state.value(function, eligible, left);
+    let right = state.value(function, eligible, right);
+    let origin = match (left, right) {
+        (Some(LengthValue::Scalar(origin)), Some(LengthValue::Literal(1u64)))
+        | (Some(LengthValue::Literal(1u64)), Some(LengthValue::Scalar(origin))) => origin,
+        _ => return false,
+    };
+    for ((index, _), _) in &state.before {
+        if *index == origin { return true; }
+    }
+    false
+}
+
 pub(super) struct Proofs {
     pub(super) constant: Vec<super::IndexBoundsProof>,
     pub(super) relative: Vec<usize>,
+    pub(super) successors: Vec<usize>,
 }
 
-pub(super) fn proofs(checked: &crate::check::CheckedProgram, index: usize) -> Proofs {
+pub(super) fn proofs(checked: &crate::check::CheckedProgram, index: usize, include_advances: bool) -> Proofs {
     let program = checked.program();
     let function = &program.functions[index];
-    let mut proved = Proofs { constant: Vec::new(), relative: Vec::new() };
-    // Avoid all CFG and per-local allocation unless this function contains
-    // both a possible immutable-slice index and an actual length observation.
+    let mut proved = Proofs { constant: Vec::new(), relative: Vec::new(), successors: Vec::new() };
+    // Allocate per-local state only for possible proof sites paired with
+    // an actual immutable slice length observation.
     if !function.body.iter().any(|instruction| {
         index_place(&instruction.op).is_some_and(|place| slice(program, function, place.local))
+            || (include_advances && matches!(instruction.op, Op::Binary { op: BinaryOp::Add, left, .. }
+                if function.locals[left].ty == ir::U64))
     }) || !function.body.iter().any(|instruction| {
         matches!(&instruction.op, Op::Intrinsic { name: IntrinsicOp::VecLen, args, .. }
             if args.len() == 1usize && slice(program, function, args[0]))
@@ -376,6 +395,13 @@ pub(super) fn proofs(checked: &crate::check::CheckedProgram, index: usize) -> Pr
                     Some(LengthValue::Scalar(origin)) if state.before.contains_key(&(origin, place.local)) =>
                         proved.relative.push(site),
                     _ => {}
+                }
+            }
+        }
+        if include_advances {
+            if let Op::Binary { op: BinaryOp::Add, left, right, .. } = instruction.op {
+                if bounded_successor(&state, function, &eligible, left, right) {
+                    proved.successors.push(site);
                 }
             }
         }

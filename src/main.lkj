@@ -18,7 +18,7 @@ pub mod check {
         recheck_all_cached, check};
     pub(crate) use self::kernel::{refactor_equivalence, scoped, reference_paths, shared_view,
         place_writable, borrowed_projection, refine_return_contracts, invalid_obligation_payload,
-        instruction_reachability, proved_slice_index_sites};
+        instruction_reachability, proved_slice_sites};
     pub mod driver;
 }
 pub use check::driver;
