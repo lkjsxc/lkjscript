@@ -285,6 +285,36 @@ for entry in copied different_field; do
     ' "$test_directory/field-$entry.report" || fail "$entry has the wrong copied-field disposition"
 done
 
+# Check exact unsigned operations on their admitted guard paths.
+word_range=tests/fixtures/residual_word_range.lkj
+for check in checked_difference:checked-arithmetic:1 unchecked_difference:checked-arithmetic:0 \
+    checked_shift:shift:1 unchecked_shift:shift:0 \
+    checked_divisor:division-remainder:1 unchecked_divisor:division-remainder:0 \
+    checked_sum:checked-arithmetic:1 unchecked_sum:checked-arithmetic:0 \
+    checked_product:checked-arithmetic:1 unchecked_product:checked-arithmetic:0; do
+    entry=${check%%:*}
+    kind_and_expected=${check#*:}
+    kind=${kind_and_expected%:*}
+    expected=${kind_and_expected#*:}
+    "$compiler" ir "$word_range" --entry "$entry" --no-library \
+        --no-store -o "$test_directory/word-range-$entry.lkjir"
+    "$compiler" residual "$test_directory/word-range-$entry.lkjir" --entry "$entry" \
+        --no-store -o "$test_directory/word-range-$entry.report"
+    awk -F '\t' -v kind="$kind" -v expected="$expected" '
+        $1=="site" && $4==kind { count++; proved+=($5=="discharged") }
+        END {exit !(count==1 && proved==expected)}
+    ' "$test_directory/word-range-$entry.report" || fail "$entry has the wrong unsigned-bound disposition"
+done
+
+"$compiler" ir "$word_range" --entry checked_range --no-library \
+    --no-store -o "$test_directory/word-range-checked_range.lkjir"
+"$compiler" residual "$test_directory/word-range-checked_range.lkjir" --entry checked_range \
+    --no-store -o "$test_directory/word-range-checked_range.report"
+awk -F '\t' '
+    $1=="site" && $2==10 && $3==48 && $4=="range-bounds" && $5=="discharged" { found++ }
+    END {exit !(found==1)}
+' "$test_directory/word-range-checked_range.report" || fail "weak endpoint guards omitted the checked range"
+
 # A closed representation checks creation and every preserving writer.
 cursor_source=tests/fixtures/residual_cursor.lkj
 "$compiler" ir "$cursor_source" --entry closed --no-store -o "$test_directory/cursor.lkjir"

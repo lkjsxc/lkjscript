@@ -131,15 +131,25 @@ fn eligible_slots(program: &Program, function: &Function) -> Vec<bool> {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum LengthValue { Literal(u64), Observed(usize), Scalar(usize) }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Bound { Length(u64), Index(usize) }
+impl LengthValue {
+    fn slot(self) -> Option<usize> {
+        match self {
+            Self::Observed(slot) | Self::Scalar(slot) => Some(slot),
+            Self::Literal(_) => None,
+        }
+    }
+}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-struct Guard { upper: usize, bound: Bound, when_true: bool }
+struct Guard { lower: LengthValue, upper: LengthValue, strict: bool }
 
 impl Guard {
     fn depends_on(&self, slot: usize) -> bool {
-        self.upper == slot || self.bound == Bound::Index(slot)
+        self.lower.slot() == Some(slot) || self.upper.slot() == Some(slot)
+    }
+
+    fn negated(self) -> Guard {
+        Guard { lower: self.upper, upper: self.lower, strict: !self.strict }
     }
 }
 
@@ -150,13 +160,13 @@ struct State {
     observations: BTreeMap<usize, usize>,
     values: BTreeMap<usize, LengthValue>,
     guards: BTreeMap<usize, Guard>,
-    minima: BTreeMap<usize, u64>,
+    intervals: BTreeMap<usize, (u64, u64)>,
     before: BTreeMap<(usize, usize), bool>,
 }
 impl State {
     fn new() -> State {
         State { observations: BTreeMap::new(), values: BTreeMap::new(),
-            guards: BTreeMap::new(), minima: BTreeMap::new(), before: BTreeMap::new() }
+            guards: BTreeMap::new(), intervals: BTreeMap::new(), before: BTreeMap::new() }
     }
 
     fn value(&self, function: &Function, eligible: &[bool], slot: usize) -> Option<LengthValue> {
@@ -171,7 +181,7 @@ impl State {
             *key != slot && *value != LengthValue::Observed(slot) && *value != LengthValue::Scalar(slot));
         self.guards.retain(|key: &usize, guard: &mut Guard|
             *key != slot && !guard.depends_on(slot));
-        self.minima.remove(&slot);
+        self.intervals.remove(&slot);
         self.before.retain(|key: &(usize, usize), _present: &mut bool| key.0 != slot && key.1 != slot);
     }
 
@@ -179,15 +189,40 @@ impl State {
         for slot in slots { self.kill(eligible, *slot); }
     }
 
+    fn interval(&self, value: LengthValue) -> (u64, u64) {
+        match value {
+            LengthValue::Literal(n) => (n, n),
+            LengthValue::Observed(slot) | LengthValue::Scalar(slot) =>
+                self.intervals.get(&slot).copied().unwrap_or((0u64, !0u64)),
+        }
+    }
+
+    fn strictly_before(&self, left: usize, right: usize) -> bool {
+        self.before.get(&(left, right)).copied().unwrap_or(false)
+    }
+
     fn refine(&mut self, guard: Option<Guard>, edge: bool) {
-        if let Some(guard) = guard {
-            if guard.when_true == edge {
-                match guard.bound {
-                    Bound::Length(minimum) => {
-                        let old = self.minima.get(&guard.upper).copied().unwrap_or(0u64);
-                        self.minima.insert(guard.upper, old.max(minimum));
-                    }
-                    Bound::Index(origin) => { self.before.insert((origin, guard.upper), true); }
+        let Some(guard) = guard else { return; };
+        let Guard { lower, upper, strict } = if edge { guard } else { guard.negated() };
+        match (lower, upper) {
+            (LengthValue::Literal(minimum), LengthValue::Observed(slot)) if !strict => {
+                let old = self.interval(upper);
+                self.intervals.insert(slot, (old.0.max(minimum), old.1));
+            }
+            (LengthValue::Literal(minimum), LengthValue::Scalar(slot)) => {
+                let old = self.interval(upper);
+                let minimum = if strict { minimum.saturating_add(1u64) } else { minimum };
+                self.intervals.insert(slot, (old.0.max(minimum), old.1));
+            }
+            (LengthValue::Scalar(slot), LengthValue::Literal(maximum)) => {
+                let old = self.interval(lower);
+                let maximum = if strict && maximum > 0u64 { maximum - 1u64 } else { maximum };
+                self.intervals.insert(slot, (old.0, old.1.min(maximum)));
+            }
+            _ => {
+                if let (Some(left), Some(right)) = (lower.slot(), upper.slot()) {
+                    let strict = strict || self.strictly_before(left, right);
+                    self.before.insert((left, right), strict);
                 }
             }
         }
@@ -197,10 +232,15 @@ impl State {
         self.observations.retain(|slot: &usize, origin: &mut usize| other.observations.get(slot) == Some(&*origin));
         self.values.retain(|slot: &usize, value: &mut LengthValue| other.values.get(slot) == Some(&*value));
         self.guards.retain(|slot: &usize, guard: &mut Guard| other.guards.get(slot) == Some(&*guard));
-        self.before.retain(|key: &(usize, usize), _present: &mut bool| other.before.contains_key(key));
-        self.minima.retain(|slot: &usize, minimum: &mut u64| {
-            if let Some(incoming) = other.minima.get(slot) {
-                *minimum = (*minimum).min(*incoming);
+        self.before.retain(|key: &(usize, usize), strict: &mut bool| {
+            if let Some(incoming) = other.before.get(key) {
+                *strict = *strict && *incoming;
+                true
+            } else { false }
+        });
+        self.intervals.retain(|slot: &usize, interval: &mut (u64, u64)| {
+            if let Some(incoming) = other.intervals.get(slot) {
+                *interval = (interval.0.min(incoming.0), interval.1.max(incoming.1));
                 true
             } else { false }
         });
@@ -208,22 +248,13 @@ impl State {
 }
 
 fn comparison(op: BinaryOp, left: Option<LengthValue>, right: Option<LengthValue>) -> Option<Guard> {
-    let (upper, bound, when_true) = match (left, right, op) {
-        (Some(LengthValue::Observed(d)), Some(LengthValue::Literal(n)), BinaryOp::Ge | BinaryOp::Lt) =>
-            (d, Bound::Length(n), op == BinaryOp::Ge),
-        (Some(LengthValue::Literal(n)), Some(LengthValue::Observed(d)), BinaryOp::Le | BinaryOp::Gt) =>
-            (d, Bound::Length(n), op == BinaryOp::Le),
-        (Some(LengthValue::Scalar(i)), Some(LengthValue::Observed(d)), BinaryOp::Lt | BinaryOp::Ge) =>
-            (d, Bound::Index(i), op == BinaryOp::Lt),
-        (Some(LengthValue::Observed(d)), Some(LengthValue::Scalar(i)), BinaryOp::Gt | BinaryOp::Le) =>
-            (d, Bound::Index(i), op == BinaryOp::Gt),
-        (Some(LengthValue::Scalar(i)), Some(LengthValue::Scalar(end)), BinaryOp::Lt | BinaryOp::Ge) =>
-            (end, Bound::Index(i), op == BinaryOp::Lt),
-        (Some(LengthValue::Scalar(end)), Some(LengthValue::Scalar(i)), BinaryOp::Gt | BinaryOp::Le) =>
-            (end, Bound::Index(i), op == BinaryOp::Gt),
+    let (left, right) = (left?, right?);
+    let (lower, upper) = match op {
+        BinaryOp::Lt | BinaryOp::Le => (left, right),
+        BinaryOp::Gt | BinaryOp::Ge => (right, left),
         _ => return None,
     };
-    Some(Guard { upper, bound, when_true })
+    Some(Guard { lower, upper, strict: matches!(op, BinaryOp::Lt | BinaryOp::Gt) })
 }
 
 fn transfer(state: &mut State, program: &Program, function: &Function, eligible: &[bool], op: &Op) {
@@ -314,9 +345,8 @@ fn transfer(state: &mut State, program: &Program, function: &Function, eligible:
             let guard = state.guards.get(src).copied();
             state.kill(eligible, *src);
             state.kill(eligible, *dst);
-            if let Some(mut guard) = guard {
-                guard.when_true = !guard.when_true;
-                state.guards.insert(*dst, guard);
+            if let Some(guard) = guard {
+                state.guards.insert(*dst, guard.negated());
             }
         }
         Op::Unary { dst, src, .. } | Op::Bind { dst, environment: src, .. }
@@ -360,15 +390,15 @@ fn bounded_successor(state: &State, function: &Function, eligible: &[bool], left
         | (Some(LengthValue::Literal(1u64)), Some(LengthValue::Scalar(origin))) => origin,
         _ => return false,
     };
-    for ((index, _), _) in &state.before {
-        if *index == origin { return true; }
+    for ((index, _), strict) in &state.before {
+        if *index == origin && *strict { return true; }
     }
     false
 }
 
 fn no_later_than_length(state: &State, end: LengthValue, descriptor: usize) -> bool {
     match end {
-        LengthValue::Literal(n) => n <= state.minima.get(&descriptor).copied().unwrap_or(0u64),
+        LengthValue::Literal(n) => n <= state.interval(LengthValue::Observed(descriptor)).0,
         LengthValue::Observed(origin) => origin == descriptor,
         LengthValue::Scalar(origin) => state.before.contains_key(&(origin, descriptor)),
     }
@@ -383,12 +413,12 @@ fn within_descriptor(state: &State, end: LengthValue, descriptor: usize) -> bool
 }
 
 fn ordered_endpoints(state: &State, start: LengthValue, end: LengthValue) -> bool {
-    if start == end || start == LengthValue::Literal(0u64) { return true; }
-    match (start, end) {
-        (LengthValue::Literal(first), LengthValue::Literal(last)) => first <= last,
-        (_, LengthValue::Observed(descriptor)) => within_descriptor(state, start, descriptor),
-        _ => false,
+    if start == end || state.interval(start).1 <= state.interval(end).0 { return true; }
+    if let LengthValue::Observed(descriptor) = end {
+        if within_descriptor(state, start, descriptor) { return true; }
     }
+    let (Some(left), Some(right)) = (start.slot(), end.slot()) else { return false; };
+    state.before.contains_key(&(left, right))
 }
 
 fn bounded_range(state: &State, function: &Function, eligible: &[bool], descriptor: usize,
@@ -401,14 +431,26 @@ fn bounded_range(state: &State, function: &Function, eligible: &[bool], descript
 pub(super) struct Proofs {
     pub(super) constant: Vec<super::IndexBoundsProof>,
     pub(super) relative: Vec<usize>,
-    pub(super) successors: Vec<usize>,
+    pub(super) arithmetic: Vec<usize>,
+    pub(super) division: Vec<usize>,
+    pub(super) shifts: Vec<usize>,
     pub(super) ranges: Vec<usize>,
+}
+
+fn record_right_operand(state: &State, proof: &mut Proofs, site: usize, op: BinaryOp, value: LengthValue) {
+    let (minimum, maximum) = state.interval(value);
+    match op {
+        BinaryOp::Div | BinaryOp::Rem if minimum > 0u64 => proof.division.push(site),
+        BinaryOp::Shl | BinaryOp::Shr if maximum < 64u64 => proof.shifts.push(site),
+        _ => {}
+    }
 }
 
 pub(super) fn proofs(checked: &crate::check::CheckedProgram, index: usize, include_report_sites: bool) -> Proofs {
     let program = checked.program();
     let function = &program.functions[index];
-    let mut proved = Proofs { constant: Vec::new(), relative: Vec::new(), successors: Vec::new(), ranges: Vec::new() };
+    let mut proved = Proofs { constant: Vec::new(), relative: Vec::new(), arithmetic: Vec::new(),
+        division: Vec::new(), shifts: Vec::new(), ranges: Vec::new() };
     // Allocate per-local state only when a matching bound and proof site
     // can occur in this function.
     let has_slice_access = function.body.iter().any(|instruction| {
@@ -417,18 +459,17 @@ pub(super) fn proofs(checked: &crate::check::CheckedProgram, index: usize, inclu
                 Op::ViewRange { place, inclusive: false, mutable: false, .. }
                     if deref(place) && slice(program, function, place.local)))
     });
-    let has_length = (has_slice_access || include_report_sites) && function.body.iter().any(|instruction| {
+    let has_length = has_slice_access && function.body.iter().any(|instruction| {
         matches!(&instruction.op, Op::Intrinsic { name: IntrinsicOp::VecLen, args, .. }
             if args.len() == 1usize && slice(program, function, args[0]))
     });
-    let has_advance = include_report_sites && function.body.iter().any(|instruction| {
-        matches!(instruction.op, Op::Binary { op: BinaryOp::Add, left, .. } if function.locals[left].ty == ir::U64)
+    let has_word_site = include_report_sites && function.body.iter().any(|instruction| {
+        matches!(instruction.op, Op::Binary {
+            op: BinaryOp::Add | BinaryOp::Sub | BinaryOp::Mul | BinaryOp::Div |
+                BinaryOp::Rem | BinaryOp::Shl | BinaryOp::Shr, left, ..
+        } if function.locals[left].ty == ir::U64)
     });
-    let has_order = has_advance && function.body.iter().any(|instruction| {
-        matches!(instruction.op, Op::Binary { op: BinaryOp::Lt | BinaryOp::Le | BinaryOp::Gt | BinaryOp::Ge, left, .. }
-            if function.locals[left].ty == ir::U64)
-    });
-    if !((has_slice_access && has_length) || (has_advance && (has_length || has_order))) { return proved; }
+    if !has_length && !has_word_site { return proved; }
     let eligible = eligible_slots(program, function);
     let edges = spec_flow::edges(function);
     let mut pending = BTreeMap::new();
@@ -440,14 +481,14 @@ pub(super) fn proofs(checked: &crate::check::CheckedProgram, index: usize, inclu
                 let Projection::Index(slot) = place.projections[1] else { unreachable!() };
                 match state.value(function, &eligible, slot) {
                     Some(LengthValue::Literal(k)) => {
-                        let minimum = state.minima.get(&place.local).copied().unwrap_or(0u64);
+                        let minimum = state.interval(LengthValue::Observed(place.local)).0;
                         if k < minimum {
                             proved.constant.push(super::IndexBoundsProof { site, descriptor: place.local,
                                 projection: 1usize, index: k, minimum,
                                 evidence: super::IndexBoundsEvidence::GuardRefinedSliceLength });
                         }
                     }
-                    Some(LengthValue::Scalar(origin)) if state.before.contains_key(&(origin, place.local)) =>
+                    Some(LengthValue::Scalar(origin)) if state.strictly_before(origin, place.local) =>
                         proved.relative.push(site),
                     _ => {}
                 }
@@ -455,8 +496,25 @@ pub(super) fn proofs(checked: &crate::check::CheckedProgram, index: usize, inclu
         }
         if include_report_sites {
             match &instruction.op {
-                Op::Binary { op: BinaryOp::Add, left, right, .. } => {
-                    if bounded_successor(&state, function, &eligible, *left, *right) { proved.successors.push(site); }
+                Op::Binary { op, left, right, .. } if function.locals[*left].ty == ir::U64 => {
+                    let left_value = state.value(function, &eligible, *left);
+                    let right_value = state.value(function, &eligible, *right);
+                    if let Some(rhs) = right_value {
+                        record_right_operand(&state, &mut proved, site, *op, rhs);
+                        if let Some(lhs) = left_value {
+                            let maximum = !0u64;
+                            let lhs_max = state.interval(lhs).1;
+                            let rhs_max = state.interval(rhs).1;
+                            let safe = match op {
+                                BinaryOp::Add => lhs_max <= maximum - rhs_max
+                                    || bounded_successor(&state, function, &eligible, *left, *right),
+                                BinaryOp::Sub => ordered_endpoints(&state, rhs, lhs),
+                                BinaryOp::Mul => rhs_max == 0u64 || lhs_max <= maximum / rhs_max,
+                                _ => false,
+                            };
+                            if safe { proved.arithmetic.push(site); }
+                        }
+                    }
                 }
                 Op::ViewRange { place, start, end, inclusive: false, mutable: false, .. }
                     if deref(place) && eligible[place.local] && slice(program, function, place.local) => {

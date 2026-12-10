@@ -161,20 +161,27 @@ pub fn proved_index_bounds(checked: &CheckedProgram, function: usize) -> Vec<Ind
     spec_index::proofs(checked, function, false).constant
 }
 
-// Index evidence concerns the sole projection at its site. Successor
-// evidence applies to the checked addition at its site. Range evidence
-// concerns both endpoints of the exact shared half-open view.
+// Report evidence applies to a single instruction on the original checked body.
+pub(crate) struct ProvedResidualSites {
+    pub(crate) indexes: BTreeSet<usize>,
+    pub(crate) arithmetic: BTreeSet<usize>,
+    pub(crate) ranges: BTreeSet<usize>,
+    pub(crate) division: BTreeSet<usize>,
+    pub(crate) shifts: BTreeSet<usize>,
+}
+
 #[authority()]
-pub(crate) fn proved_slice_sites(checked: &CheckedProgram, function: usize) -> (BTreeSet<usize>, BTreeSet<usize>, BTreeSet<usize>) {
+pub(crate) fn proved_residual_sites(checked: &CheckedProgram, function: usize) -> ProvedResidualSites {
     let proofs = spec_index::proofs(checked, function, true);
-    let mut indexes = BTreeSet::new();
-    let mut successors = BTreeSet::new();
-    let mut ranges = BTreeSet::new();
-    for proof in &proofs.constant { indexes.insert(proof.site); }
-    for site in &proofs.relative { indexes.insert(*site); }
-    for site in &proofs.successors { successors.insert(*site); }
-    for site in &proofs.ranges { ranges.insert(*site); }
-    (indexes, successors, ranges)
+    let mut sites = ProvedResidualSites { indexes: BTreeSet::new(), arithmetic: BTreeSet::new(),
+        ranges: BTreeSet::new(), division: BTreeSet::new(), shifts: BTreeSet::new() };
+    for proof in &proofs.constant { sites.indexes.insert(proof.site); }
+    for site in &proofs.relative { sites.indexes.insert(*site); }
+    for site in &proofs.arithmetic { sites.arithmetic.insert(*site); }
+    for site in &proofs.ranges { sites.ranges.insert(*site); }
+    for site in &proofs.division { sites.division.insert(*site); }
+    for site in &proofs.shifts { sites.shifts.insert(*site); }
+    sites
 }
 pub(crate) mod refactor_equivalence;
 pub(crate) mod scoped;

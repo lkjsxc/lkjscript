@@ -83,7 +83,7 @@ fn local_sites(checked: &CheckedProgram, index: usize, cursor_transition: bool) 
     let program = checked.program();
     let function = &program.functions[index];
     let (live, feasible) = crate::check::instruction_reachability(checked, index);
-    let (safe_index_sites, safe_successors, safe_ranges) = crate::check::proved_slice_sites(checked, index);
+    let proved = crate::check::proved_residual_sites(checked, index);
     let mut sites = Vec::new();
     for index in 0..function.requires.len() {
         sites.push(Site { origin: Origin::Requires(index),
@@ -139,9 +139,11 @@ fn local_sites(checked: &CheckedProgram, index: usize, cursor_transition: bool) 
                 _ => {}
             }
             for site in first_site..sites.len() {
-                let safe = (sites[site].kind == "index-bounds" && safe_index_sites.contains(&position))
-                    || (sites[site].kind == "checked-arithmetic" && safe_successors.contains(&position))
-                    || (sites[site].kind == "range-bounds" && safe_ranges.contains(&position))
+                let safe = (sites[site].kind == "index-bounds" && proved.indexes.contains(&position))
+                    || (sites[site].kind == "checked-arithmetic" && proved.arithmetic.contains(&position))
+                    || (sites[site].kind == "range-bounds" && proved.ranges.contains(&position))
+                    || (sites[site].kind == "division-remainder" && proved.division.contains(&position))
+                    || (sites[site].kind == "shift" && proved.shifts.contains(&position))
                     || (cursor_transition && matches!(sites[site].kind.as_str(),
                         "checked-arithmetic" | "shift" | "index-bounds" | "range-bounds" | "explicit-trap"));
                 if safe || !feasible[position] { sites[site].discharged = true; }
