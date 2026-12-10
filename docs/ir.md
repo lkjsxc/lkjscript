@@ -786,6 +786,29 @@ construction. Both execution routes share authenticated type and function
 bindings. Their access checks are implemented independently.
 See [unit boundary proofs](../formal/sealed-owners.md).
 
+### Mutable sealed invariants
+
+The ordinary borrowed witness for `dyn $std::marker::Invariant` selects the
+sealed payload and its numeric `holds` member. The checker verifies the
+signature and interprets the selected body in a total fragment of typed
+comparisons over integer values and immutable slice lengths. A predicate
+selector addresses initialized fields starting at the shared receiver.
+
+The checker derives live facts on incoming ownership edges. A whole owner
+is valid at construction and at an admitted typed input. Writes and
+destructive operations invalidate overlapping facts, including transitive
+direct-call effects substituted onto the actual loan origins. A guard
+evaluates `holds` on this owner and passes the result to an ordinary call
+with `requires(Param(0))`. Only the success edge establishes the predicate.
+A guard for another owner, a different method, or an invalidated
+comparison supplies no coverage. The producer may insert guards at an
+unknown observation, construction or normal exit. Raw IR must prove each
+boundary or contain a valid guard.
+
+Inferred facts are local to checking. The [authenticated unit
+interface](units.md#function-specifications) carries the nominal declaration's
+member and predicate identity through remapping and restoration.
+
 ### Checked owned-family packages
 
 The unit input extends ordinary Program rows with explicit PackageTemplate and

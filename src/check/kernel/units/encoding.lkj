@@ -1,6 +1,6 @@
 //! Canonical interface framing. Only a domain-checked authenticated snapshot
 //! reaches decode; decoding ordinary IR bytes cannot mint unit authority.
-use super::{Binding, Dependency, Interface, Layout, Package, Seal, TARGET_ABI};
+use super::{Binding, Dependency, Interface, Invariant, Layout, Package, Seal, TARGET_ABI};
 use crate::{ir, ir_binary, sha256};
 use super::mutations;
 use crate::diagnostic::Diagnostic;
@@ -21,6 +21,24 @@ fn members(out: &mut Vec<u8>, seal: &Seal) {
     if let Some(names) = &seal.members {
         word(out, names.len());
         for name in names { text(out, name); }
+    }
+}
+// An absent extension is the canonical encoding for interfaces without
+// invariants. Entries name projected sealed slots and bind opaque predicates.
+fn invariants(out: &mut Vec<u8>, seals: &[Option<Seal>]) {
+    let mut count = 0usize;
+    for seal in seals {
+        if seal.as_ref().is_some_and(|value: &Seal| value.invariant.is_some()) { count += 1usize; }
+    }
+    if count == 0usize { return; }
+    out.extend_from_slice(b"INV1");
+    word(out, count);
+    for (slot, seal) in seals.iter().enumerate() {
+        if let Some(value) = seal.as_ref().and_then(|seal: &Seal| seal.invariant.as_ref()) {
+            word(out, slot);
+            text(out, &value.member);
+            text(out, &value.digest);
+        }
     }
 }
 fn dependencies(out: &mut Vec<u8>, values: &[Dependency]) {
@@ -167,6 +185,8 @@ pub(super) fn body_keys(name: &str, program: &ir::Program, bindings: &super::Uni
     for at in exports { word(&mut native, *at); }
     word(&mut native, bindings.dependencies.len());
     for (unit, identity) in &bindings.dependencies { text(&mut native, unit); text(&mut native, identity); }
+    invariants(&mut semantic, &bindings.seals);
+    invariants(&mut native, &bindings.seals);
     Ok((sha256::hex_digest(&semantic), sha256::hex_digest(&native), checked_projection))
 }
 fn mutation_path(out: &mut Vec<u8>, path: &[ir::Projection]) {
@@ -248,6 +268,7 @@ pub(super) fn encode(interface: &Interface, semantic: bool) -> Vec<u8> {
             bytes(&mut out, &ir_binary::write(&t.program));
         }
     }
+    invariants(&mut out, &interface.seals);
     out
 }
 struct Reader<'a> { data: &'a [u8], at: usize }
@@ -377,7 +398,7 @@ pub(super) fn decode(
                 }
                 Some(names)
             } else { None };
-            let seal = Seal { unit, slot, family, arguments, members };
+            let seal = Seal { unit, slot, family, arguments, members, invariant: None };
             if seal.unit != name && !expected_dependencies.iter().any(|dependency| dependency.name == seal.unit) { return None; }
             if !identities.insert((seal.unit.clone(), seal.slot, seal.family.clone(), seal.arguments.clone())) { return None; }
             seals.push(Some(seal));
@@ -474,6 +495,24 @@ pub(super) fn decode(
             if previous.template.operation >= template.operation { return None; }
         }
         packages.push(Package { owner, template });
+    }
+    if reader.at != data.len() {
+        let end = reader.at.checked_add(4usize)?;
+        if end > data.len() || &data[reader.at..end] != b"INV1" { return None; }
+        reader.at = end;
+        let count = reader.count(24usize)?;
+        if count == 0usize { return None; }
+        let mut previous: Option<usize> = None;
+        for _ in 0usize..count {
+            let slot = reader.word()?;
+            if previous.is_some_and(|last| last >= slot) { return None; }
+            previous = Some(slot);
+            let seal = seals.get_mut(slot)?.as_mut()?;
+            let member = reader.text()?;
+            let predicate = reader.text()?;
+            if !digest(&predicate) || !seal.members.as_ref().is_some_and(|names| names.contains(&member)) { return None; }
+            seal.invariant = Some(Invariant { member, digest: predicate });
+        }
     }
     if reader.at != data.len() { return None; }
     let mut result = Interface { name, input, body, admission, native_body, identity: String::new(), program,

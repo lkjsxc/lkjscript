@@ -29,6 +29,12 @@ pub struct Seal {
     pub arguments: Vec<usize>,
     // Sorted defining function identities, including private definitions.
     pub members: Option<Vec<String>>,
+    pub(super) invariant: Option<Invariant>,
+}
+#[derive(Clone, PartialEq, Eq)]
+pub(super) struct Invariant {
+    pub(super) member: String,
+    pub(super) digest: String,
 }
 #[derive(Clone, PartialEq)]
 pub struct Package {
@@ -442,7 +448,7 @@ fn check_unit_inner(
         None => false,
     };
     let mut transferable = true;
-    let UnitBindings { seals, imported, origins, known_effects, mut known_mutations, dependencies,
+    let UnitBindings { mut seals, imported, origins, known_effects, mut known_mutations, dependencies,
         instances: admitted_instances } = bindings;
     let mut mutation_bodies = vec![mutations::Body::default(); program.functions.len()];
     let mut projected_bodies = if projection.is_some() && !reused {
@@ -537,6 +543,7 @@ fn check_unit_inner(
         rows
     };
     let mut mutation_exports = Vec::new();
+    super::invariants::check_unit(name, &program, &facts, &mutation_rows, &imported, &mut seals)?;
     for (index, function) in program.functions.iter().enumerate() {
         mutation_exports.push(mutations::opaque(&program.types, function, &mutation_rows[index]));
     }
@@ -683,7 +690,8 @@ pub fn unit_bindings(name: &str, program: &ir::Program, imports: &[Import]) -> R
                 for identity in identities { names.push(identity); }
                 members = Some(names);
             }
-            seals[index] = Some(Seal { unit: name.to_string(), slot: index, family: String::new(), arguments: Vec::new(), members });
+            seals[index] = Some(Seal { unit: name.to_string(), slot: index, family: String::new(), arguments: Vec::new(),
+                members, invariant: None });
         }
         let seal = seals[index].as_ref().unwrap();
         if !identities.insert((seal.unit.clone(), seal.slot, seal.family.clone(), seal.arguments.clone())) {

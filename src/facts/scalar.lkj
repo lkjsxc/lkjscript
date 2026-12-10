@@ -226,6 +226,36 @@ pub(crate) enum Value {
     Descriptor(Storage),
     Origin(Term),
     Guard(Guard),
+    Test(Box<Test>),
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub(crate) struct Test {
+    pub(crate) op: BinaryOp,
+    pub(crate) left: Value,
+    pub(crate) right: Value,
+    pub(crate) bounds: Interval,
+}
+
+impl Test {
+    pub(crate) fn truth(&self, state: &State) -> Option<bool> {
+        state.comparison(self.op, &self.left, &self.right, self.bounds)
+    }
+
+    pub(crate) fn assume(&self, state: &mut State, edge: bool) -> bool {
+        let op = if edge { self.op } else {
+            match self.op {
+                BinaryOp::Lt => BinaryOp::Ge,
+                BinaryOp::Le => BinaryOp::Gt,
+                BinaryOp::Gt => BinaryOp::Le,
+                BinaryOp::Ge => BinaryOp::Lt,
+                BinaryOp::Eq => BinaryOp::Ne,
+                BinaryOp::Ne => BinaryOp::Eq,
+                _ => return true,
+            }
+        };
+        state.assume_comparison(op, &self.left, &self.right, self.bounds)
+    }
 }
 
 impl Value {
@@ -237,17 +267,18 @@ impl Value {
         }
     }
 
-    fn depends_on(&self, target: &Storage) -> bool {
+    pub(crate) fn depends_on(&self, target: &Storage) -> bool {
         match self {
             Self::Origin(origin) => origin.overlaps(target),
             Self::Descriptor(descriptor) => descriptor.overlaps(target),
             Self::Guard(guard) => guard.depends_on(target),
+            Self::Test(test) => test.left.depends_on(target) || test.right.depends_on(target),
             _ => false,
         }
     }
 }
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq, Eq)]
 pub(crate) struct State {
     values: BTreeMap<Place, Value>,
     intervals: BTreeMap<Term, Interval>,

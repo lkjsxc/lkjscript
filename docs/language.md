@@ -718,6 +718,40 @@ For authenticated units, the checker proves the selected comparison for
 integer operands or fieldless Copy enums with at most three variants.
 [Checked generic families](units.md#checked-generic-families)
 
+### Mutable sealed invariants
+
+A sealed type can implement `std::marker::Invariant`. Its shared `holds`
+method returns a Boolean literal or a typed comparison of integer literals,
+initialized Copy integer fields, and immutable slice lengths.
+
+```rust
+use std::marker::Invariant;
+
+sealed struct Percent { value: usize }
+
+impl Invariant for Percent {
+    fn holds(&self) -> bool { self.value <= 100usize }
+}
+```
+
+The predicate must hold after construction, before an operation exposes the
+owner to an observer, and when a mutator returns normally. A method can
+temporarily violate it while it has exclusive access. Before a boundary,
+the checker proves the current predicate or requires a runtime guard. A
+known violation produces `E_CONTRACT`. An unknown predicate can trap with
+`R0009` at the boundary. An exclusive loan of the owner or an invariant
+dependency may be used locally. Escaping it produces `E_SEAL`.
+
+The checker follows actual loan origins through calls and treats replacement
+of a slice descriptor as a possible change to its length. The ordinary
+[external view write rules](#ownership-storage-and-views) still govern
+which assignments are admissible. The rule uses the standard trait's
+declaration identity. An unrelated trait with the same name has ordinary
+trait behavior.
+
+See [checked placement](ir.md#mutable-sealed-invariants) and the
+[conformance cases](../tests/conformance/invariants).
+
 ### Linear values and normal-return obligations
 
 <a id="standalone-must-consume-obligations-d5-prototype"></a>

@@ -687,13 +687,7 @@ impl Compiler<'_> {
         }
         for ty in 0usize..self.types.len() {
             if !self.types[ty].sealed() { continue; }
-            let Some(owner) = self.nominal_declaration(ty) else { continue; };
-            let file = match self.source.declarations[owner].item {
-                a::Item::Struct(index) => self.source.structs[index].span.file,
-                a::Item::Enum(index) => self.source.enums[index].span.file,
-                _ => continue,
-            };
-            if self.unit_prefix.as_ref().is_some_and(|prefix| !self.source.files[file].path.starts_with(prefix)) { continue; }
+            let Some(owner) = self.defining_nominal(ty) else { continue; };
             let mut members = BTreeSet::new();
             if let Some(own) = by_receiver.get(&ty) {
                 for function in own { members.insert(*function); }
@@ -704,6 +698,17 @@ impl Compiler<'_> {
             self.types[ty].seal_members = Some(members.into_iter().collect());
         }
         Ok(())
+    }
+
+    fn defining_nominal(&self, ty: usize) -> Option<a::DeclarationId> {
+        let owner = self.nominal_declaration(ty)?;
+        let file = match self.source.declarations[owner].item {
+            a::Item::Struct(index) => self.source.structs[index].span.file,
+            a::Item::Enum(index) => self.source.enums[index].span.file,
+            _ => return None,
+        };
+        if self.unit_prefix.as_ref().is_some_and(|prefix| !self.source.files[file].path.starts_with(prefix)) { return None; }
+        Some(owner)
     }
 }
 
@@ -912,7 +917,10 @@ fn elaborate_definitions(
     for problem in crate::check::scoped::check_definitions(&program, &scopes) {
         problems.push(problem);
     }
-    if problems.is_empty() { check_source_calls(&program, &inherited, &c.file_paths)?; }
+    if problems.is_empty() {
+        check_source_calls(&program, &inherited, &c.file_paths)?;
+        invariants::insert_guards(&mut program)?;
+    }
     Ok(program)
 }
 

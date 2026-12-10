@@ -17,7 +17,15 @@ pub mod check {
         authority_summaries, authority_fact, check_all, recheck_all, check_all_cached,
         recheck_all_cached, check};
     pub(crate) use self::kernel::{refactor_equivalence, scoped, reference_paths, shared_view,
-        place_writable, borrowed_projection, refine_return_contracts, invalid_obligation_payload};
+        place_writable, borrowed_projection, refine_return_contracts, invalid_obligation_payload, invariant_guards};
+    #[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
+    pub(crate) struct GuardSite {
+        pub(crate) function: usize,
+        pub(crate) before: usize,
+        pub(crate) at: usize,
+        pub(crate) owner: crate::ir::Place,
+        pub(crate) method: usize,
+    }
     pub mod driver;
 }
 pub use check::driver;

@@ -436,8 +436,9 @@ pub(super) fn bind(name: &str, p: &ir::Program, imports: &[Import], local: &[Pac
         // A concrete factory may already have established this family brand
         // through an authenticated type import. Keep its declaring members.
         let members = previous.as_ref().and_then(|seal| seal.members.clone());
+        let invariant = previous.as_ref().and_then(|seal| seal.invariant.clone());
         let seal = Seal { unit: package.owner.clone(), slot: 0usize,
-            family: r.family.clone(), arguments: r.arguments.clone(), members };
+            family: r.family.clone(), arguments: r.arguments.clone(), members, invariant };
         if let Some(previous) = &bindings.seals[r.representation] {
             if (!previous.family.is_empty() || previous.unit.as_str() != name) && previous != &seal {
                 return Err(problem("application conflicts with authenticated family brand"));

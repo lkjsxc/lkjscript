@@ -641,6 +641,7 @@ pub(crate) fn check_definitions(
                     None,
                     Some(&mut observed),
                     None,
+                    None,
                 )
             };
             let result = match result {
@@ -663,6 +664,7 @@ pub(crate) fn check_definitions(
                                 None,
                                 Some(&scope),
                                 Some(&mut checked),
+                                None,
                                 None,
                             )
                         }

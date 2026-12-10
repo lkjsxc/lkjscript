@@ -764,6 +764,15 @@ meaning retains predicates but ignores their positions.
 authenticated imports, with unit reuse/invalidation and query controls in
 `tools/spec-contracts-units-test.sh`.
 
+The authenticated sealed-owner record also associates a declared invariant
+with its member identity and a digest of the checked predicate. The digest
+binds the comparison, integer width and signedness, literals, and ordered
+private field selectors. The optional `INV1` section of `LKJUNIT7` records
+this association by projected sealed type slot. A consumer may use the
+admitted intact value and call its checked owner methods. It cannot open
+the private predicate or reuse a declaration with a different association.
+See [mutable sealed invariants](ir.md#mutable-sealed-invariants).
+
 ## Real compiler checker partition
 
 The Track E1 fixture in `examples/compiler_check_units` stages the actual

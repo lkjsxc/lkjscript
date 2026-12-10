@@ -33,6 +33,13 @@ struct Transfer {
     target: Target,
 }
 
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) struct ActualEffect {
+    pub(super) kind: Kind,
+    pub(super) origin: Origin,
+    pub(super) mutable: bool,
+}
+
 #[derive(Clone, Default)]
 pub(super) struct Body {
     effects: BTreeSet<Effect>,
@@ -75,7 +82,7 @@ pub(super) fn valid(types: &[Type], function: &Function, row: &[Effect]) -> bool
     true
 }
 
-fn parameter_path(function: &Function, types: &[Type], index: usize,
+pub(super) fn parameter_path(function: &Function, types: &[Type], index: usize,
     path: &[Projection]) -> Option<(InputLeaf, usize, usize)> {
     let ty = function.locals[index].ty;
     let start = if matches!(types[ty].kind, TypeKind::Ref { .. }) {
@@ -146,28 +153,57 @@ pub(super) fn check_destructive(types: &[Type], function: &Function, state: &Sta
     Ok(())
 }
 
-// A descriptor can address an aggregate containing other descriptors.
-// Follow the live storage inventory as well as the direct referent.
-fn exposed_targets(types: &[Type], function: &Function, state: &State, loan: &Loan) -> BTreeSet<Target> {
-    let mut result: BTreeSet<Target> = BTreeSet::new();
-    let mut seen: BTreeSet<(SourceBound, bool)> = BTreeSet::new();
-    let mut pending: Vec<(SourceBound, bool)> = Vec::new();
-    for source in &loan.sources { pending.push((source.clone(), true)); }
-    while let Some((source, direct)) = pending.pop() {
-        if !seen.insert((source.clone(), direct)) { continue; }
-        let mut found = target(types, function, &source, true);
-        found.exact = found.exact && direct;
-        if found.input.is_some() || found.protected { result.insert(found); }
+// A descriptor can address storage containing other descriptors. Preserve
+// where each actual points even if its owner is local to this body.
+pub(super) fn exposed_sources(state: &State, mut pending: Vec<(SourceBound, bool, bool)>)
+    -> BTreeSet<(SourceBound, bool, bool)> {
+    let mut seen = BTreeSet::new();
+    while let Some((source, direct, mutable)) = pending.pop() {
+        if !seen.insert((source.clone(), direct, mutable)) { continue; }
         if let Root::Local(local) = source.origin.root {
             for holder in state.loans.for_holder(local) {
                 if is_prefix(&source.origin.projections, &holder.projections) {
                     let nested = state.loans.get(&holder).unwrap();
-                    for source in &nested.sources { pending.push((source.clone(), false)); }
+                    for source in &nested.sources { pending.push((source.clone(), false, mutable && nested.mutable)); }
                 }
             }
         }
     }
+    seen
+}
+
+fn exposed_targets(types: &[Type], function: &Function, state: &State, loan: &Loan) -> BTreeSet<Target> {
+    let mut result = BTreeSet::new();
+    let mut pending = Vec::new();
+    for source in &loan.sources { pending.push((source.clone(), true, loan.mutable)); }
+    for (source, direct, _) in exposed_sources(state, pending) {
+        let mut found = target(types, function, &source, true);
+        found.exact = found.exact && direct;
+        if found.input.is_some() || found.protected { result.insert(found); }
+    }
     result
+}
+
+// Substitute the completed transitive row at the incoming call edge, before
+// transfer forgets the loans in the actual slots. Opaque origins keep their
+// enclosing prefix. The checked effect path has already been bounded.
+pub(super) fn actual_effects(state: &State, args: &[usize], row: &Summary) -> Vec<ActualEffect> {
+    let mut effects = BTreeSet::new();
+    for effect in row {
+        let holder = Place { local: args[effect.input.index], projections: effect.input.projections.clone() };
+        let Some(loan) = state.loans.get(&holder) else { continue; };
+        if !loan_active(state, loan) { continue; }
+        let mut pending = Vec::new();
+        for source in &loan.sources {
+            let mut mapped = source.clone();
+            if mapped.exact { mapped.origin = mapped.origin.project(&effect.path); }
+            pending.push((mapped, true, loan.mutable));
+        }
+        for (source, _, mutable) in exposed_sources(state, pending) {
+            effects.insert(ActualEffect { kind: effect.kind, origin: source.origin, mutable });
+        }
+    }
+    effects.into_iter().collect()
 }
 
 fn record(body: &mut Body, target: Target, kind: Kind, line: usize) -> Result<(), Diagnostic> {
