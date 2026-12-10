@@ -15,7 +15,7 @@ include several instruction/class pairs on one source line.
 | Entry | Explicit | Arithmetic | Division | Shift | Index | Range | Total |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | `ir_binary::read` | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
-| `http_protocol::parse_with_methods` | 0 | 21 | 0 | 0 | 9 | 5 | 35 |
+| `http_protocol::parse_with_methods` | 0 | 5 | 0 | 0 | 1 | 0 | 6 |
 
 Exact Boolean-edge replay discharges the decoder fallback instructions.
 Decoder operation names use a checked borrowed UTF-8 view. The HTTP parser
@@ -66,5 +66,9 @@ It uses shared validated ranges for the method, target, version, field name,
 and field value. Comma-separated options scan one bounded field at a time.
 Space and tab trimming checks both endpoints, and case-insensitive equality
 uses checked equal extents for its two indices. This retires 46 parser sites.
-The remaining instructions are in authority, target and decimal parsing and
-the shared byte iterator they use. Row 19 remains open.
+Authority validation bounds the optional port and checks decimal bytes in
+place. The path scanner splits the raw question mark before percent
+decoding. Checked byte reads and advances consume each percent triplet, and
+the two nibbles combine into the decoded byte. These changes retire 29
+parser sites. The six remaining sites are in decimal content length and
+the shared byte iterator it uses. Row 19 remains open.

@@ -172,15 +172,17 @@ fn number(bytes: &[u8]) -> Result<usize, u16> {
     Ok(value)
 }
 fn authority(bytes: &[u8]) -> bool {
-    if bytes.is_empty() {
+    if bytes.len() < 1 {
         return false;
     }
-    let mut colon = None;
-    let mut index = 0usize;
+    let port_mark: usize;
     if bytes[0] == b'[' {
-        index = 1;
-        while index < bytes.len() && bytes[index] != b']' {
+        let mut index = 1usize;
+        while index < bytes.len() {
             let byte = lower(bytes[index]);
+            if byte == b']' {
+                break;
+            }
             if !((byte >= b'0' && byte <= b'9')
                 || (byte >= b'a' && byte <= b'f')
                 || byte == b':'
@@ -190,21 +192,18 @@ fn authority(bytes: &[u8]) -> bool {
             }
             index += 1;
         }
-        if index == 1 || index >= bytes.len() {
+        if index == 1 {
             return false;
         }
-        index += 1;
-        if index < bytes.len() {
-            if bytes[index] != b':' {
-                return false;
-            }
-            colon = Some(index);
+        if index >= bytes.len() {
+            return false;
         }
+        port_mark = index + 1;
     } else {
+        let mut index = 0usize;
         while index < bytes.len() {
             let byte = bytes[index];
             if byte == b':' {
-                colon = Some(index);
                 break;
             }
             if !((byte >= b'a' && byte <= b'z')
@@ -221,26 +220,39 @@ fn authority(bytes: &[u8]) -> bool {
         if index == 0 {
             return false;
         }
+        port_mark = index;
     }
-    if let Some(at) = colon {
-        if at + 1 == bytes.len() {
+    if port_mark >= bytes.len() {
+        return true;
+    }
+    if bytes[port_mark] != b':' {
+        return false;
+    }
+    let mut index = port_mark + 1;
+    if index >= bytes.len() {
+        return false;
+    }
+    while index < bytes.len() {
+        let byte = bytes[index];
+        if byte < b'0' || byte > b'9' {
             return false;
         }
-        for byte in &bytes[at + 1..] {
-            if *byte < b'0' || *byte > b'9' {
-                return false;
-            }
-        }
+        index += 1;
     }
     true
 }
 fn hex(byte: u8) -> Option<u8> {
     if byte >= b'0' && byte <= b'9' {
-        Some(byte - b'0')
-    } else if lower(byte) >= b'a' && lower(byte) <= b'f' {
-        Some(lower(byte) - b'a' + 10u8)
-    } else {
-        None
+        return Some(byte & 15u8);
+    }
+    match lower(byte) {
+        b'a' => Some(10u8),
+        b'b' => Some(11u8),
+        b'c' => Some(12u8),
+        b'd' => Some(13u8),
+        b'e' => Some(14u8),
+        b'f' => Some(15u8),
+        _ => None,
     }
 }
 fn request_text(bytes: Vec<u8>) -> Result<String, u16> {
@@ -249,64 +261,89 @@ fn request_text(bytes: Vec<u8>) -> Result<String, u16> {
         Err(_) => Err(400u16),
     }
 }
-fn target_path(target: &[u8]) -> Result<(String, String, String), u16> {
-    if target.is_empty() {
+fn after_authority(bytes: &[u8]) -> Result<&[u8], u16> {
+    let mut end = 0usize;
+    while end < bytes.len() {
+        let byte = bytes[end];
+        if byte == b'/' || byte == b'?' {
+            if !authority(&bytes[..end]) {
+                return Err(400u16);
+            }
+            return Ok(&bytes[end..]);
+        }
+        end += 1;
+    }
+    if !authority(bytes) {
         return Err(400u16);
     }
-    let mut start = 0usize;
-    if target.len() >= 7 && &target[..7] == b"http://" {
-        let mut end = 7usize;
-        while end < target.len() && target[end] != b'/' && target[end] != b'?' {
-            end += 1;
-        }
-        if !authority(&target[7..end]) {
-            return Err(400u16);
-        }
-        start = end;
-    }
-    if start > 0 && start == target.len() {
-        return Ok((String::new(), "/".to_string(), String::new()));
-    }
-    let raw_start = start;
-    if target[start] == b'/' {
-        start += 1;
-    } else if start == 0 || target[start] != b'?' {
-        return Err(400u16);
-    }
-    let mut decoded: Vec<u8> = Vec::new();
-    let mut index = start;
-    while index < target.len() && target[index] != b'?' {
-        let mut byte = target[index];
+    Ok(&bytes[..0])
+}
+fn decode_path(path: &[u8]) -> Result<String, u16> {
+    let mut decoded = Vec::<u8>::new();
+    let mut index = 1usize;
+    while index < path.len() {
+        let mut byte = path[index];
         if byte == b'#' {
             return Err(400u16);
         }
+        let next = index + 1;
         if byte == b'%' {
-            if target.len() - index < 3 {
+            if next >= path.len() {
                 return Err(400u16);
             }
-            let first = hex(target[index + 1]).ok_or(400u16)?;
-            let second = hex(target[index + 2]).ok_or(400u16)?;
-            byte = first * 16u8 + second;
-            index += 2;
+            let first = hex(path[next]).ok_or(400u16)?;
+            let second = next + 1;
+            if second >= path.len() {
+                return Err(400u16);
+            }
+            let high = ((first as usize) << 4usize) as u8;
+            byte = high | hex(path[second]).ok_or(400u16)?;
+            index = second + 1;
+        } else {
+            index = next;
         }
-        if byte == 0u8 || byte == b'\\' || byte < 32u8 || byte == 127u8 {
+        if byte < 32u8 || byte == b'\\' || byte == 127u8 {
             return Err(400u16);
         }
         decoded.push(byte);
+    }
+    request_text(decoded)
+}
+fn valid_query(query: &[u8]) -> bool {
+    let mut index = 0usize;
+    while index < query.len() {
+        let byte = query[index];
+        if byte <= 32u8 || byte == 127u8 || byte == b'#' {
+            return false;
+        }
         index += 1;
     }
-    for byte in &target[index..] {
-        if *byte <= 32u8 || *byte == 127u8 || *byte == b'#' {
-            return Err(400u16);
+    true
+}
+fn decode_target(origin: &[u8]) -> Result<(String, String, String), u16> {
+    let (raw, query, found) = split_delimiter(origin, b'?');
+    if !valid_query(query) {
+        return Err(400u16);
+    }
+    let path = decode_path(raw)?;
+    let raw_path = if raw.is_empty() { "/".to_string() }
+        else { request_text(raw.to_vec())? };
+    let query = if found { request_text(query.to_vec())? } else { String::new() };
+    Ok((path, raw_path, query))
+}
+fn target_path(target: &[u8]) -> Result<(String, String, String), u16> {
+    if target.len() >= 7 {
+        if &target[..7] == b"http://" {
+            return decode_target(after_authority(&target[7..])?);
         }
     }
-    let path = request_text(decoded)?;
-    let raw_path = if index == raw_start { "/".to_string() }
-        else { request_text(target[raw_start..index].to_vec())? };
-    let query = if index < target.len() {
-        request_text(target[index + 1usize..].to_vec())?
-    } else { String::new() };
-    Ok((path, raw_path, query))
+    if target.len() < 1 {
+        return Err(400u16);
+    }
+    if target[0] != b'/' {
+        return Err(400u16);
+    }
+    decode_target(target)
 }
 fn crlf<'a>(bytes: &'a [u8]) -> Result<(&'a [u8], &'a [u8]), u16> {
     let mut index = 0usize;
@@ -497,6 +534,7 @@ fn ordinary_requests() {
         ("HEAD /ir.md?view=1 HTTP/1.1\r\nhOsT:\t127.0.0.1:8000 \r\n\r\n".to_string(),"ir.md".to_string(),true,0usize),
         ("GET /%6canguage.md HTTP/1.0\r\n\r\n".to_string(),"language.md".to_string(),false,0usize),
         ("GET http://localhost:80/direction.md?x=1 HTTP/1.1\r\nHost: localhost\r\n\r\n".to_string(),"direction.md".to_string(),false,0usize),
+        ("GET http://[::1]:80/file HTTP/1.1\r\nHost: [::1]\r\n\r\n".to_string(),"file".to_string(),false,0usize),
         ("GET http://localhost HTTP/1.1\r\nHost: localhost\r\n\r\n".to_string(),"".to_string(),false,0usize),
         ("GET http://localhost?view=1 HTTP/1.1\r\nHost: localhost\r\n\r\n".to_string(),"".to_string(),false,0usize),
         ("GET /file%23name%20with%20spaces HTTP/1.1\r\nHost: localhost\r\nContent-Length: 12345\r\n\r\n".to_string(),"file#name with spaces".to_string(),false,12345usize),
@@ -570,6 +608,8 @@ fn malformed_requests() {
             400u16,
         ),
         ("GET /% HTTP/1.1\r\nHost: a\r\n\r\n".to_string(), 400u16),
+        ("GET /%E?raw=1 HTTP/1.1\r\nHost: a\r\n\r\n".to_string(), 400u16),
+        ("GET http://[::1]:/ HTTP/1.1\r\nHost: a\r\n\r\n".to_string(), 400u16),
         ("GET /%GG HTTP/1.1\r\nHost: a\r\n\r\n".to_string(), 400u16),
         ("GET /%00 HTTP/1.1\r\nHost: a\r\n\r\n".to_string(), 400u16),
         ("GET /%FF HTTP/1.1\r\nHost: a\r\n\r\n".to_string(), 400u16),
