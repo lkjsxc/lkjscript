@@ -15,7 +15,7 @@ include several instruction/class pairs on one source line.
 | Entry | Explicit | Arithmetic | Division | Shift | Index | Range | Total |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | `ir_binary::read` | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
-| `http_protocol::parse_with_methods` | 0 | 39 | 0 | 0 | 26 | 16 | 81 |
+| `http_protocol::parse_with_methods` | 0 | 21 | 0 | 0 | 9 | 5 | 35 |
 
 Exact Boolean-edge replay discharges the decoder fallback instructions.
 Decoder operation names use a checked borrowed UTF-8 view. The HTTP parser
@@ -61,4 +61,10 @@ The decoder reads its magic through the checked Reader range and counts
 return leaves and specification clauses down under positive guards. The
 selected checked production decoder closure now reports zero residual
 instruction/class pairs and still records the sealed Reader invariant.
-The parser still needs byte arithmetic and range evidence. Row 19 remains open.
+The parser splits the request line and headers at checked delimiter positions.
+It uses shared validated ranges for the method, target, version, field name,
+and field value. Comma-separated options scan one bounded field at a time.
+Space and tab trimming checks both endpoints, and case-insensitive equality
+uses checked equal extents for its two indices. This retires 46 parser sites.
+The remaining instructions are in authority, target and decimal parsing and
+the shared byte iterator they use. Row 19 remains open.
