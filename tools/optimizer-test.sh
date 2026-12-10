@@ -248,6 +248,27 @@ for entry in prefix suffix wrong_descriptor backwards nested; do
     ' "$test_directory/range-$entry.report" || fail "$entry has the wrong slice-range disposition"
 done
 
+# A strict scalar bound proves a successor but conveys no slice extent.
+word_advance=tests/fixtures/residual_word_advance.lkj
+for check in count_until:checked-arithmetic:1 reversed:checked-arithmetic:1 \
+    weak_bound:checked-arithmetic:0 changed:checked-arithmetic:0 under_wrong_limit:index-bounds:0; do
+    entry=${check%%:*}
+    kind_and_expected=${check#*:}
+    kind=${kind_and_expected%:*}
+    expected=${kind_and_expected#*:}
+    "$compiler" ir "$word_advance" --entry "$entry" --no-library \
+        --no-store -o "$test_directory/word-$entry.lkjir"
+    "$compiler" residual "$test_directory/word-$entry.lkjir" --entry "$entry" \
+        --no-store -o "$test_directory/word-$entry.report"
+    awk -F '\t' -v kind="$kind" -v expected="$expected" '
+        $1=="site" && $4==kind {
+            count++
+            if ($5=="discharged") proved++
+        }
+        END {exit !(count==1 && proved+0==expected)}
+    ' "$test_directory/word-$entry.report" || fail "$entry has the wrong scalar-bound disposition"
+done
+
 # A copied bounds check reports the callee's source file and source line in the
 # native trap record. Compare raw records, before the driver renders a path.
 cat > "$source_directory/main.lkj" <<'SOURCE'

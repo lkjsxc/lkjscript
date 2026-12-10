@@ -14,8 +14,8 @@ include several instruction/class pairs on one source line.
 
 | Entry | Explicit | Arithmetic | Division | Shift | Index | Range | Total |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `ir_binary::read` | 0 | 30 | 1 | 2 | 4 | 2 | 39 |
-| `http_protocol::parse_with_methods` | 0 | 43 | 1 | 0 | 31 | 18 | 93 |
+| `ir_binary::read` | 0 | 13 | 1 | 2 | 4 | 2 | 22 |
+| `http_protocol::parse_with_methods` | 0 | 42 | 1 | 0 | 31 | 18 | 92 |
 
 Exact Boolean-edge replay discharges the decoder fallback instructions.
 Decoder operation names use a checked borrowed UTF-8 view. The HTTP parser
@@ -27,7 +27,8 @@ occupant and applies at the numeric instruction that indexes the slice.
 The same relation proves that adding one to that index stays representable.
 This discharges three decoder additions and eight parser additions.
 The shared half-open range proof checks both endpoints against the exact
-extent and discharges one parser range.
+extent and discharges one parser range. A strict bound below another current
+`usize` discharges seventeen decoder increments and one parser increment.
 
 Discharge needs a checked zero-residual judgment for each actual entry and
 closure. Start with place-keyed facts for `Reader::at <= Reader::data.len()`
