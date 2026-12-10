@@ -158,16 +158,32 @@ fn number(bytes: &[u8]) -> Result<usize, u16> {
     if bytes.is_empty() {
         return Err(400u16);
     }
+    // The quotient and remainder of usize::MAX divided by ten.
+    const MAX_TENS: usize = 1844674407370955161usize;
+    const MAX_ONES: usize = 5usize;
     let mut value = 0usize;
-    for byte in bytes {
-        if *byte < b'0' || *byte > b'9' {
+    let mut index = 0usize;
+    while index < bytes.len() {
+        let byte = bytes[index] as usize;
+        if byte < 48usize {
             return Err(400u16);
         }
-        let digit = (*byte - b'0') as usize;
-        if value > ((!0usize) - digit) / 10usize {
+        if byte > 57usize {
             return Err(400u16);
         }
-        value = value * 10usize + digit;
+        let digit = byte - 48usize;
+        if value < MAX_TENS {
+            value = value * 10usize + digit;
+        } else {
+            if value > MAX_TENS {
+                return Err(400u16);
+            }
+            if digit > MAX_ONES {
+                return Err(400u16);
+            }
+            value = (MAX_TENS * 10usize) + digit;
+        }
+        index += 1;
     }
     Ok(value)
 }
@@ -538,6 +554,7 @@ fn ordinary_requests() {
         ("GET http://localhost HTTP/1.1\r\nHost: localhost\r\n\r\n".to_string(),"".to_string(),false,0usize),
         ("GET http://localhost?view=1 HTTP/1.1\r\nHost: localhost\r\n\r\n".to_string(),"".to_string(),false,0usize),
         ("GET /file%23name%20with%20spaces HTTP/1.1\r\nHost: localhost\r\nContent-Length: 12345\r\n\r\n".to_string(),"file#name with spaces".to_string(),false,12345usize),
+        ("GET / HTTP/1.1\r\nHost: a\r\nContent-Length: 18446744073709551615\r\n\r\n".to_string(),"".to_string(),false,18446744073709551615usize),
         ("GET /%2e%2e/AGENTS.md HTTP/1.1\r\nHost: localhost\r\n\r\n".to_string(),"../AGENTS.md".to_string(),false,0usize),
         ("GET /%CF%80 HTTP/1.1\r\nHost: localhost\r\n\r\n".to_string(),"π".to_string(),false,0usize),
     ];
