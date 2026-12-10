@@ -8,7 +8,7 @@ pub use self::kernel::{CheckedProgram, Checked, Selection, units, RequiresEviden
     recheck_all_cached, check};
 pub(crate) use self::kernel::{refactor_equivalence, scoped, reference_paths, shared_view,
     place_writable, borrowed_projection, refine_return_contracts, invalid_obligation_payload,
-    invariant_guards, instruction_reachability, proved_slice_index_sites};
+    invariant_guards, instruction_reachability, proved_slice_sites};
 
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) struct GuardSite {
