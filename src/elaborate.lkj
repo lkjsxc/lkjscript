@@ -27,6 +27,7 @@ mod qualified_paths;
 mod associated_types;
 mod where_predicates;
 mod inference;
+mod invariants;
 pub mod incremental;
 mod integers;
 mod image_data;
@@ -819,9 +820,11 @@ fn elaborate_definitions(
     let mut next = 0;
     let mut next_definition = 0;
     let mut next_type = 0;
+    let invariant = invariants::InvariantTrait::find(&c);
     while next < c.pending_functions.len() || next_type < c.types.len() {
         while next_type < c.types.len() {
             c.register_drop(next_type)?;
+            if let Some(invariant) = &invariant { invariant.materialize(&mut c, next_type)?; }
             next_type += 1;
         }
         if next < c.pending_functions.len() {

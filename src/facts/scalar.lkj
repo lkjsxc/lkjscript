@@ -133,6 +133,12 @@ impl Storage {
         self.root == other.root && path_overlaps(&self.projections, &other.projections)
     }
 
+    pub(crate) fn project(&self, path: &[Projection]) -> Self {
+        let mut result = self.clone();
+        result.projections.extend_from_slice(path);
+        result
+    }
+
     fn overlaps_slot(&self, slot: &Place) -> bool {
         self.root == Root::Local(slot.local) && path_overlaps(&self.projections, &slot.projections)
     }
@@ -318,6 +324,67 @@ impl State {
             Value::Origin(origin) => self.interval(origin),
             _ => None,
         }
+    }
+
+    fn proves_order(&self, lower: &Value, upper: &Value, strict: bool, bounds: Interval) -> bool {
+        if let (Value::Origin(lower), Value::Origin(upper)) = (lower, upper) {
+            if lower == upper { return !strict; }
+            let order = Order { lower: lower.clone(), upper: upper.clone() };
+            if self.orders.get(&order).is_some_and(|known| !strict || *known) { return true; }
+        }
+        let lower = self.materialize(lower).unwrap_or(bounds);
+        let upper = self.materialize(upper).unwrap_or(bounds);
+        lower.maximum < upper.minimum || (!strict && lower.maximum == upper.minimum)
+    }
+
+    pub(crate) fn comparison(&self, op: BinaryOp, left: &Value, right: &Value, bounds: Interval) -> Option<bool> {
+        if matches!(op, BinaryOp::Eq | BinaryOp::Ne) {
+            let equal = if self.proves_order(left, right, false, bounds) && self.proves_order(right, left, false, bounds) {
+                true
+            } else if self.proves_order(left, right, true, bounds) || self.proves_order(right, left, true, bounds) {
+                false
+            } else { return None; };
+            return Some(equal == (op == BinaryOp::Eq));
+        }
+        let (lower, upper, strict) = match op {
+            BinaryOp::Lt => (left, right, true),
+            BinaryOp::Le => (left, right, false),
+            BinaryOp::Gt => (right, left, true),
+            BinaryOp::Ge => (right, left, false),
+            _ => return None,
+        };
+        if self.proves_order(lower, upper, strict, bounds) { Some(true) }
+        else if self.proves_order(upper, lower, !strict, bounds) { Some(false) }
+        else { None }
+    }
+
+    pub(crate) fn assume_comparison(&mut self, op: BinaryOp, left: &Value, right: &Value, bounds: Interval) -> bool {
+        if let Some(truth) = self.comparison(op, left, right, bounds) { return truth; }
+        match op {
+            BinaryOp::Eq => self.assume_order(BinaryOp::Le, left, right, bounds)
+                && self.assume_order(BinaryOp::Ge, left, right, bounds),
+            BinaryOp::Ne => {
+                if self.proves_order(left, right, false, bounds) { self.assume_order(BinaryOp::Lt, left, right, bounds) }
+                else if self.proves_order(right, left, false, bounds) { self.assume_order(BinaryOp::Gt, left, right, bounds) }
+                else { true }
+            }
+            _ => self.assume_order(op, left, right, bounds),
+        }
+    }
+
+    fn assume_order(&mut self, op: BinaryOp, left: &Value, right: &Value, bounds: Interval) -> bool {
+        let Some(guard) = Guard::ordered(op, left, right) else { return true; };
+        let Limit::Constant(endpoint) = guard.limit else { return self.refine_order(&guard, true, bounds); };
+        let mut interval = bounds;
+        let offset = guard.strict_when_true as i128;
+        if guard.upper_when_true {
+            let Some(maximum) = endpoint.checked_sub(offset) else { return false; };
+            interval.maximum = interval.maximum.min(maximum);
+        } else {
+            let Some(minimum) = endpoint.checked_add(offset) else { return false; };
+            interval.minimum = interval.minimum.max(minimum);
+        }
+        interval.minimum <= interval.maximum && self.constrain(guard.origin, interval)
     }
 
     pub(crate) fn number(&self, place: &Place) -> Option<Interval> {

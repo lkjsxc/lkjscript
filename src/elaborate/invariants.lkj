@@ -1,0 +1,33 @@
+//! Bind the standard invariant declaration to concrete sealed payloads.
+use super::{a, err, Compiler, Result};
+use crate::generics::{bound_identity, TraitIdentity};
+
+pub(super) struct InvariantTrait { owner: usize }
+
+impl InvariantTrait {
+    pub(super) fn find(compiler: &Compiler<'_>) -> Option<Self> {
+        let span = a::Span::default();
+        let declaration = compiler.names.library_type("marker", "Invariant", span).ok()?.declaration?;
+        let a::Item::Trait(owner) = compiler.source.declarations[declaration].item else { return None; };
+        let identity = TraitIdentity::Declared(owner);
+        for implementation in &compiler.source.impls {
+            let Some(ty) = implementation.trait_ty else { continue; };
+            let a::Type::Path(path) = &compiler.source.types[ty].kind else { continue; };
+            if bound_identity(compiler.source, path) == identity { return Some(Self { owner }); }
+        }
+        None
+    }
+
+    pub(super) fn materialize(&self, compiler: &mut Compiler<'_>, payload: usize) -> Result<()> {
+        if compiler.nominal_declaration(payload).is_none() { return Ok(()); }
+        let identity = TraitIdentity::Declared(self.owner);
+        let Some(selected) = compiler.implementation_witness(payload, &identity) else { return Ok(()); };
+        let span = compiler.source.impls[selected.implementation].span;
+        if !compiler.types[payload].sealed() {
+            return Err(err(span, "E_CONTRACT", "Invariant requires a sealed nominal payload"));
+        }
+        let interface = compiler.dyn_interface(self.owner, span)?;
+        compiler.dyn_witness(interface, payload, false, span)?;
+        Ok(())
+    }
+}

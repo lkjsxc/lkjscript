@@ -74,6 +74,7 @@ pub mod units;
 mod io;
 mod dyn_objects;
 mod image_data;
+mod invariants;
 mod spec_contracts;
 mod spec_flow;
 mod spec_index;
@@ -5007,6 +5008,7 @@ fn check_reusing_proof(
         let imported = vec![Vec::new(); program.functions.len()];
         let mutation_summaries = mutations::finish(&program, &mutation_bodies, imported)
             .map_err(|problem| vec![problem])?;
+        invariants::declarations(&program).map_err(|problem| vec![problem])?;
         Ok((CheckedProgram { program, mutation_bodies, mutation_summaries }, reused))
     } else {
         Err(problems)

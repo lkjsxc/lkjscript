@@ -6,3 +6,8 @@ pub struct PhantomData<T: ?Sized>;
 impl<T: ?Sized> crate::prelude::Default for PhantomData<T> {
     fn default() -> Self { PhantomData }
 }
+
+/// A predicate over the live state of a sealed value.
+pub trait Invariant {
+    fn holds(&self) -> bool;
+}
