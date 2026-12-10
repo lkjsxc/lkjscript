@@ -417,8 +417,9 @@ impl<'a> Reader<'a> {
             1 => Some(ir::ReturnSource::Parameter { index: self.word()?, projections: self.projections()? }),
             2 => Some(ir::ReturnSource::Static),
             3 => {
-                let count = self.count(2)?; let mut leaves = Vec::new();
-                for _ in 0..count {
+                let mut remaining = self.count(2)?; let mut leaves = Vec::new();
+                while remaining > 0usize {
+                    remaining -= 1usize;
                     let projections = self.projections()?;
                     let tag = self.byte()?;
                     let separated = tag == 2 || tag == 3;
@@ -486,8 +487,9 @@ impl<'a> Reader<'a> {
         })
     }
     fn spec_clauses(&mut self) -> Option<Vec<ir::SpecClause>> {
-        let count = self.count(4)?; let mut clauses = Vec::new();
-        for _ in 0..count {
+        let mut remaining = self.count(4)?; let mut clauses = Vec::new();
+        while remaining > 0usize {
+            remaining -= 1usize;
             let file = self.word()?; let line = self.word()?; let column = self.word()?;
             let count = self.count(1)?; let mut nodes = Vec::new();
             for _ in 0..count {
@@ -540,14 +542,14 @@ impl<'a> Reader<'a> {
 }
 
 pub fn read_function(data: &[u8]) -> Option<ir::Function> {
-    if !data.starts_with(b"LKJIRF04") { return None; }
-    let mut input = Reader::new(&data[8..]);
+    let mut input = Reader::new(data);
+    if input.take(8usize)? != b"LKJIRF04" { return None; }
     let function = input.function()?;
     if input.done() { Some(function) } else { None }
 }
 pub fn read(data: &[u8]) -> Option<ir::Program> {
-    if !data.starts_with(b"LKJIRB10") { return None; }
-    let mut input = Reader::new(&data[8..]);
+    let mut input = Reader::new(data);
+    if input.take(8usize)? != b"LKJIRB10" { return None; }
     let count = input.count(1)?; let mut sources = Vec::new();
     for _ in 0..count { sources.push(input.text()?); }
     let count = input.count(2)?; let mut types = Vec::new();
