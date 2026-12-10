@@ -183,7 +183,7 @@ compiler=$work/generation-2
 # its declared weight; the remaining shell suites use one worker each.
 # The combined specification suite took about 34 minutes on its own after D3a.
 # Start it first and leave headroom for overlap with the other suites.
-launch 1 specification-contracts --watchdog 3600s bash tools/spec-contracts-test.sh "$compiler"
+launch 2 specification-contracts --watchdog 3600s bash tools/spec-contracts-test.sh "$compiler"
 launch 1 attributes-cfg bash tools/attributes-cfg-test.sh "$compiler"
 launch 1 block-items timeout --kill-after=10s 270s bash tools/block-items-test.sh "$compiler"
 launch 1 inherent-locality bash tools/inherent-locality-test.sh "$compiler"
