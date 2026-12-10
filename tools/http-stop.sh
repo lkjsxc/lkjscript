@@ -123,7 +123,12 @@ kill -TERM "$target"
 printf g >&9
 attempt=0
 while ! grep -q '^drained$' "$stop_work/client.out"; do
-    kill -0 "$client_pid" 2>/dev/null || { wait "$client_pid"; exit 1; }
+    # The interpreted client exits right after printing drained, possibly after grep
+    # read the file; reread before treating its exit as a failure.
+    if ! kill -0 "$client_pid" 2>/dev/null; then
+        if grep -q '^drained$' "$stop_work/client.out"; then break; fi
+        wait "$client_pid"; exit 1
+    fi
     attempt=$((attempt + 1)); [ "$attempt" -lt 6000 ] || exit 1
     sleep 0.01
 done
