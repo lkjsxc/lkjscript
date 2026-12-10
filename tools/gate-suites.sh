@@ -6,6 +6,7 @@ gate_before_bootstrap() {
     shared_step driver-roots sh tools/check-roots.sh
     shared_step harness-closure sh tools/harness-closure.sh
     serial_step harness-closure-test sh tools/harness-closure-test.sh
+    serial_step parallel-suites bash tools/parallel-suites-test.sh
     if [[ ${LKJSCRIPT_BOOTSTRAP_HANDOFF+x} ]]; then
         shared_step bootstrap bash tools/bootstrap-handoff.sh verify "$LKJSCRIPT_BOOTSTRAP_HANDOFF" "${LKJSCRIPT_STORE_KEY:-}" "${LKJSCRIPT_STORE:-}"
         unset LKJSCRIPT_BOOTSTRAP_HANDOFF

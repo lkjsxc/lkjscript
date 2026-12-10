@@ -20,7 +20,7 @@ cleanup() {
     local status=$?
     trap - EXIT HUP INT TERM
     local lane
-    for lane in "${lanes[@]}"; do kill_tree "$lane"; done
+    for lane in "${lanes[@]}"; do [[ -z $lane ]] || kill_tree "$lane"; done
     wait 2>/dev/null || true
     if ((status)); then
         for log in "$work/error" "$work/output" "$work/core.build.err" "$work/core.out" "$work/core.err"; do
@@ -36,13 +36,26 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' HUP TERM
 fail() { printf 'spec-contracts: %s\n' "$*" >&2; exit 1; }
-# Independent sections run as lanes beside the fixture loops. Each lane owns its
-# files and prints its log in a fixed order; any lane failure fails the suite.
+# The suite is charged two gate workers (tools/gate-suites.sh, handoff-check.sh)
+# and uses exactly two: the longest independent section (proved requires) runs
+# as a lane beside this shell, which runs the fixture loops and then the other
+# lanes one at a time. Each lane owns its files and its log; logs print in a
+# fixed order, and any lane failure fails the suite naming that lane.
 lane() {
     local name=$1; shift
     ( "$@" ) > "$work/lane-$name.log" 2>&1 &
     lanes+=("$!")
     lane_names+=("$name")
+}
+join_lane() {
+    local index=$1 status=0
+    wait "${lanes[index]}" || status=$?
+    # A reaped PID may be reused; cleanup only stops lanes that are still running.
+    lanes[index]=
+    if ((status)); then
+        cat "$work/lane-${lane_names[index]}.log" >&2
+        fail "${lane_names[index]} lane"
+    fi
 }
 lane_names=()
 core_lane() {
@@ -69,10 +82,7 @@ proofs_lane() {
     bash tools/proved-bound-test.sh "$compiler"
     bash tools/signed-result-range-test.sh "$compiler"
 }
-lane core core_lane
 lane requires bash tools/proved-requires-test.sh "$compiler"
-lane units bash tools/spec-contracts-units-test.sh "$compiler"
-lane proofs proofs_lane
 values=0 traps=0 refusals=0
 for name in values extra owned lengths generic methods methods_views traits containers arith; do
     for debug in on off; do
@@ -215,12 +225,14 @@ SOURCE
     refusals=$((refusals + 1))
 done
 
-for index in "${!lanes[@]}"; do
-    if ! wait "${lanes[index]}"; then
-        cat "$work/lane-${lane_names[index]}.log" >&2
-        fail "${lane_names[index]} lane"
-    fi
-    cat "$work/lane-${lane_names[index]}.log"
-done
+# This worker: the remaining lanes, one at a time, while proved requires runs.
+lane core core_lane
+join_lane 1
+lane units bash tools/spec-contracts-units-test.sh "$compiler"
+join_lane 2
+lane proofs proofs_lane
+join_lane 3
+join_lane 0
+for name in core requires units proofs; do cat "$work/lane-$name.log"; done
 elapsed=$(awk -v start="$started" -v end="$(date +%s%N)" 'BEGIN { printf "%.3f", (end-start)/1000000000 }')
 printf 'ok specification contracts: %s values, %s located traps, %s source refusals, raw IR and units (%ss)\n' "$values" "$traps" "$refusals" "$elapsed"
