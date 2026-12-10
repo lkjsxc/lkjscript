@@ -1,6 +1,7 @@
 //! An untrusted, read-only inventory of post-acquisition instruction and contract traps.
 //! This consumes the authority graph, never changes IR, and proves no judgment.
 use crate::check::CheckedProgram;
+use crate::check::cursor_replay::{prove as prove_cursor_invariants, Proof as CursorProof};
 use crate::ir::{BinaryOp, Function, IntrinsicOp, Op, Place, Program, Projection, TypeKind, UnaryOp};
 
 #[derive(Clone, Copy)]
@@ -21,6 +22,7 @@ pub struct Report {
     pub sites: Vec<Vec<Site>>,
     pub raw_nonempty: Vec<bool>,
     pub residual_nonempty: Vec<bool>,
+    cursors: Vec<CursorProof>,
 }
 #[derive(Clone)]
 struct Exclusion {
@@ -77,7 +79,7 @@ fn index_site(sites: &mut Vec<Site>, position: usize, place: &Place, discharged:
         }
     }
 }
-fn local_sites(checked: &CheckedProgram, index: usize) -> Vec<Site> {
+fn local_sites(checked: &CheckedProgram, index: usize, cursor_transition: bool) -> Vec<Site> {
     let program = checked.program();
     let function = &program.functions[index];
     let (live, feasible) = crate::check::instruction_reachability(checked, index);
@@ -139,7 +141,9 @@ fn local_sites(checked: &CheckedProgram, index: usize) -> Vec<Site> {
             for site in first_site..sites.len() {
                 let safe = (sites[site].kind == "index-bounds" && safe_index_sites.contains(&position))
                     || (sites[site].kind == "checked-arithmetic" && safe_successors.contains(&position))
-                    || (sites[site].kind == "range-bounds" && safe_ranges.contains(&position));
+                    || (sites[site].kind == "range-bounds" && safe_ranges.contains(&position))
+                    || (cursor_transition && matches!(sites[site].kind.as_str(),
+                        "checked-arithmetic" | "shift" | "index-bounds" | "range-bounds" | "explicit-trap"));
                 if safe || !feasible[position] { sites[site].discharged = true; }
             }
         }
@@ -214,11 +218,14 @@ pub fn analyze(checked: &CheckedProgram, entry: usize) -> Result<Report, String>
             if !live[*callee] { live[*callee] = true; pending.push(*callee); }
         }
     }
+    let cursors = prove_cursor_invariants(checked, entry);
     let mut sites: Vec<Vec<Site>> = Vec::new();
     let mut raw = vec![false; count];
     let mut residual = vec![false; count];
     for index in 0usize..count {
-        let listed = if live[index] { local_sites(checked, index) } else { Vec::new() };
+        let cursor_transition = cursors.iter().any(|proof: &CursorProof|
+            proof.transitions.contains(&index) || proof.constructors.contains(&index));
+        let listed = if live[index] { local_sites(checked, index, cursor_transition) } else { Vec::new() };
         raw[index] = !listed.is_empty();
         for site in &listed { if !site.discharged { residual[index] = true; } }
         sites.push(listed);
@@ -227,6 +234,7 @@ pub fn analyze(checked: &CheckedProgram, entry: usize) -> Result<Report, String>
         entry, reachable: live, sites,
         raw_nonempty: propagate(&reverse, raw),
         residual_nonempty: propagate(&reverse, residual),
+        cursors,
     })
 }
 fn quoted(value: &str) -> String {
@@ -286,6 +294,12 @@ pub fn render(checked: &CheckedProgram, report: &Report) -> String {
             }
         }
         out.push_str(&format!("kind\t{kind}\t{raw}\t{residual}\n"));
+    }
+    for proof in &report.cursors {
+        out.push_str(&format!("cursor-invariant\t{}\n", proof.representation));
+        for (function, instruction) in &proof.representation_sites {
+            out.push_str(&format!("cursor-site\t{}\t{function}\t{instruction}\n", proof.representation));
+        }
     }
     for index in 0usize..program.functions.len() {
         if !report.reachable[index] { continue; }

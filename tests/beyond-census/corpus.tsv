@@ -17,6 +17,6 @@ id	axis	baseline	queue	measurement	residuals
 16-disjoint-loans	disjoint-footprints	beyond	-
 17-commit-protocol	protocol-completion	beyond	-
 18-decoder-cursor	client-pinned-decoder-law	beyond	#22
-19-total-untrusted	total-on-untrusted-input	gap	place-keyed-flow	total-on-untrusted-input	read=20,parse_with_methods=92
+19-total-untrusted	total-on-untrusted-input	gap	place-keyed-flow	total-on-untrusted-input	read=11,parse_with_methods=92
 20-write-frame	mutable-write-frame	gap	mutable-parameter-summaries	write-frame	unproved=1,body_outside=0,forwarded_outside=0,twin_outside=2
 21-universal-http-rejection	header-name-rejection	gap	place-keyed-flow	http-rejection	unproved=1,family=93,flagged=2,precedence=1

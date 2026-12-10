@@ -87,6 +87,7 @@ mod invariants;
 mod spec_contracts;
 mod spec_flow;
 mod spec_index;
+pub(crate) mod cursor_replay;
 mod separation;
 mod mutations;
 

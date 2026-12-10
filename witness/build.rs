@@ -172,9 +172,6 @@ fn rust_bindings(input: &Path, text: String) -> String {
                 &format!("\n#[path = \"law/{module}.rs\"]\nmod {module};\n"));
         }
     }
-    if input.ends_with("src/driver/units/law/cursor.lkj") {
-        out = out.replace("\nmod execute;\n", "\n#[path = \"cursor/execute.rs\"]\nmod execute;\n");
-    }
     if input.ends_with("src/driver/units.lkj") {
         out = out.replace("\npub(super) mod certificate;\n",
             "\n#[path = \"units/certificate.rs\"]\npub(super) mod certificate;\n");

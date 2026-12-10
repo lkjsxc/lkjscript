@@ -1,7 +1,8 @@
 // A checked-IR fragment over one external receiver and its immutable input.
-use super::{initial_cursor, Word, WordProof};
-use super::{error, Unit};
-use crate::{interpreter, ir};
+use super::words::{initial_cursor, Word, WordProof};
+use super::super::spec_flow::{self, Edge};
+use super::super::units::Binding;
+use crate::ir;
 use crate::ir::{BinaryOp, IntrinsicOp, Op, Place, Projection, TypeKind, UnaryOp};
 
 const STEP_LIMIT: usize = 2048usize;
@@ -9,7 +10,7 @@ const CALL_LIMIT: usize = 8usize;
 const FRAME_LIMIT: usize = 512usize;
 
 #[derive(Clone)]
-pub(super) enum Value {
+pub(crate) enum Value {
     Unit,
     Word(Word),
     Condition(Word),
@@ -25,9 +26,9 @@ pub(super) enum Value {
 type Eval<T> = Result<T, String>;
 
 impl Value {
-    pub(super) fn literal(value: u64) -> Self { Self::Word(Word::literal(value)) }
+    pub(crate) fn literal(value: u64) -> Self { Self::Word(Word::literal(value)) }
 
-    pub(super) fn word(&self) -> Eval<Word> {
+    pub(crate) fn word(&self) -> Eval<Word> {
         match self { Self::Word(value) => Ok(*value), _ => Err("expected an unsigned word".to_string()) }
     }
 
@@ -48,7 +49,7 @@ impl Value {
         }
     }
 
-    pub(super) fn agrees(&self, other: &Self, world: &WorldState) -> bool {
+    pub(crate) fn agrees(&self, other: &Self, world: &WorldState) -> bool {
         let guards = &world.guards;
         match (self, other) {
             (Self::Word(left), Self::Word(right)) => left.proves_equal(*right, guards),
@@ -74,7 +75,7 @@ impl Value {
     }
 }
 
-pub(super) fn shared_bytes(program: &ir::Program, ty: usize) -> bool {
+pub(crate) fn shared_bytes(program: &ir::Program, ty: usize) -> bool {
     let TypeKind::Ref { inner, mutable: false } = program.types[ty].kind else { return false; };
     matches!(program.types[inner].kind, TypeKind::Slice { inner, mutable: false } if inner == ir::U8)
 }
@@ -103,18 +104,18 @@ struct State {
 }
 
 #[derive(Clone)]
-pub(super) struct WorldState {
-    pub(super) guards: Vec<Word>,
-    pub(super) receiver: Value,
+pub(crate) struct WorldState {
+    pub(crate) guards: Vec<Word>,
+    pub(crate) receiver: Value,
     // Possible values at the initial cursor relative to the one input loan.
     // None represents all 256 values, up to and including 255.
     octet: Option<Vec<u8>>,
 }
 
 impl WorldState {
-    pub(super) fn new(receiver: Value) -> Self { Self::with_guards(receiver, Vec::new()) }
+    pub(crate) fn new(receiver: Value) -> Self { Self::with_guards(receiver, Vec::new()) }
 
-    pub(super) fn with_guards(receiver: Value, guards: Vec<Word>) -> Self { Self { guards, receiver, octet: None } }
+    pub(crate) fn with_guards(receiver: Value, guards: Vec<Word>) -> Self { Self { guards, receiver, octet: None } }
 
     fn select_octet(&self, expected: u8, equal: bool) -> Vec<u8> {
         let matches = |byte: u8| (byte == expected) == equal;
@@ -125,10 +126,10 @@ impl WorldState {
     }
 }
 
-pub(super) struct Exit {
-    pub(super) world: WorldState,
-    pub(super) value: Value,
-    pub(super) pc: usize,
+pub(crate) struct Exit {
+    pub(crate) world: WorldState,
+    pub(crate) value: Value,
+    pub(crate) pc: usize,
 }
 
 fn values(locals: &[Value], args: &[usize]) -> Vec<Value> {
@@ -338,39 +339,45 @@ impl State {
     }
 }
 
-pub(super) struct Replay<'a> {
-    pub(super) unit: &'a Unit,
-    pub(super) reader: Option<usize>,
-    pub(super) cursor: Option<usize>,
+pub(crate) struct Replay<'a> {
+    pub(crate) program: &'a ir::Program,
+    pub(crate) imports: Option<&'a [Option<Binding>]>,
+    pub(crate) reader: Option<usize>,
+    pub(crate) cursor: Option<usize>,
 }
 
 impl Replay<'_> {
-    pub(super) fn at(&self, id: usize, pc: usize, problem: &str) -> String {
-        let program = &self.unit.program;
+    fn error(&self, detail: &str) -> String {
+        let code = if self.imports.is_some() { "E_UNIT_LAW" } else { "E_CURSOR" };
+        format!("{code} {detail}")
+    }
+
+    pub(crate) fn at(&self, id: usize, pc: usize, problem: &str) -> String {
+        let program = self.program;
         let f = &program.functions[id];
         let row = &f.body[pc];
         let source = &program.sources[row.file.unwrap_or(f.file)];
         format!("{source}:{}:{}: {problem}", row.line, row.column)
     }
 
-    pub(super) fn run(&self, id: usize, args: Vec<Value>, world: WorldState) -> Result<Vec<Exit>, String> {
+    pub(crate) fn run(&self, id: usize, args: Vec<Value>, world: WorldState) -> Result<Vec<Exit>, String> {
         let mut fuel = STEP_LIMIT;
         self.call(id, args, world, CALL_LIMIT, &mut fuel)
     }
 
     fn call(&self, id: usize, args: Vec<Value>, world: WorldState, depth: usize, fuel: &mut usize)
         -> Result<Vec<Exit>, String> {
-        let program = &self.unit.program;
+        let program = self.program;
         let f = &program.functions[id];
         if depth == 0usize || f.locals.len() > FRAME_LIMIT || f.body.len() > STEP_LIMIT {
-            return Err(error(&format!("reader replay frame or call limit in {}", f.name)));
+            return Err(self.error(&format!("reader replay frame or call limit in {}", f.name)));
         }
-        if args.len() != f.params || self.unit.imports[id].is_some() || !f.requires.is_empty() || !f.ensures.is_empty()
+        if args.len() != f.params || self.imports.is_some_and(|imports| imports[id].is_some()) || !f.requires.is_empty() || !f.ensures.is_empty()
             || !plain(program, f.result, self.reader, 5usize)
             || !f.locals.iter().all(|local| plain(program, local.ty, self.reader, 5usize)) {
-            return Err(error(&format!("unsupported reader call closure at {}", f.name)));
+            return Err(self.error(&format!("unsupported reader call closure at {}", f.name)));
         }
-        let jumps = interpreter::control_jumps(&f.body).map_err(|problem: String| error(&problem))?;
+        let edges = spec_flow::edges(f);
         let mut locals = args;
         while locals.len() < f.locals.len() { locals.push(Value::Unit); }
         let mut pending = vec![State { pc: 0usize, locals, world }];
@@ -378,23 +385,24 @@ impl Replay<'_> {
         while let Some(mut state) = pending.pop() {
             loop {
                 if *fuel == 0usize || state.pc >= f.body.len() {
-                    return Err(error(&format!("reader replay instruction limit or missing exit in {}", f.name)));
+                    return Err(self.error(&format!("reader replay instruction limit or missing exit in {}", f.name)));
                 }
                 *fuel -= 1usize;
                 let pc = state.pc;
                 state.pc += 1usize;
                 let row = &f.body[pc];
                 let located = |problem: &str| -> String {
-                    self.at(id, pc, &error(&format!("reader replay in {}: {problem}", f.name)))
+                    self.at(id, pc, &self.error(&format!("reader replay in {}: {problem}", f.name)))
                 };
                 match &row.op {
                     Op::If { condition } => {
+                        let Edge::Branch(otherwise) = edges[pc] else { return Err(located("missing branch target")); };
                         if let Value::OctetEquals(byte, equal) = state.locals[*condition] {
                             let matching = state.world.select_octet(byte, equal);
                             let other = state.world.select_octet(byte, !equal);
                             if !other.is_empty() {
                                 let mut alternate = state.clone();
-                                alternate.pc = jumps[pc].ok_or_else(|| located("missing branch target"))?;
+                                alternate.pc = otherwise;
                                 alternate.world.octet = Some(other);
                                 pending.push(alternate);
                             }
@@ -405,7 +413,6 @@ impl Replay<'_> {
                         let guard = state.locals[*condition].condition().map_err(|problem: String| located(&problem))?;
                         let complement = guard.complement();
                         if guard.proves_nonnegative(&state.world.guards) { continue; }
-                        let otherwise = jumps[pc].ok_or_else(|| located("missing branch target"))?;
                         if complement.proves_nonnegative(&state.world.guards) {
                             state.pc = otherwise;
                         } else {
@@ -418,7 +425,7 @@ impl Replay<'_> {
                     }
                     Op::Else | Op::End | Op::Loop | Op::Break | Op::Continue |
                         Op::BreakTo { .. } | Op::ContinueTo { .. } => {
-                        if let Some(target) = jumps[pc] { state.pc = target; }
+                        if let Edge::Jump(target) | Edge::Reset(target) = edges[pc] { state.pc = target; }
                     }
                     Op::Call { dst, function, args } => {
                         let arguments = values(&state.locals, args);
