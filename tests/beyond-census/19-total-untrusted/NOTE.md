@@ -14,7 +14,7 @@ include several instruction/class pairs on one source line.
 
 | Entry | Explicit | Arithmetic | Division | Shift | Index | Range | Total |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `ir_binary::read` | 0 | 13 | 1 | 2 | 4 | 2 | 22 |
+| `ir_binary::read` | 0 | 12 | 1 | 2 | 3 | 2 | 20 |
 | `http_protocol::parse_with_methods` | 0 | 42 | 1 | 0 | 31 | 18 | 92 |
 
 Exact Boolean-edge replay discharges the decoder fallback instructions.
@@ -29,6 +29,8 @@ This discharges three decoder additions and eight parser additions.
 The shared half-open range proof checks both endpoints against the exact
 extent and discharges one parser range. A strict bound below another current
 `usize` discharges seventeen decoder increments and one parser increment.
+`Reader::byte` checks its local cursor against a copy of its input descriptor.
+This discharges both its byte index and its one-step advance.
 
 Discharge needs a checked zero-residual judgment for each actual entry and
 closure. Start with place-keyed facts for `Reader::at <= Reader::data.len()`
