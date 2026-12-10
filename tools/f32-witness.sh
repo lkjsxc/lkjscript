@@ -28,27 +28,39 @@ fn main() {
     print!("{}", duration_summary());
 }
 SOURCE
+# The eight lkjscript runs are independent; run them together and compare each
+# with its own mode's Rust output once all have finished.
+runs=()
 for mode in off on; do
     if [[ $mode == on ]]; then assertion=yes; else assertion=no; fi
     for optimization in 0 3; do
         "$rustc" --edition=2021 -C "debug-assertions=$assertion" -C "opt-level=$optimization" \
             "$work/matrix.rs" -o "$work/rust"
-        "$work/rust" > "$work/rust-$optimization.out"
+        "$work/rust" > "$work/rust-$mode-$optimization.out"
     done
-    cmp "$work/rust-0.out" "$work/rust-3.out"
+    cmp "$work/rust-$mode-0.out" "$work/rust-$mode-3.out"
     "$compiler" ir "$work/matrix.lkj" --library-dir library --no-store \
-        --debug-assertions "$mode" -o "$work/matrix.lkjir"
+        --debug-assertions "$mode" -o "$work/matrix-$mode.lkjir"
     for engine in native interpreter; do
-        for input in "$work/matrix.lkj" "$work/matrix.lkjir"; do
+        for input in "$work/matrix.lkj" "$work/matrix-$mode.lkjir"; do
             flags=()
             [[ $input == *.lkjir ]] || flags=(--debug-assertions "$mode")
+            run=$mode-$engine-${input##*.}
             "$compiler" run "$input" --library-dir library --no-store --engine "$engine" \
-                --grant out "${flags[@]}" > "$work/lkjscript.out"
-            if ! cmp "$work/rust-0.out" "$work/lkjscript.out"; then
-                diff -u "$work/rust-0.out" "$work/lkjscript.out" | head -n 35 || true
-                exit 1
-            fi
+                --grant out "${flags[@]}" > "$work/$run.out" 2> "$work/$run.err" &
+            runs+=("$!:$mode:$run")
         done
     done
 done
-printf 'ok f32 Rust witness (%s exact output lines per configuration)\n' "$(wc -l < "$work/rust-0.out")"
+failed=0
+for entry in "${runs[@]}"; do
+    IFS=: read -r pid mode run <<< "$entry"
+    if ! wait "$pid"; then
+        printf 'f32 witness %s failed\n' "$run" >&2; cat "$work/$run.err" >&2; failed=1
+    elif ! cmp "$work/rust-$mode-0.out" "$work/$run.out"; then
+        diff -u "$work/rust-$mode-0.out" "$work/$run.out" | head -n 35 || true
+        failed=1
+    fi
+done
+((failed == 0))
+printf 'ok f32 Rust witness (%s exact output lines per configuration)\n' "$(wc -l < "$work/rust-off-0.out")"
