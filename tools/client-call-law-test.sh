@@ -13,7 +13,12 @@ provider="$tmp/src/http_protocol.lkj"
 client="$tmp/src/client.lkj"
 manifest="$tmp/src/units.lkj"
 source=library/http_protocol.lkj
-site="http_protocol.lkj:327:17"
+caller=http_protocol::parse_with_methods
+site=$(sed -n "s/.* at $caller \(http_protocol\.lkj:[0-9][0-9]*:[0-9][0-9]*\) http_protocol::token\";$/\1/p" "$fixtures/units.lkj")
+line_and_column=${site#*:}
+header_line=${line_and_column%:*}
+: "${header_line:?missing header token call site}"
+method_site=http_protocol.lkj:275:13
 log="$tmp/build.log"
 cp "$source" "$provider"
 cp "$fixtures/client.lkj" "$client"
@@ -34,7 +39,7 @@ receipt() {
     provider_body=$(detail_field http_protocol body)
     test "${#client_body}" -eq 64
     test "${#provider_body}" -eq 64
-    grep -Ex "LKJSCRIPT_UNIT_CALL_LAW entry=client::main import_slot=[0-9]+ caller=http_protocol::parse_with_methods caller_slot=[0-9]+ site=$1 instruction=[0-9]+ callee=http_protocol::token callee_slot=[0-9]+ model=client::allowed_header_byte model_slot=[0-9]+ domain=u8 inputs=256 client_body=$client_body provider_body=$provider_body" "$log"
+    grep -Ex "LKJSCRIPT_UNIT_CALL_LAW entry=client::main import_slot=[0-9]+ caller=$caller caller_slot=[0-9]+ site=$1 instruction=[0-9]+ callee=http_protocol::token callee_slot=[0-9]+ model=client::allowed_header_byte model_slot=[0-9]+ domain=u8 inputs=256 client_body=$client_body provider_body=$provider_body" "$log"
     grep -F '"unit_call_law_inputs":256' "$log" >/dev/null
     sed -n 's/.*"unit_transition_replay_ms":\([^,}]*\).*/call replay \1 ms/p' "$log"
 }
@@ -97,27 +102,27 @@ grep -F 'name=client disposition=reused' "$log" >/dev/null
 
 # Only the header edge now calls a faulty wrapper. The original predicate is
 # still used by the live method edge and by the wrapper itself.
-sed 's/token(field\[colon\])/decoy_token(field[colon])/' "$source" >"$provider"
+sed "${header_line}s/!token(/!decoy_token(/" "$source" >"$provider"
 printf '\nfn decoy_token(byte: u8) -> bool { token(byte) && byte != 96u8 }\n' >>"$provider"
 reason="$site: E_UNIT_LAW call target differs: expected local http_protocol::token, observed http_protocol::decoy_token"
 refuse cold-decoy "$tmp/cold-image" "$reason"
 refuse store "$tmp/image" "$reason"
-sed 's/http_protocol.lkj:327:17/http_protocol.lkj:272:13/' "$fixtures/units.lkj" >"$manifest"
+sed "s/$site/$method_site/" "$fixtures/units.lkj" >"$manifest"
 units check-units store >"$log" 2>&1 || { cat "$log"; exit 1; }
-receipt 'http_protocol.lkj:272:13'
+receipt "$method_site"
 sed '/TRANSITION_LAW/d' "$fixtures/units.lkj" >"$manifest"
 build store "$tmp/unconstrained" >"$log" 2>&1 || { cat "$log"; exit 1; }
 behavior "$tmp/unconstrained" '400 400 200'
 cp "$fixtures/units.lkj" "$manifest"
 
 # The selected edge and both predicates still agree. The caller now accepts a slash.
-sed "s/if !token(field\[colon\])/if !token(field[colon]) \&\& field[colon] != b'\/'/" "$source" >"$provider"
+sed "${header_line}s%if !token(\([^)]*\))%if !token(\1) \&\& \1 != b'/'%" "$source" >"$provider"
 accept 'checked=2 reused=0 emitted=1'
 behavior "$tmp/image" '200 200 200'
 cp "$tmp/image" "$tmp/previous"
 
-sed 's/http_protocol.lkj:327:17/client.lkj:327:17/' "$fixtures/units.lkj" >"$manifest"
-refuse store "$tmp/image" 'client.lkj:327:17: E_UNIT_LAW no direct call in http_protocol::parse_with_methods at selected site'
+sed "s/$site/client.lkj:$line_and_column/" "$fixtures/units.lkj" >"$manifest"
+refuse store "$tmp/image" "client.lkj:$line_and_column: E_UNIT_LAW no direct call in $caller at selected site"
 printf '\nfn wide_model(byte: u16) -> bool { byte == 96u16 }\n' >>"$client"
 sed 's/client::allowed_header_byte/client::wide_model/' "$fixtures/units.lkj" >"$manifest"
 refuse store "$tmp/image" "$site: E_UNIT_LAW client model must be a local definition with signature u8 -> bool"

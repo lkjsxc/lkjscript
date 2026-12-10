@@ -14,8 +14,12 @@ include several instruction/class pairs on one source line.
 
 | Entry | Explicit | Arithmetic | Division | Shift | Index | Range | Total |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `ir_binary::read` | 14 | 33 | 1 | 2 | 7 | 2 | 59 |
-| `http_protocol::parse_with_methods` | 1 | 51 | 1 | 0 | 41 | 19 | 113 |
+| `ir_binary::read` | 0 | 33 | 1 | 2 | 7 | 2 | 45 |
+| `http_protocol::parse_with_methods` | 0 | 51 | 1 | 0 | 41 | 19 | 112 |
+
+Exact Boolean-edge replay discharges the decoder fallback instructions.
+Decoder operation names use a checked borrowed UTF-8 view. The HTTP parser
+returns status 400 when request text fails UTF-8 validation.
 
 Discharge needs a checked zero-residual judgment for each actual entry and
 closure. Start with place-keyed facts for `Reader::at <= Reader::data.len()`
