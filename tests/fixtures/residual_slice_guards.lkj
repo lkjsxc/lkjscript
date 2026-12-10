@@ -48,3 +48,19 @@ pub fn partial_join(data: &[u8], index: usize, guarded: bool) -> u8 {
     }
     data[index]
 }
+
+pub fn advance(data: &[u8], index: usize) -> usize {
+    if index >= data.len() { return 0; }
+    index + 1
+}
+
+pub fn advance_after_write(data: &[u8], mut index: usize, replacement: usize) -> usize {
+    if index >= data.len() { return 0; }
+    index = replacement;
+    index + 1
+}
+
+pub fn larger_step(data: &[u8], index: usize) -> usize {
+    if index >= data.len() { return 0; }
+    index + 2
+}
