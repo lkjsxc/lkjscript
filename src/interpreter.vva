@@ -861,15 +861,14 @@ impl<H: Host> Interpreter<'_, H> {
         Ok(kind)
     }
     fn cell(&self, location: Location) -> Result<&Cell, RunError> {
-        self.cells
-            .get(location.index)
-            .filter(|cell| cell.allocated)
-            .ok_or_else(|| {
-                self.error(
-                    InterpreterError::DanglingReference,
-                    "location has been released",
-                )
-            })
+        // The hottest interpreter lookup; a plain match avoids two closure calls.
+        match self.cells.get(location.index) {
+            Some(cell) if cell.allocated => Ok(cell),
+            _ => Err(self.error(
+                InterpreterError::DanglingReference,
+                "location has been released",
+            )),
+        }
     }
     fn same_occupant(&self, location: Location, identity: u64) -> bool {
         self.cells
@@ -999,13 +998,23 @@ impl<H: Host> Interpreter<'_, H> {
                 "write to immutable static storage",
             ));
         }
-        let permitted = self.permissions(&access.permissions);
+        // The same conjunction as before, cheapest test first: a read conflicts
+        // only with a mutable loan, and the permission closure is built once,
+        // only when some live overlapping loan could conflict.
+        let mut permitted = BTreeSet::new();
+        let mut closed = false;
         for (tag, loan) in &self.loans {
-            if !permitted.contains(tag)
+            if (write || loan.mutable)
                 && self.same_occupant(loan.target, loan.identity)
                 && self.overlaps(access.cell, loan.target)
-                && (write || loan.mutable)
             {
+                if !closed {
+                    permitted = self.permissions(&access.permissions);
+                    closed = true;
+                }
+                if permitted.contains(tag) {
+                    continue;
+                }
                 return Err(self.error(
                     InterpreterError::ConflictingAccess,
                     &format!(
