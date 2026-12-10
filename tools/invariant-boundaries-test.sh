@@ -10,37 +10,58 @@ work=$(mktemp -d "$PWD/target/invariant-boundaries.XXXXXX")
 trap 'rm -rf -- "$work"' EXIT
 
 "$compiler" ir "$fixture" --library-dir "$library" --no-store -o "$work/lawful.lkjir"
-python3 - "$work" <<'PY'
-from pathlib import Path
-import sys
-
-work = Path(sys.argv[1])
-lines = (work / "lawful.lkjir").read_text().splitlines(keepends=True)
-functions = [row for row in lines if row.startswith('fn "')]
-decoy, = (index for index, row in enumerate(functions) if row.startswith('fn "decoy$'))
-
-# The four rows share the generated guard location. The observer and
-# assignment rows at the authored locations deliberately remain in place.
-first = next(index for index, row in enumerate(lines) if row.startswith("@0/12:13 borrow "))
-second = next(index for index, row in enumerate(lines) if row.startswith("@0/15:13 borrow "))
-write = next(index for index, row in enumerate(lines) if row.startswith("@11:13 assign "))
-guard = lines[first:first + 4]
-assert [row.split()[1] for row in guard] == ["borrow", "call", "call", "drop"]
-
-def save(name, rows):
-    (work / f"{name}.lkjir").write_text("".join(rows))
-
-def replace_operand(row, position, operand):
-    tokens = row.split()
-    tokens[position] = str(operand)
-    return " ".join(tokens) + "\n"
-
-save("missing", lines[:second] + lines[second + 4:])
-save("wrong-owner", lines[:first] + [replace_operand(guard[0], 4, 1)] + lines[first + 1:])
-save("stale", lines[:write] + [replace_operand(guard[0], 4, 0)] + guard[1:]
-     + lines[write:first] + lines[first + 4:])
-save("decoy", lines[:first + 1] + [replace_operand(guard[1], 3, decoy)] + lines[first + 2:])
-PY
+awk -v work="$work" '
+    function with_operand(row, position, operand, tokens, count, field, result) {
+        count = split(row, tokens, /[[:space:]]+/)
+        tokens[position] = operand
+        result = tokens[1]
+        for (field = 2; field <= count; field++)
+            result = result " " tokens[field]
+        return result
+    }
+    /^fn "/ {
+        if ($0 ~ /^fn "decoy\$/) {
+            decoy = functions
+            decoys++
+        }
+        functions++
+    }
+    /^@0\/12:13 borrow / && !first { first = NR }
+    /^@0\/15:13 borrow / && !second { second = NR }
+    /^@11:13 assign / && !write { write = NR }
+    { lines[NR] = $0 }
+    END {
+        if (decoys != 1 || !write || write >= first || first + 4 > second || second + 3 > NR) {
+            print "unexpected invariant control layout" > "/dev/stderr"
+            exit 1
+        }
+        split("borrow call call drop", opcodes)
+        for (offset = 0; offset < 4; offset++) {
+            split(lines[first + offset], instruction, /[[:space:]]+/)
+            if (instruction[2] != opcodes[offset + 1]) {
+                print "unexpected invariant guard opcode: " instruction[2] > "/dev/stderr"
+                exit 1
+            }
+        }
+        missing = work "/missing.lkjir"
+        owner = work "/wrong-owner.lkjir"
+        stale = work "/stale.lkjir"
+        redirected = work "/decoy.lkjir"
+        for (line = 1; line <= NR; line++) {
+            if (line < second || line >= second + 4)
+                print lines[line] > missing
+            print (line == first ? with_operand(lines[line], 5, 1) : lines[line]) > owner
+            print (line == first + 1 ? with_operand(lines[line], 4, decoy) : lines[line]) > redirected
+            if (line == write) {
+                print with_operand(lines[first], 5, 0) > stale
+                for (offset = 1; offset < 4; offset++)
+                    print lines[first + offset] > stale
+            }
+            if (line < first || line >= first + 4)
+                print lines[line] > stale
+        }
+    }
+' "$work/lawful.lkjir"
 
 mkdir "$work/core"
 sh tools/harness-closure.sh tests/fixtures/invariant_binary_verify.lkj "$work/core"

@@ -1,4 +1,4 @@
-# Status — 2026-12-09
+# Status — 2026-12-11
 
 ## Compiler
 
@@ -47,8 +47,8 @@
   [Checked editing](structure.md#inspecting-function-specifications)
 - Checked cells preserve 112 objects and 7,352 item identities.
   [Pinned census](real-programs.md#checked-cells-in-the-pinned-census)
-- Stranger ran 51 submissions on 49 inputs. Five repeats passed.
-  [Benchmark](../bench/compiler-stranger.md#full-luna-commands-repeat)
+- Sealed invariants check owner boundaries and discharge Reader checks.
+  [Invariants](ir.md#mutable-sealed-invariants)
 
 ## Next
 

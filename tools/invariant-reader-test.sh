@@ -12,32 +12,46 @@ reader=$PWD/tests/fixtures/invariant_reader.lkj
 "$compiler" ir "$reader" --library-dir "$library" --no-store -o "$work/reader.lkjir"
 "$compiler" residual "$work/reader.lkjir" --entry main --no-store -o "$work/reader.residual"
 "$compiler" residual "$work/reader.lkjir" --entry peek --no-store -o "$work/peek.residual"
-python3 - "$work" <<'PY'
-from pathlib import Path
-import sys
-
-work = Path(sys.argv[1])
-bodies = []
-for row in (work / "reader.lkjir").read_text().splitlines():
-    if row.startswith('fn "'):
-        bodies.append([])
-    elif row.startswith("@"):
-        bodies[-1].append(row.split()[1])
-
-def require_site(report, line, operation, kind, disposition):
-    matches = []
-    for row in (work / report).read_text().splitlines():
-        fields = row.split("\t")
-        if fields[0] != "site" or fields[3:5] != [kind, disposition] or int(fields[6]) != line:
-            continue
-        function, site = map(int, fields[1:3])
-        matches.append(bodies[function][site])
-    assert matches == [operation], (report, line, kind, disposition, matches)
-
-require_site("reader.residual", 14, "read", "index-bounds", "discharged")
-require_site("reader.residual", 15, "binary", "checked-arithmetic", "discharged")
-require_site("peek.residual", 19, "read", "index-bounds", "residual")
-PY
+awk -F '\t' '
+    function require_site(report, line, kind, disposition, opcode, key) {
+        key = report SUBSEP line SUBSEP kind SUBSEP disposition
+        expected[key] = opcode
+    }
+    BEGIN {
+        require_site(ARGV[2], 14, "index-bounds", "discharged", "read")
+        require_site(ARGV[2], 15, "checked-arithmetic", "discharged", "binary")
+        require_site(ARGV[3], 19, "index-bounds", "residual", "read")
+        function_id = -1
+    }
+    FILENAME == ARGV[1] {
+        if ($0 ~ /^fn "/) {
+            function_id++
+            pc = 0
+        } else if ($0 ~ /^@/) {
+            split($0, instruction, /[[:space:]]+/)
+            operations[function_id, pc++] = instruction[2]
+        }
+        next
+    }
+    $1 == "site" {
+        key = FILENAME SUBSEP ($7 + 0) SUBSEP $4 SUBSEP $5
+        if (key in expected) {
+            count[key]++
+            seen[key] = operations[$2 + 0, $3 + 0]
+        }
+    }
+    END {
+        for (key in expected) {
+            if (count[key] == 1 && seen[key] == expected[key])
+                continue
+            split(key, site, SUBSEP)
+            printf "%s:%s: expected one %s %s for %s, got %d matching sites (%s)\n",
+                site[1], site[2], site[4], site[3], expected[key], count[key], seen[key] > "/dev/stderr"
+            failed = 1
+        }
+        exit failed
+    }
+' "$work/reader.lkjir" "$work/reader.residual" "$work/peek.residual"
 for engine in native interpreter; do
     [[ $("$compiler" run "$work/reader.lkjir" --engine "$engine" --no-store) == 42 ]]
 done
