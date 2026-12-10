@@ -197,10 +197,7 @@ pub fn __lkjscript_replace<P: Pattern>(value: &str, pattern: P, replacement: &st
 
 /// UTF-8 equality compares bytes; no allocation or locale affects the result.
 pub fn __lkjscript_eq(left: &str, right: &str) -> bool {
-    if left.len() != right.len() {
-        return false;
-    }
-    matches_bytes(left.as_bytes(), right.as_bytes(), 0usize)
+    crate::sequence::__lkjscript_slice_equal(left.as_bytes(), right.as_bytes())
 }
 
 /// Text order is lexicographic UTF-8 byte order.
