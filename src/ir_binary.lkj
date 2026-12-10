@@ -262,16 +262,18 @@ impl<'a> Reader<'a> {
         let mut value = 0usize;
         let mut shift = 0usize;
         loop {
+            let bits = shift;
+            if bits >= 64usize { return None; }
             let byte = self.byte()?;
             let part = (byte & 127u8) as usize;
-            if shift == 63usize && part > 1usize { return None; }
-            value |= part << shift;
+            if bits == 63usize && part > 1usize { return None; }
+            value |= part << bits;
             if byte & 128u8 == 0u8 {
-                if shift != 0usize && part == 0usize { return None; }
+                if bits != 0usize && part == 0usize { return None; }
                 return Some(value);
             }
-            if shift == 63usize { return None; }
-            shift += 7usize;
+            if bits == 63usize { return None; }
+            shift = bits + 7usize;
         }
     }
     fn fixed(&mut self) -> Option<usize> {
@@ -284,7 +286,11 @@ impl<'a> Reader<'a> {
     // No reservation/allocation is made from an unchecked count.
     fn count(&mut self, minimum: usize) -> Option<usize> {
         let count = self.word()?;
-        if count > (self.data.len() - self.at) / minimum { None } else { Some(count) }
+        let length = self.data.len();
+        let at = self.at;
+        if at > length { return None; }
+        if minimum < 1usize { return None; }
+        if count > (length - at) / minimum { None } else { Some(count) }
     }
     fn take(&mut self, count: usize) -> Option<&'a [u8]> {
         let start = self.at;

@@ -14,8 +14,8 @@ include several instruction/class pairs on one source line.
 
 | Entry | Explicit | Arithmetic | Division | Shift | Index | Range | Total |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `ir_binary::read` | 0 | 6 | 1 | 1 | 2 | 1 | 11 |
-| `http_protocol::parse_with_methods` | 0 | 42 | 1 | 0 | 31 | 18 | 92 |
+| `ir_binary::read` | 0 | 3 | 0 | 0 | 2 | 1 | 6 |
+| `http_protocol::parse_with_methods` | 0 | 42 | 0 | 0 | 31 | 18 | 91 |
 
 Exact Boolean-edge replay discharges the decoder fallback instructions.
 Decoder operation names use a checked borrowed UTF-8 view. The HTTP parser
@@ -39,7 +39,11 @@ original input loan and the position bound on every normal exit. The replay
 checks the indexed byte and fixed-width reads and the exact half-open slice
 through the checked IR edges. This discharges nine remaining decoder sites.
 
-The remaining decoder sites concern varint and count arithmetic, the input
-magic, string comparison and decoder dispatch counters. The parser still
-needs byte arithmetic and range evidence. Both whole-entry judgments remain
-open.
+Unsigned operand checks establish the count divisor, the varint shift and its
+advance, and a string-comparison subtraction in the decoder closure. The same
+facts discharge a constant divisor in the parser. The Reader methods check
+their current operands before arithmetic and return failure at the guard.
+
+The remaining decoder sites concern the binary input magic, text comparison
+and decoder dispatch counters. The parser still needs byte arithmetic and
+range evidence. Both whole-entry judgments remain open.
