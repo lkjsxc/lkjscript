@@ -4,6 +4,7 @@ jobs:
   gate-plan:
     if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     outputs:
       matrix: ${{ steps.partition.outputs.matrix }}
     steps:
@@ -22,6 +23,10 @@ jobs:
     if: github.event_name != 'workflow_dispatch'
     needs: gate-plan
     runs-on: ubuntu-latest
+    # Job caps keep a stuck step from holding the verdict until GitHub's 6 h limit.
+    # Main runs to 2026-12-10 took at most 138 min per shard, 16 min for host
+    # tools and 21 min for the certificate.
+    timeout-minutes: 240
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.gate-plan.outputs.matrix) }}
@@ -66,6 +71,7 @@ jobs:
     if: ${{ always() && github.event_name != 'workflow_dispatch' }}
     needs: [gate-plan, gate-shard]
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Require the partition and every native shard
         env:
@@ -77,6 +83,7 @@ jobs:
   real-program-host-tools:
     if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     container: debian:bookworm-slim
     steps:
       - name: Host-tool dependencies
@@ -97,6 +104,9 @@ jobs:
   witness:
     if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-latest
+    # Successful witnesses took 169-358 min; the advisory job gives up at 5 h so
+    # it cannot hold a completed attempt for the full 6 h.
+    timeout-minutes: 300
     continue-on-error: true
     env:
       CARGO_BUILD_JOBS: '1'
@@ -114,6 +124,7 @@ jobs:
     # A manual dispatch lets reviewers opt in on a branch without rerunning gates.
     if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     container: debian:bookworm-slim
     continue-on-error: true
     permissions:
