@@ -15,7 +15,7 @@ include several instruction/class pairs on one source line.
 | Entry | Explicit | Arithmetic | Division | Shift | Index | Range | Total |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | `ir_binary::read` | 0 | 3 | 0 | 0 | 2 | 1 | 6 |
-| `http_protocol::parse_with_methods` | 0 | 42 | 0 | 0 | 31 | 18 | 91 |
+| `http_protocol::parse_with_methods` | 0 | 39 | 0 | 0 | 27 | 16 | 82 |
 
 Exact Boolean-edge replay discharges the decoder fallback instructions.
 Decoder operation names use a checked borrowed UTF-8 view. The HTTP parser
@@ -43,6 +43,12 @@ Unsigned operand checks establish the count divisor, the varint shift and its
 advance, and a string-comparison subtraction in the decoder closure. The same
 facts discharge a constant divisor in the parser. The Reader methods check
 their current operands before arithmetic and return failure at the guard.
+
+The CRLF scanner returns the checked line and remaining input as borrowed
+slices. Its indices 10/14 and 10/66, advances 10/37 and 10/88, and ranges
+10/114 and 10/120 are discharged. The parser consumes each header line from
+the returned remainder and no longer recomputes their endpoints. This
+removes nine residual sites in the selected parser closure.
 
 The remaining decoder sites concern the binary input magic, text comparison
 and decoder dispatch counters. The parser still needs byte arithmetic and
