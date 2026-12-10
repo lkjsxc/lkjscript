@@ -1828,6 +1828,10 @@ consumption clear affected facts. A join retains facts common to its
 incoming states. Loop entries and exits begin with fresh facts.
 The same strict bound proves an exact checked `usize` addition of one to
 the current index. The slice length itself is representable as `usize`.
+For a shared half-open view of an immutable slice, the checker can prove
+that the endpoints are ordered and the end is at most the exact slice
+length. A live exact shared reborrow or copy retains that length. Creating
+a narrower view gives the result a different extent.
 
 The table below comes from the language-trap paths in `interpreter.lkj`,
 `interpreter/scalar.lkj` and `interpreter/io.lkj`. Invariant errors from malformed
