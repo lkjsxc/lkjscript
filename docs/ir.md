@@ -1840,6 +1840,11 @@ multiplication need representable results at both operand maxima. Division
 and remainder need a positive divisor. A shift needs an amount below the
 operand width. These facts apply to one instruction in the original checked
 body and follow the same write, transfer and join rules as the slice facts.
+The normal edge of checked unsigned addition, subtraction or multiplication
+can supply a result interval for the destination. A direct assignment carries
+that numerical bound to its destination after clearing old facts. The proof
+interprets an admitted 64-bit unsigned integer literal using its entire bit
+pattern.
 For a shared half-open view of an immutable slice, the checker can prove
 that the endpoints are ordered and the end is at most the exact slice
 length. A live exact shared reborrow or copy retains that length. Creating
