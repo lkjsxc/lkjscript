@@ -315,6 +315,27 @@ awk -F '\t' '
     END {exit !(found==1)}
 ' "$test_directory/word-range-checked_range.report" || fail "weak endpoint guards omitted the checked range"
 
+# Follow normal checked arithmetic results into exact subsequent instructions.
+decimal_source=tests/fixtures/residual_decimal.lkj
+for entry in bounded_prefix loose_prefix changed_digit full_width; do
+    "$compiler" ir "$decimal_source" --entry "$entry" --no-library \
+        --no-store -o "$test_directory/decimal-$entry.lkjir"
+    "$compiler" residual "$test_directory/decimal-$entry.lkjir" --entry "$entry" \
+        --no-store -o "$test_directory/decimal-$entry.report"
+done
+awk -F '	' '
+    $1=="site" && $4=="checked-arithmetic" {
+        sites++
+        bounded+=($2==0 && ($3==34 || $3==36) && $5=="discharged")
+        loose+=($2==1 && (($3==34 && $5=="discharged") || ($3==36 && $5=="residual")))
+        overwritten+=($2==2 && (($3==40 && $5=="discharged") || ($3==42 && $5=="residual")))
+        full_width+=($2==3 && $3==17 && $5=="discharged")
+    }
+    END {exit !(sites==7 && bounded==2 && loose==2 && overwritten==2 && full_width==1)}
+' "$test_directory/decimal-bounded_prefix.report" "$test_directory/decimal-loose_prefix.report" \
+    "$test_directory/decimal-changed_digit.report" "$test_directory/decimal-full_width.report" \
+    || fail "wrong unsigned result evidence at decimal arithmetic sites"
+
 # Loop boundaries preserve only relations between immutable parameter extents.
 extent_source=tests/fixtures/residual_extents.lkj
 for entry in equal_extents one_coherent_pair one_order; do
