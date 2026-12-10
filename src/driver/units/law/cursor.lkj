@@ -1,13 +1,12 @@
 //! Replay a client-selected transition on any position of an immutable input.
-mod execute;
-mod words;
 use super::{error, link_binding, owner, selected, Records, Unit};
 use super::transition::provider_surface;
 use crate::check::units::Binding;
 use crate::{ast, check, ir, meaning, store};
-use execute::{Replay, Value, WorldState};
+use crate::check::cursor_replay::{input, invariant_position, reader_at_symbolic_cursor};
+use crate::check::cursor_replay::execute::{shared_bytes, Replay, Value, WorldState};
+use crate::check::cursor_replay::words::{initial_cursor, input_length, length_remainder, request_word, Word};
 use std::collections::{BTreeMap, BTreeSet};
-use words::{initial_cursor, input_length, length_remainder, request_word, Word};
 
 // Walk checked call and address-taking edges, including implicit cleanup.
 // Replay covers each provider role's own callees under that role's path guards.
@@ -90,13 +89,12 @@ fn definition(unit: &Unit, name: &str, params: usize) -> Result<usize, String> {
 }
 
 fn empty_state() -> WorldState { WorldState::new(Value::Unit) }
-fn input() -> Value { Value::Buffer(Word::literal(0u64), input_length()) }
 
 fn representation(program: &ir::Program, repr: usize, buffer: usize) -> Result<usize, String> {
     let ir::TypeKind::Struct { must_consume: false, fields, .. } = &program.types[repr].kind else {
         return Err(error("reader constructor must return a product"));
     };
-    if fields.len() != 2usize || !execute::shared_bytes(program, buffer) {
+    if fields.len() != 2usize || !shared_bytes(program, buffer) {
         return Err(error("reader must contain a shared byte slice and a cursor word"));
     }
     let cursor = if fields[0usize].ty == ir::U64 { 0usize } else { 1usize };
@@ -106,24 +104,8 @@ fn representation(program: &ir::Program, repr: usize, buffer: usize) -> Result<u
     Ok(cursor)
 }
 
-fn reader_at_symbolic_cursor(cursor: usize) -> Value {
-    let mut fields = vec![input(), input()];
-    fields[cursor] = Value::Word(initial_cursor());
-    Value::Product(fields)
-}
-
 fn physical(value: &Value, cursor: usize, guards: &[Word]) -> Result<Word, String> {
-    let Value::Product(fields) = value else { return Err(error("expected the reader product")); };
-    let zero = Word::literal(0u64);
-    let Value::Buffer(first, last) = fields[1usize - cursor] else { return Err(error("reader lost its input loan")); };
-    if !first.agrees(zero, guards) || !last.agrees(input_length(), guards) {
-        return Err(error("reader changed the input extent"));
-    }
-    let word = fields[cursor].word().map_err(|problem: String| error(&problem))?;
-    if !word.nonnegative(guards) || !input_length().minus(word).nonnegative(guards) {
-        return Err(error("reader cursor left its representation domain"));
-    }
-    Ok(word)
+    invariant_position(value, cursor, guards).map_err(|problem: String| error(&problem))
 }
 
 fn position(word: Word, remaining: bool) -> Word {
@@ -193,7 +175,7 @@ impl Law<'_> {
                 let word = physical(&observed.world.receiver, self.cursor, guards)
                     .map_err(|problem: String| self.provider.at(id, observed.pc, &problem))?;
                 if !position(word, self.remaining).agrees(next, guards) {
-                    let name = &self.provider.unit.program.functions[id].name;
+                    let name = &self.provider.program.functions[id].name;
                     let problem = error(&format!("reader cursor differs from the client transition in {name}"));
                     return Err(self.provider.at(id, observed.pc, &problem));
                 }
@@ -210,7 +192,7 @@ fn compare_method(client: &Replay, model: usize, provider: &Replay, method: usiz
     reader: &Value, cursor: usize) -> Result<usize, String> {
     let mut model_args = vec![input(), Value::Word(initial_cursor())];
     let mut method_args = vec![Value::Receiver];
-    if provider.unit.program.functions[method].params == 2usize {
+    if provider.program.functions[method].params == 2usize {
         model_args.push(Value::Word(request_word()));
         method_args.push(Value::Word(request_word()));
     }
@@ -245,7 +227,7 @@ fn method_payload_matches(provider: &ir::Program, result: usize, client: &ir::Pr
     let (Some(actual), Some(expected)) =
         (ir::package_option(&provider.types[result]), ir::package_option(&client.types[model])) else { return false; };
     if actual == ir::U8 || actual == ir::U64 || actual == ir::BOOL { return expected == actual; }
-    execute::shared_bytes(provider, actual) && execute::shared_bytes(client, expected)
+    shared_bytes(provider, actual) && shared_bytes(client, expected)
 }
 
 fn method_models(words: &[String], entry: &str, store: &mut store::Store, records: &mut Records) -> Result<usize, String> {
@@ -281,8 +263,10 @@ fn method_models(words: &[String], entry: &str, store: &mut store::Store, record
     let repr = p.functions[make].result;
     let cursor = representation(p, repr, p.functions[make].locals[0usize].ty)?;
 
-    let client_replay = Replay { unit: &consumer, reader: None, cursor: None };
-    let provider_replay = Replay { unit: &provider, reader: Some(repr), cursor: Some(cursor) };
+    let client_replay = Replay { program: c, imports: Some(&consumer.imports),
+        reader: None, cursor: None };
+    let provider_replay = Replay { program: p, imports: Some(&provider.imports),
+        reader: Some(repr), cursor: Some(cursor) };
     let entry_slot = consumer.function(entry)?;
     if !p.types[repr].seal_member(make) {
         return Err(client_replay.at(entry_slot, 0usize,
@@ -316,7 +300,7 @@ fn method_models(words: &[String], entry: &str, store: &mut store::Store, record
         let model = definition(&consumer, model_name, f.params + 1usize)?;
         let m = &c.functions[model];
         if !matches!(p.types[f.locals[0usize].ty].kind, ir::TypeKind::Ref { inner, mutable: true } if inner == repr)
-            || !execute::shared_bytes(c, m.locals[0usize].ty) || m.locals[1usize].ty != ir::U64
+            || !shared_bytes(c, m.locals[0usize].ty) || m.locals[1usize].ty != ir::U64
             || (f.params == 2usize && (f.locals[1usize].ty != ir::U64 || m.locals[2usize].ty != ir::U64))
             || !ir::tuple_fields(&c.types[m.result]).is_some_and(|fields: &[ir::Field]| fields.len() == 2usize
                 && fields[1usize].ty == ir::U64 && method_payload_matches(p, f.result, c, fields[0usize].ty)) {
@@ -378,8 +362,10 @@ pub(super) fn replay(claim: &str, entry: &str, store: &mut store::Store, records
         return Err(error(&format!("unexpected reader role signature for {}", abstraction.name)));
     }
 
-    let client_replay = Replay { unit: &consumer, reader: None, cursor: None };
-    let provider_replay = Replay { unit: &provider, reader: Some(repr), cursor: Some(cursor) };
+    let client_replay = Replay { program: c, imports: Some(&consumer.imports),
+        reader: None, cursor: None };
+    let provider_replay = Replay { program: p, imports: Some(&provider.imports),
+        reader: Some(repr), cursor: Some(cursor) };
     let zero = Word::literal(0u64);
     for initial in client_replay.run(init, Vec::new(), empty_state())? {
         if !initial.value.word().map_err(|problem: String| error(&problem))?.agrees(zero, &initial.world.guards) {
