@@ -60,6 +60,10 @@ pub fn main(mut out: Stdout) {
     assert_eq!(ir_binary::read(&ir_binary::write(&valid)).unwrap(), valid);
     assert_eq!(ir_text::read(&ir_text::write(&valid)).unwrap(), valid);
     assert_eq!(ir_binary::read_function(&ir_binary::write_function(&valid.functions[0])).unwrap(), valid.functions[0]);
+    assert!(ir_binary::read(b"LKJIRB1").is_none());
+    assert!(ir_binary::read(b"LKJIRF04").is_none());
+    assert!(ir_binary::read_function(b"LKJIRF0").is_none());
+    assert!(ir_binary::read_function(b"LKJIRB10").is_none());
     for variant in 0usize..3usize {
         let mut malformed = valid.clone();
         if let Some(ir::ReturnSource::Leaves(leaves)) = &mut malformed.functions[0].return_source {

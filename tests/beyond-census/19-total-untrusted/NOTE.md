@@ -14,7 +14,7 @@ include several instruction/class pairs on one source line.
 
 | Entry | Explicit | Arithmetic | Division | Shift | Index | Range | Total |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `ir_binary::read` | 0 | 2 | 0 | 0 | 0 | 1 | 3 |
+| `ir_binary::read` | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | `http_protocol::parse_with_methods` | 0 | 39 | 0 | 0 | 26 | 16 | 81 |
 
 Exact Boolean-edge replay discharges the decoder fallback instructions.
@@ -57,6 +57,8 @@ third slice's 1/37 stays residual. The UTF-8 equality helper compares
 through the same generic byte-slice equality, retiring its remaining
 decoder comparison sites and one parser index.
 
-The remaining decoder sites concern the binary input magic and decoder
-dispatch counters. The parser still needs byte arithmetic and range evidence.
-Both whole-entry judgments remain open.
+The decoder reads its magic through the checked Reader range and counts
+return leaves and specification clauses down under positive guards. The
+selected checked production decoder closure now reports zero residual
+instruction/class pairs and still records the sealed Reader invariant.
+The parser still needs byte arithmetic and range evidence. Row 19 remains open.
