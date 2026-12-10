@@ -1831,6 +1831,12 @@ A strict bound below a checked `usize` proves an exact checked addition
 of one to the current value. The proof can use either a live immutable slice
 length or another current `usize` value. Slice access still requires the
 extent of its own descriptor.
+A checked unsigned 64-bit guard can establish ordering or a literal bound
+on the current operand. Subtraction needs an ordered pair. Addition and
+multiplication need representable results at both operand maxima. Division
+and remainder need a positive divisor. A shift needs an amount below the
+operand width. These facts apply to one instruction in the original checked
+body and follow the same write, transfer and join rules as the slice facts.
 For a shared half-open view of an immutable slice, the checker can prove
 that the endpoints are ordered and the end is at most the exact slice
 length. A live exact shared reborrow or copy retains that length. Creating
