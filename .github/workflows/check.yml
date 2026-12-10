@@ -101,6 +101,8 @@ jobs:
     env:
       CARGO_BUILD_JOBS: '1'
       CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '1'
+      # Public ubuntu-latest runners have four vCPUs and the witness job runs alone.
+      LKJSCRIPT_WITNESS_JOBS: '4'
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable

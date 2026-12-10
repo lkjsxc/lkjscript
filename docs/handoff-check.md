@@ -93,4 +93,10 @@ The specification-contracts suite covers total scalar/length predicates, unsigne
 widths, view snapshots and return descriptors, boundary traps on both engines,
 raw forged IR and authenticated imports, unit reuse and
 invalidation, and contract query/meaning facts. It runs in both the handoff and
-full gate through `tools/spec-contracts-test.sh`.
+full gate through `tools/spec-contracts-test.sh`. It is charged two gate workers and uses
+exactly two: the proved-requires lane runs beside the fixture loops, and the
+core, units and proof lanes then run one at a time. The optional witness runs
+the eight f32 programs under `LKJSCRIPT_WITNESS_JOBS` (one to four, default one;
+hosted CI sets four on its dedicated runner) after all Rust and IR setup.
+`tools/parallel-suites-test.sh` checks both budgets with stub workers, and checks
+that a setup failure, a failed run or a signal leaves no worker running.

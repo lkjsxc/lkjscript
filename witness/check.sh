@@ -11,6 +11,13 @@ if [[ ! "$CARGO_BUILD_JOBS" =~ ^[1-4]$ ]]; then
     echo 'CARGO_BUILD_JOBS must be between one and four' >&2
     exit 1
 fi
+# Worker budget for witness suites that run independent programs side by side
+# (tools/f32-witness.sh). The witness job owns its runner, so CI sets the core count.
+export LKJSCRIPT_WITNESS_JOBS="${LKJSCRIPT_WITNESS_JOBS:-1}"
+if [[ ! "$LKJSCRIPT_WITNESS_JOBS" =~ ^[1-4]$ ]]; then
+    echo 'LKJSCRIPT_WITNESS_JOBS must be between one and four' >&2
+    exit 1
+fi
 export CARGO_PROFILE_RELEASE_CODEGEN_UNITS="${CARGO_PROFILE_RELEASE_CODEGEN_UNITS:-1}"
 cargo build --manifest-path witness/Cargo.toml --release --quiet
 mkdir -p target/witness

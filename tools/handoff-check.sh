@@ -172,6 +172,7 @@ launch 1 harness-closure sh tools/harness-closure.sh
 wait_finished
 ((failed == 0)) || exit 1
 launch 1 harness-closure-test sh tools/harness-closure-test.sh
+launch 1 parallel-suites bash tools/parallel-suites-test.sh
 wait_finished
 ((failed == 0)) || exit 1
 launch 1 bootstrap bash -euc 'handoff_bootstrap "$@"' -- "$work"

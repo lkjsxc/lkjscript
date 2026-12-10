@@ -28,9 +28,11 @@ fn main() {
     print!("{}", duration_summary());
 }
 SOURCE
-# The eight lkjscript runs are independent; run them together and compare each
-# with its own mode's Rust output once all have finished.
-runs=()
+# Every Rust and IR artifact is made before any lkjscript run starts, so a setup
+# failure never leaves a run behind. The eight runs then share the witness
+# worker budget: at most LKJSCRIPT_WITNESS_JOBS of them run at once.
+workers=${LKJSCRIPT_WITNESS_JOBS:-1}
+[[ $workers =~ ^[1-4]$ ]] || { printf 'LKJSCRIPT_WITNESS_JOBS must be between one and four\n' >&2; exit 2; }
 for mode in off on; do
     if [[ $mode == on ]]; then assertion=yes; else assertion=no; fi
     for optimization in 0 3; do
@@ -41,23 +43,54 @@ for mode in off on; do
     cmp "$work/rust-$mode-0.out" "$work/rust-$mode-3.out"
     "$compiler" ir "$work/matrix.lkj" --library-dir library --no-store \
         --debug-assertions "$mode" -o "$work/matrix-$mode.lkjir"
+done
+declare -A running=()
+# Any exit, including a failed run or a signal, stops every run still going.
+stop_runs() {
+    local pid
+    for pid in "${!running[@]}"; do kill "$pid" 2>/dev/null || true; done
+    for pid in "${!running[@]}"; do wait "$pid" 2>/dev/null || true; done
+}
+trap 'stop_runs; rm -rf -- "$work"' EXIT
+trap 'exit 130' INT
+trap 'exit 143' HUP TERM
+failed=0
+reap() {
+    local pid= status=0
+    wait -n -p pid "${!running[@]}" || status=$?
+    if [[ -z $pid ]]; then
+        # Bash may already have reaped a finished run; plain wait still returns its status.
+        for pid in "${!running[@]}"; do break; done
+        status=0
+        wait "$pid" || status=$?
+    fi
+    local run=${running[$pid]}
+    unset 'running[$pid]'
+    if ((status)); then
+        printf 'f32 witness %s failed\n' "$run" >&2; cat "$work/$run.err" >&2; failed=1
+    fi
+}
+runs=()
+for mode in off on; do
     for engine in native interpreter; do
         for input in "$work/matrix.lkj" "$work/matrix-$mode.lkjir"; do
             flags=()
             [[ $input == *.lkjir ]] || flags=(--debug-assertions "$mode")
             run=$mode-$engine-${input##*.}
-            "$compiler" run "$input" --library-dir library --no-store --engine "$engine" \
-                --grant out "${flags[@]}" > "$work/$run.out" 2> "$work/$run.err" &
-            runs+=("$!:$mode:$run")
+            while ((${#running[@]} >= workers)); do reap; done
+            ((failed == 0)) || exit 1
+            # exec keeps the recorded PID equal to the compiler process itself.
+            ( exec "$compiler" run "$input" --library-dir library --no-store --engine "$engine" \
+                --grant out "${flags[@]}" > "$work/$run.out" 2> "$work/$run.err" ) &
+            running[$!]=$run
+            runs+=("$mode:$run")
         done
     done
 done
-failed=0
+while ((${#running[@]})); do reap; ((failed == 0)) || exit 1; done
 for entry in "${runs[@]}"; do
-    IFS=: read -r pid mode run <<< "$entry"
-    if ! wait "$pid"; then
-        printf 'f32 witness %s failed\n' "$run" >&2; cat "$work/$run.err" >&2; failed=1
-    elif ! cmp "$work/rust-$mode-0.out" "$work/$run.out"; then
+    IFS=: read -r mode run <<< "$entry"
+    if ! cmp "$work/rust-$mode-0.out" "$work/$run.out"; then
         diff -u "$work/rust-$mode-0.out" "$work/$run.out" | head -n 35 || true
         failed=1
     fi
