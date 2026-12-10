@@ -58,8 +58,10 @@ if [ "$engine" = native ]; then
     "$compiler" build examples/http.lkj --library-dir library --grant output --grant root="$stop_work/root" \
         --grant listener=127.0.0.1:0 --grant clock --grant ready --grant stop -o "$stop_work/server"
 else
-    # A tiny fixture with the compatible three-line policy and default 5s drain.
-    printf '60\n30\n30\n' > "$stop_work/root/.http-policy"
+    # The held request must outlast this script's signal and fifo steps on a loaded
+    # host; a 5s drain expired first there. Prompt exit is still checked below,
+    # and http_policy's unit tests own the three-line default.
+    printf '60\n60\n60\n60\n' > "$stop_work/root/.http-policy"
 fi
 "$compiler" build tools/http-stop.lkj --library-dir library -o "$stop_work/client"
 : >"$stop_work/server.out"
