@@ -1,6 +1,6 @@
 //! Checker-private immutable slice descriptor and observed-length must facts.
 //! No fact crosses a changed extent, descriptor lifetime or loop reset.
-use crate::ir::{self, BinaryOp, Function, IntrinsicOp, Op, Place, Program, Projection, TypeKind};
+use crate::ir::{self, BinaryOp, Function, IntrinsicOp, Op, Place, Program, Projection, TypeKind, UnaryOp};
 use std::collections::BTreeMap;
 use super::spec_flow::{self, Edge, writer};
 
@@ -40,6 +40,7 @@ fn dependency(dependents: &mut BTreeMap<usize, Vec<usize>>, src: usize, dst: usi
 fn eligible_slots(program: &Program, function: &Function) -> Vec<bool> {
     let mut eligible = Vec::new();
     let mut written = Vec::new();
+    let mut addressed = vec![false; function.locals.len()];
     let mut dependents = BTreeMap::new();
     for (slot, local) in function.locals.iter().enumerate() {
         eligible.push(!local.mutable && (local.ty == ir::U64 || local.ty == ir::BOOL || slice(program, function, slot)));
@@ -65,7 +66,10 @@ fn eligible_slots(program: &Program, function: &Function) -> Vec<bool> {
                 }
             }
             Op::Borrow { dst, place, mutable } => {
-                if *mutable || place.projections.is_empty() { eligible[place.local] = false; }
+                if *mutable || place.projections.is_empty() {
+                    eligible[place.local] = false;
+                    addressed[place.local] = true;
+                }
                 let supported = !*mutable && deref(place) && slice(program, function, place.local)
                     && slice(program, function, *dst);
                 writer(function, &mut eligible, &mut written, *dst, supported);
@@ -81,8 +85,10 @@ fn eligible_slots(program: &Program, function: &Function) -> Vec<bool> {
             }
             Op::Intrinsic { dst, name, .. } =>
                 writer(function, &mut eligible, &mut written, *dst, *name == IntrinsicOp::VecLen),
+            Op::Unary { dst, op, .. } => writer(function, &mut eligible, &mut written,
+                *dst, *op == UnaryOp::Not && function.locals[*dst].ty == ir::BOOL),
             Op::Text { dst, .. } | Op::ImageRef { dst, .. } | Op::Float { dst, .. }
-            | Op::Unit { dst } | Op::Array { dst, .. } | Op::Unary { dst, .. }
+            | Op::Unit { dst } | Op::Array { dst, .. }
             | Op::Call { dst, .. } | Op::Bind { dst, .. } | Op::Invoke { dst, .. }
             | Op::DynBind { dst, .. } | Op::DynCall { dst, .. } | Op::Struct { dst, .. }
             | Op::Variant { dst, .. } | Op::Discriminant { dst, .. } | Op::TagTest { dst, .. } =>
@@ -91,6 +97,12 @@ fn eligible_slots(program: &Program, function: &Function) -> Vec<bool> {
             | Op::Loop | Op::Break | Op::Continue | Op::BreakTo { .. } | Op::ContinueTo { .. }
             | Op::Return { .. } | Op::Trap { .. } => {}
         }
+    }
+    // A scalar slot with no address can name its own current occupant.
+    // Each direct write kills its old relations, including mutable loop
+    // counters. This relaxation does not apply to the slice descriptors.
+    for (slot, local) in function.locals.iter().enumerate() {
+        if local.ty == ir::U64 { eligible[slot] = !addressed[slot]; }
     }
     let mut bad = Vec::new();
     for slot in 0..eligible.len() {
@@ -114,10 +126,13 @@ fn eligible_slots(program: &Program, function: &Function) -> Vec<bool> {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum LengthValue { Literal(u64), Observed(usize) }
+enum LengthValue { Literal(u64), Observed(usize), Scalar(usize) }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-struct Guard { descriptor: usize, minimum: u64, when_true: bool }
+enum Bound { Length(u64), Index(usize) }
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Guard { descriptor: usize, bound: Bound, when_true: bool }
 
 #[derive(Clone)]
 struct State {
@@ -127,20 +142,28 @@ struct State {
     values: BTreeMap<usize, LengthValue>,
     guards: BTreeMap<usize, Guard>,
     minima: BTreeMap<usize, u64>,
+    before: BTreeMap<(usize, usize), bool>,
 }
 impl State {
     fn new() -> State {
         State { observations: BTreeMap::new(), values: BTreeMap::new(),
-            guards: BTreeMap::new(), minima: BTreeMap::new() }
+            guards: BTreeMap::new(), minima: BTreeMap::new(), before: BTreeMap::new() }
+    }
+
+    fn value(&self, function: &Function, eligible: &[bool], slot: usize) -> Option<LengthValue> {
+        if !eligible[slot] || function.locals[slot].ty != ir::U64 { return None; }
+        Some(self.values.get(&slot).copied().unwrap_or(LengthValue::Scalar(slot)))
     }
 
     fn kill(&mut self, eligible: &[bool], slot: usize) {
         if !eligible[slot] { return; }
         self.observations.retain(|key: &usize, origin: &mut usize| *key != slot && *origin != slot);
         self.values.retain(|key: &usize, value: &mut LengthValue|
-            *key != slot && *value != LengthValue::Observed(slot));
-        self.guards.retain(|key: &usize, guard: &mut Guard| *key != slot && guard.descriptor != slot);
+            *key != slot && *value != LengthValue::Observed(slot) && *value != LengthValue::Scalar(slot));
+        self.guards.retain(|key: &usize, guard: &mut Guard|
+            *key != slot && guard.descriptor != slot && guard.bound != Bound::Index(slot));
         self.minima.remove(&slot);
+        self.before.retain(|key: &(usize, usize), _present: &mut bool| key.0 != slot && key.1 != slot);
     }
 
     fn consume(&mut self, eligible: &[bool], slots: &[usize]) {
@@ -150,8 +173,13 @@ impl State {
     fn refine(&mut self, guard: Option<Guard>, edge: bool) {
         if let Some(guard) = guard {
             if guard.when_true == edge {
-                let old = self.minima.get(&guard.descriptor).copied().unwrap_or(0u64);
-                self.minima.insert(guard.descriptor, old.max(guard.minimum));
+                match guard.bound {
+                    Bound::Length(minimum) => {
+                        let old = self.minima.get(&guard.descriptor).copied().unwrap_or(0u64);
+                        self.minima.insert(guard.descriptor, old.max(minimum));
+                    }
+                    Bound::Index(origin) => { self.before.insert((origin, guard.descriptor), true); }
+                }
             }
         }
     }
@@ -160,6 +188,7 @@ impl State {
         self.observations.retain(|slot: &usize, origin: &mut usize| other.observations.get(slot) == Some(&*origin));
         self.values.retain(|slot: &usize, value: &mut LengthValue| other.values.get(slot) == Some(&*value));
         self.guards.retain(|slot: &usize, guard: &mut Guard| other.guards.get(slot) == Some(&*guard));
+        self.before.retain(|key: &(usize, usize), _present: &mut bool| other.before.contains_key(key));
         self.minima.retain(|slot: &usize, minimum: &mut u64| {
             if let Some(incoming) = other.minima.get(slot) {
                 *minimum = (*minimum).min(*incoming);
@@ -170,19 +199,18 @@ impl State {
 }
 
 fn comparison(op: BinaryOp, left: Option<LengthValue>, right: Option<LengthValue>) -> Option<Guard> {
-    match (left, right) {
-        (Some(LengthValue::Observed(descriptor)), Some(LengthValue::Literal(minimum))) => match op {
-            BinaryOp::Ge => Some(Guard { descriptor, minimum, when_true: true }),
-            BinaryOp::Lt => Some(Guard { descriptor, minimum, when_true: false }),
-            _ => None,
-        },
-        (Some(LengthValue::Literal(minimum)), Some(LengthValue::Observed(descriptor))) => match op {
-            BinaryOp::Le => Some(Guard { descriptor, minimum, when_true: true }),
-            BinaryOp::Gt => Some(Guard { descriptor, minimum, when_true: false }),
-            _ => None,
-        },
-        _ => None,
-    }
+    let (descriptor, bound, when_true) = match (left, right, op) {
+        (Some(LengthValue::Observed(d)), Some(LengthValue::Literal(n)), BinaryOp::Ge | BinaryOp::Lt) =>
+            (d, Bound::Length(n), op == BinaryOp::Ge),
+        (Some(LengthValue::Literal(n)), Some(LengthValue::Observed(d)), BinaryOp::Le | BinaryOp::Gt) =>
+            (d, Bound::Length(n), op == BinaryOp::Le),
+        (Some(LengthValue::Scalar(i)), Some(LengthValue::Observed(d)), BinaryOp::Lt | BinaryOp::Ge) =>
+            (d, Bound::Index(i), op == BinaryOp::Lt),
+        (Some(LengthValue::Observed(d)), Some(LengthValue::Scalar(i)), BinaryOp::Gt | BinaryOp::Le) =>
+            (d, Bound::Index(i), op == BinaryOp::Gt),
+        _ => return None,
+    };
+    Some(Guard { descriptor, bound, when_true })
 }
 
 fn transfer(state: &mut State, program: &Program, function: &Function, eligible: &[bool], op: &Op) {
@@ -197,7 +225,7 @@ fn transfer(state: &mut State, program: &Program, function: &Function, eligible:
             state.kill(eligible, *dst);
             if *moving { state.kill(eligible, place.local); }
             else if eligible[*dst] && eligible[place.local] && place.projections.is_empty() {
-                let value = state.values.get(&place.local).copied();
+                let value = state.value(function, eligible, place.local);
                 let guard = state.guards.get(&place.local).copied();
                 if slice(program, function, *dst) {
                     state.observations.insert(*dst, place.local);
@@ -231,12 +259,17 @@ fn transfer(state: &mut State, program: &Program, function: &Function, eligible:
             }
         }
         Op::Binary { dst, op, left, right } => {
-            let guard = comparison(*op, state.values.get(left).copied(), state.values.get(right).copied());
+            let guard = comparison(*op, state.value(function, eligible, *left), state.value(function, eligible, *right));
             state.kill(eligible, *left);
             state.kill(eligible, *right);
             state.kill(eligible, *dst);
             if eligible[*dst] && function.locals[*dst].ty == ir::BOOL {
-                if let Some(guard) = guard { state.guards.insert(*dst, guard); }
+                if let Some(guard) = guard {
+                    if guard.bound != Bound::Index(*left) && guard.bound != Bound::Index(*right)
+                        && guard.bound != Bound::Index(*dst) {
+                        state.guards.insert(*dst, guard);
+                    }
+                }
             }
         }
         Op::Assign { place, src } => {
@@ -247,7 +280,9 @@ fn transfer(state: &mut State, program: &Program, function: &Function, eligible:
             // Scalar temporaries preserve the observed value; a consumed
             // descriptor is a new identity at its destination, with no bound.
             if eligible[place.local] && place.projections.is_empty() {
-                if let Some(value) = value { state.values.insert(place.local, value); }
+                if let Some(value) = value {
+                    if !matches!(value, LengthValue::Scalar(_)) { state.values.insert(place.local, value); }
+                }
                 if let Some(guard) = guard { state.guards.insert(place.local, guard); }
             }
         }
@@ -261,6 +296,16 @@ fn transfer(state: &mut State, program: &Program, function: &Function, eligible:
             state.kill(eligible, *start);
             state.kill(eligible, *end);
             state.kill(eligible, *dst);
+        }
+        Op::Unary { dst, op: UnaryOp::Not, src }
+            if eligible[*dst] && function.locals[*dst].ty == ir::BOOL => {
+            let guard = state.guards.get(src).copied();
+            state.kill(eligible, *src);
+            state.kill(eligible, *dst);
+            if let Some(mut guard) = guard {
+                guard.when_true = !guard.when_true;
+                state.guards.insert(*dst, guard);
+            }
         }
         Op::Unary { dst, src, .. } | Op::Bind { dst, environment: src, .. }
         | Op::DynBind { dst, source: src, .. } => {
@@ -293,10 +338,15 @@ fn forward(pending: &mut BTreeMap<usize, State>, site: usize, target: usize, sta
     else { pending.insert(target, state); }
 }
 
-pub(super) fn proofs(checked: &crate::check::CheckedProgram, index: usize) -> Vec<super::IndexBoundsProof> {
+pub(super) struct Proofs {
+    pub(super) constant: Vec<super::IndexBoundsProof>,
+    pub(super) relative: Vec<usize>,
+}
+
+pub(super) fn proofs(checked: &crate::check::CheckedProgram, index: usize) -> Proofs {
     let program = checked.program();
     let function = &program.functions[index];
-    let mut proved = Vec::new();
+    let mut proved = Proofs { constant: Vec::new(), relative: Vec::new() };
     // Avoid all CFG and per-local allocation unless this function contains
     // both a possible immutable-slice index and an actual length observation.
     if !function.body.iter().any(|instruction| {
@@ -314,13 +364,18 @@ pub(super) fn proofs(checked: &crate::check::CheckedProgram, index: usize) -> Ve
         if let Some(place) = index_place(&instruction.op) {
             if eligible[place.local] && slice(program, function, place.local) {
                 let Projection::Index(slot) = place.projections[1] else { unreachable!() };
-                if let Some(LengthValue::Literal(k)) = state.values.get(&slot).copied() {
-                    let minimum = state.minima.get(&place.local).copied().unwrap_or(0u64);
-                    if k < minimum {
-                        proved.push(super::IndexBoundsProof { site, descriptor: place.local,
-                            projection: 1usize, index: k, minimum,
-                            evidence: super::IndexBoundsEvidence::GuardRefinedSliceLength });
+                match state.value(function, &eligible, slot) {
+                    Some(LengthValue::Literal(k)) => {
+                        let minimum = state.minima.get(&place.local).copied().unwrap_or(0u64);
+                        if k < minimum {
+                            proved.constant.push(super::IndexBoundsProof { site, descriptor: place.local,
+                                projection: 1usize, index: k, minimum,
+                                evidence: super::IndexBoundsEvidence::GuardRefinedSliceLength });
+                        }
                     }
+                    Some(LengthValue::Scalar(origin)) if state.before.contains_key(&(origin, place.local)) =>
+                        proved.relative.push(site),
+                    _ => {}
                 }
             }
         }

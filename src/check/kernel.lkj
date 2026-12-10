@@ -146,7 +146,17 @@ pub struct IndexBoundsProof {
 }
 #[authority()]
 pub fn proved_index_bounds(checked: &CheckedProgram, function: usize) -> Vec<IndexBoundsProof> {
-    spec_index::proofs(checked, function)
+    spec_index::proofs(checked, function).constant
+}
+
+// Each proof in this fragment concerns the only index projection at its site.
+#[authority()]
+pub(crate) fn proved_slice_index_sites(checked: &CheckedProgram, function: usize) -> BTreeSet<usize> {
+    let proofs = spec_index::proofs(checked, function);
+    let mut sites = BTreeSet::new();
+    for proof in &proofs.constant { sites.insert(proof.site); }
+    for site in &proofs.relative { sites.insert(*site); }
+    sites
 }
 pub(crate) mod refactor_equivalence;
 pub(crate) mod scoped;

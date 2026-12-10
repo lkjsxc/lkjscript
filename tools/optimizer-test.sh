@@ -195,6 +195,24 @@ awk -F '\t' '
     END {exit !(count==4 && discharged==2 && residual==2)}
 ' "$test_directory/branches.report" || fail "literal Boolean edges changed the wrong trap sites"
 
+# Strict bounds concern the same descriptor and the same current index.
+slice_guards=tests/fixtures/residual_slice_guards.lkj
+for entry in before in_loop in_while after_write other_descriptor addressed partial_join; do
+    "$compiler" residual "$slice_guards" --entry "$entry" --no-library \
+        --no-store -o "$test_directory/$entry.report"
+    awk -F '\t' -v entry="$entry" '
+        $1=="site" && $4=="index-bounds" {
+            count++
+            if ($5=="discharged") proved++
+        }
+        END {
+            if (entry=="before" || entry=="in_while") exit !(count==1 && proved==1)
+            if (entry=="in_loop") exit !(count==2 && proved==2)
+            exit !(count==1 && proved==0)
+        }
+    ' "$test_directory/$entry.report" || fail "$entry has the wrong slice-bound disposition"
+done
+
 # A copied bounds check reports the callee's source file and source line in the
 # native trap record. Compare raw records, before the driver renders a path.
 cat > "$source_directory/main.lkj" <<'SOURCE'
