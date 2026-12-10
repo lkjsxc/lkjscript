@@ -354,22 +354,59 @@ fn bounded_successor(state: &State, function: &Function, eligible: &[bool], left
     false
 }
 
+fn no_later_than_length(state: &State, end: LengthValue, descriptor: usize) -> bool {
+    match end {
+        LengthValue::Literal(n) => n <= state.minima.get(&descriptor).copied().unwrap_or(0u64),
+        LengthValue::Observed(origin) => origin == descriptor,
+        LengthValue::Scalar(origin) => state.before.contains_key(&(origin, descriptor)),
+    }
+}
+
+fn within_descriptor(state: &State, end: LengthValue, descriptor: usize) -> bool {
+    if no_later_than_length(state, end, descriptor) { return true; }
+    // An exact shared reborrow or copy retains both endpoints while its
+    // source descriptor remains live. Slicing creates a different descriptor.
+    state.observations.get(&descriptor)
+        .is_some_and(|source| no_later_than_length(state, end, *source))
+}
+
+fn ordered_endpoints(state: &State, start: LengthValue, end: LengthValue) -> bool {
+    if start == end || start == LengthValue::Literal(0u64) { return true; }
+    match (start, end) {
+        (LengthValue::Literal(first), LengthValue::Literal(last)) => first <= last,
+        (_, LengthValue::Observed(descriptor)) => within_descriptor(state, start, descriptor),
+        _ => false,
+    }
+}
+
+fn bounded_range(state: &State, function: &Function, eligible: &[bool], descriptor: usize,
+    start: usize, end: usize) -> bool {
+    let (Some(first), Some(last)) = (state.value(function, eligible, start), state.value(function, eligible, end))
+        else { return false; };
+    ordered_endpoints(state, first, last) && within_descriptor(state, last, descriptor)
+}
+
 pub(super) struct Proofs {
     pub(super) constant: Vec<super::IndexBoundsProof>,
     pub(super) relative: Vec<usize>,
     pub(super) successors: Vec<usize>,
+    pub(super) ranges: Vec<usize>,
 }
 
-pub(super) fn proofs(checked: &crate::check::CheckedProgram, index: usize, include_advances: bool) -> Proofs {
+pub(super) fn proofs(checked: &crate::check::CheckedProgram, index: usize, include_report_sites: bool) -> Proofs {
     let program = checked.program();
     let function = &program.functions[index];
-    let mut proved = Proofs { constant: Vec::new(), relative: Vec::new(), successors: Vec::new() };
+    let mut proved = Proofs { constant: Vec::new(), relative: Vec::new(), successors: Vec::new(), ranges: Vec::new() };
     // Allocate per-local state only for possible proof sites paired with
     // an actual immutable slice length observation.
     if !function.body.iter().any(|instruction| {
         index_place(&instruction.op).is_some_and(|place| slice(program, function, place.local))
-            || (include_advances && matches!(instruction.op, Op::Binary { op: BinaryOp::Add, left, .. }
-                if function.locals[left].ty == ir::U64))
+            || (include_report_sites && match &instruction.op {
+                Op::Binary { op: BinaryOp::Add, left, .. } => function.locals[*left].ty == ir::U64,
+                Op::ViewRange { place, inclusive: false, mutable: false, .. } =>
+                    deref(place) && slice(program, function, place.local),
+                _ => false,
+            })
     }) || !function.body.iter().any(|instruction| {
         matches!(&instruction.op, Op::Intrinsic { name: IntrinsicOp::VecLen, args, .. }
             if args.len() == 1usize && slice(program, function, args[0]))
@@ -398,11 +435,18 @@ pub(super) fn proofs(checked: &crate::check::CheckedProgram, index: usize, inclu
                 }
             }
         }
-        if include_advances {
-            if let Op::Binary { op: BinaryOp::Add, left, right, .. } = instruction.op {
-                if bounded_successor(&state, function, &eligible, left, right) {
-                    proved.successors.push(site);
+        if include_report_sites {
+            match &instruction.op {
+                Op::Binary { op: BinaryOp::Add, left, right, .. } => {
+                    if bounded_successor(&state, function, &eligible, *left, *right) { proved.successors.push(site); }
                 }
+                Op::ViewRange { place, start, end, inclusive: false, mutable: false, .. }
+                    if deref(place) && eligible[place.local] && slice(program, function, place.local) => {
+                    if bounded_range(&state, function, &eligible, place.local, *start, *end) {
+                        proved.ranges.push(site);
+                    }
+                }
+                _ => {}
             }
         }
         match edges[site] {

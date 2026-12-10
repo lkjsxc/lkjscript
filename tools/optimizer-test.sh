@@ -228,6 +228,26 @@ for entry in advance advance_after_write larger_step; do
     ' "$test_directory/$entry.report" || fail "$entry has the wrong slice-advance disposition"
 done
 
+# A half-open range requires ordered endpoints and the original extent.
+slice_ranges=tests/fixtures/residual_slice_ranges.lkj
+for entry in prefix suffix wrong_descriptor backwards nested; do
+    "$compiler" ir "$slice_ranges" --entry "$entry" --no-library \
+        --no-store -o "$test_directory/range-$entry.lkjir"
+    "$compiler" residual "$test_directory/range-$entry.lkjir" --entry "$entry" \
+        --no-store -o "$test_directory/range-$entry.report"
+    awk -F '\t' -v entry="$entry" '
+        $1=="site" && $4=="range-bounds" {
+            count++
+            if ($5=="discharged") proved++
+        }
+        END {
+            if (entry=="prefix" || entry=="suffix") exit !(count==1 && proved==1)
+            if (entry=="nested") exit !(count==2 && proved==1)
+            exit !(count==1 && proved==0)
+        }
+    ' "$test_directory/range-$entry.report" || fail "$entry has the wrong slice-range disposition"
+done
+
 # A copied bounds check reports the callee's source file and source line in the
 # native trap record. Compare raw records, before the driver renders a path.
 cat > "$source_directory/main.lkj" <<'SOURCE'

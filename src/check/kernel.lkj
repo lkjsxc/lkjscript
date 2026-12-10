@@ -161,16 +161,19 @@ pub fn proved_index_bounds(checked: &CheckedProgram, function: usize) -> Vec<Ind
 }
 
 // Index evidence concerns the sole projection at its site. Successor
-// evidence applies to the checked addition at its site.
+// evidence applies to the checked addition at its site. Range evidence
+// concerns both endpoints of the exact shared half-open view.
 #[authority()]
-pub(crate) fn proved_slice_sites(checked: &CheckedProgram, function: usize) -> (BTreeSet<usize>, BTreeSet<usize>) {
+pub(crate) fn proved_slice_sites(checked: &CheckedProgram, function: usize) -> (BTreeSet<usize>, BTreeSet<usize>, BTreeSet<usize>) {
     let proofs = spec_index::proofs(checked, function, true);
     let mut indexes = BTreeSet::new();
     let mut successors = BTreeSet::new();
+    let mut ranges = BTreeSet::new();
     for proof in &proofs.constant { indexes.insert(proof.site); }
     for site in &proofs.relative { indexes.insert(*site); }
     for site in &proofs.successors { successors.insert(*site); }
-    (indexes, successors)
+    for site in &proofs.ranges { ranges.insert(*site); }
+    (indexes, successors, ranges)
 }
 pub(crate) mod refactor_equivalence;
 pub(crate) mod scoped;

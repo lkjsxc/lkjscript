@@ -81,7 +81,7 @@ fn local_sites(checked: &CheckedProgram, index: usize) -> Vec<Site> {
     let program = checked.program();
     let function = &program.functions[index];
     let (live, feasible) = crate::check::instruction_reachability(checked, index);
-    let (safe_index_sites, safe_successors) = crate::check::proved_slice_sites(checked, index);
+    let (safe_index_sites, safe_successors, safe_ranges) = crate::check::proved_slice_sites(checked, index);
     let mut sites = Vec::new();
     for index in 0..function.requires.len() {
         sites.push(Site { origin: Origin::Requires(index),
@@ -138,7 +138,8 @@ fn local_sites(checked: &CheckedProgram, index: usize) -> Vec<Site> {
             }
             for site in first_site..sites.len() {
                 let safe = (sites[site].kind == "index-bounds" && safe_index_sites.contains(&position))
-                    || (sites[site].kind == "checked-arithmetic" && safe_successors.contains(&position));
+                    || (sites[site].kind == "checked-arithmetic" && safe_successors.contains(&position))
+                    || (sites[site].kind == "range-bounds" && safe_ranges.contains(&position));
                 if safe || !feasible[position] { sites[site].discharged = true; }
             }
         }
