@@ -59,7 +59,9 @@ STUB
 #!/usr/bin/env bash
 set -eu
 if [[ \$1 == ir ]]; then while [[ \$1 != -o ]]; do shift; done; : > "\$2"; exit; fi
-[[ \$* != $3 ]] || exec "$work/worker" "$dir" fail 0.2 1
+# Unquoted on the right of != so the glob matches; it may contain spaces.
+failing='$3'
+[[ \$* != \$failing ]] || exec "$work/worker" "$dir" fail 0.2 1
 printf 'match\n'
 exec "$work/worker" "$dir" run $4 0
 STUB
@@ -84,7 +86,24 @@ status=0
 ((status != 0)) || fail 'failed run passed'
 ((SECONDS - start < 20)) || fail 'failed run waited for its siblings'
 grep -Fq 'f32 witness off-native-lkj failed' "$work/failing.log" || fail 'failed run was not named'
+# The designated run failed and at least one sibling was actually running beside it.
+compgen -G "$work/failing/pids/fail.*" > /dev/null || fail 'the designated failing run never started'
+compgen -G "$work/failing/pids/run.*" > /dev/null || fail 'no sibling run started beside the failing run'
 none_alive "$work/failing" 'failed run'
+
+# 2b. Runs that finished and were already reported before reap ran: wait -n -p then
+# leaves pid unset, and reap must still recover every status (the real reap function).
+sed -n '/^reap() {$/,/^}$/p' tools/f32-witness.sh > "$work/reap.sh"
+[[ -s $work/reap.sh ]] || fail 'reap function not found in tools/f32-witness.sh'
+reaped() {
+    bash -c 'set -euo pipefail; declare -A running=(); failed=0; work=$1; source "$work/reap.sh"
+        for status in 0 0 "$2" 0; do : > "$work/run-$status.err"; (exit "$status") & running[$!]=run-$status; done
+        sleep 0.2; jobs > /dev/null
+        while ((${#running[@]})); do reap; done
+        echo "reaped failed=$failed"' reaped "$work" "$1" 2> /dev/null
+}
+[[ $(reaped 0) == 'reaped failed=0' ]] || fail 'reported successful runs were not all reaped'
+[[ $(reaped 3) == 'reaped failed=1' ]] || fail 'a reported failed run was not recovered'
 
 # 3. A signal stops every run.
 f32_project signal pass never 30

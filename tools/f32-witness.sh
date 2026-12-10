@@ -58,8 +58,9 @@ failed=0
 reap() {
     local pid= status=0
     wait -n -p pid "${!running[@]}" || status=$?
-    if [[ -z $pid ]]; then
-        # Bash may already have reaped a finished run; plain wait still returns its status.
+    # wait -n -p unsets pid when Bash has already reaped and reported every finished
+    # run; plain wait still returns a reported run's status.
+    if [[ -z ${pid:-} ]]; then
         for pid in "${!running[@]}"; do break; done
         status=0
         wait "$pid" || status=$?
