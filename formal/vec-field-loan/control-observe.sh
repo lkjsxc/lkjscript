@@ -70,7 +70,7 @@ binary=$out/control-observer.elf
     extract_builder 'pub(crate) fn control_jumps(' src/interpreter.lkj
     printf 'pub fn main(mut world: World) {\n    let mut out = world.stdout();\n'
     emit_body push "$out/Push.lkjir" record
-    emit_body incoming "$out/Incoming.ordinary.lkjir" record
+    emit_body incoming "$out/Incoming.lkjir" record
     emit_body targeted "$out/TargetedLoop.lkjir" probe
     emit_body sentinel "$fixtures/control-sentinel.lkjir" probe
     printf '}\n'

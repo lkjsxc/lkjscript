@@ -36,7 +36,7 @@ theorem sentinel_maps :
       some true ∧ sentinelJumps[2]? = some (some 5) ∧ sentinelEdges[2]? = some (.reset 5) ∧
       sentinelEdges[5]? = none := by decide
 
-/-- Both engines run this path on the ordinary-owner twin. Removing the
+/-- Both engines run this path on the linear-owner fixture. Removing the
     checker edge while retaining the interpreter's jump must fail coverage. -/
 theorem missing_reachable_edge :
     incomingEdges[3]? = some (.jump 6) ∧ incomingJumps[3]? = some (some 6) ∧

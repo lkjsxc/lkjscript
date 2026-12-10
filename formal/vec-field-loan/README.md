@@ -59,7 +59,7 @@ The model uses the shared structured delimiter scan as a reverse trace of
 writes to the two maps. Source inspection establishes which production writes
 correspond to each case. The observer also compiles the two production map
 builders against opcode projections of the four raw IR fixtures. Lean checks
-the captured cells against both model projections. The ordinary-owner twin
+the captured cells against both model projections. The linear-owner fixture
 executes the jump from offset 3 to 6. Removing that checker cell's successor
 while leaving the interpreter map intact fails the coverage check. The
 [sentinel fixture](control-sentinel.lkjir) checks a final break target equal
