@@ -235,19 +235,28 @@ fn target_path(target: &[u8]) -> Result<(String, String, String), u16> {
     } else { String::new() };
     Ok((path, raw_path, query))
 }
-fn crlf(bytes: &[u8], start: usize) -> Result<usize, u16> {
-    let mut index = start;
+fn crlf<'a>(bytes: &'a [u8]) -> Result<(&'a [u8], &'a [u8]), u16> {
+    let mut index = 0usize;
     while index < bytes.len() {
-        if bytes[index] == b'\r' {
-            if index + 1 < bytes.len() && bytes[index + 1] == b'\n' {
-                return Ok(index);
+        let byte = bytes[index];
+        if byte == b'\n' {
+            return Err(400u16);
+        }
+        let next = index + 1;
+        if byte == b'\r' {
+            if next >= bytes.len() {
+                return Err(400u16);
             }
-            return Err(400u16);
+            if bytes[next] != b'\n' {
+                return Err(400u16);
+            }
+            let rest = next + 1;
+            if rest > bytes.len() {
+                return Err(400u16);
+            }
+            return Ok((&bytes[..index], &bytes[rest..]));
         }
-        if bytes[index] == b'\n' {
-            return Err(400u16);
-        }
-        index += 1;
+        index = next;
     }
     Err(400u16)
 }
@@ -268,8 +277,7 @@ pub fn parse(bytes: &[u8]) -> Result<Request, u16> {
     parse_with_methods(bytes, "GET, HEAD")
 }
 pub fn parse_with_methods(bytes: &[u8], methods: &str) -> Result<Request, u16> {
-    let line_end = crlf(bytes, 0)?;
-    let line = &bytes[..line_end];
+    let (line, headers) = crlf(bytes)?;
     let mut first = 0usize;
     while first < line.len() && line[first] != b' ' {
         if !token(line[first]) {
@@ -315,16 +323,15 @@ pub fn parse_with_methods(bytes: &[u8], methods: &str) -> Result<Request, u16> {
     let mut last_event_id = None;
     let mut close = false;
     let mut keep_alive = false;
-    let mut at = line_end + 2;
+    let mut fields = headers;
     loop {
-        let end = crlf(bytes, at)?;
-        if end == at {
-            if end + 2 != bytes.len() {
+        let (field, rest) = crlf(fields)?;
+        if field.is_empty() {
+            if !rest.is_empty() {
                 return Err(400u16);
             }
             break;
         }
-        let field = &bytes[at..end];
         let mut colon = 0usize;
         while colon < field.len() && field[colon] != b':' {
             if !token(field[colon]) {
@@ -370,7 +377,7 @@ pub fn parse_with_methods(bytes: &[u8], methods: &str) -> Result<Request, u16> {
             close = close || found_close;
             keep_alive = keep_alive || found_keep_alive;
         }
-        at = end + 2;
+        fields = rest;
     }
     if version == b"HTTP/1.1" && !host {
         return Err(400u16);

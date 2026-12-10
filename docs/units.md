@@ -230,7 +230,7 @@ The same manifest field can compare the target of one checked direct call
 with an independently authored client function.
 
 ```rust
-const TRANSITION_LAW: &str = "v1 client::allowed_header_byte at http_protocol::parse_with_methods http_protocol.lkj:330:17 http_protocol::token";
+const TRANSITION_LAW: &str = "v1 client::allowed_header_byte at http_protocol::parse_with_methods http_protocol.lkj:337:17 http_protocol::token";
 ```
 
 The entry's direct-call closure must reach an authenticated import of the
