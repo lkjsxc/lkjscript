@@ -167,6 +167,34 @@ for setting in default zero inline; do
     cmp "$test_directory/batch-$setting-cold.out" "$test_directory/batch-$setting-warm.out"
 done
 
+# Test the ordinary residual report on admitted numeric instructions. A literal
+# may exclude a branch even in a loop, while an unknown condition cannot.
+cat > "$source_directory/branches.lkj" <<'SOURCE'
+pub fn probe(flag: bool, other: bool, n: usize) -> usize {
+    let mut result = n;
+    if true { result = n; } else { result = n + 11; }
+    while flag {
+        if false { result = result + 21; }
+        if other { break; }
+        result = result + 31;
+    }
+    if other { result = result + 41; }
+    result
+}
+SOURCE
+"$compiler" ir branches.lkj --source-dir "$source_directory" --no-library --entry probe \
+    --no-store -o "$test_directory/branches.lkjir"
+"$compiler" residual "$test_directory/branches.lkjir" --entry probe \
+    --no-store -o "$test_directory/branches.report"
+awk -F '\t' '
+    $1=="site" && $4=="checked-arithmetic" {
+        count++
+        if ($5=="discharged" && ($7==3 || $7==5)) discharged++
+        if ($5=="residual" && ($7==7 || $7==9)) residual++
+    }
+    END {exit !(count==4 && discharged==2 && residual==2)}
+' "$test_directory/branches.report" || fail "literal Boolean edges changed the wrong trap sites"
+
 # A copied bounds check reports the callee's source file and source line in the
 # native trap record. Compare raw records, before the driver renders a path.
 cat > "$source_directory/main.lkj" <<'SOURCE'

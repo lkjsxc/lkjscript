@@ -1837,8 +1837,13 @@ their own source coordinates. They never masquerade as instruction indices.
 The witness matches their exact code, location and fixed message.
 
 The report is untrusted metadata. It changes no IR or native code and confers no
-checked judgment of trap freedom or functional correctness. Both checked branches
-and loop edges are followed without source exhaustiveness or constant assumptions.
+checked judgment of trap freedom or functional correctness. The raw inventory
+follows both branches and all loop edges. The residual inventory marks a raw row
+discharged when the checker's control flow excludes its exact instruction.
+Branch refinement requires a matching Boolean literal at the sole predecessor
+of the consuming branch. No source exhaustiveness or diagnostic message enters
+this decision. A postcondition row is discharged when every normal return is
+excluded. Calls and owned cleanup retain the original conservative closure.
 The table below comes from the language-trap paths in `interpreter.lkj`,
 `interpreter/scalar.lkj` and `interpreter/io.lkj`. Invariant errors from malformed
 unchecked IR are outside this checked-program contract. Allocation and stack

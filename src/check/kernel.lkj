@@ -89,6 +89,13 @@ mod spec_flow;
 mod spec_index;
 mod separation;
 mod mutations;
+
+/// Control-flow reachability before and after refining exact Boolean literal branches.
+#[authority()]
+pub(crate) fn instruction_reachability(checked: &CheckedProgram, function: usize) -> (Vec<bool>, Vec<bool>) {
+    spec_flow::instruction_reachability(&checked.program().functions[function])
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum BoundDirection { Lower, Upper }
 

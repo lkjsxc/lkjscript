@@ -204,6 +204,48 @@ pub(super) fn edges(function: &Function) -> Vec<Edge> {
     edges
 }
 
+// Retain both paths for every condition except an exact Boolean literal
+// produced on the sole incoming edge. No abstract value crosses a jump.
+fn literal_branch(function: &Function, site: usize, enters_from_jump: &[bool]) -> Option<bool> {
+    if site == 0usize || enters_from_jump[site] { return None; }
+    let Op::If { condition } = function.body[site].op else { return None; };
+    let Op::Int { dst, value } = function.body[site - 1usize].op else { return None; };
+    if dst != condition || function.locals[dst].ty != ir::BOOL { return None; }
+    match value { 0i64 => Some(false), 1i64 => Some(true), _ => None }
+}
+
+fn reachable(function: &Function, edges: &[Edge], enters_from_jump: &[bool], refine: bool) -> Vec<bool> {
+    let mut seen = vec![false; edges.len()];
+    let mut pending = vec![0usize];
+    while let Some(site) = pending.pop() {
+        if site == edges.len() || seen[site] { continue; }
+        seen[site] = true;
+        match edges[site] {
+            Edge::Next => pending.push(site + 1usize),
+            Edge::Branch(otherwise) => {
+                let known = if refine { literal_branch(function, site, enters_from_jump) } else { None };
+                if known != Some(false) { pending.push(site + 1usize); }
+                if known != Some(true) { pending.push(otherwise); }
+            }
+            Edge::Jump(target) | Edge::Reset(target) => pending.push(target),
+            Edge::Stop => {}
+        }
+    }
+    seen
+}
+
+pub(super) fn instruction_reachability(function: &Function) -> (Vec<bool>, Vec<bool>) {
+    let edges = edges(function);
+    let mut enters_from_jump = vec![false; edges.len() + 1usize];
+    for edge in &edges {
+        match edge {
+            Edge::Branch(target) | Edge::Jump(target) | Edge::Reset(target) => enters_from_jump[*target] = true,
+            _ => {}
+        }
+    }
+    (reachable(function, &edges, &enters_from_jump, false), reachable(function, &edges, &enters_from_jump, true))
+}
+
 pub(super) fn forward(pending: &mut BTreeMap<usize, State>, site: usize, target: usize, state: State) {
     // Reset backedges carry exactly the empty entry state. The opener is
     // already a reachable predecessor whenever any backedge is reachable.

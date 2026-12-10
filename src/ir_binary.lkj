@@ -293,6 +293,10 @@ impl<'a> Reader<'a> {
         Some(self.take(count)?.to_vec())
     }
     fn text(&mut self) -> Option<String> { String::from_utf8(self.bytes()?).ok() }
+    fn text_view(&mut self) -> Option<&'a str> {
+        let count = self.word()?;
+        std::str::from_utf8(self.take(count)?).ok()
+    }
     fn strings(&mut self) -> Option<Vec<String>> {
         let count = self.count(1)?; let mut result = Vec::new();
         for _ in 0..count { result.push(self.text()?); } Some(result)
@@ -441,9 +445,9 @@ impl<'a> Reader<'a> {
             9 => ir::Op::Assign { place: self.place()?, src: self.word()? },
             10 => ir::Op::Drop { place: self.place()? },
             11 => ir::Op::DropIf { place: self.place()? },
-            12 => ir::Op::Unary { dst: self.word()?, op: ir::UnaryOp::parse(&self.text()?)?, src: self.word()? },
+            12 => ir::Op::Unary { dst: self.word()?, op: ir::UnaryOp::parse(self.text_view()?)?, src: self.word()? },
             13 => ir::Op::Binary {
-                dst: self.word()?, op: ir::BinaryOp::parse(&self.text()?)?, left: self.word()?, right: self.word()?,
+                dst: self.word()?, op: ir::BinaryOp::parse(self.text_view()?)?, left: self.word()?, right: self.word()?,
             },
             14 => ir::Op::Call { dst: self.word()?, function: self.word()?, args: self.indices()? },
             31 => ir::Op::Bind { dst: self.word()?, function: self.word()?, environment: self.word()? },
@@ -455,7 +459,7 @@ impl<'a> Reader<'a> {
             17 => ir::Op::Discriminant { dst: self.word()?, src: self.word()? },
             18 => ir::Op::TagTest { dst: self.word()?, place: self.place()?, variant: self.word()? },
             19 => ir::Op::Intrinsic {
-                dst: self.word()?, name: ir::IntrinsicOp::parse(&self.text()?)?, args: self.indices()?,
+                dst: self.word()?, name: ir::IntrinsicOp::parse(self.text_view()?)?, args: self.indices()?,
             },
             20 => ir::Op::If { condition: self.word()? },
             21 => ir::Op::Else,
@@ -488,7 +492,7 @@ impl<'a> Reader<'a> {
                     3 => ir::SpecOp::Result,
                     4 => ir::SpecOp::Not(self.word()?),
                     5 => ir::SpecOp::Binary {
-                        op: ir::BinaryOp::parse(&self.text()?)?, left: self.word()?, right: self.word()?
+                        op: ir::BinaryOp::parse(self.text_view()?)?, left: self.word()?, right: self.word()?
                     },
                     _ => return None,
                 });

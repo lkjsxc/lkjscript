@@ -170,6 +170,12 @@ fn hex(byte: u8) -> Option<u8> {
         None
     }
 }
+fn request_text(bytes: Vec<u8>) -> Result<String, u16> {
+    match String::from_utf8(bytes) {
+        Ok(text) => Ok(text),
+        Err(_) => Err(400u16),
+    }
+}
 fn target_path(target: &[u8]) -> Result<(String, String, String), u16> {
     if target.is_empty() {
         return Err(400u16);
@@ -221,14 +227,11 @@ fn target_path(target: &[u8]) -> Result<(String, String, String), u16> {
             return Err(400u16);
         }
     }
-    let path = match String::from_utf8(decoded) {
-        Ok(path) => path,
-        Err(_) => return Err(400u16),
-    };
+    let path = request_text(decoded)?;
     let raw_path = if index == raw_start { "/".to_string() }
-        else { String::from_utf8(target[raw_start..index].to_vec()).unwrap() };
+        else { request_text(target[raw_start..index].to_vec())? };
     let query = if index < target.len() {
-        String::from_utf8(target[index + 1usize..].to_vec()).unwrap()
+        request_text(target[index + 1usize..].to_vec())?
     } else { String::new() };
     Ok((path, raw_path, query))
 }
@@ -355,24 +358,13 @@ pub fn parse_with_methods(bytes: &[u8], methods: &str) -> Result<Request, u16> {
             expectation = true;
         } else if same(name, b"authorization") {
             if authorization.is_some() { return Err(400u16); }
-            let text = match String::from_utf8(value.to_vec()) {
-                Ok(text) => text,
-                Err(_) => return Err(400u16),
-            };
-            authorization = Some(text);
+            authorization = Some(request_text(value.to_vec())?);
         } else if same(name, b"x-desk") {
             if x_desk.is_some() { return Err(400u16); }
-            let text = match String::from_utf8(value.to_vec()) {
-                Ok(text) => text,
-                Err(_) => return Err(400u16),
-            };
-            x_desk = Some(text);
+            x_desk = Some(request_text(value.to_vec())?);
         } else if same(name, b"last-event-id") {
             if last_event_id.is_some() { return Err(400u16); }
-            let text = match String::from_utf8(value.to_vec()) {
-                Ok(text) => text, Err(_) => return Err(400u16),
-            };
-            last_event_id = Some(text);
+            last_event_id = Some(request_text(value.to_vec())?);
         } else if same(name, b"connection") {
             let (found_close, found_keep_alive) = connection_options(value)?;
             close = close || found_close;
@@ -398,7 +390,7 @@ pub fn parse_with_methods(bytes: &[u8], methods: &str) -> Result<Request, u16> {
     }
     let (path, raw_path, query) = target_path(&line[first + 1..second])?;
     Ok(Request {
-        method: String::from_utf8(line[..first].to_vec()).unwrap(),
+        method: request_text(line[..first].to_vec())?,
         authorization,
         x_desk,
         last_event_id,
@@ -422,6 +414,12 @@ pub fn header_end(bytes: &[u8], start: usize) -> Option<usize> {
         index += 1;
     }
     None
+}
+
+#[test]
+fn request_text_checks_utf8() {
+    assert!(request_text(b"\xff"[..].to_vec()) == Err(400u16));
+    assert!(request_text("π".as_bytes().to_vec()) == Ok("π".to_string()));
 }
 
 #[test]
