@@ -1,8 +1,9 @@
 //! Checker-private immutable slice descriptor and observed-length must facts.
 //! Only order between immutable slice parameters survives a loop boundary.
+use crate::facts::scalar::{Interval, Root, State, Storage, Term, Test, Value};
 use crate::ir::{self, BinaryOp, Function, IntrinsicOp, Op, Place, Program, Projection, TypeKind, UnaryOp};
 use std::collections::BTreeMap;
-use super::spec_flow::{self, Edge, writer};
+use super::spec_flow::{self, Edge, forward, invalidate, unsigned_value, writer};
 
 fn slice(program: &Program, function: &Function, slot: usize) -> bool {
     match program.types[function.locals[slot].ty].kind {
@@ -128,374 +129,150 @@ fn eligible_slots(program: &Program, function: &Function) -> Vec<bool> {
     eligible
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum LengthValue { Literal(u64), Observed(usize), Scalar(usize) }
+const WORD: Interval = Interval { minimum: 0i128, maximum: u64::MAX as i128 };
 
-impl LengthValue {
-    fn slot(self) -> Option<usize> {
-        match self {
-            Self::Observed(slot) | Self::Scalar(slot) => Some(slot),
-            Self::Literal(_) => None,
-        }
-    }
+fn scalar(slot: usize) -> Term { Term::Value(Storage::local(slot)) }
+
+fn extent(slot: usize) -> Value { Value::Origin(Term::Length(Storage::local(slot))) }
+
+fn interval(state: &State, operand: &Value) -> Interval {
+    state.materialize(operand).unwrap_or(WORD)
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Guard {
-    Order { lower: LengthValue, upper: LengthValue, strict: bool },
-    Equal { left: LengthValue, right: LengthValue, when_true: bool },
-}
-
-impl Guard {
-    fn depends_on(&self, slot: usize) -> bool {
-        let (left, right) = match self {
-            Self::Order { lower, upper, .. } => (*lower, *upper),
-            Self::Equal { left, right, .. } => (*left, *right),
-        };
-        left.slot() == Some(slot) || right.slot() == Some(slot)
-    }
-
-    fn negated(self) -> Guard {
-        match self {
-            Self::Order { lower, upper, strict } => Self::Order { lower: upper, upper: lower, strict: !strict },
-            Self::Equal { left, right, when_true } => Self::Equal { left, right, when_true: !when_true },
-        }
-    }
-}
-
-#[derive(Clone)]
-struct State {
-    // A temporary shared reborrow or copy used by VecLen observes the
-    // exact source descriptor, not an arbitrary reference or pointer.
-    observations: BTreeMap<usize, usize>,
-    values: BTreeMap<usize, LengthValue>,
-    guards: BTreeMap<usize, Guard>,
-    intervals: BTreeMap<usize, (u64, u64)>,
-    before: BTreeMap<(usize, usize), bool>,
-}
-impl State {
-    fn new() -> State {
-        State { observations: BTreeMap::new(), values: BTreeMap::new(),
-            guards: BTreeMap::new(), intervals: BTreeMap::new(), before: BTreeMap::new() }
-    }
-
-    fn value(&self, function: &Function, eligible: &[bool], slot: usize) -> Option<LengthValue> {
-        if !eligible[slot] || function.locals[slot].ty != ir::U64 { return None; }
-        Some(self.values.get(&slot).copied().unwrap_or(LengthValue::Scalar(slot)))
-    }
-
-    fn kill(&mut self, eligible: &[bool], slot: usize) {
-        if !eligible[slot] { return; }
-        self.observations.retain(|key: &usize, origin: &mut usize| *key != slot && *origin != slot);
-        self.values.retain(|key: &usize, value: &mut LengthValue|
-            *key != slot && *value != LengthValue::Observed(slot) && *value != LengthValue::Scalar(slot));
-        self.guards.retain(|key: &usize, guard: &mut Guard|
-            *key != slot && !guard.depends_on(slot));
-        self.intervals.remove(&slot);
-        self.before.retain(|key: &(usize, usize), _present: &mut bool| key.0 != slot && key.1 != slot);
-    }
-
-    fn consume(&mut self, eligible: &[bool], slots: &[usize]) {
-        for slot in slots { self.kill(eligible, *slot); }
-    }
-
-    fn interval(&self, value: LengthValue) -> (u64, u64) {
-        match value {
-            LengthValue::Literal(n) => (n, n),
-            LengthValue::Observed(slot) | LengthValue::Scalar(slot) =>
-                self.intervals.get(&slot).copied().unwrap_or((0u64, !0u64)),
-        }
-    }
-
-    fn strictly_before(&self, left: usize, right: usize) -> bool {
-        self.before.get(&(left, right)).copied().unwrap_or(false)
-    }
-
-    fn refine(&mut self, guard: Option<Guard>, edge: bool) {
-        let Some(guard) = guard else { return; };
-        match if edge { guard } else { guard.negated() } {
-            Guard::Order { lower, upper, strict } => self.order(lower, upper, strict),
-            Guard::Equal { left, right, when_true: true } => {
-                self.order(left, right, false);
-                self.order(right, left, false);
-            }
-            Guard::Equal { when_true: false, .. } => {}
-        }
-    }
-
-    fn loop_boundary(&self, program: &Program, function: &Function) -> State {
-        let mut state = State::new();
-        // Parameters with eligible immutable descriptors have no syntactic
-        // writes or address taken. Their extents cannot change on a backedge.
-        for ((from, to), strict) in &self.before {
-            if *from < function.params && *to < function.params
-                && slice(program, function, *from) && slice(program, function, *to) {
-                state.before.insert((*from, *to), *strict);
-            }
-        }
-        state
-    }
-
-    fn order(&mut self, lower: LengthValue, upper: LengthValue, strict: bool) {
-        match (lower, upper) {
-            (LengthValue::Literal(minimum), LengthValue::Observed(slot)) if !strict => {
-                let old = self.interval(upper);
-                self.intervals.insert(slot, (old.0.max(minimum), old.1));
-            }
-            (LengthValue::Literal(minimum), LengthValue::Scalar(slot)) => {
-                let old = self.interval(upper);
-                let minimum = if strict { minimum.saturating_add(1u64) } else { minimum };
-                self.intervals.insert(slot, (old.0.max(minimum), old.1));
-            }
-            (LengthValue::Scalar(slot), LengthValue::Literal(maximum)) => {
-                let old = self.interval(lower);
-                let maximum = if strict && maximum > 0u64 { maximum - 1u64 } else { maximum };
-                self.intervals.insert(slot, (old.0, old.1.min(maximum)));
-            }
-            _ => {
-                if let (Some(left), Some(right)) = (lower.slot(), upper.slot()) {
-                    let strict = strict || self.strictly_before(left, right);
-                    self.before.insert((left, right), strict);
-                }
-            }
-        }
-    }
-
-    fn join(&mut self, other: &State) {
-        self.observations.retain(|slot: &usize, origin: &mut usize| other.observations.get(slot) == Some(&*origin));
-        self.values.retain(|slot: &usize, value: &mut LengthValue| other.values.get(slot) == Some(&*value));
-        self.guards.retain(|slot: &usize, guard: &mut Guard| other.guards.get(slot) == Some(&*guard));
-        self.before.retain(|key: &(usize, usize), strict: &mut bool| {
-            if let Some(incoming) = other.before.get(key) {
-                *strict = *strict && *incoming;
-                true
-            } else { false }
-        });
-        self.intervals.retain(|slot: &usize, interval: &mut (u64, u64)| {
-            if let Some(incoming) = other.intervals.get(slot) {
-                *interval = (interval.0.min(incoming.0), interval.1.max(incoming.1));
-                true
-            } else { false }
-        });
-    }
-}
-
-fn comparison(op: BinaryOp, left: Option<LengthValue>, right: Option<LengthValue>) -> Option<Guard> {
-    let (left, right) = (left?, right?);
-    let (lower, upper) = match op {
-        BinaryOp::Lt | BinaryOp::Le => (left, right),
-        BinaryOp::Gt | BinaryOp::Ge => (right, left),
-        BinaryOp::Eq | BinaryOp::Ne => return Some(Guard::Equal { left, right, when_true: op == BinaryOp::Eq }),
-        _ => return None,
-    };
-    Some(Guard::Order { lower, upper, strict: matches!(op, BinaryOp::Lt | BinaryOp::Gt) })
-}
-
-fn difference_floor(left: u64, right: u64) -> u64 {
-    if left >= right { left - right } else { 0u64 }
+fn difference_floor(left: i128, right: i128) -> i128 {
+    (left - right).max(0i128)
 }
 
 // A result fact applies on the normal edge of the exact checked operation.
-fn arithmetic_interval(state: &State, op: BinaryOp, left: LengthValue, right: LengthValue) -> Option<(u64, u64)> {
-    let (min_left, max_left) = state.interval(left);
-    let (min_right, max_right) = state.interval(right);
-    let limit = !0u64;
-    match op {
-        BinaryOp::Add if max_left <= limit - max_right =>
-            Some((0u64, max_left + max_right)),
-        BinaryOp::Sub => Some((difference_floor(min_left, max_right), difference_floor(max_left, min_right))),
-        BinaryOp::Mul if max_right == 0u64 => Some((0u64, 0u64)),
-        BinaryOp::Mul if max_left <= limit / max_right =>
-            Some((0u64, max_left * max_right)),
-        _ => None,
+fn arithmetic_interval(state: &State, op: BinaryOp, left: &Value, right: &Value) -> Option<Interval> {
+    let lhs = interval(state, left);
+    let rhs = interval(state, right);
+    let maximum = match op {
+        BinaryOp::Add if lhs.maximum <= WORD.maximum - rhs.maximum => lhs.maximum + rhs.maximum,
+        BinaryOp::Sub => return Some(Interval {
+            minimum: difference_floor(lhs.minimum, rhs.maximum),
+            maximum: difference_floor(lhs.maximum, rhs.minimum),
+        }),
+        BinaryOp::Mul if rhs.maximum == 0i128 => 0i128,
+        BinaryOp::Mul if lhs.maximum <= WORD.maximum / rhs.maximum => lhs.maximum * rhs.maximum,
+        _ => return None,
+    };
+    Some(Interval { minimum: 0i128, maximum })
+}
+
+fn read_value(state: &State, program: &Program, function: &Function, eligible: &[bool],
+    dst: usize, place: &Place) -> Option<Value> {
+    if !eligible[place.local] || !place.projections.is_empty() { return None; }
+    if slice(program, function, dst) { return Some(Value::Descriptor(Storage::local(place.local))); }
+    unsigned_value(state, function, eligible, place.local).or_else(|| state.value(place).cloned())
+}
+
+fn compare(state: &State, function: &Function, eligible: &[bool],
+    op: BinaryOp, left: usize, right: usize, dst: usize) -> Option<Value> {
+    if !crate::facts::scalar::comparison(op) { return None; }
+    let lhs = unsigned_value(state, function, eligible, left)?;
+    let rhs = unsigned_value(state, function, eligible, right)?;
+    let value = Value::Test(Box::new(Test { op, left: lhs, right: rhs, bounds: WORD }));
+    for slot in [left, right, dst] {
+        if value.depends_on(&Storage::local(slot)) { return None; }
     }
+    Some(value)
+}
+
+fn negated_test(state: &State, src: usize) -> Option<Value> {
+    let Value::Test(test) = state.value(&Place::local(src))? else { return None; };
+    let op = (**test).opposite()?;
+    Some(Value::Test(Box::new(Test { op, left: test.left.clone(), right: test.right.clone(), bounds: WORD })))
 }
 
 fn transfer(state: &mut State, program: &Program, function: &Function, eligible: &[bool], op: &Op) {
-    match op {
-        Op::Int { dst, value } => {
+    let mut snapshot = None;
+    let binding = match op {
+        Op::Int { dst, value } if function.locals[*dst].ty == ir::U64 =>
+            Some((*dst, Some(Value::Number(Interval::literal(*value as u64 as i128))))),
+        Op::Read { dst, place, moving: false } =>
+            Some((*dst, read_value(state, program, function, eligible, *dst, place))),
+        Op::Borrow { dst, place, mutable: false } if !place.projections.is_empty() => {
+            // A shared reborrow reads the referent and leaves its extent live.
             state.kill(eligible, *dst);
-            if eligible[*dst] && function.locals[*dst].ty == ir::U64 {
-                state.values.insert(*dst, LengthValue::Literal(*value as u64));
-            }
-        }
-        Op::Read { dst, place, moving } => {
-            state.kill(eligible, *dst);
-            if *moving { state.kill(eligible, place.local); }
-            else if eligible[*dst] && eligible[place.local] && place.projections.is_empty() {
-                let value = state.value(function, eligible, place.local);
-                let guard = state.guards.get(&place.local).copied();
-                if slice(program, function, *dst) {
-                    state.observations.insert(*dst, place.local);
-                } else if let Some(value) = value {
-                    state.values.insert(*dst, value);
-                } else if let Some(guard) = guard {
-                    state.guards.insert(*dst, guard);
-                }
-            }
-        }
-        Op::Borrow { dst, place, mutable } => {
-            state.kill(eligible, *dst);
-            if *mutable || place.projections.is_empty() { state.kill(eligible, place.local); }
-            else if eligible[*dst] && eligible[place.local] && deref(place)
+            if eligible[*dst] && eligible[place.local] && deref(place)
                 && slice(program, function, *dst) && slice(program, function, place.local) {
-                state.observations.insert(*dst, place.local);
+                state.set(Place::local(*dst), Value::Descriptor(Storage::local(place.local)));
             }
+            return;
         }
-        Op::Intrinsic { dst, name, args } => {
-            let observed = if *name == IntrinsicOp::VecLen && args.len() == 1usize
-                && slice(program, function, args[0]) { state.observations.get(&args[0]).copied() }
-                else { None };
-            state.consume(eligible, args);
-            state.kill(eligible, *dst);
-            if eligible[*dst] && function.locals[*dst].ty == ir::U64 {
-                if let Some(descriptor) = observed {
-                    if descriptor != args[0] && descriptor != *dst {
-                        state.values.insert(*dst, LengthValue::Observed(descriptor));
-                    }
-                }
+        Op::Intrinsic { dst, name: IntrinsicOp::VecLen, args }
+            if args.len() == 1usize && slice(program, function, args[0]) => {
+            let value = match state.value(&Place::local(args[0])) {
+                Some(Value::Descriptor(origin)) if origin.root != Root::Local(args[0])
+                    && origin.root != Root::Local(*dst) => Some(Value::Origin(Term::Length(origin.clone()))),
+                _ => None,
+            };
+            Some((*dst, value))
+        }
+        Op::Binary { dst, op, left, right } if function.locals[*dst].ty == ir::BOOL =>
+            Some((*dst, compare(state, function, eligible, *op, *left, *right, *dst))),
+        Op::Binary { dst, op, left, right } if function.locals[*dst].ty == ir::U64 => {
+            if let (Some(lhs), Some(rhs)) = (unsigned_value(state, function, eligible, *left),
+                unsigned_value(state, function, eligible, *right)) {
+                snapshot = arithmetic_interval(state, *op, &lhs, &rhs);
             }
+            Some((*dst, None))
         }
-        Op::Binary { dst, op, left, right } => {
-            let lhs = state.value(function, eligible, *left);
-            let rhs = state.value(function, eligible, *right);
-            let guard = comparison(*op, lhs, rhs);
-            let interval = if function.locals[*dst].ty == ir::U64 {
-                match (lhs, rhs) {
-                    (Some(lhs), Some(rhs)) => arithmetic_interval(state, *op, lhs, rhs),
-                    _ => None,
-                }
-            } else { None };
-            state.kill(eligible, *left);
-            state.kill(eligible, *right);
-            state.kill(eligible, *dst);
-            if eligible[*dst] {
-                if let Some(interval) = interval { state.intervals.insert(*dst, interval); }
-            }
-            if eligible[*dst] && function.locals[*dst].ty == ir::BOOL {
-                if let Some(guard) = guard {
-                    if !guard.depends_on(*left) && !guard.depends_on(*right) && !guard.depends_on(*dst) {
-                        state.guards.insert(*dst, guard);
-                    }
-                }
-            }
+        Op::Assign { place, src } if place.projections.is_empty() => {
+            // An assignment starts a fresh scalar or descriptor identity.
+            // A proved numeric interval survives as a snapshot of the source.
+            snapshot = unsigned_value(state, function, eligible, *src)
+                .and_then(|value| state.materialize(&value));
+            let value = match state.value(&Place::local(*src)) {
+                Some(Value::Descriptor(_) | Value::Origin(Term::Value(_))) => None,
+                value => value.cloned(),
+            };
+            Some((place.local, value))
         }
-        Op::Assign { place, src } => {
-            let value = state.values.get(src).copied();
-            let guard = state.guards.get(src).copied();
-            let interval = state.value(function, eligible, *src)
-                .map(|value| state.interval(value));
-            state.kill(eligible, *src);
-            state.kill(eligible, place.local);
-            // Scalar temporaries preserve the observed value; a consumed
-            // descriptor is a new identity at its destination, with no bound.
-            if eligible[place.local] && place.projections.is_empty() {
-                if let Some(value) = value {
-                    if !matches!(value, LengthValue::Scalar(_)) { state.values.insert(place.local, value); }
-                }
-                if let Some(guard) = guard { state.guards.insert(place.local, guard); }
-                if let Some(interval) = interval {
-                    if interval != (0u64, !0u64) { state.intervals.insert(place.local, interval); }
-                }
-            }
-        }
-        Op::Drop { place } | Op::DropIf { place } => state.kill(eligible, place.local),
-        Op::SliceBorrow { dst, place, .. } => {
-            state.kill(eligible, place.local);
-            state.kill(eligible, *dst);
-        }
-        Op::ViewRange { dst, place, start, end, .. } => {
-            state.kill(eligible, place.local);
-            state.kill(eligible, *start);
-            state.kill(eligible, *end);
-            state.kill(eligible, *dst);
-        }
-        Op::Unary { dst, op: UnaryOp::Not, src }
-            if eligible[*dst] && function.locals[*dst].ty == ir::BOOL => {
-            let guard = state.guards.get(src).copied();
-            state.kill(eligible, *src);
-            state.kill(eligible, *dst);
-            if let Some(guard) = guard {
-                state.guards.insert(*dst, guard.negated());
-            }
-        }
-        Op::Unary { dst, src, .. } | Op::Bind { dst, environment: src, .. }
-        | Op::DynBind { dst, source: src, .. } => {
-            state.kill(eligible, *src);
-            state.kill(eligible, *dst);
-        }
-        Op::Invoke { dst, callee, args } | Op::DynCall { dst, callee, args, .. } => {
-            state.kill(eligible, *callee);
-            state.consume(eligible, args);
-            state.kill(eligible, *dst);
-        }
-        Op::Call { dst, args, .. } | Op::Struct { dst, fields: args } | Op::Variant { dst, fields: args, .. }
-        | Op::Array { dst, elements: args } => {
-            state.consume(eligible, args);
-            state.kill(eligible, *dst);
-        }
-        Op::Text { dst, .. } | Op::ImageRef { dst, .. } | Op::Float { dst, .. }
-        | Op::Unit { dst } | Op::TagTest { dst, .. } | Op::Discriminant { dst, .. } =>
-            state.kill(eligible, *dst),
-        Op::If { condition } => state.kill(eligible, *condition),
-        Op::Return { src } => state.kill(eligible, *src),
-        Op::Else | Op::End | Op::Loop | Op::Break | Op::Continue
-        | Op::BreakTo { .. } | Op::ContinueTo { .. } | Op::Trap { .. } => {}
+        Op::Unary { dst, op: UnaryOp::Not, src } if function.locals[*dst].ty == ir::BOOL =>
+            Some((*dst, negated_test(state, *src))),
+        _ => None,
+    };
+    invalidate(state, eligible, op);
+    if let Some((dst, value)) = binding {
+        if !eligible[dst] { return; }
+        if let Some(value) = value { state.set(Place::local(dst), value); }
+        if let Some(range) = snapshot { state.constrain(scalar(dst), range); }
     }
-}
-
-fn forward(pending: &mut BTreeMap<usize, State>, site: usize, target: usize, state: State) {
-    if target <= site { return; }
-    if pending.contains_key(&target) { pending.get_mut(&target).unwrap().join(&state); }
-    else { pending.insert(target, state); }
 }
 
 // A strict upper bound representable as usize gives one representable
 // successor. A bound on another scalar does not prove a slice index.
-fn bounded_successor(state: &State, function: &Function, eligible: &[bool], left: usize, right: usize) -> bool {
-    let left = state.value(function, eligible, left);
-    let right = state.value(function, eligible, right);
-    let origin = match (left, right) {
-        (Some(LengthValue::Scalar(origin)), Some(LengthValue::Literal(1u64)))
-        | (Some(LengthValue::Literal(1u64)), Some(LengthValue::Scalar(origin))) => origin,
-        _ => return false,
-    };
-    for ((index, _), strict) in &state.before {
-        if *index == origin && *strict { return true; }
+fn bounded_successor(state: &State, left: &Value, right: &Value) -> bool {
+    let origin = if left.constant() == Some(1i128) { right }
+        else if right.constant() == Some(1i128) { left }
+        else { return false; };
+    matches!(origin, Value::Origin(Term::Value(_))) && !state.upper_bounds(origin, true).is_empty()
+}
+
+fn within_descriptor(state: &State, end: &Value, descriptor: usize) -> bool {
+    if state.comparison(BinaryOp::Le, end, &extent(descriptor), WORD) == Some(true) { return true; }
+    // An exact shared reborrow or copy retains both endpoints while its
+    // source descriptor remains live. Slicing creates a different descriptor.
+    let Some(Value::Descriptor(source)) = state.value(&Place::local(descriptor)) else { return false; };
+    state.comparison(BinaryOp::Le, end, &Value::Origin(Term::Length(source.clone())), WORD) == Some(true)
+}
+
+fn ordered_endpoints(state: &State, start: &Value, end: &Value) -> bool {
+    if state.comparison(BinaryOp::Le, start, end, WORD) == Some(true) { return true; }
+    if let Value::Origin(Term::Length(storage)) = end {
+        if let Root::Local(descriptor) = storage.root {
+            return within_descriptor(state, start, descriptor);
+        }
     }
     false
 }
 
-fn no_later_than_length(state: &State, end: LengthValue, descriptor: usize) -> bool {
-    match end {
-        LengthValue::Literal(n) => n <= state.interval(LengthValue::Observed(descriptor)).0,
-        LengthValue::Observed(origin) => origin == descriptor || state.before.contains_key(&(origin, descriptor)),
-        LengthValue::Scalar(origin) => state.before.contains_key(&(origin, descriptor)),
-    }
-}
-
-fn within_descriptor(state: &State, end: LengthValue, descriptor: usize) -> bool {
-    if no_later_than_length(state, end, descriptor) { return true; }
-    // An exact shared reborrow or copy retains both endpoints while its
-    // source descriptor remains live. Slicing creates a different descriptor.
-    state.observations.get(&descriptor)
-        .is_some_and(|source| no_later_than_length(state, end, *source))
-}
-
-fn ordered_endpoints(state: &State, start: LengthValue, end: LengthValue) -> bool {
-    if start == end || state.interval(start).1 <= state.interval(end).0 { return true; }
-    if let LengthValue::Observed(descriptor) = end {
-        if within_descriptor(state, start, descriptor) { return true; }
-    }
-    let (Some(left), Some(right)) = (start.slot(), end.slot()) else { return false; };
-    state.before.contains_key(&(left, right))
-}
-
-fn bounded_index(state: &State, program: &Program, function: &Function, index: usize, descriptor: usize) -> bool {
-    if state.strictly_before(index, descriptor) { return true; }
-    for ((from, extent), strict) in &state.before {
-        if *from == index && *strict && slice(program, function, *extent)
-            && state.before.contains_key(&(*extent, descriptor)) {
+fn bounded_index(state: &State, index: &Value, descriptor: usize) -> bool {
+    let length = Term::Length(Storage::local(descriptor));
+    for upper in state.upper_bounds(index, true) {
+        if upper == length || (matches!(upper, Term::Length(_)) && state.has_order(&upper, &length, false)) {
             return true;
         }
     }
@@ -504,9 +281,9 @@ fn bounded_index(state: &State, program: &Program, function: &Function, index: u
 
 fn bounded_range(state: &State, function: &Function, eligible: &[bool], descriptor: usize,
     start: usize, end: usize) -> bool {
-    let (Some(first), Some(last)) = (state.value(function, eligible, start), state.value(function, eligible, end))
-        else { return false; };
-    ordered_endpoints(state, first, last) && within_descriptor(state, last, descriptor)
+    let (Some(first), Some(last)) = (unsigned_value(state, function, eligible, start),
+        unsigned_value(state, function, eligible, end)) else { return false; };
+    ordered_endpoints(state, &first, &last) && within_descriptor(state, &last, descriptor)
 }
 
 pub(super) struct Proofs {
@@ -518,11 +295,11 @@ pub(super) struct Proofs {
     pub(super) ranges: Vec<usize>,
 }
 
-fn record_right_operand(state: &State, proof: &mut Proofs, site: usize, op: BinaryOp, value: LengthValue) {
-    let (minimum, maximum) = state.interval(value);
+fn record_right_operand(state: &State, proof: &mut Proofs, site: usize, op: BinaryOp, value: &Value) {
+    let range = interval(state, value);
     match op {
-        BinaryOp::Div | BinaryOp::Rem if minimum > 0u64 => proof.division.push(site),
-        BinaryOp::Shl | BinaryOp::Shr if maximum < 64u64 => proof.shifts.push(site),
+        BinaryOp::Div | BinaryOp::Rem if range.minimum > 0i128 => proof.division.push(site),
+        BinaryOp::Shl | BinaryOp::Shr if range.maximum < 64i128 => proof.shifts.push(site),
         _ => {}
     }
 }
@@ -553,6 +330,12 @@ pub(super) fn proofs(checked: &crate::check::CheckedProgram, index: usize, inclu
     if !has_length && !has_word_site { return proved; }
     let eligible = eligible_slots(program, function);
     let edges = spec_flow::edges(function);
+    let mut stable = Vec::new();
+    for slot in 0usize..function.params {
+        if eligible[slot] && slice(program, function, slot) {
+            stable.push(Term::Length(Storage::local(slot)));
+        }
+    }
     let mut pending = BTreeMap::new();
     pending.insert(0usize, State::new());
     for (site, instruction) in function.body.iter().enumerate() {
@@ -560,16 +343,18 @@ pub(super) fn proofs(checked: &crate::check::CheckedProgram, index: usize, inclu
         if let Some(place) = index_place(&instruction.op) {
             if eligible[place.local] && slice(program, function, place.local) {
                 let Projection::Index(slot) = place.projections[1] else { unreachable!() };
-                match state.value(function, &eligible, slot) {
-                    Some(LengthValue::Literal(k)) => {
-                        let minimum = state.interval(LengthValue::Observed(place.local)).0;
+                match unsigned_value(&state, function, &eligible, slot) {
+                    Some(value) if value.constant().is_some() => {
+                        let k = value.constant().unwrap();
+                        let minimum = interval(&state, &extent(place.local)).minimum;
                         if k < minimum {
                             proved.constant.push(super::IndexBoundsProof { site, descriptor: place.local,
-                                projection: 1usize, index: k, minimum,
+                                projection: 1usize, index: k as u64, minimum: minimum as u64,
                                 evidence: super::IndexBoundsEvidence::GuardRefinedSliceLength });
                         }
                     }
-                    Some(LengthValue::Scalar(origin)) if bounded_index(&state, program, function, origin, place.local) =>
+                    Some(value) if matches!(&value, Value::Origin(Term::Value(_)))
+                        && bounded_index(&state, &value, place.local) =>
                         proved.relative.push(site),
                     _ => {}
                 }
@@ -578,19 +363,19 @@ pub(super) fn proofs(checked: &crate::check::CheckedProgram, index: usize, inclu
         if include_report_sites {
             match &instruction.op {
                 Op::Binary { op, left, right, .. } if function.locals[*left].ty == ir::U64 => {
-                    let left_value = state.value(function, &eligible, *left);
-                    let right_value = state.value(function, &eligible, *right);
+                    let left_value = unsigned_value(&state, function, &eligible, *left);
+                    let right_value = unsigned_value(&state, function, &eligible, *right);
                     if let Some(rhs) = right_value {
-                        record_right_operand(&state, &mut proved, site, *op, rhs);
+                        record_right_operand(&state, &mut proved, site, *op, &rhs);
                         if let Some(lhs) = left_value {
-                            let maximum = !0u64;
-                            let lhs_max = state.interval(lhs).1;
-                            let rhs_max = state.interval(rhs).1;
+                            let maximum = WORD.maximum;
+                            let lhs_max = interval(&state, &lhs).maximum;
+                            let rhs_max = interval(&state, &rhs).maximum;
                             let safe = match op {
                                 BinaryOp::Add => lhs_max <= maximum - rhs_max
-                                    || bounded_successor(&state, function, &eligible, *left, *right),
-                                BinaryOp::Sub => ordered_endpoints(&state, rhs, lhs),
-                                BinaryOp::Mul => rhs_max == 0u64 || lhs_max <= maximum / rhs_max,
+                                    || bounded_successor(&state, &lhs, &rhs),
+                                BinaryOp::Sub => ordered_endpoints(&state, &rhs, &lhs),
+                                BinaryOp::Mul => rhs_max == 0i128 || lhs_max <= maximum / rhs_max,
                                 _ => false,
                             };
                             if safe { proved.arithmetic.push(site); }
@@ -609,11 +394,13 @@ pub(super) fn proofs(checked: &crate::check::CheckedProgram, index: usize, inclu
         match edges[site] {
             Edge::Branch(alternative) => {
                 let Op::If { condition } = &instruction.op else { unreachable!() };
-                let guard = state.guards.get(condition).copied();
+                let guard = state.value(&Place::local(*condition)).cloned();
                 transfer(&mut state, program, function, &eligible, &instruction.op);
                 let mut otherwise = state.clone();
-                state.refine(guard, true);
-                otherwise.refine(guard, false);
+                if let Some(Value::Test(test)) = guard {
+                    (*test).assume(&mut state, true);
+                    (*test).assume(&mut otherwise, false);
+                }
                 forward(&mut pending, site, site + 1usize, state);
                 forward(&mut pending, site, alternative, otherwise);
             }
@@ -622,7 +409,7 @@ pub(super) fn proofs(checked: &crate::check::CheckedProgram, index: usize, inclu
                 forward(&mut pending, site, site + 1usize, state);
             }
             Edge::Jump(target) => forward(&mut pending, site, target, state),
-            Edge::Reset(target) => forward(&mut pending, site, target, state.loop_boundary(program, function)),
+            Edge::Reset(target) => forward(&mut pending, site, target, state.orders_within(&stable)),
             Edge::Stop => {}
         }
     }

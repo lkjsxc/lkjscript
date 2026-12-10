@@ -91,6 +91,15 @@ pub(crate) mod cursor_replay;
 mod separation;
 mod mutations;
 
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) struct GuardSite {
+    pub(crate) function: usize,
+    pub(crate) before: usize,
+    pub(crate) at: usize,
+    pub(crate) owner: Place,
+    pub(crate) method: usize,
+}
+
 /// Control-flow reachability before and after refining exact Boolean literal branches.
 #[authority()]
 pub(crate) fn instruction_reachability(checked: &CheckedProgram, function: usize) -> (Vec<bool>, Vec<bool>) {
@@ -5061,7 +5070,7 @@ fn check_reusing_proof(
     }
 }
 
-pub(crate) fn invariant_guards(program: &Program) -> Result<Vec<super::GuardSite>, Diagnostic> {
+pub(crate) fn invariant_guards(program: &Program) -> Result<Vec<GuardSite>, Diagnostic> {
     if !invariants::present(program) { return Ok(Vec::new()); }
     check_structure(program)?;
     let facts = TypeFacts::new(program);

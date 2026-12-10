@@ -244,18 +244,21 @@ impl Test {
     }
 
     pub(crate) fn assume(&self, state: &mut State, edge: bool) -> bool {
-        let op = if edge { self.op } else {
-            match self.op {
-                BinaryOp::Lt => BinaryOp::Ge,
-                BinaryOp::Le => BinaryOp::Gt,
-                BinaryOp::Gt => BinaryOp::Le,
-                BinaryOp::Ge => BinaryOp::Lt,
-                BinaryOp::Eq => BinaryOp::Ne,
-                BinaryOp::Ne => BinaryOp::Eq,
-                _ => return true,
-            }
-        };
+        let op = if edge { Some(self.op) } else { self.opposite() };
+        let Some(op) = op else { return true; };
         state.assume_comparison(op, &self.left, &self.right, self.bounds)
+    }
+
+    pub(crate) fn opposite(&self) -> Option<BinaryOp> {
+        match self.op {
+            BinaryOp::Lt => Some(BinaryOp::Ge),
+            BinaryOp::Le => Some(BinaryOp::Gt),
+            BinaryOp::Gt => Some(BinaryOp::Le),
+            BinaryOp::Ge => Some(BinaryOp::Lt),
+            BinaryOp::Eq => Some(BinaryOp::Ne),
+            BinaryOp::Ne => Some(BinaryOp::Eq),
+            _ => None,
+        }
     }
 }
 
@@ -366,8 +369,7 @@ impl State {
         }
         if let (Value::Origin(lower), Value::Origin(upper)) = (lower, upper) {
             if lower == upper { return !strict; }
-            let order = Order { lower: lower.clone(), upper: upper.clone() };
-            if self.orders.get(&order).is_some_and(|known| !strict || *known) { return true; }
+            if self.has_order(lower, upper, strict) { return true; }
         }
         let lower = self.materialize(lower).unwrap_or(bounds);
         let upper = self.materialize(upper).unwrap_or(bounds);
@@ -404,6 +406,21 @@ impl State {
             let order = Order { lower, upper };
             if !self.orders.contains_key(&order) { self.orders.insert(order, false); }
         }
+    }
+
+    pub(crate) fn has_order(&self, lower: &Term, upper: &Term, strict: bool) -> bool {
+        let order = Order { lower: lower.clone(), upper: upper.clone() };
+        self.orders.get(&order).is_some_and(|known| !strict || *known)
+    }
+
+    pub(crate) fn orders_within(&self, origins: &[Term]) -> Self {
+        let mut result = Self::new();
+        for (order, strict) in &self.orders {
+            if origins.contains(&order.lower) && origins.contains(&order.upper) {
+                result.orders.insert(order.clone(), *strict);
+            }
+        }
+        result
     }
 
     pub(crate) fn comparison(&self, op: BinaryOp, left: &Value, right: &Value, bounds: Interval) -> Option<bool> {

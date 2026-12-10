@@ -10,7 +10,7 @@ pub(super) struct Findings {
     pub(super) guards: Vec<GuardSite>,
     pub(super) bounds: BTreeSet<(usize, usize, Bound)>,
 }
-use crate::check::GuardSite;
+use super::GuardSite;
 
 const INTERFACE: &str = "dyn $std::marker::Invariant";
 
