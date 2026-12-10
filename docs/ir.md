@@ -1844,6 +1844,12 @@ Branch refinement requires a matching Boolean literal at the sole predecessor
 of the consuming branch. No source exhaustiveness or diagnostic message enters
 this decision. A postcondition row is discharged when every normal return is
 excluded. Calls and owned cleanup retain the original conservative closure.
+The checker also supplies bounds evidence for an exact single-index read or
+shared borrow on an immutable slice descriptor. A checked guard relates
+the current index to a length observed on that descriptor. Writes and
+consumption clear affected facts. A join retains facts common to its
+incoming states. Loop entries and exits begin with fresh facts.
+
 The table below comes from the language-trap paths in `interpreter.lkj`,
 `interpreter/scalar.lkj` and `interpreter/io.lkj`. Invariant errors from malformed
 unchecked IR are outside this checked-program contract. Allocation and stack

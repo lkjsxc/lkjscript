@@ -81,6 +81,7 @@ fn local_sites(checked: &CheckedProgram, index: usize) -> Vec<Site> {
     let program = checked.program();
     let function = &program.functions[index];
     let (live, feasible) = crate::check::instruction_reachability(checked, index);
+    let safe_index_sites = crate::check::proved_slice_index_sites(checked, index);
     let mut sites = Vec::new();
     for index in 0..function.requires.len() {
         sites.push(Site { origin: Origin::Requires(index),
@@ -135,8 +136,10 @@ fn local_sites(checked: &CheckedProgram, index: usize) -> Vec<Site> {
                     index_site(&mut sites, position, place, checked.invariant_index_bound(index, position)),
                 _ => {}
             }
-            if !feasible[position] {
-                for site in first_site..sites.len() { sites[site].discharged = true; }
+            for site in first_site..sites.len() {
+                if !feasible[position] || (sites[site].kind == "index-bounds" && safe_index_sites.contains(&position)) {
+                    sites[site].discharged = true;
+                }
             }
         }
         // Process lexical structure even when an individual instruction is dead.
