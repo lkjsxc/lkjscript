@@ -1,5 +1,5 @@
 // A checked-IR fragment over one external receiver and its immutable input.
-use super::words::{initial_cursor, Word};
+use super::{initial_cursor, Word, WordProof};
 use super::{error, Unit};
 use crate::{interpreter, ir};
 use crate::ir::{BinaryOp, IntrinsicOp, Op, Place, Projection, TypeKind, UnaryOp};
@@ -51,11 +51,11 @@ impl Value {
     pub(super) fn agrees(&self, other: &Self, world: &WorldState) -> bool {
         let guards = &world.guards;
         match (self, other) {
-            (Self::Word(left), Self::Word(right)) => left.agrees(*right, guards),
+            (Self::Word(left), Self::Word(right)) => left.proves_equal(*right, guards),
             (Self::Octets(left), Self::Octets(right)) => {
                 for at in 0usize..8usize {
                     match (left[at], right[at]) {
-                        (Some(left), Some(right)) if left.agrees(right, guards) => {}
+                        (Some(left), Some(right)) if left.proves_equal(right, guards) => {}
                         (None, None) => {}
                         _ => return false,
                     }
@@ -63,9 +63,9 @@ impl Value {
                 true
             }
             _ => match (self.condition(), other.condition()) {
-                (Ok(left), Ok(right)) => left.agrees(right, guards) ||
-                    (left.nonnegative(guards) && right.nonnegative(guards)) ||
-                    (left.complement().nonnegative(guards) && right.complement().nonnegative(guards)),
+                (Ok(left), Ok(right)) => left.proves_equal(right, guards) ||
+                    (left.proves_nonnegative(guards) && right.proves_nonnegative(guards)) ||
+                    (left.complement().proves_nonnegative(guards) && right.complement().proves_nonnegative(guards)),
                 _ => false,
             },
         }
@@ -146,9 +146,9 @@ impl State {
                 (Value::Buffer(start, end), Projection::Index(index)) => {
                     let at = self.locals[*index].word()?;
                     let absolute = start.plus(at);
-                    if !absolute.valid(&self.world.guards) ||
+                    if !absolute.proves_word(&self.world.guards) ||
                         !end.minus(absolute).minus(Word::literal(1u64))
-                            .nonnegative(&self.world.guards) {
+                            .proves_nonnegative(&self.world.guards) {
                         return Err("unproved input byte index".to_string());
                     }
                     let mut lanes = vec![None; 8usize];
@@ -190,7 +190,7 @@ impl State {
             for at in 0usize..lanes.len() {
                 if let Some(index) = other[at] {
                     if let Some(existing) = lanes[at] {
-                        if !index.agrees(existing, &self.world.guards) {
+                        if !index.proves_equal(existing, &self.world.guards) {
                             return Err("overlapping unequal octet lanes".to_string());
                         }
                     }
@@ -231,15 +231,15 @@ impl State {
                 let diff = lhs.minus(rhs);
                 // Equality is a single weak inequality once the path proves
                 // its converse. Reject equality across an unordered interval.
-                let guard = if diff.nonnegative(guards) { rhs.minus(lhs) }
-                    else if rhs.minus(lhs).nonnegative(guards) { diff }
+                let guard = if diff.proves_nonnegative(guards) { rhs.minus(lhs) }
+                    else if rhs.minus(lhs).proves_nonnegative(guards) { diff }
                     else { return Err("unproved ordering for word equality".to_string()); };
                 if !guard.bounded() || !guard.complement().bounded() { return Err("affine guard is too large".to_string()); }
                 return Ok(Value::Condition(if *op == BinaryOp::Eq { guard } else { guard.complement() }));
             }
             _ => return Err("unsupported unsigned operation".to_string()),
         };
-        if !value.valid(&self.world.guards) { return Err("unproved unsigned arithmetic".to_string()); }
+        if !value.proves_word(&self.world.guards) { return Err("unproved unsigned arithmetic".to_string()); }
         Ok(Value::Word(value))
     }
 
@@ -251,7 +251,7 @@ impl State {
                 Ok(Value::literal(if (left == right) == equal { 1u64 } else { 0u64 }))
             }
             (Value::Octets(lanes), Value::Word(word)) | (Value::Word(word), Value::Octets(lanes)) => {
-                if lanes[0usize].is_some_and(|at| at.agrees(initial_cursor(), &self.world.guards))
+                if lanes[0usize].is_some_and(|at| at.proves_equal(initial_cursor(), &self.world.guards))
                     && lanes[1usize..].iter().all(|lane| lane.is_none()) {
                     if let Some(value) = word.concrete() {
                         if value < 256u64 { return Ok(Value::OctetEquals(value as u8, equal)); }
@@ -292,12 +292,12 @@ impl State {
                 let lo = self.locals[*start].word()?;
                 let hi = self.locals[*end].word()?;
                 let guards = &self.world.guards;
-                if !hi.minus(lo).nonnegative(guards) || !limit.minus(origin).minus(hi).nonnegative(guards) {
+                if !hi.minus(lo).proves_nonnegative(guards) || !limit.minus(origin).minus(hi).proves_nonnegative(guards) {
                     return Err("unproved input subrange".to_string());
                 }
                 let first = origin.plus(lo);
                 let last = origin.plus(hi);
-                if !first.valid(guards) || !last.valid(guards) { return Err("unproved absolute input endpoints".to_string()); }
+                if !first.proves_word(guards) || !last.proves_word(guards) { return Err("unproved absolute input endpoints".to_string()); }
                 (*dst, Value::Buffer(first, last))
             }
             Op::Unary { dst, op: UnaryOp::Not, src } if f.locals[*src].ty == ir::BOOL => {
@@ -321,7 +321,7 @@ impl State {
             Op::Intrinsic { dst, name: IntrinsicOp::VecLen, args } => {
                 let Value::Buffer(start, end) = self.locals[args[0usize]] else { return Err("length outside the input".to_string()); };
                 let len = end.minus(start);
-                if !len.valid(&self.world.guards) { return Err("unproved input length".to_string()); }
+                if !len.proves_word(&self.world.guards) { return Err("unproved input length".to_string()); }
                 (*dst, Value::Word(len))
             }
             Op::Intrinsic { dst, name: IntrinsicOp::Cast, args }
@@ -402,9 +402,9 @@ impl Replay<'_> {
                         }
                         let guard = state.locals[*condition].condition().map_err(|problem: String| located(&problem))?;
                         let complement = guard.complement();
-                        if guard.nonnegative(&state.world.guards) { continue; }
+                        if guard.proves_nonnegative(&state.world.guards) { continue; }
                         let otherwise = jumps[pc].ok_or_else(|| located("missing branch target"))?;
-                        if complement.nonnegative(&state.world.guards) {
+                        if complement.proves_nonnegative(&state.world.guards) {
                             state.pc = otherwise;
                         } else {
                             let mut alternate = state.clone();

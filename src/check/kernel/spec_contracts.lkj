@@ -1,4 +1,5 @@
 //! Independent admission of the total, effect-free scalar and length specification graph.
+use crate::facts::scalar::Value;
 use crate::diagnostic::{Diagnostic, Span};
 use crate::ir::{BinaryOp, Function, Op, Program, SpecClause, SpecOp, TypeKind};
 use super::{BoundDirection, CallRequiresProof, RequiresEvidence, ResultBoundProof};
@@ -160,79 +161,6 @@ pub(super) fn check(program: &Program, function: &Function) -> Result<(), Diagno
     Ok(())
 }
 
-// One static producer, with no alternate writer or address-taking. Both
-// proof fragments share this deliberately conservative classification.
-enum Producer { Literal { value: u64, site: usize }, Call { function: usize, site: usize } }
-fn local_producers(function: &Function) -> Vec<Option<Producer>> {
-    let mut eligible = Vec::new();
-    let mut producers: Vec<Option<Producer>> = Vec::new();
-    for (index, local) in function.locals.iter().enumerate() {
-        eligible.push(index >= function.params && !local.mutable && local.ty == crate::ir::U64);
-        producers.push(None);
-    }
-    for (site, instruction) in function.body.iter().enumerate() {
-        // Exhaustive writer/address-taking classification: new IR operations
-        // must be explicitly classified before this proof can compile.
-        match &instruction.op {
-            Op::Int { dst, value } => {
-                if producers[*dst].is_some() || *value < 0i64 {
-                    eligible[*dst] = false;
-                } else {
-                    producers[*dst] = Some(Producer::Literal { value: *value as u64, site });
-                }
-            }
-            Op::Call { dst, function, .. } => {
-                if producers[*dst].is_some() { eligible[*dst] = false; }
-                else { producers[*dst] = Some(Producer::Call { function: *function, site }); }
-            }
-            Op::Borrow { dst, place, .. }
-            | Op::SliceBorrow { dst, place, .. }
-            | Op::ViewRange { dst, place, .. } => {
-                eligible[*dst] = false;
-                eligible[place.local] = false;
-            }
-            Op::Assign { place, .. } => { eligible[place.local] = false; }
-            Op::Text { dst, .. } | Op::ImageRef { dst, .. }
-            | Op::Float { dst, .. } | Op::Unit { dst }
-            | Op::Read { dst, .. } | Op::Array { dst, .. }
-            | Op::Unary { dst, .. } | Op::Binary { dst, .. }
-            | Op::Bind { dst, .. }
-            | Op::Invoke { dst, .. } | Op::DynBind { dst, .. }
-            | Op::DynCall { dst, .. } | Op::Struct { dst, .. }
-            | Op::Variant { dst, .. } | Op::Discriminant { dst, .. }
-            | Op::TagTest { dst, .. } | Op::Intrinsic { dst, .. } => {
-                eligible[*dst] = false;
-            }
-            Op::Drop { .. } | Op::DropIf { .. } | Op::If { .. }
-            | Op::Else | Op::End | Op::Loop | Op::Break | Op::Continue
-            | Op::BreakTo { .. } | Op::ContinueTo { .. }
-            | Op::Return { .. } | Op::Trap { .. } => {}
-        }
-    }
-    for (index, valid) in eligible.iter().enumerate() {
-        if !*valid { producers[index] = None; }
-    }
-    producers
-}
-
-// All syntactic returns, including unreachable ones, must have a literal
-// producer. Calls remain ineligible for the previous result proof.
-fn constant_return_extrema(function: &Function) -> Option<(u64, u64)> {
-    if function.result != crate::ir::U64 { return None; }
-    let producers = local_producers(function);
-    let mut extrema: Option<(u64, u64)> = None;
-    for instruction in &function.body {
-        if let Op::Return { src } = &instruction.op {
-            let Some(Producer::Literal { value, .. }) = &producers[*src] else { return None; };
-            extrema = Some(match extrema {
-                Some((minimum, maximum)) => (minimum.min(*value), maximum.max(*value)),
-                None => (*value, *value),
-            });
-        }
-    }
-    extrema
-}
-
 #[derive(Clone, Copy)]
 pub(super) struct Bound { direction: BoundDirection, value: u64 }
 
@@ -269,7 +197,7 @@ pub(super) fn proved_result_bounds(checked: &crate::check::CheckedProgram, index
     let function = &checked.program().functions[index];
     let mut proved = Vec::new();
     if !function.ensures.iter().any(|clause| result_bound(clause).is_some()) { return proved; }
-    let Some((minimum, maximum)) = constant_return_extrema(function) else { return proved; };
+    let Some((minimum, maximum)) = super::spec_flow::unsigned_return_extrema(function) else { return proved; };
     for (clause, predicate) in function.ensures.iter().enumerate() {
         let Some(bound) = result_bound(predicate) else { continue; };
         let established = match bound.direction {
@@ -288,15 +216,15 @@ pub(super) fn parameter_bound(clause: &SpecClause) -> Option<(usize, Bound)> {
     Some((*parameter, bound))
 }
 
-fn producer_proof(checked: &crate::check::CheckedProgram, producer: &Producer, site: usize, bound: Bound)
+fn producer_proof(checked: &crate::check::CheckedProgram, producer: &Value, site: usize, bound: Bound)
     -> Option<(u64, RequiresEvidence)> {
     let (producer_site, established, evidence) = match producer {
-        Producer::Literal { value, site } => (*site, *value, RequiresEvidence::Literal { producer_site: *site }),
-        Producer::Call { function, site } => {
+        Value::Literal { number, site } => (*site, *number as u64, RequiresEvidence::Literal { producer_site: *site }),
+        Value::Call { callee, site } => {
             // Re-derive a sufficient ensures bound. Never trust a query or
             // assume a successful runtime guard is an independent proof.
             let mut best: Option<ResultBoundProof> = None;
-            for proof in proved_result_bounds(checked, *function) {
+            for proof in proved_result_bounds(checked, *callee) {
                 let ensured = Bound { direction: proof.direction, value: proof.bound };
                 if proof.direction == bound.direction && bound.holds(proof.bound)
                     && !best.as_ref().is_some_and(|previous: &ResultBoundProof| ensured.holds(previous.bound)) {
@@ -306,6 +234,7 @@ fn producer_proof(checked: &crate::check::CheckedProgram, producer: &Producer, s
             let proof = best?;
             (*site, proof.bound, RequiresEvidence::ProvedResult { producer_site: *site, producer_clause: proof.clause })
         }
+        _ => return None,
     };
     if producer_site < site && bound.holds(established) { Some((established, evidence)) } else { None }
 }
@@ -319,7 +248,6 @@ pub(super) fn proved_call_requires(checked: &crate::check::CheckedProgram, index
             program.functions[*function].requires.iter().any(|clause| parameter_bound(clause).is_some())
         } else { false }
     }) { return proved; }
-    let producers = local_producers(caller);
     for reachable in super::spec_flow::calls(program, caller) {
         let site = reachable.site;
         let Op::Call { function, args, .. } = &caller.body[site].op else { unreachable!() };
@@ -328,7 +256,7 @@ pub(super) fn proved_call_requires(checked: &crate::check::CheckedProgram, index
             let Some((parameter, bound)) = parameter_bound(predicate) else { continue; };
             if callee.locals[parameter].ty != crate::ir::U64 { continue; }
             let arg = args[parameter];
-            let direct = match &producers[arg] {
+            let direct = match &reachable.arguments[parameter] {
                 Some(producer) => producer_proof(checked, producer, site, bound),
                 None => None,
             };

@@ -1,26 +1,12 @@
 //! Source policy over concrete, unoptimized lowering. Raw IR bypasses this pass.
 use super::{a, err, ir};
-use crate::interpreter::{const_scalar_binary, const_scalar_cast};
-use ir::{BinaryOp, Op, TypeKind};
+use crate::facts::scalar::{arithmetic, comparison, local_kind, transfer_local, Integer, Interval, State, Transfer};
+use ir::{Op, Place, TypeKind};
 
-fn integer(kind: &TypeKind) -> bool {
-    matches!(kind, TypeKind::Int { bits: 8 | 16 | 32 | 64, .. })
-}
+fn integer(kind: &TypeKind) -> bool { Integer::of(kind).is_some() }
 
 fn scalar(kind: &TypeKind) -> bool {
     integer(kind) || matches!(kind, TypeKind::Bool | TypeKind::Unit)
-}
-
-fn kind<'a>(program: &'a ir::Program, function: &ir::Function, local: usize) -> &'a TypeKind {
-    &program.types[function.locals[local].ty].kind
-}
-
-fn arithmetic(op: BinaryOp) -> bool {
-    matches!(op, BinaryOp::Add | BinaryOp::Sub | BinaryOp::Mul)
-}
-
-fn comparison(op: BinaryOp) -> bool {
-    matches!(op, BinaryOp::Eq | BinaryOp::Ne | BinaryOp::Lt | BinaryOp::Le | BinaryOp::Gt | BinaryOp::Ge)
 }
 
 fn eligible(program: &ir::Program, function: &ir::Function) -> bool {
@@ -38,100 +24,15 @@ fn eligible(program: &ir::Program, function: &ir::Function) -> bool {
             Op::Read { place, .. } | Op::Assign { place, .. } | Op::Drop { place }
                 | Op::DropIf { place } if place.projections.is_empty() => {}
             Op::Intrinsic { name: ir::IntrinsicOp::Cast, dst, args }
-                if args.len() == 1 && integer(kind(program, function, args[0]))
-                    && integer(kind(program, function, *dst)) => {}
-            Op::Binary { op, left, .. } if integer(kind(program, function, *left)) => {
+                if args.len() == 1 && integer(local_kind(program, function, args[0]))
+                    && integer(local_kind(program, function, *dst)) => {}
+            Op::Binary { op, left, .. } if integer(local_kind(program, function, *left)) => {
                 if arithmetic(*op) { math = true; } else if !comparison(*op) { return false; }
             }
             _ => return false,
         }
     }
     math
-}
-
-enum Step {
-    Continue,
-    Forget,
-    Overflow(u64, u64),
-}
-
-struct Facts {
-    slots: Vec<(usize, Option<u64>)>,
-    region: usize,
-}
-
-impl Facts {
-    fn new(locals: usize) -> Facts {
-        Facts { slots: vec![(0, None); locals], region: 0 }
-    }
-
-    fn get(&self, local: usize) -> Option<u64> {
-        let (region, value) = self.slots[local];
-        if region == self.region { value } else { None }
-    }
-
-    fn set(&mut self, local: usize, value: Option<u64>) {
-        self.slots[local] = (self.region, value);
-    }
-
-    fn take(&mut self, local: usize) -> Option<u64> {
-        let value = self.get(local);
-        self.set(local, None);
-        value
-    }
-
-    fn clear(&mut self) {
-        // Each caller instruction can start at most one new region.
-        self.region += 1;
-    }
-}
-
-// Consume the same temporary operands as the interpreter. Clearing facts at
-// unsupported instructions also covers any writes through aliases and effects.
-fn step(program: &ir::Program, function: &ir::Function, op: &Op, facts: &mut Facts) -> Step {
-    match op {
-        Op::Int { dst, value } if scalar(kind(program, function, *dst)) => {
-            facts.set(*dst, Some(*value as u64));
-        }
-        Op::Unit { dst } => facts.set(*dst, None),
-        Op::Read { dst, place, moving } if place.projections.is_empty() => {
-            let value = if *moving { facts.take(place.local) } else { facts.get(place.local) };
-            facts.set(*dst, value);
-        }
-        Op::Assign { place, src } if place.projections.is_empty() => {
-            let value = facts.take(*src);
-            facts.set(place.local, value);
-        }
-        Op::Drop { place } | Op::DropIf { place }
-            if place.projections.is_empty() && scalar(kind(program, function, place.local)) => {
-            facts.set(place.local, None);
-        }
-        Op::Intrinsic { name: ir::IntrinsicOp::Cast, dst, args }
-            if args.len() == 1 && integer(kind(program, function, args[0]))
-                && integer(kind(program, function, *dst)) => {
-            let src = args[0];
-            let value = facts.take(src).and_then(|value|
-                const_scalar_cast(kind(program, function, src), kind(program, function, *dst), value));
-            facts.set(*dst, value);
-        }
-        Op::Binary { dst, op, left, right }
-            if (arithmetic(*op) || comparison(*op)) && integer(kind(program, function, *left)) => {
-            let left_value = facts.take(*left);
-            let right_value = facts.take(*right);
-            facts.set(*dst, None);
-            if let (Some(a), Some(b)) = (left_value, right_value) {
-                if let Some((value, _)) =
-                    const_scalar_binary(kind(program, function, *left), *op, (a, None), (b, None))
-                {
-                    facts.set(*dst, Some(value));
-                } else if arithmetic(*op) {
-                    return Step::Overflow(a, b);
-                }
-            }
-        }
-        _ => return Step::Forget,
-    }
-    Step::Continue
 }
 
 pub(super) fn location(function: &ir::Function, instruction: &ir::Instruction) -> a::Span {
@@ -148,34 +49,36 @@ fn decimal(kind: &TypeKind, value: u64) -> String {
 }
 
 fn call_failure(program: &ir::Program, callee: &ir::Function, args: &[usize],
-    caller_facts: &Facts, site: a::Span) -> Option<a::Diagnostic> {
+    caller_facts: &State, site: a::Span) -> Option<a::Diagnostic> {
     // Most direct calls pass at least one value that is unknown in the caller.
-    if args.iter().any(|arg| caller_facts.get(*arg).is_none()) { return None; }
-    let mut facts = Facts::new(callee.locals.len());
-    for (parameter, arg) in args.iter().enumerate() { facts.set(parameter, caller_facts.get(*arg)); }
+    let mut facts = State::new();
+    for (parameter, arg) in args.iter().enumerate() {
+        let value = caller_facts.number(&Place::local(*arg))?.exact()?;
+        facts.bind(Place::local(parameter), Interval::literal(value));
+    }
     let mut parents = Vec::new();
     let mut active = true;
     for instruction in &callee.body {
         match &instruction.op {
             Op::If { condition } => {
                 parents.push(active);
-                active = active && facts.take(*condition)? != 0;
+                active = active && facts.take(&Place::local(*condition))?.exact()? != 0i128;
             }
             Op::Else => active = *parents.last()? && !active,
             Op::End => active = parents.pop()?,
             _ if !active => {}
             Op::Return { .. } => return None,
-            op => match step(program, callee, op, &mut facts) {
-                Step::Continue => {}
-                Step::Forget => return None,
-                Step::Overflow(left, right) => {
+            op => match transfer_local(program, callee, op, &mut facts) {
+                Transfer::Applied => {}
+                Transfer::Unsupported => return None,
+                Transfer::Overflow { left, right } => {
                     let Op::Binary { dst, op, .. } = op else { return None; };
                     let ty = &program.types[callee.locals[*dst].ty];
                     let at = location(callee, instruction);
                     return Some(err(site, "E_OVERFLOW", &format!(
                         "call to `{}` overflows at {}:{}:{}: {} {} {} does not fit {}",
                         callee.name, program.sources[at.file], at.line, at.column,
-                        decimal(&ty.kind, left), op.as_str(), decimal(&ty.kind, right), ty.name,
+                        decimal(&ty.kind, left as u64), op.as_str(), decimal(&ty.kind, right as u64), ty.name,
                     )));
                 }
             }
@@ -192,7 +95,7 @@ pub(crate) fn check_direct_calls(program: &ir::Program) -> super::Result<()> {
         {
             continue;
         }
-        let mut facts = Facts::new(caller.locals.len());
+        let mut facts = State::new();
         let mut depth = 0usize;
         for instruction in &caller.body {
             match &instruction.op {
@@ -210,10 +113,10 @@ pub(crate) fn check_direct_calls(program: &ir::Program) -> super::Result<()> {
                     }
                     facts.clear();
                 }
-                op => match step(program, caller, op, &mut facts) {
-                    Step::Continue => {}
-                    Step::Forget => facts.clear(),
-                    Step::Overflow(..) => break,
+                op => match transfer_local(program, caller, op, &mut facts) {
+                    Transfer::Applied => {}
+                    Transfer::Unsupported => facts.clear(),
+                    Transfer::Overflow { .. } => break,
                 }
             }
         }

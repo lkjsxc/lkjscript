@@ -1,5 +1,6 @@
 //! The single gate for explicit IR. Each structured edge has an ownership state.
 use crate::diagnostic::{Diagnostic, Span};
+use crate::facts::scalar::{path_overlaps, Root, Storage as Origin};
 use crate::facts::Facts;
 use crate::ir::*;
 use std::collections::{BTreeMap, BTreeSet};
@@ -92,18 +93,18 @@ pub struct ResultBoundProof {
 pub fn proved_result_bounds(checked: &CheckedProgram, function: usize) -> Vec<ResultBoundProof> {
     spec_contracts::proved_result_bounds(checked, function)
 }
-pub use self::spec_flow::signed::SignedResultRange;
+pub use self::spec_flow::SignedResultRange;
 
 /// A conservative interval over every normal return of the checked instance.
 #[authority()]
 pub fn signed_result_range(checked: &CheckedProgram, index: usize) -> Option<SignedResultRange> {
-    spec_flow::signed::range(&checked.program().functions[index])
+    spec_flow::signed_range(checked.program(), &checked.program().functions[index])
 }
 
 /// (clause, whether it is a lower bound, requested endpoint).
 #[authority()]
 pub fn signed_result_bound(clause: &SpecClause) -> Option<(bool, i64)> {
-    spec_flow::signed::requested(clause)
+    spec_flow::requested_signed_bound(clause)
 }
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum RequiresEvidence {
@@ -326,56 +327,12 @@ fn heap_type(kind: &TypeKind) -> bool {
     )
 }
 
-fn path_overlaps(a: &[Projection], b: &[Projection]) -> bool {
-    let n = a.len().min(b.len());
-    for i in 0..n {
-        if a[i] != b[i] {
-            // Enum field access separately requires a checked tag. Distinct
-            // fields of that same variant are disjoint; different variants
-            // may reuse their payload storage.
-            return match (&a[i], &b[i]) {
-                (Projection::Field(_), Projection::Field(_)) => false,
-                (Projection::VariantField(left, _), Projection::VariantField(right, _))
-                    if left == right =>
-                {
-                    false
-                }
-                _ => true,
-            };
-        }
-    }
-    true
-}
-
 fn is_prefix(a: &[Projection], b: &[Projection]) -> bool {
     a.len() <= b.len() && a == &b[..a.len()]
 }
 
-#[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
-enum Root {
-    /// Immutable storage that lives for the entire module instance.
-    Static,
-    Local(usize),
-    Parameter(usize),
-}
-
-#[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
-struct Origin {
-    root: Root,
-    projections: Vec<Projection>,
-}
-
-impl Origin {
-    fn local(local: usize) -> Origin {
-        Origin {
-            root: Root::Local(local),
-            projections: Vec::new(),
-        }
-    }
-}
-
 fn overlaps(a: &Origin, b: &Origin) -> bool {
-    a.root == b.root && path_overlaps(&a.projections, &b.projections)
+    a.overlaps(b)
 }
 
 /// An exact referent path, or a bound that includes any descendant selected by

@@ -16,7 +16,8 @@ out=$(mktemp -d "$fixtures/transfer.XXXXXX")
 helper="$out/helper"
 mkdir -p "$helper/spec_flow" "$out/source"
 sh tools/ir-effects.sh --check
-cp src/{ir,ir_text,diagnostic}.lkj "$helper"
+cp src/{ir,ir_text,diagnostic,facts}.lkj "$helper"
+cp -r src/facts "$helper/facts"
 cp src/check/kernel/spec_flow/effects.lkj "$helper/spec_flow/"
 # Preserve the actual transfer and its dependency definitions verbatim.
 # The subsequent CFG/call analysis is irrelevant to one-instruction kills.
@@ -31,6 +32,7 @@ cat > "$helper/main.lkj" <<'LKJ'
 mod ir;
 mod ir_text;
 mod diagnostic;
+mod facts;
 mod spec_flow;
 pub fn main(mut input: Stdin, mut output: Stdout) {
     let text = String::from_utf8(input.read_to_end().unwrap()).unwrap();

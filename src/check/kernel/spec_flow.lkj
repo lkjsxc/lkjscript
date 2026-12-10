@@ -1,81 +1,12 @@
 //! Checker-private, sparse must facts for checked unsigned scalar guards.
 //! A loop entry/exit is a fresh abstract state, so only forward edges
 //! contribute facts. Backedges are represented but need no fixed point.
-use crate::ir::{self, BinaryOp, Function, Op, Program};
+use crate::facts::scalar;
+use crate::ir::{self, BinaryOp, Function, Op, Place, Program, SpecClause, SpecOp};
 use std::collections::BTreeMap;
 mod effects;
-pub(super) mod signed;
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum ScalarEvidence { Unknown, Constant(u64), Origin(usize) }
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-struct Comparison { origin: usize, bound: u64, when_true: bool }
-
-#[derive(Clone)]
-struct State {
-    values: BTreeMap<usize, ScalarEvidence>,
-    bounds: BTreeMap<usize, u64>,
-    comparisons: BTreeMap<usize, Comparison>,
-}
-
-impl State {
-    fn new() -> State {
-        State { values: BTreeMap::new(), bounds: BTreeMap::new(), comparisons: BTreeMap::new() }
-    }
-
-    // Admission proves initialization at every reachable use. An eligible
-    // unmapped slot can name its current value, but carries no inherited
-    // equality or bound. This also works after the conservative loop reset.
-    fn scalar(&self, function: &Function, eligible: &[bool], slot: usize) -> ScalarEvidence {
-        if !eligible[slot] || function.locals[slot].ty != ir::U64 {
-            return ScalarEvidence::Unknown;
-        }
-        match self.values.get(&slot) {
-            Some(value) => *value,
-            None => ScalarEvidence::Origin(slot),
-        }
-    }
-
-    fn comparison(&self, slot: usize) -> Option<Comparison> {
-        match self.comparisons.get(&slot) { Some(value) => Some(*value), None => None }
-    }
-
-    // An origin is a lifetime, not a persistent property of storage.
-    // Conservatively lose all copies and witnesses when that root dies.
-    fn kill(&mut self, eligible: &[bool], slot: usize) {
-        if !eligible[slot] { return; }
-        self.values.retain(|key: &usize, value: &mut ScalarEvidence|
-            *key != slot && *value != ScalarEvidence::Origin(slot));
-        self.bounds.remove(&slot);
-        self.comparisons.retain(|key: &usize, value: &mut Comparison|
-            *key != slot && value.origin != slot);
-    }
-
-    fn consume(&mut self, eligible: &[bool], slots: &[usize]) {
-        for slot in slots { self.kill(eligible, *slot); }
-    }
-
-    fn refine(&mut self, witness: Option<Comparison>, edge: bool) {
-        if let Some(witness) = witness {
-            if witness.when_true == edge {
-                let old = self.bounds.get(&witness.origin).copied().unwrap_or(0u64);
-                self.bounds.insert(witness.origin, old.max(witness.bound));
-            }
-        }
-    }
-
-    fn join(&mut self, other: &State) {
-        self.values.retain(|slot: &usize, value: &mut ScalarEvidence| other.values.get(slot) == Some(&*value));
-        self.comparisons.retain(|slot: &usize, value: &mut Comparison| other.comparisons.get(slot) == Some(&*value));
-        self.bounds.retain(|origin: &usize, bound: &mut u64| {
-            if let Some(incoming) = other.bounds.get(origin) {
-                *bound = (*bound).min(*incoming);
-                true
-            } else { false }
-        });
-    }
-}
+use crate::facts::scalar::{Guard, Interval, State, Storage, Term, Value};
 
 // Only these producers may identify a fresh scalar value. Any other
 // writer excludes its destination; all syntactic writers count, including
@@ -85,16 +16,31 @@ pub(super) fn writer(function: &Function, eligible: &mut [bool], written: &mut [
     written[dst] = true;
 }
 
-fn eligible_slots(function: &Function) -> Vec<bool> {
+struct Slots {
+    eligible: Vec<bool>,
+    producers: BTreeMap<Place, Value>,
+}
+
+fn eligible_slots(function: &Function) -> Slots {
     let mut eligible = Vec::new();
     let mut written = Vec::new();
     for local in &function.locals {
         eligible.push(!local.mutable && (local.ty == ir::U64 || local.ty == ir::BOOL));
         written.push(false);
     }
-    for instruction in &function.body {
+    let mut producers = BTreeMap::new();
+    for (site, instruction) in function.body.iter().enumerate() {
         match &instruction.op {
-            Op::Int { dst, value } => writer(function, &mut eligible, &mut written, *dst, *value >= 0i64),
+            Op::Int { dst, value } => {
+                writer(function, &mut eligible, &mut written, *dst, *value >= 0i64);
+                if eligible[*dst] && function.locals[*dst].ty == ir::U64 {
+                    producers.insert(Place::local(*dst), Value::Literal { number: *value as i128, site });
+                }
+            }
+            Op::Call { dst, function: callee, .. } => {
+                writer(function, &mut eligible, &mut written, *dst, function.locals[*dst].ty == ir::U64);
+                if eligible[*dst] { producers.insert(Place::local(*dst), Value::Call { callee: *callee, site }); }
+            }
             Op::Read { dst, place, moving } =>
                 writer(function, &mut eligible, &mut written, *dst, !*moving && place.projections.is_empty()),
             Op::Binary { dst, .. } =>
@@ -108,7 +54,7 @@ fn eligible_slots(function: &Function) -> Vec<bool> {
             }
             Op::Text { dst, .. } | Op::ImageRef { dst, .. } | Op::Float { dst, .. }
             | Op::Unit { dst } | Op::Array { dst, .. } | Op::Unary { dst, .. }
-            | Op::Call { dst, .. } | Op::Bind { dst, .. } | Op::Invoke { dst, .. }
+            | Op::Bind { dst, .. } | Op::Invoke { dst, .. }
             | Op::DynBind { dst, .. } | Op::DynCall { dst, .. } | Op::Struct { dst, .. }
             | Op::Variant { dst, .. } | Op::Discriminant { dst, .. } | Op::TagTest { dst, .. }
             | Op::Intrinsic { dst, .. } =>
@@ -118,64 +64,93 @@ fn eligible_slots(function: &Function) -> Vec<bool> {
             | Op::Return { .. } | Op::Trap { .. } => {}
         }
     }
-    eligible
+    producers.retain(|slot: &Place, _: &mut Value| eligible[slot.local]);
+    // A call producer can support a result certificate, while the unsigned
+    // guard fragment treats the call destination as opaque.
+    for (slot, producer) in &producers {
+        if matches!(producer, Value::Call { .. }) { eligible[slot.local] = false; }
+    }
+    Slots { eligible, producers }
 }
 
-fn comparison(op: BinaryOp, left: ScalarEvidence, right: ScalarEvidence) -> Option<Comparison> {
-    match (left, right) {
-        (ScalarEvidence::Origin(origin), ScalarEvidence::Constant(bound)) => match op {
-            BinaryOp::Ge => Some(Comparison { origin, bound, when_true: true }),
-            BinaryOp::Lt => Some(Comparison { origin, bound, when_true: false }),
-            _ => None,
-        },
-        (ScalarEvidence::Constant(bound), ScalarEvidence::Origin(origin)) => match op {
-            BinaryOp::Le => Some(Comparison { origin, bound, when_true: true }),
-            BinaryOp::Gt => Some(Comparison { origin, bound, when_true: false }),
-            _ => None,
-        },
-        _ => None,
+pub(super) fn unsigned_value(state: &State, function: &Function, eligible: &[bool], slot: usize) -> Option<Value> {
+    if !eligible[slot] || function.locals[slot].ty != ir::U64 { return None; }
+    let place = Place::local(slot);
+    match state.value(&place) {
+        Some(value) => Some(value.clone()),
+        None => Some(Value::Origin(Term::Value(Storage::local(slot)))),
     }
+}
+
+pub(super) fn lower_guard(op: BinaryOp, left: &Value, right: &Value) -> Option<Guard> {
+    // Keep the canonical unsigned lower-bound forms of the original query.
+    let supported = match (left, right) {
+        (Value::Origin(_), Value::Origin(_)) => false,
+        (Value::Origin(_), _) => matches!(op, BinaryOp::Ge | BinaryOp::Lt),
+        (_, Value::Origin(_)) => matches!(op, BinaryOp::Le | BinaryOp::Gt),
+        _ => false,
+    };
+    if supported { Guard::ordered(op, left, right) } else { None }
+}
+
+pub(super) fn live_guard(op: BinaryOp, lhs: &Value, rhs: &Value, left: usize, right: usize, dst: usize)
+    -> Option<Value> {
+    let guard = lower_guard(op, lhs, rhs)?;
+    if guard.depends_on(&Storage::local(left)) || guard.depends_on(&Storage::local(right))
+        || guard.depends_on(&Storage::local(dst)) { return None; }
+    Some(Value::Guard(guard))
+}
+
+pub(super) fn invalidate(state: &mut State, eligible: &[bool], op: &Op) {
+    effects::invalidate(state, eligible, op);
 }
 
 fn transfer(state: &mut State, function: &Function, eligible: &[bool], op: &Op) {
-    // Invalidation comes from tools/ir-effects.table. Any operation not
-    // explicitly deriving evidence leaves its destination without a fact.
-    // A comparison reads its operands before it consumes them.
-    let witness = match op {
-        Op::Binary { op, left, right, .. } => comparison(*op,
-            state.scalar(function, eligible, *left), state.scalar(function, eligible, *right)),
+    // The generated invalidation consumes operands. Read evidence first.
+    let derived = match op {
+        Op::Binary { dst, op, left, right } => {
+            let lhs = unsigned_value(state, function, eligible, *left);
+            let rhs = unsigned_value(state, function, eligible, *right);
+            if let (Some(lhs), Some(rhs)) = (lhs, rhs) {
+                live_guard(*op, &lhs, &rhs, *left, *right, *dst)
+            } else { None }
+        }
+        Op::Read { place, moving: false, .. } if place.projections.is_empty() => {
+            if function.locals[place.local].ty == ir::U64 {
+                unsigned_value(state, function, eligible, place.local)
+            } else if let Some(Value::Guard(guard)) = state.value(place) {
+                Some(Value::Guard(guard.clone()))
+            } else { None }
+        }
+        Op::Int { dst, value } if function.locals[*dst].ty == ir::U64 && *value >= 0i64 =>
+            Some(Value::Number(Interval::literal(*value as i128))),
         _ => None,
     };
-    effects::invalidate(state, eligible, op);
-    match op {
-        Op::Int { dst, value } => {
-            if eligible[*dst] && function.locals[*dst].ty == ir::U64 && *value >= 0i64 {
-                state.values.insert(*dst, ScalarEvidence::Constant(*value as u64));
-            }
+    invalidate(state, eligible, op);
+    let dst = match op {
+        Op::Binary { dst, .. } | Op::Read { dst, .. } | Op::Int { dst, .. } => *dst,
+        _ => return,
+    };
+    if !eligible[dst] { return; }
+    if let Some(value) = derived { state.set(Place::local(dst), value); }
+}
+
+pub(super) fn unsigned_return_extrema(function: &Function) -> Option<(u64, u64)> {
+    if function.result != ir::U64 { return None; }
+    // As before, certify only syntactic returns with one literal writer.
+    let slots = eligible_slots(function);
+    let mut extrema: Option<(u64, u64)> = None;
+    for instruction in &function.body {
+        if let Op::Return { src } = &instruction.op {
+            let Value::Literal { number, .. } = slots.producers.get(&Place::local(*src))? else { return None; };
+            let value = *number as u64;
+            extrema = Some(match extrema {
+                Some((minimum, maximum)) => (minimum.min(value), maximum.max(value)),
+                None => (value, value),
+            });
         }
-        Op::Read { dst, place, moving } => {
-            if !*moving && eligible[*dst] && place.projections.is_empty() {
-                let value = state.scalar(function, eligible, place.local);
-                if function.locals[*dst].ty == ir::U64 {
-                    if value != ScalarEvidence::Unknown { state.values.insert(*dst, value); }
-                } else if let Some(witness) = state.comparison(place.local) {
-                    state.comparisons.insert(*dst, witness);
-                }
-            }
-        }
-        Op::Binary { dst, left, right, .. } => {
-            if eligible[*dst] && function.locals[*dst].ty == ir::BOOL {
-                if let Some(witness) = witness {
-                    // The comparison consumes its two operands. Only a
-                    // still-live independent origin may carry the witness.
-                    if witness.origin != *left && witness.origin != *right && witness.origin != *dst {
-                        state.comparisons.insert(*dst, witness);
-                    }
-                }
-            }
-        }
-        _ => {}
     }
+    extrema
 }
 
 #[derive(Clone, Copy)]
@@ -229,7 +204,7 @@ pub(super) fn edges(function: &Function) -> Vec<Edge> {
     edges
 }
 
-fn forward(pending: &mut BTreeMap<usize, State>, site: usize, target: usize, state: State) {
+pub(super) fn forward(pending: &mut BTreeMap<usize, State>, site: usize, target: usize, state: State) {
     // Reset backedges carry exactly the empty entry state. The opener is
     // already a reachable predecessor whenever any backedge is reachable.
     if target <= site { return; }
@@ -237,16 +212,40 @@ fn forward(pending: &mut BTreeMap<usize, State>, site: usize, target: usize, sta
     else { pending.insert(target, state); }
 }
 
+pub(super) fn follow_lower_bound(pending: &mut BTreeMap<usize, State>, site: usize,
+    edge: Edge, op: &Op, mut state: State, eligible: &[bool], bounds: Interval) {
+    match edge {
+        Edge::Branch(alternative) => {
+            let Op::If { condition } = op else { unreachable!() };
+            let guard = state.value(&Place::local(*condition)).cloned();
+            invalidate(&mut state, eligible, op);
+            let mut otherwise = state.clone();
+            if let Some(Value::Guard(guard)) = guard {
+                state.refine_lower(&guard, true, bounds);
+                otherwise.refine_lower(&guard, false, bounds);
+            }
+            forward(pending, site, site + 1usize, state);
+            forward(pending, site, alternative, otherwise);
+        }
+        Edge::Next => forward(pending, site, site + 1usize, state),
+        Edge::Jump(target) => forward(pending, site, target, state),
+        Edge::Reset(target) => forward(pending, site, target, State::new()),
+        Edge::Stop => {}
+    }
+}
+
 pub(super) struct CallSite {
     pub site: usize,
     // Only argument slots with a guard-derived bound are recorded.
     pub minima: BTreeMap<usize, u64>,
+    pub arguments: Vec<Option<Value>>,
 }
 
 // Called only in functions with a candidate requires obligation. Keep only
 // live path states at pending forward joins, not a site-by-local matrix.
 pub(super) fn calls(program: &Program, function: &Function) -> Vec<CallSite> {
-    let eligible = eligible_slots(function);
+    let Slots { eligible, producers } = eligible_slots(function);
+    let bounds = scalar::Integer::of(&program.types[ir::U64].kind).unwrap().bounds();
     let edges = edges(function);
     let mut pending = BTreeMap::new();
     pending.insert(0usize, State::new());
@@ -258,32 +257,120 @@ pub(super) fn calls(program: &Program, function: &Function) -> Vec<CallSite> {
             if callee.requires.iter().any(|clause| super::spec_contracts::parameter_bound(clause).is_some()) {
                 let mut minima = BTreeMap::new();
                 for arg in args {
-                    if let ScalarEvidence::Origin(origin) = state.scalar(function, &eligible, *arg) {
-                        if let Some(bound) = state.bounds.get(&origin) { minima.insert(*arg, *bound); }
+                    if let Some(Value::Origin(origin)) = unsigned_value(&state, function, &eligible, *arg) {
+                        if let Some(bound) = state.interval(&origin) { minima.insert(*arg, bound.minimum as u64); }
                     }
                 }
-                calls.push(CallSite { site, minima });
+                // Admission establishes initialization at a reachable use.
+                // The single syntactic writer remains unique across resets.
+                let arguments = args.iter().map(|arg| producers.get(&Place::local(*arg)).cloned()).collect();
+                calls.push(CallSite { site, minima, arguments });
             }
         }
+        if matches!(edges[site], Edge::Next) {
+            transfer(&mut state, function, &eligible, &instruction.op);
+        }
+        follow_lower_bound(&mut pending, site, edges[site], &instruction.op, state, &eligible, bounds);
+    }
+    calls
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct SignedInterval {
+    pub minimum: i64,
+    pub maximum: i64,
+}
+
+pub struct SignedResultRange {
+    pub interval: SignedInterval,
+    pub returns: Vec<usize>,
+}
+
+// Keep this query restricted to the signed clamp fragment. In particular,
+// unsupported operations and reachable traps still make the receipt unavailable.
+fn transfer_signed(program: &Program, function: &Function, op: &Op, state: &mut scalar::State) -> Option<()> {
+    match op {
+        Op::Int { dst, .. } if function.locals[*dst].ty == ir::I64 => {}
+        Op::Read { place, .. } if place.projections.is_empty() => { state.value(place)?; }
+        Op::Assign { place, src } if place.projections.is_empty() => { state.value(&Place::local(*src))?; }
+        Op::Drop { place } | Op::DropIf { place } if place.projections.is_empty() => {
+            state.take_value(place);
+            return Some(());
+        }
+        Op::Binary { dst, op, left, right } => {
+            let left = Place::local(*left);
+            let right = Place::local(*right);
+            let guard = scalar::Guard::ordered(*op, state.value(&left)?, state.value(&right)?)?;
+            if !guard.constant_limit() { return None; }
+            state.take_value(&left);
+            state.take_value(&right);
+            state.set(Place::local(*dst), scalar::Value::Guard(guard));
+            return Some(());
+        }
+        Op::End => return Some(()),
+        _ => return None,
+    }
+    if matches!(scalar::transfer_local(program, function, op, state), scalar::Transfer::Applied) {
+        Some(())
+    } else { None }
+}
+
+pub(super) fn signed_range(program: &Program, function: &Function) -> Option<SignedResultRange> {
+    if function.params != 1usize || function.result != ir::I64 || function.locals[0usize].ty != ir::I64 {
+        return None;
+    }
+    let bounds = scalar::Integer::of(&program.types[ir::I64].kind)?.bounds();
+    let place = Place::local(0usize);
+    let origin = scalar::Term::Snapshot(place.clone());
+    let mut initial = scalar::State::new();
+    initial.constrain(origin.clone(), bounds);
+    initial.set(place, scalar::Value::Origin(origin));
+    let edges = edges(function);
+    let mut pending = BTreeMap::new();
+    pending.insert(0usize, initial);
+    let mut result: Option<scalar::Interval> = None;
+    let mut returns = Vec::new();
+    for (site, instruction) in function.body.iter().enumerate() {
+        let Some(mut state) = pending.remove(&site) else { continue; };
         match edges[site] {
             Edge::Branch(alternative) => {
-                let Op::If { condition } = &instruction.op else { unreachable!() };
-                let witness = state.comparison(*condition);
-                transfer(&mut state, function, &eligible, &instruction.op);
+                let Op::If { condition } = &instruction.op else { return None; };
+                let scalar::Value::Guard(guard) = state.take_value(&Place::local(*condition))? else { return None; };
                 let mut otherwise = state.clone();
-                state.refine(witness, true);
-                otherwise.refine(witness, false);
-                forward(&mut pending, site, site + 1usize, state);
-                forward(&mut pending, site, alternative, otherwise);
+                if state.refine(&guard, true, bounds) { forward(&mut pending, site, site + 1usize, state); }
+                if otherwise.refine(&guard, false, bounds) { forward(&mut pending, site, alternative, otherwise); }
             }
             Edge::Next => {
-                transfer(&mut state, function, &eligible, &instruction.op);
+                transfer_signed(program, function, &instruction.op, &mut state)?;
                 forward(&mut pending, site, site + 1usize, state);
             }
             Edge::Jump(target) => forward(&mut pending, site, target, state),
-            Edge::Reset(target) => forward(&mut pending, site, target, State::new()),
-            Edge::Stop => {}
+            Edge::Reset(_) => return None,
+            Edge::Stop => {
+                let Op::Return { src } = &instruction.op else { return None; };
+                let interval = state.number(&Place::local(*src))?;
+                result = Some(match result { Some(previous) => previous.hull(interval), None => interval });
+                returns.push(site);
+            }
         }
     }
-    calls
+    if !pending.is_empty() { return None; }
+    let interval = result?;
+    Some(SignedResultRange {
+        interval: SignedInterval { minimum: interval.minimum as i64, maximum: interval.maximum as i64 },
+        returns,
+    })
+}
+
+// The clause supplies the requested endpoint, never the interval evidence.
+pub(super) fn requested_signed_bound(clause: &SpecClause) -> Option<(bool, i64)> {
+    if clause.nodes.len() != 3usize { return None; }
+    let SpecOp::Binary { op, left, right } = &clause.nodes[2usize] else { return None; };
+    if !matches!(clause.nodes.get(*left)?, SpecOp::Result) { return None; }
+    let SpecOp::Int(bound) = clause.nodes.get(*right)? else { return None; };
+    match op {
+        BinaryOp::Ge => Some((true, *bound)),
+        BinaryOp::Le => Some((false, *bound)),
+        _ => None,
+    }
 }

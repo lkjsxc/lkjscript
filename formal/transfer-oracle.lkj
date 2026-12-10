@@ -7,13 +7,13 @@ fn audit_writes(function: &Function, op: &Op) -> String {
     let mut eligible = Vec::new();
     for slot in 0usize..function.locals.len() {
         eligible.push(true);
-        state.bounds.insert(slot, 1u64);
+        state.constrain(Term::Value(Storage::local(slot)), Interval::literal(1i128));
     }
     transfer(&mut state, function, &eligible, op);
     let mut result = "[".to_string();
     let mut first = true;
     for slot in 0usize..function.locals.len() {
-        if !state.bounds.contains_key(&slot) {
+        if state.interval(&Term::Value(Storage::local(slot))).is_none() {
             if !first { result.push_str(", "); }
             first = false;
             result.push_str(&format!("{slot}"));

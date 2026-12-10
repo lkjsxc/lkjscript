@@ -2,6 +2,8 @@
 //! holds exactly ceil(len / 64) entries, so derived equality is semantic equality.
 //! Snapshots copy the words rather than retaining shared nodes.
 
+pub(crate) mod scalar;
+
 #[derive(Clone, Default, PartialEq, Eq)]
 pub(crate) struct Facts {
     words: Vec<u64>,

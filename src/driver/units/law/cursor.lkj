@@ -1,13 +1,37 @@
 //! Replay a client-selected transition on any position of an immutable input.
 mod execute;
-mod words;
 use super::{error, link_binding, owner, selected, Records, Unit};
 use super::transition::provider_surface;
 use crate::check::units::Binding;
 use crate::{ast, check, ir, meaning, store};
 use execute::{Replay, Value, WorldState};
 use std::collections::{BTreeMap, BTreeSet};
-use words::{initial_cursor, input_length, length_remainder, request_word, Word};
+use crate::facts::scalar::affine::Affine as Word;
+
+// The cursor and remainder share the input slice's machine-word budget.
+// The requested count is an independent machine word.
+const CURSOR: usize = 0usize;
+const REMAINING: usize = 1usize;
+const REQUEST: usize = 2usize;
+const WORD_GROUPS: [usize; 3] = [0usize, 0usize, 1usize];
+
+trait WordProof {
+    fn proves_nonnegative(self, guards: &[Word]) -> bool;
+    fn proves_equal(self, other: Word, guards: &[Word]) -> bool;
+    fn proves_word(self, guards: &[Word]) -> bool;
+}
+
+impl WordProof for Word {
+    fn proves_nonnegative(self, guards: &[Word]) -> bool { self.nonnegative(guards, &WORD_GROUPS) }
+    fn proves_equal(self, other: Word, guards: &[Word]) -> bool { self.agrees(other, guards, &WORD_GROUPS) }
+    fn proves_word(self, guards: &[Word]) -> bool { self.valid(guards, &WORD_GROUPS) }
+}
+
+fn initial_cursor() -> Word { Word::variable(CURSOR) }
+fn length_remainder() -> Word { Word::variable(REMAINING) }
+fn request_word() -> Word { Word::variable(REQUEST) }
+fn input_length() -> Word { initial_cursor().plus(length_remainder()) }
+
 
 // Walk checked call and address-taking edges, including implicit cleanup.
 // Replay covers each provider role's own callees under that role's path guards.
@@ -116,11 +140,11 @@ fn physical(value: &Value, cursor: usize, guards: &[Word]) -> Result<Word, Strin
     let Value::Product(fields) = value else { return Err(error("expected the reader product")); };
     let zero = Word::literal(0u64);
     let Value::Buffer(first, last) = fields[1usize - cursor] else { return Err(error("reader lost its input loan")); };
-    if !first.agrees(zero, guards) || !last.agrees(input_length(), guards) {
+    if !first.proves_equal(zero, guards) || !last.proves_equal(input_length(), guards) {
         return Err(error("reader changed the input extent"));
     }
     let word = fields[cursor].word().map_err(|problem: String| error(&problem))?;
-    if !word.nonnegative(guards) || !input_length().minus(word).nonnegative(guards) {
+    if !word.proves_nonnegative(guards) || !input_length().minus(word).proves_nonnegative(guards) {
         return Err(error("reader cursor left its representation domain"));
     }
     Ok(word)
@@ -137,13 +161,13 @@ fn check_result(value: &Value, success: bool, start: Word, end: Word, width: usi
     if !success || *tag != 1usize { return Err(error("reader success or failure differs from the client transition")); }
     if width == 0usize {
         let Value::Buffer(first, last) = values[0usize] else { return Err(error("reader did not return an input view")); };
-        if first.agrees(start, guards) && last.agrees(end, guards) { return Ok(()); }
+        if first.proves_equal(start, guards) && last.proves_equal(end, guards) { return Ok(()); }
         return Err(error("reader returned different input endpoints"));
     }
     let Value::Octets(lanes) = &values[0usize] else { return Err(error("reader did not return the input octets")); };
     for at in 0usize..8usize {
         let agrees = match lanes[at] {
-            Some(index) => at < width && index.agrees(start.plus(Word::literal(at as u64)), guards),
+            Some(index) => at < width && index.proves_equal(start.plus(Word::literal(at as u64)), guards),
             None => at >= width,
         };
         if !agrees { return Err(error("reader returned a different input octet or bit position")); }
@@ -174,12 +198,12 @@ impl Law<'_> {
             let next = model_fields[2usize].word().map_err(|problem: String| error(&problem))?;
             let guards = &model.world.guards;
             if success {
-                if !next.agrees(start.plus(count), guards) || !next.minus(start).nonnegative(guards)
-                    || !input_length().minus(next).nonnegative(guards) || !request.minus(count).nonnegative(guards)
-                    || (exact && !count.agrees(request, guards)) {
+                if !next.proves_equal(start.plus(count), guards) || !next.minus(start).proves_nonnegative(guards)
+                    || !input_length().minus(next).proves_nonnegative(guards) || !request.minus(count).proves_nonnegative(guards)
+                    || (exact && !count.proves_equal(request, guards)) {
                     return Err(self.client.at(self.step, model.pc, &error("client emitted an invalid successful reader interval")));
                 }
-            } else if !exact || !next.agrees(start, guards) || !count.agrees(Word::literal(0u64), guards) {
+            } else if !exact || !next.proves_equal(start, guards) || !count.proves_equal(Word::literal(0u64), guards) {
                 return Err(self.client.at(self.step, model.pc, &error("client emitted an invalid failed reader interval")));
             }
             let mut provider_args = vec![Value::Receiver];
@@ -192,7 +216,7 @@ impl Law<'_> {
                 let guards = &observed.world.guards;
                 let word = physical(&observed.world.receiver, self.cursor, guards)
                     .map_err(|problem: String| self.provider.at(id, observed.pc, &problem))?;
-                if !position(word, self.remaining).agrees(next, guards) {
+                if !position(word, self.remaining).proves_equal(next, guards) {
                     let name = &self.provider.unit.program.functions[id].name;
                     let problem = error(&format!("reader cursor differs from the client transition in {name}"));
                     return Err(self.provider.at(id, observed.pc, &problem));
@@ -218,7 +242,7 @@ fn compare_method(client: &Replay, model: usize, provider: &Replay, method: usiz
             let at = |problem: &str| provider.at(method, observed.pc, &error(problem));
             let word = physical(&observed.world.receiver, cursor, &observed.world.guards)
                 .map_err(|problem: String| provider.at(method, observed.pc, &problem))?;
-            if !word.agrees(next, &observed.world.guards) {
+            if !word.proves_equal(next, &observed.world.guards) {
                 return Err(at("reader cursor differs from the client method model"));
             }
             let (Value::Variant(tag, payload), Value::Variant(wanted, expected_payload)) =
@@ -280,7 +304,7 @@ fn method_models(words: &[String], entry: &str, store: &mut store::Store, record
         let guards = &exit.world.guards;
         let word = physical(&exit.value, cursor, guards)
             .map_err(|problem: String| provider_replay.at(make, exit.pc, &problem))?;
-        if !word.agrees(Word::literal(0u64), guards) {
+        if !word.proves_equal(Word::literal(0u64), guards) {
             return Err(provider_replay.at(make, exit.pc, &error("reader constructor did not establish position zero")));
         }
         checked += 1usize;
@@ -363,7 +387,7 @@ pub(super) fn replay(claim: &str, entry: &str, store: &mut store::Store, records
     let provider_replay = Replay { unit: &provider, reader: Some(repr), cursor: Some(cursor) };
     let zero = Word::literal(0u64);
     for initial in client_replay.run(init, Vec::new(), empty_state())? {
-        if !initial.value.word().map_err(|problem: String| error(&problem))?.agrees(zero, &initial.world.guards) {
+        if !initial.value.word().map_err(|problem: String| error(&problem))?.proves_equal(zero, &initial.world.guards) {
             return Err(error("reader model must start at zero"));
         }
     }
@@ -386,7 +410,7 @@ pub(super) fn replay(claim: &str, entry: &str, store: &mut store::Store, records
             let guards = &exit.world.guards;
             let word = physical(&exit.value, cursor, guards)
                 .map_err(|problem: String| provider_replay.at(make, exit.pc, &problem))?;
-            if !position(word, remaining).agrees(zero, guards) {
+            if !position(word, remaining).proves_equal(zero, guards) {
                 return Err(provider_replay.at(make, exit.pc, &error("reader constructor did not establish position zero")));
             }
         }

@@ -21,6 +21,9 @@ qualify() {
 for module in ir diagnostic facts ir_binary json entry_grants child_image reuse; do
     qualify "src/$module.lkj" "$stage/compiler_ir/$module.lkj"
 done
+mkdir -p "$stage/compiler_ir/facts/scalar"
+qualify src/facts/scalar.lkj "$stage/compiler_ir/facts/scalar.lkj"
+qualify src/facts/scalar/affine.lkj "$stage/compiler_ir/facts/scalar/affine.lkj"
 qualify src/check.lkj "$stage/compiler_check/check.lkj"
 qualify src/check/kernel.lkj "$stage/compiler_check/check/kernel.lkj"
 find src/check/kernel -type f -name '*.lkj' | LC_ALL=C sort | while IFS= read -r source; do
