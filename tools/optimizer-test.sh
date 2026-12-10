@@ -285,6 +285,52 @@ for entry in copied different_field; do
     ' "$test_directory/field-$entry.report" || fail "$entry has the wrong copied-field disposition"
 done
 
+# A closed representation checks creation and every preserving writer.
+cursor_source=tests/fixtures/residual_cursor.lkj
+"$compiler" ir "$cursor_source" --entry closed --no-store -o "$test_directory/cursor.lkjir"
+"$compiler" residual "$test_directory/cursor.lkjir" --entry closed --no-store -o "$test_directory/cursor.report"
+awk -F '\t' '
+    $1=="cursor-invariant" { type=$2; invariants++ }
+    $1=="cursor-site" && $2==type {
+        writes++
+        constructor+=($3==1 && $4==2)
+        transition+=($3==2 && $4==27)
+    }
+    $1=="site" && $2==2 && $5=="discharged" {
+        before+=($3==6 && $4=="checked-arithmetic")
+        after+=($3==24 && $4=="checked-arithmetic")
+        range+=($3==33 && $4=="range-bounds")
+    }
+    END {exit !(invariants==1 && writes==2 && constructor==1 && transition==1 &&
+        before==1 && after==1 && range==1)}
+' "$test_directory/cursor.report" || fail "closed cursor lacks exact representation or slice evidence"
+
+# Add a separate writer that cannot preserve the invariant for all input sizes.
+sed '/let mut cursor = Cursor::new(bytes);/a\    cursor.reset();' \
+    "$cursor_source" > "$source_directory/unproved_cursor.lkj"
+cat >> "$source_directory/unproved_cursor.lkj" <<'SOURCE'
+
+impl<'a> Cursor<'a> {
+    fn reset(&mut self) -> Option<usize> {
+        self.at = 1usize;
+        Some(0usize)
+    }
+}
+SOURCE
+"$compiler" ir "$source_directory/unproved_cursor.lkj" --entry closed \
+    --no-store -o "$test_directory/unproved-cursor.lkjir"
+"$compiler" residual "$test_directory/unproved-cursor.lkjir" --entry closed \
+    --no-store -o "$test_directory/unproved-cursor.report"
+awk -F '\t' '
+    $1=="cursor-invariant" || $1=="cursor-site" { evidence++ }
+    $1=="site" && $2==3 && $5=="residual" {
+        before+=($3==6 && $4=="checked-arithmetic")
+        after+=($3==24 && $4=="checked-arithmetic")
+        range+=($3==33 && $4=="range-bounds")
+    }
+    END {exit !(evidence==0 && before==1 && after==1 && range==1)}
+' "$test_directory/unproved-cursor.report" || fail "unproved writer retained cursor evidence"
+
 # A copied bounds check reports the callee's source file and source line in the
 # native trap record. Compare raw records, before the driver renders a path.
 cat > "$source_directory/main.lkj" <<'SOURCE'

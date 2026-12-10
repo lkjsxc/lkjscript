@@ -14,7 +14,7 @@ include several instruction/class pairs on one source line.
 
 | Entry | Explicit | Arithmetic | Division | Shift | Index | Range | Total |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `ir_binary::read` | 0 | 12 | 1 | 2 | 3 | 2 | 20 |
+| `ir_binary::read` | 0 | 6 | 1 | 1 | 2 | 1 | 11 |
 | `http_protocol::parse_with_methods` | 0 | 42 | 1 | 0 | 31 | 18 | 92 |
 
 Exact Boolean-edge replay discharges the decoder fallback instructions.
@@ -32,7 +32,14 @@ extent and discharges one parser range. A strict bound below another current
 `Reader::byte` checks its local cursor against a copy of its input descriptor.
 This discharges both its byte index and its one-step advance.
 
-Discharge needs a checked zero-residual judgment for each actual entry and
-closure. Start with place-keyed facts for `Reader::at <= Reader::data.len()`
-and the checked byte, advance and slice operations they justify. Today the
-residual report is an inventory and makes no checked totality claim.
+The sealed Reader proof checks every representation producer and write in
+the admitted production decoder. Constructor 69/2 starts with position zero.
+Byte at 78/32, fixed-width read at 179/71 and take at 184/27 preserve the
+original input loan and the position bound on every normal exit. The replay
+checks the indexed byte and fixed-width reads and the exact half-open slice
+through the checked IR edges. This discharges nine remaining decoder sites.
+
+The remaining decoder sites concern varint and count arithmetic, the input
+magic, string comparison and decoder dispatch counters. The parser still
+needs byte arithmetic and range evidence. Both whole-entry judgments remain
+open.

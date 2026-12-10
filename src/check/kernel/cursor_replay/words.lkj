@@ -25,57 +25,57 @@ impl Wide {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) struct Word {
+pub(crate) struct Word {
     constant: Wide,
     x: i64,
     y: i64,
     n: i64,
 }
 
-pub(super) fn initial_cursor() -> Word {
+pub(crate) fn initial_cursor() -> Word {
     Word { constant: Wide { high: 0i64, low: 0u64 }, x: 1i64, y: 0i64, n: 0i64 }
 }
 
-pub(super) fn length_remainder() -> Word {
+pub(crate) fn length_remainder() -> Word {
     Word { constant: Wide { high: 0i64, low: 0u64 }, x: 0i64, y: 1i64, n: 0i64 }
 }
 
-pub(super) fn request_word() -> Word {
+pub(crate) fn request_word() -> Word {
     Word { constant: Wide { high: 0i64, low: 0u64 }, x: 0i64, y: 0i64, n: 1i64 }
 }
 
-pub(super) fn input_length() -> Word {
+pub(crate) fn input_length() -> Word {
     initial_cursor().plus(length_remainder())
 }
 
 fn min(left: i64, right: i64) -> i64 { if left < right { left } else { right } }
 
 impl Word {
-    pub(super) fn literal(value: u64) -> Self {
+    pub(crate) fn literal(value: u64) -> Self {
         Self { constant: Wide { high: 0i64, low: value }, x: 0i64, y: 0i64, n: 0i64 }
     }
 
-    pub(super) fn concrete(self) -> Option<u64> {
+    pub(crate) fn concrete(self) -> Option<u64> {
         if self.x == 0i64 && self.y == 0i64 && self.n == 0i64 && self.constant.high == 0i64 {
             Some(self.constant.low)
         } else { None }
     }
 
-    pub(super) fn plus(self, other: Self) -> Self {
+    pub(crate) fn plus(self, other: Self) -> Self {
         Self { constant: self.constant.plus(other.constant), x: self.x + other.x,
             y: self.y + other.y, n: self.n + other.n }
     }
 
-    pub(super) fn minus(self, other: Self) -> Self {
+    pub(crate) fn minus(self, other: Self) -> Self {
         Self { constant: self.constant.minus(other.constant), x: self.x - other.x,
             y: self.y - other.y, n: self.n - other.n }
     }
 
-    pub(super) fn complement(self) -> Self { Self::literal(0u64).minus(self).minus(Self::literal(1u64)) }
+    pub(crate) fn complement(self) -> Self { Self::literal(0u64).minus(self).minus(Self::literal(1u64)) }
 
     // Limit retained terms. Differences and the sum of the minimizing
     // coefficients can then be evaluated without overflowing the high word.
-    pub(super) fn bounded(self) -> bool {
+    pub(crate) fn bounded(self) -> bool {
         let limit = 0x1000000i64;
         self.x >= -limit && self.x <= limit && self.y >= -limit && self.y <= limit
             && self.n >= -limit && self.n <= limit
@@ -89,19 +89,19 @@ impl Word {
         minimum.high >= 0i64
     }
 
-    pub(super) fn nonnegative(self, guards: &[Word]) -> bool {
+    pub(crate) fn nonnegative(self, guards: &[Word]) -> bool {
         self.domain() || guards.iter().any(|guard| self.minus(*guard).domain())
     }
 
-    pub(super) fn valid(self, guards: &[Word]) -> bool {
+    pub(crate) fn valid(self, guards: &[Word]) -> bool {
         self.bounded() && self.nonnegative(guards) && Self::literal(MAX).minus(self).nonnegative(guards)
     }
 
-    pub(super) fn agrees(self, other: Self, guards: &[Word]) -> bool {
+    pub(crate) fn agrees(self, other: Self, guards: &[Word]) -> bool {
         self.minus(other).nonnegative(guards) && other.minus(self).nonnegative(guards)
     }
 
-    pub(super) fn product(self, other: Self) -> Option<Self> {
+    pub(crate) fn product(self, other: Self) -> Option<Self> {
         let left = self.concrete()?;
         let right = other.concrete()?;
         if right != 0u64 && left > MAX / right { return None; }

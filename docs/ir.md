@@ -1836,6 +1836,18 @@ that the endpoints are ordered and the end is at most the exact slice
 length. A live exact shared reborrow or copy retains that length. Creating
 a narrower view gives the result a different extent.
 
+For a closed sealed byte cursor, the checker replays the constructor and every
+function that can construct or write its exact two-field representation. The
+input is an already supplied immutable byte slice. Construction starts at zero.
+Every normal exit from a transition preserves the original input loan and a
+position between zero and its length, inclusive. Replay follows the checked
+instruction edges and checks arithmetic, shifts and byte or subrange access.
+An unmodeled write, call, escape or custom cleanup prevents discharge. Replay
+refusal or exhausted proof fuel leaves the obligations in the report.
+`cursor-invariant` gives the checked representation's type index. Its
+`cursor-site` rows give the same type index and the exact function and
+instruction indices where the representation can be produced or changed.
+
 The table below comes from the language-trap paths in `interpreter.lkj`,
 `interpreter/scalar.lkj` and `interpreter/io.lkj`. Invariant errors from malformed
 unchecked IR are outside this checked-program contract. Allocation and stack
