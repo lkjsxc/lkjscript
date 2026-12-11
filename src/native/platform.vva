@@ -53,6 +53,7 @@ pub struct Platform {
     pub environment_copy: Label,
     pub set_exit_status: Label,
     pub directory_open: Label,
+    pub directory_grant_open: Label,
     pub file_open: Label,
     pub file_read: Label,
     pub file_write: Label,
@@ -181,6 +182,7 @@ impl Platform {
             environment_copy: a.label(),
             set_exit_status: a.label(),
             directory_open: a.label(),
+            directory_grant_open: a.label(),
             file_open: a.label(),
             file_read: a.label(),
             file_write: a.label(),
@@ -858,6 +860,19 @@ fn io(a: &mut Assembler, p: Platform) {
     a.immediate(R10, 0);
     super::diagnostics::operation(a, 257);
     syscall_retry(a, 257);
+    a.jump(open_result);
+
+    a.bind(p.directory_grant_open);
+    super::diagnostics::operation(a, 1000);
+    a.mov(D, SI);
+    a.mov(SI, DI);
+    path(a, invalid);
+    super::prologue(a, p, ROOT_PATH_BYTES as u64, crate::diagnostic::Span::default());
+    a.mov(R9, SP);
+    super::diagnostics::operation(a, 257);
+    open_directory_grant(a);
+    a.mov(SP, BP);
+    a.pop(BP);
     a.jump(open_result);
 
     a.bind(p.file_open);

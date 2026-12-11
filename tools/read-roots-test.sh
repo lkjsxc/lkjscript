@@ -69,11 +69,13 @@ for engine in standalone native interpreter; do
         sleep 0.01
     done
     [[ "$ready" = yes ]]
-    mv "$work/root/next" "$work/root/snapshot"
+    mv "$work/root" "$work/retained"
+    mv "$work/retained/next" "$work/retained/snapshot"
     printf 'x' >&9
     wait "$child"
     child=
     exec 9>&-
+    mv "$work/retained" "$work/root"
     printf 'opened\nok read roots\n' >"$work/expected"
     cmp "$work/expected" "$work/output"
     test ! -s "$work/error"
@@ -90,6 +92,22 @@ for engine in standalone native interpreter; do
     printf 'protected\n' >"$work/expected"
     cmp "$work/expected" "$work/root/protected"
     rm -rf -- "$work/root"
+done
+# A root grant refuses synthetic symlinks at both final and intermediate components.
+mkdir -p "$work/root/sub"
+ln -s root "$work/link"
+printf 'pub fn main(_root: ReadDirectory, _errors: Stderr) {}\n' >"$work/acquire.vva"
+for path in "$work/link" "$work/link/sub"; do
+    for grant in "$path" env:RO_ROOT; do
+        for engine in native interpreter; do
+            status=0
+            RO_ROOT="$path" timeout --kill-after=1s 20s "$compiler" run "$work/acquire.vva" \
+                --no-store --grant "_root=$grant" --grant _errors --engine "$engine" \
+                >"$work/output" 2>"$work/error" || status=$?
+            [[ "$status" == 1 && ! -s "$work/output" ]]
+            grep -Fq 'openat: ENOTDIR (20)' "$work/error"
+        done
+    done
 done
 # A program directory resolves a relative read-root grant from its own directory.
 mkdir -p "$work/relative/data"

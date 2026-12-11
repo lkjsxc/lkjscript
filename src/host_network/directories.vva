@@ -71,10 +71,27 @@ pub(super) fn emit(a: &mut Assembler, labels: &[Label], reply: Label, invalid: L
         a.mov(D, R15);
         path(a, invalid, false);
         if index == 0 {
+            let ambient = a.label();
+            let done = a.label();
+            a.load(C, BP, REQUEST + 8);
+            a.test(C, true);
+            a.condition(4, ambient);
+            a.immediate(A, 1);
+            a.compare(C, A);
+            a.condition(5, invalid);
+            a.immediate(R11, 257);
+            a.store(BP, super::broker::LAST_OPERATION, R11);
+            a.lea(SP, SP, -ROOT_PATH_BYTES);
+            a.mov(R9, SP);
+            open_directory_grant(a);
+            a.lea(SP, SP, ROOT_PATH_BYTES);
+            a.jump(done);
+            a.bind(ambient);
             a.immediate(DI, (-100i64) as u64);
             a.immediate(D, 0x290000); // O_PATH | O_DIRECTORY | O_CLOEXEC.
             a.immediate(R10, 0);
             syscall(a, 257);
+            a.bind(done);
         } else {
             a.immediate(A, if index == 1 { 0x80000 } else { 0x90000 });
             a.store(BP, SCRATCH, A);

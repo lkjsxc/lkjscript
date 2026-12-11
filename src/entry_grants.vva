@@ -164,6 +164,8 @@ pub fn prepare(program: &Program, entry: usize, supplied: &[String]) -> Result<V
                     if *byte == 0 { return Err(problem("grant path or address contains a zero byte")); }
                 }
                 if matches!(kind, TypeKind::Directory | TypeKind::ReadDirectory) {
+                    // Root selection happens at startup. Both executors acquire
+                    // its components without symlinks and retain the resulting fd.
                     if value.starts_with("env:") {
                         let name = &value[4..];
                         if !valid_name(name) { return Err(problem("directory environment grant needs one nonempty variable name")); }

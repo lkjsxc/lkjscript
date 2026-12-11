@@ -26,6 +26,99 @@ pub const STACK_FLOOR: u8 = R13;
 pub const LINE: u8 = R14;
 pub const FILE: u8 = R15;
 
+// Linux x86-64 entry-root acquisition. SI/D is a validated NUL-terminated
+// path and R9 points to a private PATH_MAX-byte scratch area. Each open
+// consumes one component and retains its directory fd for the following step.
+pub(crate) const ROOT_PATH_BYTES: i64 = 4096;
+pub(crate) fn open_directory_grant(a: &mut Assembler) {
+    let too_long = a.label();
+    let empty = a.label();
+    let relative = a.label();
+    let anchor = a.label();
+    let next = a.label();
+    let skip = a.label();
+    let copy = a.label();
+    let end = a.label();
+    let opening = a.label();
+    let opened = a.label();
+    let done = a.label();
+    a.immediate(A, 1);
+    a.compare(D, A);
+    a.condition(6, empty);
+    a.immediate(A, ROOT_PATH_BYTES as u64);
+    a.compare(D, A);
+    a.condition(7, too_long);
+    a.mov(R8, SI);
+    a.load_width(A, R8, 0, 1, false);
+    a.immediate(C, b'/' as u64);
+    a.compare(A, C);
+    a.condition(5, relative);
+    a.jump(anchor);
+    a.bind(relative);
+    a.immediate(C, b'.' as u64);
+    a.bind(anchor);
+    a.store_width(R9, 0, C, 2); // "/" or ".", followed by NUL.
+    a.immediate(DI, (-100i64) as u64);
+    a.jump(opening);
+    a.bind(next);
+    a.load_width(A, R8, 0, 1, false);
+    a.test(A, false);
+    a.condition(4, done);
+    a.immediate(C, b'/' as u64);
+    a.compare(A, C);
+    a.condition(4, skip);
+    a.mov(R10, R9);
+    a.bind(copy);
+    a.load_width(A, R8, 0, 1, false);
+    a.test(A, false);
+    a.condition(4, end);
+    a.compare(A, C);
+    a.condition(4, end);
+    a.store_width(R10, 0, A, 1);
+    a.lea(R10, R10, 1);
+    a.lea(R8, R8, 1);
+    a.jump(copy);
+    a.bind(end);
+    a.immediate(A, 0);
+    a.store_width(R10, 0, A, 1);
+    a.bind(opening);
+    a.mov(SI, R9);
+    a.immediate(D, 0x2b0000); // O_PATH | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC.
+    a.immediate(R10, 0);
+    let retry = a.label();
+    a.bind(retry);
+    a.immediate(A, 257);
+    a.syscall();
+    a.immediate(C, (-4i64) as u64);
+    a.compare(A, C);
+    a.condition(4, retry);
+    a.immediate(C, (-100i64) as u64);
+    a.compare(DI, C);
+    a.condition(4, opened);
+    a.mov(D, A);
+    a.immediate(A, 3); // Close the superseded anchor even on failed acquisition.
+    a.syscall();
+    a.mov(A, D);
+    a.bind(opened);
+    let failure = a.label();
+    a.test(A, true);
+    a.condition(8, failure);
+    a.mov(DI, A);
+    a.jump(next);
+    a.bind(skip);
+    a.lea(R8, R8, 1);
+    a.jump(next);
+    a.bind(too_long);
+    a.immediate(A, (-36i64) as u64);
+    a.jump(failure);
+    a.bind(empty);
+    a.immediate(A, (-2i64) as u64);
+    a.jump(failure);
+    a.bind(done);
+    a.mov(A, DI);
+    a.bind(failure);
+}
+
 // Mutually exclusive emitted-code categories; these describe machine work,
 // independently of the source function which happens to contain it.
 pub const KIND_UNKNOWN: u8 = 0;

@@ -112,7 +112,7 @@ impl Plan {
                     a.lea(SI, SI, 1);
                     a.jump(scan);
                     a.bind(open);
-                    a.call(if matches!(grant, EntryGrant::UnixStreamEnvironment(_)) { p.unix_connect } else { p.directory_open });
+                    a.call(if matches!(grant, EntryGrant::UnixStreamEnvironment(_)) { p.unix_connect } else { p.directory_grant_open });
                     a.jump(done);
                     a.bind(missing);
                     a.immediate(A, (-2i64) as u64);
@@ -122,7 +122,7 @@ impl Plan {
                     if let Some(path) = value {
                         if !path.is_empty() {
                             a.address(DI, self.paths[index]); a.immediate(SI, path.len() as u64 + 1);
-                            a.call(if matches!(grant, EntryGrant::UnixStreamEnvironmentValue(_, _)) { p.unix_connect } else { p.directory_open });
+                            a.call(if matches!(grant, EntryGrant::UnixStreamEnvironmentValue(_, _)) { p.unix_connect } else { p.directory_grant_open });
                         } else { a.immediate(A, (-2i64) as u64); }
                     } else { a.immediate(A, (-2i64) as u64); }
                 }
@@ -132,7 +132,7 @@ impl Plan {
                 EntryGrant::Directory(path) | EntryGrant::ReadDirectory(path) => {
                     a.address(DI, self.paths[index]);
                     a.immediate(SI, path.len() as u64);
-                    a.call(p.directory_open);
+                    a.call(p.directory_grant_open);
                 }
                 EntryGrant::Image(bytes) => {
                     a.address(DI, self.paths[index]); a.immediate(SI, bytes.len() as u64); a.call(p.image_open);

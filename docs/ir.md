@@ -1260,6 +1260,12 @@ above. Environment descriptors contain one exact NUL-terminated variable name; n
 CLI File grants use NAME=unix:/absolute/path or NAME=unix:env:VARIABLE; the latter resolves only that variable at invocation/startup, with no ambient default. These are connected File owners, never caller-supplied descriptor integers. Both executors reject malformed grant bytes independently.
 CLI Environment grants use NAME=VARIABLE. The bound value preserves arbitrary non-NUL bytes; absence is valid and differs from an empty value.
 Directory/ReadDirectory also accept NAME=env:VARIABLE, resolving only that variable to its root at invocation/startup. Absence or an empty value fails with errno 2; there is no default or implicit creation. This selector supplies the declared directory kind, not an Environment value. Program-directory relative paths resolve against that program directory for both kinds.
+Acquisition starts at the invocation's working directory for relative paths and
+at its filesystem root for absolute paths. Both executors use the Linux
+4096-byte pathname limit, including NUL, and refuse symlinks in every component
+of a directory grant. Each component is acquired as a directory descriptor.
+The retained final descriptor determines the granted identity. The invoker
+supplies the working directory and trusts the directory entries in the path.
 Build retains names for startup resolution. Native run binds only the named environment values and directory selectors before its empty-environment launch; Unix socket environment selectors follow the same rule. Authority queries retain the named grant specification.
 Both executors independently validate the complete parameter/grant correspondence
 before acquiring handles.

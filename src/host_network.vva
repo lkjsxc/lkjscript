@@ -387,9 +387,9 @@ impl Network {
         if result < 0 { return Err(-result); }
         Ok(result as u64)
     }
-    pub fn open_root(&mut self, world: &mut World, path: &[u8]) -> Result<u64, i64> {
+    pub fn open_root(&mut self, world: &mut World, path: &[u8], grant: bool) -> Result<u64, i64> {
         self.ensure(world)?;
-        let (handle, _) = self.request(35, &[0u64; 0], path)?;
+        let (handle, _) = self.request(35, &[grant as u64], path)?;
         Ok(handle as u64)
     }
     pub fn open_regular_file(&mut self, directory: u64, path: &[u8]) -> Result<u64, i64> {
