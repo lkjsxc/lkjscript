@@ -656,6 +656,12 @@ struct Interpreter<'a, H: Host> {
     authority_operations: Vec<Vec<String>>,
     site: Site,
     result: Option<Scalar>,
+    // Loan index by cell slot, kept apart from Cell because allocate overwrites
+    // a reused slot. loans_below counts the live loans whose ancestor walk from
+    // their target (see ancestor) visits the slot; loan_targets lists live tags
+    // per target slot. access() uses them to skip loans that cannot overlap.
+    loans_below: Vec<usize>,
+    loan_targets: Vec<Vec<usize>>,
 }
 
 impl<H: Host> Interpreter<'_, H> {
@@ -909,6 +915,8 @@ impl<H: Host> Interpreter<'_, H> {
             }
             None => {
                 let index = self.cells.len();
+                self.loans_below.push(0);
+                self.loan_targets.push(Vec::new());
                 self.cells.push(Cell {
                     allocated: true,
                     identity: 0,
@@ -941,9 +949,40 @@ impl<H: Host> Interpreter<'_, H> {
         };
         for child in children {
             self.cell(child)?;
-            self.cells[child.index].parent = Some(location);
+            self.set_parent(child, Some(location));
         }
         Ok(())
+    }
+    // Moves the loans counted at an allocated child from its old ancestor walk
+    // to its new one; an unallocated slot ends every walk, so its parent is inert.
+    fn set_parent(&mut self, child: Location, parent: Option<Location>) {
+        let below = self.loans_below[child.index];
+        if below > 0 && self.cells[child.index].allocated {
+            let old = self.cells[child.index].parent;
+            self.adjust_walk(old, below, false);
+            self.adjust_walk(parent, below, true);
+        }
+        self.cells[child.index].parent = parent;
+    }
+    // Visits exactly the slots that ancestor() visits from start.
+    fn adjust_walk(&mut self, start: Option<Location>, count: usize, add: bool) {
+        let Some(mut slot) = start else {
+            return;
+        };
+        loop {
+            if add {
+                self.loans_below[slot.index] += count;
+            } else {
+                self.loans_below[slot.index] -= count;
+            }
+            match self.cells.get(slot.index) {
+                Some(cell) if cell.allocated => match cell.parent {
+                    Some(parent) => slot = parent,
+                    None => return,
+                },
+                _ => return,
+            }
+        }
     }
     fn release(&mut self, location: Location) -> Result<(), RunError> {
         if self.cell(location)?.value.is_some() {
@@ -952,8 +991,8 @@ impl<H: Host> Interpreter<'_, H> {
                 "releasing initialized storage",
             ));
         }
+        self.set_parent(location, None);
         self.cells[location.index].allocated = false;
-        self.cells[location.index].parent = None;
         self.free.push(location.index);
         self.live_cells -= 1;
         Ok(())
@@ -1003,7 +1042,45 @@ impl<H: Host> Interpreter<'_, H> {
         // only when some live overlapping loan could conflict.
         let mut permitted = BTreeSet::new();
         let mut closed = false;
-        for (tag, loan) in &self.loans {
+        // A loan overlaps only if its target is on the ancestor walk from the
+        // accessed cell, or that walk from its target visits the accessed cell.
+        // When no loan targeting a cell beneath the accessed cell is counted,
+        // the first kind are the only candidates; checking them in ascending
+        // tag order with the same test finds the same first conflict.
+        let candidates = if self.loans_below[access.cell.index]
+            == self.loan_targets[access.cell.index].len()
+        {
+            let mut tags = Vec::new();
+            let mut slot = access.cell;
+            loop {
+                tags.extend_from_slice(&self.loan_targets[slot.index]);
+                match self.cells.get(slot.index) {
+                    Some(cell) if cell.allocated => match cell.parent {
+                        Some(parent) => slot = parent,
+                        None => break,
+                    },
+                    _ => break,
+                }
+            }
+            tags.sort();
+            Some(tags)
+        } else {
+            None
+        };
+        let mut index = 0usize;
+        let mut scan = self.loans.iter();
+        loop {
+            let (tag, loan) = match &candidates {
+                Some(tags) => match tags.get(index) {
+                    Some(tag) => (tag, self.loans.get(tag).unwrap()),
+                    None => break,
+                },
+                None => match scan.next() {
+                    Some(entry) => entry,
+                    None => break,
+                },
+            };
+            index += 1;
             if (write || loan.mutable)
                 && self.same_occupant(loan.target, loan.identity)
                 && self.overlaps(access.cell, loan.target)
@@ -1132,6 +1209,8 @@ impl<H: Host> Interpreter<'_, H> {
                 children: 0,
             },
         );
+        self.loan_targets[access.cell.index].push(tag);
+        self.adjust_walk(Some(access.cell), 1, true);
         Ok(Value::Reference(Reference {
             callable: access.callable,
             witness: access.witness,
@@ -1171,6 +1250,10 @@ impl<H: Host> Interpreter<'_, H> {
             if self.loan_finished(tag) {
                 let loan = self.loans.remove(&tag).unwrap();
                 self.free_tags.push(tag);
+                let targets = &mut self.loan_targets[loan.target.index];
+                let position = targets.iter().position(|live| *live == tag).unwrap();
+                targets.swap_remove(position);
+                self.adjust_walk(Some(loan.target), 1, false);
                 for parent in loan.parents {
                     if !self.loans.contains_key(&parent) {
                         return Err(self.error(
@@ -1364,7 +1447,7 @@ impl<H: Host> Interpreter<'_, H> {
         let value = self.cells[access.cell.index].value.take().unwrap();
         self.cells[access.cell.index].empty = Empty::Moved;
         for child in Self::children(&value) {
-            self.cells[child.index].parent = None;
+            self.set_parent(child, None);
         }
         Ok(value)
     }
@@ -1585,7 +1668,7 @@ impl<H: Host> Interpreter<'_, H> {
         }
         let result = self.cells[destination.index].value.take().unwrap();
         for child in Self::children(&result) {
-            self.cells[child.index].parent = None;
+            self.set_parent(child, None);
         }
         self.release(destination)?;
         Ok(result)
@@ -2274,7 +2357,7 @@ impl<H: Host> Interpreter<'_, H> {
                 }
                 let (ty, value) = values.pop().unwrap();
                 let child = self.allocate(ty, Some(value), false)?;
-                self.cells[child.index].parent = Some(access.cell);
+                self.set_parent(child, Some(access.cell));
                 self.sequence_push(access.cell, child)?;
                 Value::Unit
             }
@@ -2296,7 +2379,7 @@ impl<H: Host> Interpreter<'_, H> {
                         fields: Vec::new(),
                     },
                     Some(child) => {
-                        self.cells[child.index].parent = None;
+                        self.set_parent(child, None);
                         Value::Aggregate {
                             variant: Some(1),
                             fields: vec![child],
@@ -3125,6 +3208,8 @@ fn run_inner<'a, H: Host>(
         live_cells: 0,
         peak_cells: 0,
         loans: BTreeMap::new(),
+        loans_below: Vec::new(),
+        loan_targets: Vec::new(),
         next_tag: 0,
         arena_incarnation: 0,
         free_tags: Vec::new(),
@@ -3428,6 +3513,8 @@ pub(crate) fn assert_reference_reuse() {
         live_cells: 0,
         peak_cells: 0,
         loans: BTreeMap::new(),
+        loans_below: Vec::new(),
+        loan_targets: Vec::new(),
         next_tag: 0,
         arena_incarnation: 0,
         free_tags: Vec::new(),
