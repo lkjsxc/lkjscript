@@ -154,13 +154,13 @@ fn connection_options(bytes: &[u8]) -> Result<(bool, bool), u16> {
         start = next;
     }
 }
+// The quotient and remainder of usize::MAX divided by ten.
+const MAX_TENS: usize = 1844674407370955161usize;
+const MAX_ONES: usize = 5usize;
 fn number(bytes: &[u8]) -> Result<usize, u16> {
     if bytes.is_empty() {
         return Err(400u16);
     }
-    // The quotient and remainder of usize::MAX divided by ten.
-    const MAX_TENS: usize = 1844674407370955161usize;
-    const MAX_ONES: usize = 5usize;
     let mut value = 0usize;
     let mut index = 0usize;
     while index < bytes.len() {
@@ -416,13 +416,13 @@ pub fn parse_with_methods(bytes: &[u8], methods: &str) -> Result<Request, u16> {
         }
         method_index += 1;
     }
-    let (target, version, has_version) = split_delimiter(rest, b' ');
-    if !has_version || target.is_empty() {
+    let (request_target, version, has_version) = split_delimiter(rest, b' ');
+    if !has_version || request_target.is_empty() {
         return Err(400u16);
     }
     let mut index = 0usize;
-    while index < target.len() {
-        let byte = target[index];
+    while index < request_target.len() {
+        let byte = request_target[index];
         if byte <= 32u8 || byte >= 127u8 {
             return Err(400u16);
         }
@@ -523,7 +523,7 @@ pub fn parse_with_methods(bytes: &[u8], methods: &str) -> Result<Request, u16> {
     if transfer {
         return Err(501u16);
     }
-    let (path, raw_path, query) = target_path(target)?;
+    let (path, raw_path, query) = target_path(request_target)?;
     Ok(Request {
         method: request_text(method.to_vec())?,
         authorization,
