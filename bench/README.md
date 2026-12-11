@@ -15,7 +15,7 @@ Run from the checkout after bootstrap:
 sh bench/run.sh
 ```
 
-The first row measures the complete compiler rebuilding itself. This is the
+The first row measures the full compiler rebuilding itself. This is the
 representative workload: small scalar kernels do not predict compiler speed.
 The runner then builds each source and checks a small input before measuring its
 default input. Every route must produce identical stdout bytes, empty stderr and
