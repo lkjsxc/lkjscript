@@ -1,9 +1,9 @@
 //! Checker-private immutable slice descriptor and observed-length must facts.
-//! Only order between immutable slice parameters survives a loop boundary.
+//! Report analysis retains order between immutable slice parameters at loops.
 use crate::facts::scalar::{Interval, Root, State, Storage, Term, Test, Value};
 use crate::ir::{self, BinaryOp, Function, IntrinsicOp, Op, Place, Program, Projection, TypeKind, UnaryOp};
 use std::collections::BTreeMap;
-use super::spec_flow::{self, Edge, forward, invalidate, unsigned_value, writer};
+use super::spec_flow::{self, Edge, follow_lower_bound, forward, invalidate, live_guard, unsigned_value, writer};
 
 fn slice(program: &Program, function: &Function, slot: usize) -> bool {
     match program.types[function.locals[slot].ty].kind {
@@ -38,7 +38,7 @@ fn dependency(dependents: &mut BTreeMap<usize, Vec<usize>>, src: usize, dst: usi
 // borrows and copies, and whole transfers or exact shared reborrows. Propagate
 // disqualification through those producer dependencies. Storage address-taking
 // and any second syntactic writer disqualify even immutable locals.
-fn eligible_slots(program: &Program, function: &Function) -> Vec<bool> {
+fn eligible_slots(program: &Program, function: &Function, report: bool) -> Vec<bool> {
     let mut eligible = Vec::new();
     let mut written = Vec::new();
     let mut addressed = vec![false; function.locals.len()];
@@ -54,7 +54,7 @@ fn eligible_slots(program: &Program, function: &Function) -> Vec<bool> {
                 let descriptor = slice(program, function, *dst);
                 // A projected copy produces a fresh shared descriptor value.
                 // It starts without any bound or link to the supplying place.
-                let supported = !*moving && (descriptor || place.projections.is_empty());
+                let supported = !*moving && (place.projections.is_empty() || (report && descriptor));
                 writer(function, &mut eligible, &mut written, *dst, supported);
                 if supported && descriptor && place.projections.is_empty() {
                     dependency(&mut dependents, place.local, *dst);
@@ -90,7 +90,7 @@ fn eligible_slots(program: &Program, function: &Function) -> Vec<bool> {
             Op::Intrinsic { dst, name, .. } =>
                 writer(function, &mut eligible, &mut written, *dst, *name == IntrinsicOp::VecLen),
             Op::Unary { dst, op, .. } => writer(function, &mut eligible, &mut written,
-                *dst, *op == UnaryOp::Not && function.locals[*dst].ty == ir::BOOL),
+                *dst, report && *op == UnaryOp::Not && function.locals[*dst].ty == ir::BOOL),
             Op::Text { dst, .. } | Op::ImageRef { dst, .. } | Op::Float { dst, .. }
             | Op::Unit { dst } | Op::Array { dst, .. }
             | Op::Call { dst, .. } | Op::Bind { dst, .. } | Op::Invoke { dst, .. }
@@ -105,8 +105,10 @@ fn eligible_slots(program: &Program, function: &Function) -> Vec<bool> {
     // A scalar slot with no address can name its own current occupant.
     // Each direct write kills its old relations, including mutable loop
     // counters. This relaxation does not apply to the slice descriptors.
-    for (slot, local) in function.locals.iter().enumerate() {
-        if local.ty == ir::U64 { eligible[slot] = !addressed[slot]; }
+    if report {
+        for (slot, local) in function.locals.iter().enumerate() {
+            if local.ty == ir::U64 { eligible[slot] = !addressed[slot]; }
+        }
     }
     let mut bad = Vec::new();
     for slot in 0..eligible.len() {
@@ -161,14 +163,22 @@ fn arithmetic_interval(state: &State, op: BinaryOp, left: &Value, right: &Value)
 }
 
 fn read_value(state: &State, program: &Program, function: &Function, eligible: &[bool],
-    dst: usize, place: &Place) -> Option<Value> {
+    dst: usize, place: &Place, report: bool) -> Option<Value> {
     if !eligible[place.local] || !place.projections.is_empty() { return None; }
     if slice(program, function, dst) { return Some(Value::Descriptor(Storage::local(place.local))); }
-    unsigned_value(state, function, eligible, place.local).or_else(|| state.value(place).cloned())
+    if report {
+        if let Some(value) = unsigned_value(state, function, eligible, place.local) { return Some(value); }
+    }
+    state.value(place).cloned()
 }
 
 fn compare(state: &State, function: &Function, eligible: &[bool],
-    op: BinaryOp, left: usize, right: usize, dst: usize) -> Option<Value> {
+    op: BinaryOp, left: usize, right: usize, dst: usize, report: bool) -> Option<Value> {
+    if !report {
+        let lhs = state.value(&Place::local(left))?;
+        let rhs = state.value(&Place::local(right))?;
+        return live_guard(op, lhs, rhs, left, right, dst);
+    }
     if !crate::facts::scalar::comparison(op) { return None; }
     let lhs = unsigned_value(state, function, eligible, left)?;
     let rhs = unsigned_value(state, function, eligible, right)?;
@@ -185,13 +195,13 @@ fn negated_test(state: &State, src: usize) -> Option<Value> {
     Some(Value::Test(Box::new(Test { op, left: test.left.clone(), right: test.right.clone(), bounds: WORD })))
 }
 
-fn transfer(state: &mut State, program: &Program, function: &Function, eligible: &[bool], op: &Op) {
+fn transfer(state: &mut State, program: &Program, function: &Function, eligible: &[bool], op: &Op, report: bool) {
     let mut snapshot = None;
     let binding = match op {
-        Op::Int { dst, value } if function.locals[*dst].ty == ir::U64 =>
+        Op::Int { dst, value } if function.locals[*dst].ty == ir::U64 && (report || *value >= 0i64) =>
             Some((*dst, Some(Value::Number(Interval::literal(*value as u64 as i128))))),
         Op::Read { dst, place, moving: false } =>
-            Some((*dst, read_value(state, program, function, eligible, *dst, place))),
+            Some((*dst, read_value(state, program, function, eligible, *dst, place, report))),
         Op::Borrow { dst, place, mutable: false } if !place.projections.is_empty() => {
             // A shared reborrow reads the referent and leaves its extent live.
             state.kill(eligible, *dst);
@@ -211,8 +221,8 @@ fn transfer(state: &mut State, program: &Program, function: &Function, eligible:
             Some((*dst, value))
         }
         Op::Binary { dst, op, left, right } if function.locals[*dst].ty == ir::BOOL =>
-            Some((*dst, compare(state, function, eligible, *op, *left, *right, *dst))),
-        Op::Binary { dst, op, left, right } if function.locals[*dst].ty == ir::U64 => {
+            Some((*dst, compare(state, function, eligible, *op, *left, *right, *dst, report))),
+        Op::Binary { dst, op, left, right } if report && function.locals[*dst].ty == ir::U64 => {
             if let (Some(lhs), Some(rhs)) = (unsigned_value(state, function, eligible, *left),
                 unsigned_value(state, function, eligible, *right)) {
                 snapshot = arithmetic_interval(state, *op, &lhs, &rhs);
@@ -222,15 +232,17 @@ fn transfer(state: &mut State, program: &Program, function: &Function, eligible:
         Op::Assign { place, src } if place.projections.is_empty() => {
             // An assignment starts a fresh scalar or descriptor identity.
             // A proved numeric interval survives as a snapshot of the source.
-            snapshot = unsigned_value(state, function, eligible, *src)
-                .and_then(|value| state.materialize(&value));
+            if report {
+                snapshot = unsigned_value(state, function, eligible, *src)
+                    .and_then(|value| state.materialize(&value));
+            }
             let value = match state.value(&Place::local(*src)) {
                 Some(Value::Descriptor(_) | Value::Origin(Term::Value(_))) => None,
                 value => value.cloned(),
             };
             Some((place.local, value))
         }
-        Op::Unary { dst, op: UnaryOp::Not, src } if function.locals[*dst].ty == ir::BOOL =>
+        Op::Unary { dst, op: UnaryOp::Not, src } if report && function.locals[*dst].ty == ir::BOOL =>
             Some((*dst, negated_test(state, *src))),
         _ => None,
     };
@@ -328,12 +340,14 @@ pub(super) fn proofs(checked: &crate::check::CheckedProgram, index: usize, inclu
         } if function.locals[left].ty == ir::U64)
     });
     if !has_length && !has_word_site { return proved; }
-    let eligible = eligible_slots(program, function);
+    let eligible = eligible_slots(program, function, include_report_sites);
     let edges = spec_flow::edges(function);
     let mut stable = Vec::new();
-    for slot in 0usize..function.params {
-        if eligible[slot] && slice(program, function, slot) {
-            stable.push(Term::Length(Storage::local(slot)));
+    if include_report_sites {
+        for slot in 0usize..function.params {
+            if eligible[slot] && slice(program, function, slot) {
+                stable.push(Term::Length(Storage::local(slot)));
+            }
         }
     }
     let mut pending = BTreeMap::new();
@@ -353,7 +367,7 @@ pub(super) fn proofs(checked: &crate::check::CheckedProgram, index: usize, inclu
                                 evidence: super::IndexBoundsEvidence::GuardRefinedSliceLength });
                         }
                     }
-                    Some(value) if matches!(&value, Value::Origin(Term::Value(_)))
+                    Some(value) if include_report_sites && matches!(&value, Value::Origin(Term::Value(_)))
                         && bounded_index(&state, &value, place.local) =>
                         proved.relative.push(site),
                     _ => {}
@@ -391,11 +405,20 @@ pub(super) fn proofs(checked: &crate::check::CheckedProgram, index: usize, inclu
                 _ => {}
             }
         }
+        // The public proof query carries canonical lower guards. Report
+        // analysis can also track strict order and checked arithmetic.
+        if !include_report_sites {
+            if matches!(edges[site], Edge::Next) {
+                transfer(&mut state, program, function, &eligible, &instruction.op, false);
+            }
+            follow_lower_bound(&mut pending, site, edges[site], &instruction.op, state, &eligible, WORD);
+            continue;
+        }
         match edges[site] {
             Edge::Branch(alternative) => {
                 let Op::If { condition } = &instruction.op else { unreachable!() };
                 let guard = state.value(&Place::local(*condition)).cloned();
-                transfer(&mut state, program, function, &eligible, &instruction.op);
+                invalidate(&mut state, &eligible, &instruction.op);
                 let mut otherwise = state.clone();
                 if let Some(Value::Test(test)) = guard {
                     (*test).assume(&mut state, true);
@@ -405,7 +428,7 @@ pub(super) fn proofs(checked: &crate::check::CheckedProgram, index: usize, inclu
                 forward(&mut pending, site, alternative, otherwise);
             }
             Edge::Next => {
-                transfer(&mut state, program, function, &eligible, &instruction.op);
+                transfer(&mut state, program, function, &eligible, &instruction.op, true);
                 forward(&mut pending, site, site + 1usize, state);
             }
             Edge::Jump(target) => forward(&mut pending, site, target, state),
