@@ -337,7 +337,7 @@ impl<H: Host> Interpreter<'_, H> {
         self.put_local(frame, dst, Value::DynBox { child, witness })
     }
     pub(super) fn dyn_reference(&self, reference: &Reference) -> Result<usize, RunError> {
-        let index = reference.witness.ok_or_else(|| self.invalid("dynamic reference has no witness"))?;
+        let index = reference.witness.get().ok_or_else(|| self.invalid("dynamic reference has no witness"))?;
         let witness = self.program.dyn_witnesses.get(index).ok_or_else(|| self.invalid("dynamic reference witness is absent"))?;
         if witness.interface != reference.referent || !matches!(self.kind(reference.referent)?, TypeKind::Dyn { .. })
             || reference.callable.is_some() || reference.extent.is_some() {

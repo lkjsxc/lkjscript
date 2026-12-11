@@ -92,7 +92,9 @@ source_mutant slot-whole slots E_MOVE 'take(last) * 10 + take(first)' \
 # conflicting loan tag is the one reported. Each refusal has an accepted twin
 # that ends the loan first. A value that owns cells is reparented when it is
 # stored or allocated (a boxed pair here), so a loan on its second field still
-# stops an access to the whole boxed value and to the box's owner.
+# stops an access to the whole boxed value and to the box's owner. An empty
+# range view (`whole[1..1]`, also nested inside `tail[1..1]`) keeps its own
+# zero-length extent and never widens to the whole sequence.
 interpreter_loans=tools/fixtures/interpreter-loans
 while read -r name line expected; do
     status=0
@@ -116,6 +118,7 @@ boxed-field 23 access to location 10 conflicts with loan 0 on location 9
 boxed-field-twin - value
 boxed-owner 21 access to location 3 conflicts with loan 0 on location 8
 boxed-owner-twin - value
+empty-range-extent - value
 CASES
 
-echo "ok ir-loan model: checker agrees on every probe, ablations and mutants refused; interpreter loan index and reparent refusals exact"
+echo "ok ir-loan model: checker agrees on every probe, ablations and mutants refused; interpreter loan index and reparent refusals exact, empty extents kept"

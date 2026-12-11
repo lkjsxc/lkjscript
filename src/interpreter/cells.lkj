@@ -20,9 +20,9 @@ impl<H: Host> Interpreter<'_, H> {
     }
     fn payload_access(&self, payload: Location, ty: usize) -> Access {
         Access {
-            callable: None,
-            witness: None,
-            extent: None,
+            callable: Slot::none(),
+            witness: Slot::none(),
+            extent: Span::none(),
             cell: payload,
             ty,
             permissions: Vec::new(),
@@ -55,9 +55,9 @@ impl<H: Host> Interpreter<'_, H> {
         result.permissions.extend_from_slice(&next.permissions);
         result.cell = next.cell;
         result.ty = payload_ty;
-        result.extent = None;
-        result.callable = None;
-        result.witness = None;
+        result.extent = Span::none();
+        result.callable = Slot::none();
+        result.witness = Slot::none();
         Ok(result)
     }
     /// Destroy a guard: its lease must have no surviving view, and the borrow

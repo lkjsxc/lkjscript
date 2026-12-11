@@ -205,7 +205,7 @@ impl<H: Host> Interpreter<'_, H> {
                     return Err(self.invalid("specification length value is not a reference"));
                 };
                 self.reference_access(reference)?;
-                let extent = reference.extent
+                let extent = reference.extent.get()
                     .ok_or_else(|| self.invalid("specification length descriptor has no extent"))?;
                 Ok(Some(extent.count as u64))
             }
