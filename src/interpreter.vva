@@ -896,21 +896,22 @@ impl<H: Host> Interpreter<'_, H> {
         immutable: bool,
     ) -> Result<Location, RunError> {
         self.kind(ty)?;
+        let owns_cells = matches!(&value, Some(value) if Self::has_children(value));
         let index = match self.free.pop() {
             Some(index) => {
                 let identity = self.cells[index]
                     .identity
                     .checked_add(1)
                     .ok_or_else(|| self.trap(6, "cell occupant identity is not representable"))?;
-                self.cells[index] = Cell {
-                    allocated: true,
-                    identity,
-                    ty,
-                    value,
-                    empty: Empty::Never,
-                    parent: None,
-                    immutable,
-                };
+                // release() left this slot without a value or parent, so only
+                // the occupant fields change; the slot is not rebuilt.
+                let cell = &mut self.cells[index];
+                cell.allocated = true;
+                cell.identity = identity;
+                cell.ty = ty;
+                cell.value = value;
+                cell.empty = Empty::Never;
+                cell.immutable = immutable;
                 index
             }
             None => {
@@ -932,8 +933,22 @@ impl<H: Host> Interpreter<'_, H> {
         let location = Location { index };
         self.live_cells += 1;
         self.peak_cells = self.peak_cells.max(self.live_cells);
-        self.reparent(location)?;
+        if owns_cells {
+            self.reparent(location)?;
+        }
         Ok(location)
+    }
+    // Exactly the values for which children() is nonempty or may be.
+    fn has_children(value: &Value) -> bool {
+        matches!(value,
+            Value::Aggregate { .. } | Value::Sequence(_) | Value::ReadRegion { .. } | Value::Box(_) | Value::DynBox { .. })
+    }
+    fn child(value: &Value, index: usize) -> Option<Location> {
+        match value {
+            Value::Aggregate { fields, .. } | Value::Sequence(fields) | Value::ReadRegion { bytes:fields,.. } => fields.get(index).copied(),
+            Value::Box(child) | Value::DynBox { child, .. } => if index == 0 { Some(*child) } else { None },
+            _ => None,
+        }
     }
     fn children(value: &Value) -> Vec<Location> {
         match value {
@@ -942,16 +957,22 @@ impl<H: Host> Interpreter<'_, H> {
             _ => Vec::new(),
         }
     }
+    // Walks the children by position instead of cloning them: set_parent never
+    // changes the value at location, so each position reads the same child.
     fn reparent(&mut self, location: Location) -> Result<(), RunError> {
-        let children = match &self.cell(location)?.value {
-            Some(value) => Self::children(value),
-            None => Vec::new(),
-        };
-        for child in children {
+        let mut index = 0usize;
+        loop {
+            let child = match &self.cell(location)?.value {
+                Some(value) => Self::child(value, index),
+                None => None,
+            };
+            let Some(child) = child else {
+                return Ok(());
+            };
             self.cell(child)?;
             self.set_parent(child, Some(location));
+            index += 1;
         }
-        Ok(())
     }
     // Moves the loans counted at an allocated child from its old ancestor walk
     // to its new one; an unallocated slot ends every walk, so its parent is inert.
@@ -1593,9 +1614,13 @@ impl<H: Host> Interpreter<'_, H> {
             ));
         }
         self.validate_value(target.ty, &value)?;
+        let owns_cells = Self::has_children(&value);
         self.cells[cell.index].value = Some(value);
         self.cells[cell.index].empty = Empty::Never;
-        self.reparent(cell)
+        if owns_cells {
+            self.reparent(cell)?;
+        }
+        Ok(())
     }
     fn put_local(&mut self, frame: &Frame, local: usize, value: Value) -> Result<(), RunError> {
         let destination = self.local(frame, local)?;

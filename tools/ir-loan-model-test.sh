@@ -90,7 +90,9 @@ source_mutant slot-whole slots E_MOVE 'take(last) * 10 + take(first)' \
 # cell, so a loan on a field must still stop an access to the whole value, a
 # loan on the whole value must still stop a write to a field, and the lowest
 # conflicting loan tag is the one reported. Each refusal has an accepted twin
-# that ends the loan first.
+# that ends the loan first. A value that owns cells is reparented when it is
+# stored or allocated (a boxed pair here), so a loan on its second field still
+# stops an access to the whole boxed value and to the box's owner.
 interpreter_loans=tools/fixtures/interpreter-loans
 while read -r name line expected; do
     status=0
@@ -110,6 +112,10 @@ whole-after-field-twin - value
 first-of-two-fields 18 access to location 2 conflicts with loan 0 on location 7
 field-under-shared 16 access to location 4 conflicts with loan 0 on location 2
 field-under-shared-twin - value
+boxed-field 23 access to location 10 conflicts with loan 0 on location 9
+boxed-field-twin - value
+boxed-owner 21 access to location 3 conflicts with loan 0 on location 8
+boxed-owner-twin - value
 CASES
 
-echo "ok ir-loan model: checker agrees on every probe, ablations and mutants refused; interpreter loan index refusals exact"
+echo "ok ir-loan model: checker agrees on every probe, ablations and mutants refused; interpreter loan index and reparent refusals exact"
