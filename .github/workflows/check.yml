@@ -37,16 +37,6 @@ jobs:
         # jq checks the schedule and unit certificate JSON assertions.
         run: apt-get update && apt-get install -y --no-install-recommends git ca-certificates gcc libc6-dev time jq
       - uses: actions/checkout@v4
-      - name: Seed-only compiler bootstrap
-        run: |
-          for tool in cargo rustc node nodejs; do
-            if command -v "$tool" >/dev/null 2>&1; then
-              printf 'unexpected bootstrap tool: %s\n' "$tool" >&2
-              exit 1
-            fi
-          done
-          test ! -d target/store
-          sh tools/bootstrap.sh
       - name: Native gate
         env:
           VELVALIA_GATE_SHARD: ${{ matrix.shard }}
@@ -61,6 +51,8 @@ jobs:
             fi
             printf 'gate tool absent: %s\n' "$tool"
           done
+          # The gate checks its roots and closure, then bootstraps and verifies the fixed point.
+          test ! -e target/store
           bash tools/check.sh --shard "$VELVALIA_GATE_SHARD"
       - name: Record compiler identities
         run: |
