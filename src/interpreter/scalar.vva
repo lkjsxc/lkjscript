@@ -230,7 +230,7 @@ pub(super) fn binary(kind: &TypeKind, op: BinaryOp, a: u64, b: u64) -> Result<u6
         return Ok(value as u64);
     }
     if op == BinaryOp::Shl || op == BinaryOp::Shr {
-        if b >= (bits as u64) {
+        if (bits as u64) <= b {
             return Err(NumberError::Trap(1));
         }
         return Ok(normalize(
