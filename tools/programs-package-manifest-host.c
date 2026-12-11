@@ -63,12 +63,13 @@ static void reply(const char *status, size_t n, Bytes *items) {
 static void ok(void) { reply("ok", 0, NULL); }
 static void one(Bytes b) { reply("ok", 1, &b); }
 static void error_text(const char *s) { Bytes b = text(s); reply("error", 1, &b); }
-static void append(Bytes *b, const void *p, size_t n) {
+static void append(Bytes *b, const void *p, size_t n, size_t limit) {
     if (n > SIZE_MAX - b->n - 1) die("unrepresentable buffer");
     size_t need = b->n + n + 1;
     if (need > b->cap) {
         size_t cap = b->cap;
-        while (cap < need) cap = cap > SIZE_MAX / 2 ? need : cap * 2;
+        size_t ceiling = limit + 1;
+        while (cap < need) cap = cap > ceiling / 2 ? ceiling : cap * 2;
         unsigned char *next = realloc(b->p, cap);
         if (!next) die("allocation failed");
         b->p = next; b->cap = cap;
@@ -91,17 +92,20 @@ static int write_bytes(int fd, Bytes b) {
     }
     return 0;
 }
-static int read_bytes(int fd, Bytes *result) {
+static int read_bytes(int fd, Bytes *result, size_t limit) {
     unsigned char buf[65536];
     for (;;) {
-        ssize_t got = read(fd, buf, sizeof buf);
+        size_t remaining = limit - result->n;
+        size_t want = remaining < sizeof buf ? remaining + 1 : sizeof buf;
+        ssize_t got = read(fd, buf, want);
         if (got < 0 && errno == EINTR) continue;
         if (got < 0) return errno;
         if (!got) return 0;
-        append(result, buf, (size_t)got);
+        if ((size_t)got > remaining) return EFBIG;
+        append(result, buf, (size_t)got, limit);
     }
 }
-static void regular(const char *path) {
+static void regular(const char *path, size_t limit) {
     int fd = open(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC);
     if (fd < 0) { fail_errno(errno, "open", path); return; }
     struct stat st;
@@ -113,9 +117,10 @@ static void regular(const char *path) {
         close(fd); error_text(S_ISFIFO(st.st_mode) ? "29:not a regular file" : "255:not a regular file"); return;
     }
     Bytes result = bytes("", 0);
-    int e = read_bytes(fd, &result);
+    int e = read_bytes(fd, &result, limit);
     if (close(fd) && !e) e = errno;
-    if (e) { release(result); fail_errno(e, "read", path); }
+    if (e == EFBIG) { release(result); error_text("255:read exceeds byte limit"); }
+    else if (e) { release(result); fail_errno(e, "read", path); }
     else one(result);
 }
 static void exclusive(const char *path, Bytes content) {
@@ -176,7 +181,7 @@ static void git_run(size_t n, Bytes *a) {
     }
     close(out[1]);
     Bytes raw = bytes("", 0);
-    int e = read_bytes(out[0], &raw);
+    int e = read_bytes(out[0], &raw, SIZE_MAX - 1);
     close(out[0]);
     int status;
     while (waitpid(pid, &status, 0) < 0) if (errno != EINTR) die("git wait failed");
@@ -192,7 +197,7 @@ static void dispatch(Bytes operation, size_t n, Bytes *a) {
     const char *op = (const char *)operation.p;
     if (strlen(op) != operation.n) { error_text("255:invalid host operation"); return; }
     // Only path and exec arguments are strings; payloads remain binary.
-    size_t strings = !strcmp(op, "git") ? n :
+    size_t strings = (!strcmp(op, "git") || !strcmp(op, "read-bounded")) ? n :
         ((!strcmp(op, "realpath") || !strcmp(op, "stat") || !strcmp(op, "read") ||
           !strcmp(op, "write-new") || !strcmp(op, "unlink")) && n ? 1 : 0);
     for (size_t i = 0; i < strings; i++) {
@@ -208,7 +213,15 @@ static void dispatch(Bytes operation, size_t n, Bytes *a) {
         struct stat s;
         if (lstat(P(0), &s)) fail_errno(errno, "lstat", P(0));
         else one(text(S_ISREG(s.st_mode) ? "file" : S_ISDIR(s.st_mode) ? "dir" : S_ISLNK(s.st_mode) ? "link" : "other"));
-    } else if (IS("read",1)) regular(P(0));
+    } else if (IS("read",1)) regular(P(0), SIZE_MAX - 1);
+    else if (IS("read-bounded",2)) {
+        char *end;
+        errno = 0;
+        unsigned long long limit = strtoull(P(1), &end, 10);
+        if (errno || !a[1].n || a[1].p[0] < '0' || a[1].p[0] > '9' ||
+            end != P(1) + a[1].n || limit >= SIZE_MAX) error_text("255:invalid read limit");
+        else regular(P(0), (size_t)limit);
+    }
     else if (IS("write-new",2)) exclusive(P(0), a[1]);
     else if (IS("unlink",1)) {
         if (unlink(P(0))) fail_errno(errno, "unlink", P(0)); else ok();

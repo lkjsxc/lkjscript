@@ -238,6 +238,23 @@ test "$size" -lt 65536
 block_type "$work/stored.crate" 0
 archive_case ok gzip-stored "$work/stored.crate"
 
+compressed=$(wc -c < "$work/original.crate")
+blocks=$((size / 512))
+VELVALIA_MANIFEST_ORACLE= archive_case ok archive-exact-budgets "$work/original.crate" \
+    --archive-bytes "$compressed" --expanded-bytes "$size" --inventory-blocks "$blocks"
+VELVALIA_MANIFEST_ORACLE= archive_case refuse archive-over-compressed "$work/original.crate" \
+    --archive-bytes "$((compressed - 1))"
+grep -Fq 'archive byte budget' "$work/stderr"
+VELVALIA_MANIFEST_ORACLE= archive_case refuse archive-over-expanded "$work/original.crate" \
+    --expanded-bytes "$((size - 1))"
+grep -Fq 'expanded archive byte budget' "$work/stderr"
+VELVALIA_MANIFEST_ORACLE= archive_case refuse archive-stored-over-expanded "$work/stored.crate" \
+    --expanded-bytes "$((size - 1))"
+grep -Fq 'expanded archive byte budget' "$work/stderr"
+VELVALIA_MANIFEST_ORACLE= archive_case refuse archive-over-inventory "$work/original.crate" \
+    --inventory-blocks "$((blocks - 1))"
+grep -Fq 'inventory block budget' "$work/stderr"
+
 # Exercise dynamic codes, multiple blocks, long backreferences, >128 KiB
 # binary archive/source responses and >128 KiB request/output frames. The
 # fixed-seed integer generator emits a reproducible 6-bit byte distribution.

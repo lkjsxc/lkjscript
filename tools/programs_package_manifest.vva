@@ -195,9 +195,21 @@ fn safe_path(s:&str)->Result<(),String> {
     Ok(())
 }
 const USAGE:&str="use --source ROOT (--git --revision COMMIT | --archive FILE --checksum SHA256) --name NAME --version VERSION --origin ORIGIN --notice PATH --output PREFIX";
+struct ArchiveLimits {
+    compressed: usize,
+    expanded: usize,
+    blocks: usize,
+}
 struct Options {
     source:String,git:bool,archive:Option<String>,revision:Option<String>,checksum:Option<String>,
-    name:String,version:String,origin:String,output:String,notices:Vec<String>,pins:Vec<String>
+    name:String,version:String,origin:String,output:String,notices:Vec<String>,pins:Vec<String>,
+    limits: ArchiveLimits,
+}
+fn archive_limit(fields: &BTreeMap<String, String>, flag: &str, default: usize) -> Result<usize, String> {
+    let Some(value) = fields.get(&flag.to_string()) else { return Ok(default); };
+    let limit = value.as_str().parse::<usize>().map_err(|_| -> String { format!("invalid --{flag}") })?;
+    require(limit < !0usize, &format!("invalid --{flag}"))?;
+    Ok(limit)
 }
 fn options(raw:&[Vec<u8>])->Result<Options,String> {
     let mut fields:BTreeMap<String,String>=BTreeMap::new();
@@ -210,7 +222,8 @@ fn options(raw:&[Vec<u8>])->Result<Options,String> {
         if flag=="git" {git=true;continue;}
         let (key,inline)=match flag.split_once('='){Some((k,v))=>(k,Some(v)),None=>(flag,None)};
         require(key=="source" || key=="archive" || key=="revision" || key=="checksum" || key=="name" ||
-            key=="version" || key=="origin" || key=="output" || key=="notice" || key=="dependency-pin","invalid arguments")?;
+            key=="version" || key=="origin" || key=="output" || key=="notice" || key=="dependency-pin" ||
+            key=="archive-bytes" || key=="expanded-bytes" || key=="inventory-blocks","invalid arguments")?;
         let value=match inline {
             Some(s)=>s.to_string(),
             None=>{require(at<raw.len(),"invalid arguments")?;let value=text(&raw[at])?;at+=1usize;value},
@@ -228,8 +241,13 @@ fn options(raw:&[Vec<u8>])->Result<Options,String> {
     let output=fields.get(&"output".to_string()).cloned().ok_or(USAGE.to_string())?;
     require(package_name(&name),"invalid package name")?;
     require(identity_text(&version) && identity_text(&origin),"invalid identity text")?;
+    let limits = ArchiveLimits {
+        compressed: archive_limit(&fields, "archive-bytes", 64usize * 1024usize * 1024usize)?,
+        expanded: archive_limit(&fields, "expanded-bytes", 256usize * 1024usize * 1024usize)?,
+        blocks: archive_limit(&fields, "inventory-blocks", 262144usize)?,
+    };
     Ok(Options{source,git,archive,revision:fields.get(&"revision".to_string()).cloned(),
-        checksum:fields.get(&"checksum".to_string()).cloned(),name,version,origin,output,notices,pins})
+        checksum:fields.get(&"checksum".to_string()).cloned(),name,version,origin,output,notices,pins,limits})
 }
 struct Host {input:Stdin,output:Stdout,errors:Stderr}
 impl Host {
@@ -250,17 +268,23 @@ impl Host {
         }
         Ok(result)
     }
-    fn receive(&mut self) -> Result<Vec<u8>,String> {
+    fn receive(&mut self, limit: usize) -> Result<Vec<u8>,String> {
         let header=self.exact(8usize)?;let mut n=0u64;
         for i in 0usize..8usize {n|=(header[i] as u64)<<((i*8usize) as u64);}
+        require(n <= limit as u64, "host response exceeds byte budget")?;
         self.exact(n as usize)
     }
     fn raw(&mut self,op:&str,args:&[Vec<u8>]) -> Result<Vec<Vec<u8>>,String> {
+        self.raw_with_limit(op, args, None)
+    }
+    fn raw_with_limit(&mut self, op: &str, args: &[Vec<u8>], limit: Option<usize>) -> Result<Vec<Vec<u8>>,String> {
         self.send(op.as_bytes());self.send(format!("{}",args.len()).as_bytes());
         for arg in args {self.send(arg);}
-        let status=text(&self.receive()?)?;
-        let count=text(&self.receive()?)?.as_str().parse::<usize>().map_err(|_| -> String {"invalid host count".to_string()})?;
-        let mut fields=Vec::new();for _ in 0usize..count {fields.push(self.receive()?);}
+        let status=text(&self.receive(8usize)?)?;
+        let count=text(&self.receive(20usize)?)?.as_str().parse::<usize>().map_err(|_| -> String {"invalid host count".to_string()})?;
+        if limit.is_some() { require(count == 1usize, "invalid bounded host read")?; }
+        let field_limit = if status == "error" { 4096usize } else { limit.unwrap_or(!0usize) };
+        let mut fields=Vec::new();for _ in 0usize..count {fields.push(self.receive(field_limit)?);}
         if status=="error" {
             require(fields.len()==1usize,"invalid host error")?;
             return Err(text(&fields[0])?);
@@ -278,10 +302,20 @@ impl Host {
         require(reply.len()==1usize,"invalid host read response")?;
         Ok(reply.pop().unwrap())
     }
+    fn read_bounded(&mut self,path:&str,limit:usize,excess:&str)->Result<Vec<u8>,String>{
+        let args = vec![path.as_bytes().to_vec(), format!("{limit}").into_bytes()];
+        let mut reply = self.raw_with_limit("read-bounded", &args, Some(limit)).map_err(|error: String| -> String {
+            if error == "255:read exceeds byte limit" || error == "host response exceeds byte budget" {
+                excess.to_string()
+            } else { error }
+        })?;
+        require(reply.len()==1usize,"invalid host read response")?;
+        Ok(reply.pop().unwrap())
+    }
     fn action(&mut self,op:&str,args:&[String])->Result<(),String>{self.request(op,args)?;Ok(())}
     fn result(&mut self,value:&str)->Result<(),String>{self.raw("result",&vec![value.as_bytes().to_vec()])?;Ok(())}
 }
-fn source_bytes(host:&mut Host,root:&str,path:&str)->Result<Vec<u8>,String>{
+fn source_bytes(host:&mut Host,root:&str,path:&str,limit:Option<usize>)->Result<Vec<u8>,String>{
     safe_path(path)?;
     let mut node=root.to_string();let mut count=0usize;
     for _ in path.split('/') {count+=1usize;}
@@ -293,7 +327,10 @@ fn source_bytes(host:&mut Host,root:&str,path:&str)->Result<Vec<u8>,String>{
         if i==count {require(kind=="file",&format!("nonregular source leaf: {path}"))?;}
         else {require(kind=="dir",&format!("non-directory source parent: {path}"))?;}
     }
-    host.read(&node)
+    match limit {
+        Some(limit) => host.read_bounded(&node,limit,&format!("extracted source differs from archive member: {path}")),
+        None => host.read(&node),
+    }
 }
 fn git_output(host:&mut Host,root:&str,args:&str)->Result<Vec<u8>,String>{
     let mut command=vec![root.to_string()];
@@ -344,7 +381,7 @@ fn git_inventory(host:&mut Host,root:&str,revision:&str)->Result<BTreeMap<String
     require(format=="sha1" || format=="sha256","unsupported Git object hash")?;
     let mut files=BTreeMap::new();
     for (path,node) in &tree {
-        let content=source_bytes(host,root,path)?;
+        let content=source_bytes(host,root,path,None)?;
         let mut raw=format!("blob {}\0",content.len()).as_bytes().to_vec();
         raw.extend_from_slice(&content);
         let oid=if format=="sha1" {programs_package_manifest_sha1::hex_digest(&raw)} else {sha256::hex_digest(&raw)};
@@ -359,7 +396,9 @@ fn octal(raw:&[u8])->Result<usize,String>{
     while at<raw.len() && raw[at]==b' ' {at+=1usize;}
     let start=at;let mut value=0usize;
     while at<raw.len() && raw[at]>=b'0' && raw[at]<=b'7' {
-        value=value*8usize+(raw[at]-b'0') as usize;at+=1usize;
+        let digit=(raw[at]-b'0') as usize;
+        require(value<=(!0usize-digit)/8usize,"tar numeric field exceeds representation")?;
+        value=value*8usize+digit;at+=1usize;
     }
     require(at>start,"empty tar numeric field")?;
     while at<raw.len() {
@@ -373,15 +412,19 @@ fn tar_field(raw:&[u8])->Result<String,String>{
     require(zeros(&raw[end..]),"invalid tar text field")?;
     text(&raw[..end])
 }
-fn tar_frames(raw:&[u8])->Result<Vec<(usize,usize)>,String>{
+fn tar_inventory(host:&mut Host,root:&str,raw:&[u8],prefix:&str,limit:usize)->Result<BTreeMap<String,Value>,String>{
     require(raw.len()%512usize==0usize,"tar length is not block-aligned")?;
-    let mut frames=Vec::new();let mut at=0usize;
+    // Each block has bounded framing/path work, and extracted leaf reads are
+    // capped by the corresponding member size.
+    require(raw.len()/512usize<=limit,"archive inventory block budget exceeded")?;
+    let mut files=BTreeMap::new();
+    let mut at=0usize;
     while at<raw.len(){
         let header=&raw[at..at+512usize];
         if zeros(header){
             require(raw.len()-at>=1024usize,"tar lacks two final zero blocks")?;
             require(zeros(&raw[at..]),"trailing tar payload")?;
-            return Ok(frames);
+            return Ok(files);
         }
         let size=octal(&header[124usize..136usize])?;
         let check=octal(&header[148usize..156usize])?;
@@ -393,20 +436,9 @@ fn tar_frames(raw:&[u8])->Result<Vec<(usize,usize)>,String>{
         require(kind!=b'5' || size==0usize,"directory with tar payload")?;
         let start=at+512usize;
         require(size<=raw.len()-start,"truncated tar payload")?;
-        let padded=(size+511usize)/512usize*512usize;
-        require(padded<=raw.len()-start,"truncated tar payload")?;
-        frames.push((at,size));
-        at=start+padded;
-    }
-    Err("tar has no terminal framing".to_string())
-}
-fn tar_inventory(host:&mut Host,root:&str,raw:&[u8],prefix:&str)->Result<BTreeMap<String,Value>,String>{
-    let frames=tar_frames(raw)?;
-    let mut files=BTreeMap::new();
-    for frame in frames{
-        let at=frame.0;let size=frame.1;
-        let header=&raw[at..at+512usize];
-        let kind=header[156usize];
+        let blocks=size/512usize+(size%512usize!=0usize) as usize;
+        require(blocks<=(raw.len()-start)/512usize,"truncated tar payload")?;
+        at=start+blocks*512usize;
         // Admit the standard ustar and GNU magic, plus old zero-magic tar.
         // Reject ambiguous field encodings rather than normalizing raw paths.
         let magic=&header[257usize..263usize];
@@ -426,19 +458,18 @@ fn tar_inventory(host:&mut Host,root:&str,raw:&[u8],prefix:&str)->Result<BTreeMa
         let relative=&path[prefix.len()..];safe_path(relative)?;
         if dir {continue;}
         require(!files.contains_key(&relative.to_string()),"duplicate archive member")?;
-        let start=at+512usize;
         let content=&raw[start..start+size];
-        require(source_bytes(host,root,relative)?.as_slice()==content,&format!("extracted source differs from archive member: {relative}"))?;
+        require(source_bytes(host,root,relative,Some(size))?.as_slice()==content,&format!("extracted source differs from archive member: {relative}"))?;
         files.insert(relative.to_string(),file_record(relative,content));
     }
-    Ok(files)
+    Err("tar has no terminal framing".to_string())
 }
-fn archive_inventory(host:&mut Host,root:&str,archive:&str,checksum:&str,name:&str,version:&str)->Result<BTreeMap<String,Value>,String>{
+fn archive_inventory(host:&mut Host,root:&str,archive:&str,checksum:&str,name:&str,version:&str,limits:&ArchiveLimits)->Result<BTreeMap<String,Value>,String>{
     require(hex(checksum,64usize),"archive requires lowercase SHA256")?;
-    let content=host.read(archive)?;
+    let content=host.read_bounded(archive,limits.compressed,"compressed archive byte budget exceeded")?;
     require(sha256::hex_digest(&content)==checksum,"archive checksum mismatch")?;
-    let raw=programs_package_manifest_gzip::gunzip(&content)?;
-    tar_inventory(host,root,&raw,&format!("{name}-{version}/"))
+    let raw=programs_package_manifest_gzip::gunzip(&content,limits.expanded)?;
+    tar_inventory(host,root,&raw,&format!("{name}-{version}/"),limits.blocks)
 }
 fn dependencies(host:&mut Host,pins:&[String])->Result<String,String>{
     let mut edges:BTreeMap<String,String>=BTreeMap::new();
@@ -486,7 +517,7 @@ fn run(host:&mut Host,o:Options)->Result<(),String>{
     } else {
         let archive=o.archive.unwrap();
         let checksum=o.checksum.ok_or("archive requires lowercase SHA256".to_string())?;
-        let files=archive_inventory(host,&root,&archive,&checksum,&o.name,&o.version)?;
+        let files=archive_inventory(host,&root,&archive,&checksum,&o.name,&o.version,&o.limits)?;
         let acquisition=format!("{{\"archive_sha256\":{},\"inventory\":\"one fully consumed gzip stream and tar archive, regular files/directories without extension records; exact regular-file members match extracted bytes; extra acquisition state is not admitted\",\"kind\":\"registry-archive\"}}",quote(&checksum));
         (files,format!("sha256:{checksum}"),acquisition)
     };
