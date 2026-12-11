@@ -412,8 +412,9 @@ admission and execution, and retain refusal controls for diagnostic changes.
 - Require the native and required real-program host-tool jobs on the same exact-commit attempt
  for releases. The required host-tool job runs without Node. Node remains in the advisory
  real-program witness.
-- Keep the optional Rust witness advisory. Remove it when it impedes needed forms or stops
- finding useful differences. Reserve .rs for actual Rust witness code.
+- Run the [optional Rust witness](../.github/workflows/witness.yml) independently of the
+ release checks so its timeout cannot cancel their workflow. Remove it when it impedes
+ needed forms or stops finding useful differences. Reserve .rs for actual Rust witness code.
 - Use the exact source names child.vva, child/mod.vva and program.vva. These forms have no .rs
  fallback.
 
