@@ -124,6 +124,34 @@ fn stem(path: &str) -> &str {
     }
 }
 
+// Paths sent to a scoped provider are relative to its reviewed Directory.
+// The standard library has a separate provider and a reserved virtual prefix.
+pub(crate) fn scoped_path(path: &str) -> Result<String, String> {
+    if path.is_empty() || path.starts_with('/') || path.as_bytes().contains(&0u8) {
+        return Err("expected a relative path beneath the source directory".to_string());
+    }
+    let mut parts: Vec<String> = Vec::new();
+    for part in path.split('/') {
+        match part {
+            "" | "." => {}
+            ".." => {
+                if parts.pop().is_none() { return Err("path escapes the source directory".to_string()); }
+            }
+            _ => parts.push(part.to_string()),
+        }
+    }
+    if !parts.is_empty() && parts[0usize] == "$std" {
+        return Err("path names the separate standard-library mount".to_string());
+    }
+    let mut normalized = String::new();
+    for part in parts {
+        if !normalized.is_empty() { normalized.push('/'); }
+        normalized.push_str(&part);
+    }
+    if normalized.is_empty() { normalized.push('.'); }
+    Ok(normalized)
+}
+
 fn read_source<F: FnMut(&str) -> std::result::Result<Option<Vec<u8>>, String>>(
     read: &mut F,
     path: &str,
@@ -188,6 +216,9 @@ fn include_path(source: &str, requested: &str) -> Result<String, String> {
                 parts.push(part.to_string());
             }
         }
+    }
+    if !absolute && floor == 0usize && !parts.is_empty() && parts[0] == "$std" {
+        return Err("embedded file crosses into the separate standard-library mount".to_string());
     }
     let mut path = if absolute {
         "/".to_string()

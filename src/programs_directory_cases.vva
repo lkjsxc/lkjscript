@@ -42,4 +42,43 @@ fn literal_manifest_refusals() {
     reject(&valid.replace("\"main.vva\"", "select()"), "SOURCE must be a string literal");
     reject(&format!("{valid} const ENTRY: &str = \"other\";"), "duplicate ENTRY");
     reject(&valid.replace("\"cases.vva\"", "\"cases.vva\", \"cases.vva\""), "duplicate CASES");
+    reject(&valid.replace("\"cases.vva\"", "\"cases.vva\", \"./cases.vva\""), "duplicate CASES");
+}
+
+#[test]
+fn case_inputs_keep_the_reviewed_mount() {
+    let plan = program_directory::parse("/specimen",
+        "const SOURCE: &str = \"main.vva\"; const ENTRY: &str = \"main\"; const GRANTS: &[&str] = &[]; const CASES: &[&str] = &[\"./cases//probe.vva\"];").unwrap();
+    assert_eq!(plan.cases[0usize], "cases/probe.vva");
+    let mut requests: Vec<String> = Vec::new();
+    let loaded = source::load_report(&plan.cases[0usize], Some("$std/lib.vva"), &mut |path: &str| {
+        requests.push(path.to_string());
+        let input = match path {
+            "cases/probe.vva" => Some("mod nested; fn probe() { include_str!(\"../data.txt\"); }"),
+            "cases/nested/mod.vva" => Some("mod child;"),
+            "cases/nested/child.vva" => Some("fn nested() {}"),
+            "data.txt" => Some("inside"),
+            "$std/lib.vva" => Some(""),
+            _ => None,
+        };
+        Ok(input.map(|text: &str| text.as_bytes().to_vec()))
+    });
+    assert!(loaded.diagnostics.is_empty());
+    assert!(requests.contains(&"cases/nested/child.vva".to_string()));
+    assert!(requests.contains(&"data.txt".to_string()));
+    assert!(requests.contains(&"$std/lib.vva".to_string()));
+    let mut refused_requests: Vec<String> = Vec::new();
+    let refused = source::load_report("cases/probe.vva", None, &mut |path: &str| -> Result<Option<Vec<u8>>, String> {
+        refused_requests.push(path.to_string());
+        if path == "cases/probe.vva" {
+            return Ok(Some(b"fn probe() { include_str!(\"../../synthetic\"); include_str!(\"/synthetic\"); include_str!(\"../$std/lib.vva\"); }"[..].to_vec()));
+        }
+        Ok(None)
+    });
+    assert_eq!(refused_requests, vec!["cases/probe.vva".to_string()]);
+    assert_eq!(refused.diagnostics.len(), 3usize);
+    for diagnostic in &refused.diagnostics { assert_eq!(diagnostic.code, "E_INCLUDE_PATH"); }
+    assert!(source::scoped_path("/unselected").is_err());
+    assert!(source::scoped_path("../unselected").is_err());
+    assert!(source::scoped_path("./$std/lib.vva").is_err());
 }

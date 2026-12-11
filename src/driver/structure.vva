@@ -509,7 +509,7 @@ pub(crate) mod consistency {
         let actual = if options.path.starts_with('/') { options.path.clone() }
             else if root == "." { options.path.clone() } else { format!("{root}/{}", options.path) };
         let mut roots: Vec<String> = vec![root.to_string()];
-        if !options.path.starts_with("$toolchain/") {
+        if options.source_directory.is_none() && !options.path.starts_with("$toolchain/") {
         if let Some(at) = actual.rfind('/') {
             let parent = if at == 0usize { "/".to_string() } else { actual[..at].to_string() };
             if !roots.contains(&parent) { roots.push(parent); }

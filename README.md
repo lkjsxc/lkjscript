@@ -77,6 +77,11 @@ and `cfg!(debug_assertions)`. The deterministic default is on; optimization and
 host environment do not choose it. The same selection reaches providers, units,
 test workers and checked edits, and forms part of reuse/snapshot identity.
 
+Standalone source commands use the current directory for relative paths and
+the filesystem root for absolute paths. Use `--source-dir DIR` with a
+root-relative path to limit source, modules and includes to a smaller Directory.
+The embedded or explicitly selected standard library has a separate mount.
+
 Stored builds also report [accepted payload/publication bytes and disjoint store
 phase durations](bench/compiler-cache-io.protocol.md) when stats are enabled.
 
@@ -106,7 +111,9 @@ are errors naming both `program.vva` and the entry's parameters. Command-line
 entry, grant and source-root overrides reject instead of bypassing the review.
 Checking validates the entry and grants and is silent on success. IR export
 validates the same invocation before writing the checked source IR. Testing
-validates the invocation, then runs the listed case files or collections.
+validates the invocation, then runs the listed case files or collections under
+the same reviewed Directory. A case's `reference:` path is relative to that
+Directory as well. The optional Rust witness takes standalone case paths.
 No manifest expression is executed. The default build output is
 `path/to/program/program.elf`; `-o` can select another artifact path.
 

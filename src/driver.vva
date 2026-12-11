@@ -257,6 +257,12 @@ fn options(bytes: Vec<Vec<u8>>) -> Result<Options, String> {
     if out.command == "--help" || out.command == "-h" || out.command == "delta" {
         return Ok(out);
     }
+    if out.source_directory.is_some() && out.command != "batch"
+        && matches!(out.command.as_str(), "check" | "ir" | "build" | "build-entries" | "build-child" | "run" | "authority" | "residual" | "query" | "test")
+        && (out.path.ends_with(".vva") || out.path.ends_with(".vvair")) {
+        out.path = source::scoped_path(&out.path)
+            .map_err(|message: String| -> String { format!("{}:1:1: E_IO {message}", out.path) })?;
+    }
     if out.command == "query" && (out.query.kind == "file-outline" ||
         (out.query.kind == "neighborhood" && out.query.identity.ends_with(".vva"))) {
         if out.no_library && out.query.identity.starts_with("$std/") {
@@ -1488,6 +1494,10 @@ fn batch(world: &mut World, options: &Options, stats: &mut Stats, memo: &mut Mem
         let mut request = options.clone();
         request.command = columns[0].to_string();
         request.path = columns[2].to_string();
+        if request.source_directory.is_some() {
+            request.path = source::scoped_path(&request.path)
+                .map_err(|message: String| -> String { format!("{}:1:1: E_IO {message}", request.path) })?;
+        }
         // Batch suites can mix source and already-selected IR. Configuration
         // is not an input to the latter; the source runtime keeps this build setting.
         if request.path.ends_with(".vvair") { request.configuration_explicit = false; }
@@ -1960,11 +1970,16 @@ fn program_options(options: &Options, plan: crate::program_directory::Plan) -> R
 }
 
 fn execute(world: &mut World, options: &Options, stats: &mut Stats, memo: &mut Memo) -> Result<u8, String> {
-    if options.program.is_none() && matches!(options.command.as_str(), "check" | "ir" | "build" | "run" | "test" | "authority") {
+    let explicit_file = options.source_directory.is_some()
+        && (options.path.ends_with(".vva") || options.path.ends_with(".vvair"));
+    if !explicit_file && options.program.is_none() && matches!(options.command.as_str(), "check" | "ir" | "build" | "run" | "test" | "authority") {
         if let Some(plan) = crate::program_directory::load(world, &options.path, options.configuration)? {
             let configured = program_options(options, plan.clone())?;
             if options.command != "test" {
                 return execute_source(world, &configured, stats, memo);
+            }
+            if options.witness.is_some() {
+                return Err(format!("{}: E_PROGRAM --witness requires a standalone case selection", plan.manifest));
             }
             // Cases cannot hide a stale or unused grant in the reviewed entry.
             let checked = compile(world, &configured, stats, memo)?;
@@ -1972,11 +1987,11 @@ fn execute(world: &mut World, options: &Options, stats: &mut Stats, memo: &mut M
             prepare_grants(checked.original().program(), selected, &configured)?;
             for path in &plan.cases {
                 let mut case = options.clone();
-                case.path = crate::program_directory::join(&plan.directory, path);
+                case.path = path.clone();
                 case.entry = None;
                 case.grants.clear();
                 case.program = None;
-                case.source_directory = None;
+                case.source_directory = Some(plan.directory.clone());
                 case.output = None;
                 let status = execute_source(world, &case, stats, memo)?;
                 if status != 0 { return Ok(status); }
@@ -2033,12 +2048,19 @@ fn execute_source(world: &mut World, options: &Options, stats: &mut Stats, memo:
     }
     if options.command == "test" {
         if let Some(rustc) = &options.witness {
+            if options.source_directory.is_some() {
+                return Err("E_USAGE --witness requires standalone case paths".to_string());
+            }
             return crate::test_runner::witness(world, &options.path, rustc, options.configuration);
         }
     }
-    if options.command == "test" && crate::test_runner::has_cases(world, &options.path)? {
+    if options.command == "test" && options.source_directory.is_some() {
+        source::scoped_path(&options.path).map_err(|message: String| -> String { format!("{}:1:1: E_IO {message}", options.path) })?;
+    }
+    if options.command == "test" && crate::test_runner::has_cases(world, &options.path, &options.source_directory)? {
         return crate::test_runner::run_stored(world, &options.path, options.jobs, &options.engines,
-            &options.library_directory, &options.store_directory, &options.store_key, options.stats, options.inline_limit, options.store_bytes, options.configuration);
+            &options.source_directory, &options.library_directory, &options.store_directory, &options.store_key,
+            options.stats, options.inline_limit, options.store_bytes, options.configuration);
     }
     if options.command == "batch" {
         return batch(world, options, stats, memo);
@@ -2856,17 +2878,23 @@ fn compile_snapshot(
     memo.embedded_sources.clear();
     memo.valid_inputs = true;
     if options.path.ends_with(".vvair") {
-        let bytes = memo.read_path(world, &options.path)?;
+        let path = diagnostic_source_path(&options.path, options);
+        let bytes = if let Some(root) = options.source_directory.as_ref() {
+            let mut directory = world.directory(root).map_err(|errno: i64| io(root, "open directory", errno))?;
+            let track_store = memo.store.is_some();
+            memo.read_source(&mut directory, root, &options.path, stats, track_store)?
+                .ok_or_else(|| io(&path, "open", 2))?
+        } else { memo.read_path(world, &options.path)? };
         memo.protect_source(&bytes)?;
-        if memo.store.is_some() {
+        if memo.store.is_some() && options.source_directory.is_none() {
             let (parent, name) = location(&options.path);
             memo.inputs.push(store::input(&parent, &name, &Some(bytes.clone())));
         }
-        let input = text(bytes, &options.path)?;
-        let meaning = ir_text::read_located(&input, &options.path).map_err(|problem| report(&options.path, problem))?;
+        let input = text(bytes, &path)?;
+        let meaning = ir_text::read_located(&input, &path).map_err(|problem| report(&path, problem))?;
         stats.mark("parse_ir")?;
         let checked = check_reusing(meaning, memo, options.roundtrip, stats)
-            .map_err(|problems: Vec<ast::Diagnostic>| ir_failure(&options.path, problems))?;
+            .map_err(|problems: Vec<ast::Diagnostic>| ir_failure(&path, problems))?;
         stats.mark("check")?;
         return select_checked(checked, options, stats, memo);
     }
@@ -2934,6 +2962,9 @@ fn compile_snapshot(
             }
         } else if absolute_source && path.starts_with('/') {
             memo.read_source(&mut directory, &directory_path, &path[1..], stats, track_store)
+        } else if options.source_directory.is_some() {
+            let path = source::scoped_path(path)?;
+            memo.read_source(&mut directory, &directory_path, &path, stats, track_store)
         } else {
             memo.read_source(&mut directory, &directory_path, path, stats, track_store)
         };

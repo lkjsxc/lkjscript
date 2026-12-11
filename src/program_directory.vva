@@ -1,6 +1,6 @@
 // A program directory supplies invocation values through existing source constants.
 // Its entry signature remains the authority; this reader never executes source.
-use crate::{ast, entry_grants, ir, syntax};
+use crate::{ast, entry_grants, ir, source, syntax};
 
 #[derive(Clone)]
 pub struct Plan {
@@ -143,15 +143,17 @@ pub fn parse_configured(directory: &str, text: &str, configuration: ast::BuildCo
     if entry.is_empty() || entry.as_bytes().iter().any(|byte: &u8| *byte <= 32 || *byte == 127) {
         return Err(problem(&manifest, "ENTRY must name one nonempty function"));
     }
+    let source = source::scoped_path(&source).map_err(|message: String| problem(&manifest, &format!("SOURCE: {message}")))?;
     let mut seen: Vec<String> = Vec::new();
     for path in &cases {
         if !beneath(path) {
             return Err(problem(&manifest, "each CASES path must stay beneath the program directory"));
         }
-        if seen.contains(path) { return Err(problem(&manifest, &format!("duplicate CASES path {path}"))); }
-        seen.push(path.clone());
+        let path = source::scoped_path(path).map_err(|message: String| problem(&manifest, &format!("CASES path: {message}")))?;
+        if seen.contains(&path) { return Err(problem(&manifest, &format!("duplicate CASES path {path}"))); }
+        seen.push(path);
     }
-    Ok(Plan { manifest, directory: directory.to_string(), source, entry, grants, cases })
+    Ok(Plan { manifest, directory: directory.to_string(), source, entry, grants, cases: seen })
 }
 
 pub fn load(world: &mut World, path: &str, configuration: ast::BuildConfiguration) -> Result<Option<Plan>, String> {

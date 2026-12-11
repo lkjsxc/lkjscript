@@ -174,6 +174,35 @@ fn read(world: &mut World, path: &str) -> Result<String, String> {
     utf8(bytes, &format!("E_TEST {path} is not UTF-8"))
 }
 
+fn case_path(path: &str) -> Result<String, String> {
+    if path.contains('\t') || path.contains('\n') || path.contains('\r') {
+        return Err(format!("E_TEST invalid case path {path:?}"));
+    }
+    crate::source::scoped_path(path).map_err(|message: String| -> String { format!("E_TEST {path:?}: {message}") })
+}
+
+fn case_root(world: &mut World, source_directory: &Option<String>) -> Result<Option<Directory>, String> {
+    match source_directory {
+        Some(path) => world.directory(path).map(|directory: Directory| -> Option<Directory> { Some(directory) })
+            .map_err(|errno: i64| io(path, errno)),
+        None => Ok(None),
+    }
+}
+
+fn case_directory(world: &mut World, root: &mut Option<Directory>, path: &str) -> Result<Directory, i64> {
+    match root {
+        Some(root) => root.open_directory(path),
+        None => world.directory(path),
+    }
+}
+
+fn read_case(world: &mut World, root: &mut Option<Directory>, path: &str) -> Result<String, String> {
+    let Some(root) = root else { return read(world, path); };
+    let mut file = root.open(path).map_err(|errno: i64| io(path, errno))?;
+    let bytes = file.read_to_end().map_err(|errno: i64| io(path, errno))?;
+    utf8(bytes, &format!("E_TEST {path} is not UTF-8"))
+}
+
 struct Case {
     path: String,
     kind: String,
@@ -256,8 +285,9 @@ fn case(path: &str, source: &str) -> Result<Option<Case>, String> {
     if out.kind.is_empty() { Ok(None) } else { Ok(Some(out)) }
 }
 
-fn discover(world: &mut World, path: &str, cases: &mut Vec<Case>) -> Result<(), String> {
-    match world.directory(path) {
+fn discover(world: &mut World, root: &mut Option<Directory>, path: &str, cases: &mut Vec<Case>) -> Result<(), String> {
+    let path = if root.is_some() { case_path(path)? } else { path.to_string() };
+    match case_directory(world, root, &path) {
         Ok(mut directory) => {
             let mut names: Vec<String> = Vec::new();
             for name in directory.list().map_err(|e: i64| io("list cases", e))? {
@@ -268,16 +298,19 @@ fn discover(world: &mut World, path: &str, cases: &mut Vec<Case>) -> Result<(), 
             }
             names.sort();
             for name in names {
-                discover(world, &format!("{path}/{name}"), cases)?;
+                discover(world, root, &format!("{path}/{name}"), cases)?;
             }
         }
         Err(errno) => {
             if errno != 20 && errno != 2 {
-                return Err(io(path, errno));
+                return Err(io(&path, errno));
             }
             if path.ends_with(".vva") || path.ends_with(".vvair") {
-                let source = read(world, path)?;
-                if let Some(found) = case(path, &source)? {
+                let source = read_case(world, root, &path)?;
+                if let Some(mut found) = case(&path, &source)? {
+                    if root.is_some() && !found.reference.is_empty() {
+                        found.reference = case_path(&found.reference)?;
+                    }
                     cases.push(found);
                 }
             }
@@ -286,11 +319,13 @@ fn discover(world: &mut World, path: &str, cases: &mut Vec<Case>) -> Result<(), 
     Ok(())
 }
 
-pub fn has_cases(world: &mut World, path: &str) -> Result<bool, String> {
-    if world.directory(path).is_ok() {
+pub fn has_cases(world: &mut World, path: &str, source_directory: &Option<String>) -> Result<bool, String> {
+    let path = if source_directory.is_some() { case_path(path)? } else { path.to_string() };
+    let mut root = case_root(world, source_directory)?;
+    if case_directory(world, &mut root, &path).is_ok() {
         return Ok(true);
     }
-    Ok(case(path, &read(world, path)?)?.is_some())
+    Ok(case(&path, &read_case(world, &mut root, &path)?)?.is_some())
 }
 
 #[derive(Clone)]
@@ -565,6 +600,7 @@ fn workers(
     cases: &[Case],
     jobs: usize,
     engines: &[String],
+    source_directory: &Option<String>,
     library_directory: &Option<String>,
     store_directory: &Option<String>,
     store_key: &Option<String>,
@@ -609,6 +645,9 @@ fn workers(
         if let Some(path) = library_directory {
             args.push("--library-dir".as_bytes().to_vec()); args.push(path.as_bytes().to_vec());
         }
+        if let Some(path) = source_directory {
+            args.push("--source-dir".as_bytes().to_vec()); args.push(path.as_bytes().to_vec());
+        }
         if let Some(path) = store_directory {
             // Stable worker partitions let every batch publish without contending
             // on a different worker's lifetime policy lock.
@@ -635,6 +674,7 @@ fn run_inner(
     cases: &[Case],
     jobs: usize,
     engines: &[String],
+    source_directory: &Option<String>,
     library_directory: &Option<String>,
     store_directory: &Option<String>,
     store_key: &Option<String>,
@@ -643,7 +683,7 @@ fn run_inner(
     store_capacity: usize,
     configuration: crate::ast::BuildConfiguration,
 ) -> Result<(usize, usize, usize), String> {
-    let active = workers(world, directory, temporary, cases, jobs, engines, library_directory, store_directory, store_key, stats, inline_limit, store_capacity, configuration)?;
+    let active = workers(world, directory, temporary, cases, jobs, engines, source_directory, library_directory, store_directory, store_key, stats, inline_limit, store_capacity, configuration)?;
     let mut passed = 0usize;
     let mut pending = 0usize;
     let mut failed = 0usize;
@@ -710,6 +750,7 @@ pub fn run_stored(
     path: &str,
     jobs: usize,
     engines: &[String],
+    source_directory: &Option<String>,
     library_directory: &Option<String>,
     store_directory: &Option<String>,
     store_key: &Option<String>,
@@ -722,7 +763,8 @@ pub fn run_stored(
         return Err("E_USAGE --jobs must be between one and eight".to_string());
     }
     let mut cases = Vec::new();
-    discover(world, path, &mut cases)?;
+    let mut root = case_root(world, source_directory)?;
+    discover(world, &mut root, path, &mut cases)?;
     if cases.is_empty() {
         return Err(format!("E_TEST no expectation cases in {path}"));
     }
@@ -734,7 +776,7 @@ pub fn run_stored(
     let result = match parent.open_directory(&temporary) {
         Err(errno) => Err(io("worker directory", errno)),
         Ok(mut directory) => {
-            let result = run_inner(world, &mut directory, &temporary, &cases, jobs, engines, library_directory, store_directory, store_key, stats, inline_limit, store_capacity, configuration);
+            let result = run_inner(world, &mut directory, &temporary, &cases, jobs, engines, source_directory, library_directory, store_directory, store_key, stats, inline_limit, store_capacity, configuration);
             for worker in 0..jobs {
                 let _ = directory.remove(&format!("worker-{worker}"));
             }
@@ -1015,7 +1057,7 @@ fn witness_inner(
     configuration: crate::ast::BuildConfiguration,
 ) -> Result<(usize, usize), String> {
     let mut discovered = Vec::new();
-    discover(world, path, &mut discovered)?;
+    discover(world, &mut None, path, &mut discovered)?;
     let mut cases = Vec::new();
     for case in discovered {
         if !case.witness.is_empty() && case.path.ends_with(".vva") { cases.push(case); }
