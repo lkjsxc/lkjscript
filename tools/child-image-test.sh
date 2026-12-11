@@ -54,6 +54,25 @@ cp "$work/probe" "$work/executed-copy"
 "$work/cases" --sealed-exec "$work/executed-copy" "$work/probe.admission" "$work/key" "$compiler"
 verify
 cmp "$work/child.authority" "$work/authority"
+mkdir "$work/nonregular"
+reject "$compiler" image-authority "$work/child" --image-key "$work/key" --admission "$work/nonregular"
+grep -q 'open regular admission record failed' "$work/error"
+reject "$compiler" image-authority "$work/nonregular" --image-key "$work/key" --admission "$work/child.admission"
+grep -q 'open regular image failed' "$work/error"
+# The same regular-only primitive serves the compiler and the interpreter broker.
+printf 'fixture' >"$work/regular-bytes"
+cat >"$work/regular.vva" <<'SOURCE'
+pub fn main(mut world: World) {
+    let root = String::from_utf8(world.args().pop().unwrap()).unwrap();
+    let mut directory = world.directory(&root).unwrap();
+    assert!(directory.open_regular("nonregular").is_err());
+    let mut file = directory.open_regular("regular-bytes").unwrap();
+    assert_eq!(file.read_to_end().unwrap(), b"fixture"[..].to_vec());
+}
+SOURCE
+for engine in native interpreter; do
+    "$compiler" run "$work/regular.vva" --no-store --engine "$engine" -- "$work" >"$work/output" 2>"$work/error"
+done
 reject "$compiler" image-authority "$work/child" --image-key "$work/other-key"
 reject "$compiler" image-authority "$work/child" --image-key "$work/key" --entry absent
 cp "$work/child.admission" "$work/admission-copy"

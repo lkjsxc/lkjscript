@@ -1728,10 +1728,15 @@ fn child_read_exact(file: &mut File, bytes: &mut [u8], path: &str) -> Result<(),
     }
     Ok(())
 }
-fn child_record(world: &mut World, path: &str, producer: &[u8], key: &[u8]) -> Result<crate::child_image::Admitted, String> {
+fn open_child_input(world: &mut World, path: &str, kind: &str) -> Result<File, String> {
     let (parent, name) = location(path);
-    let mut directory = world.directory(&parent).map_err(|errno: i64| io(&parent, "open record directory", errno))?;
-    let mut file = directory.open(&name).map_err(|errno: i64| io(path, "open record", errno))?;
+    let mut directory = world.directory(&parent)
+        .map_err(|errno: i64| -> String { format!("{parent}:1:1: E_CHILD_IMAGE open {kind} directory failed (errno {errno})") })?;
+    directory.open_regular(&name)
+        .map_err(|errno: i64| -> String { format!("{path}:1:1: E_CHILD_IMAGE open regular {kind} failed (errno {errno})") })
+}
+fn child_record(world: &mut World, path: &str, producer: &[u8], key: &[u8]) -> Result<crate::child_image::Admitted, String> {
+    let mut file = open_child_input(world, path, "admission record")?;
     let mut header = vec![0u8; reuse::header_size()];
     child_read_exact(&mut file, &mut header, path)?;
     let root = reuse::AuthenticatedRoot::new(producer, key, "child-image", crate::child_image::target(), &header)
@@ -1785,9 +1790,7 @@ fn admitted_grants(world: &mut World, grants: Vec<ir::EntryGrant>, options: &Opt
                 let identity = crate::child_image::identity(manifest);
                 let length = admitted.length();
                 let digest = admitted.digest().to_vec();
-                let (parent, name) = location(&path);
-                let mut directory = world.directory(&parent).map_err(|errno: i64| io(&parent, "open image directory", errno))?;
-                let mut source = directory.open(&name).map_err(|errno: i64| io(&path, "open image", errno))?;
+                let mut source = open_child_input(world, &path, "image")?;
                 let mut sealed = crate::admitted_image::snapshot(world, &mut source, admitted)?;
                 let mut file = sealed.executable_alias().map_err(|errno: i64| io(&path, "retain sealed image", errno))?;
                 file.rewind().map_err(|errno: i64| io(&path, "rewind sealed image", errno))?;
@@ -1833,9 +1836,7 @@ fn image_authority(world: &mut World, options: &Options) -> Result<u8, String> {
     if let Some(entry) = &options.entry {
         if admitted.manifest().entry != *entry { return Err("E_CHILD_IMAGE selected entry differs from admission".to_string()); }
     }
-    let (parent, name) = location(&options.path);
-    let mut directory = world.directory(&parent).map_err(|errno: i64| io(&parent, "open image directory", errno))?;
-    let mut file = directory.open(&name).map_err(|errno: i64| io(&options.path, "open image", errno))?;
+    let mut file = open_child_input(world, &options.path, "image")?;
     let sealed = crate::admitted_image::snapshot(world, &mut file, admitted)?;
     world.stdout().write(crate::child_image::render(sealed.manifest(), sealed.length(), sealed.digest()).as_bytes());
     Ok(0)
