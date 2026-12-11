@@ -2,9 +2,9 @@
 # Test-only eager publisher is the byte oracle for the production lazy publisher.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-compiler=$(realpath "${1:-target/lkjscript}")
+compiler=$(realpath "${1:-target/velvalia}")
 fixture=$(mktemp -d "$PWD/target/compiler-index-page-oracle.XXXXXX")
-cleanup() { local status=$?; trap - EXIT; if [[ -n ${LKJSCRIPT_INDEX_EVIDENCE:-} ]]; then mkdir -p "$LKJSCRIPT_INDEX_EVIDENCE"; cp "$fixture"/*.out "$fixture"/*.err "$LKJSCRIPT_INDEX_EVIDENCE/" 2>/dev/null || :; fi; rm -rf -- "$fixture"; exit "$status"; }
+cleanup() { local status=$?; trap - EXIT; if [[ -n ${VELVALIA_INDEX_EVIDENCE:-} ]]; then mkdir -p "$VELVALIA_INDEX_EVIDENCE"; cp "$fixture"/*.out "$fixture"/*.err "$VELVALIA_INDEX_EVIDENCE/" 2>/dev/null || :; fi; rm -rf -- "$fixture"; exit "$status"; }
 trap cleanup EXIT
 trap 'exit 130' HUP INT TERM
 mkdir "$fixture/tree"
@@ -12,15 +12,15 @@ cp -a src library "$fixture/tree/"
 mkdir "$fixture/store"
 umask 077
 head -c 32 /dev/urandom > "$fixture/key"
-sed '/^pub fn main(world: World)/,$d' src/main.lkj > "$fixture/tree/src/compiler_index_page_main.lkj"
-cat >> "$fixture/tree/src/compiler_index_page_main.lkj" <<'LKJ_MAIN'
+sed '/^pub fn main(world: World)/,$d' src/main.vva > "$fixture/tree/src/compiler_index_page_main.vva"
+cat >> "$fixture/tree/src/compiler_index_page_main.vva" <<'VVA_MAIN'
 pub fn main(mut world: World) {
     if let Err(problem) = semantic_store::index_page_oracle(&mut world) {
         world.stderr().write(format!("{problem}\n").as_bytes()); world.set_exit_status(1u8);
     }
 }
-LKJ_MAIN
-cat >> "$fixture/tree/src/semantic_store.lkj" <<'LKJ_ORACLE'
+VVA_MAIN
+cat >> "$fixture/tree/src/semantic_store.vva" <<'VVA_ORACLE'
 
 // Frozen eager publisher exists only in this generated test fixture.
 struct OracleEntry { name: String, hash: String, value: Vec<u8> }
@@ -220,7 +220,7 @@ pub fn index_page_oracle(world: &mut World) -> Result<(), String> {
     text.push_str("pub fn long_signature(/*");
     for _ in 0usize..8000usize { text.push_str("αβ"); }
     text.push_str("*/) -> i64 { 42i64 }\nfn main() -> i64 { f0() + f99() + long_signature() }\n");
-    let path = "oracle.lkj".to_string();
+    let path = "oracle.vva".to_string();
     let bundle = crate::source::SourceBundle { root: path.clone(), library: None,
         configuration: crate::ast::BuildConfiguration::default(),
         files: vec![crate::source::SourceInput { path: path.clone(), text: text.clone() }] };
@@ -258,7 +258,7 @@ pub fn index_page_oracle(world: &mut World) -> Result<(), String> {
     Ok(())
 }
 
-LKJ_ORACLE
-"$compiler" build src/compiler_index_page_main.lkj --source-dir "$fixture/tree" --library-dir "$fixture/tree/library" --no-store -o "$fixture/oracle" > "$fixture/build.out" 2> "$fixture/build.err" || { cat "$fixture/build.err" >&2; exit 1; }
+VVA_ORACLE
+"$compiler" build src/compiler_index_page_main.vva --source-dir "$fixture/tree" --library-dir "$fixture/tree/library" --no-store -o "$fixture/oracle" > "$fixture/build.out" 2> "$fixture/build.err" || { cat "$fixture/build.err" >&2; exit 1; }
 "$fixture/oracle" "$fixture/store" "$fixture/key" > "$fixture/run.out" 2> "$fixture/run.err" || { cat "$fixture/run.out" "$fixture/run.err" >&2; exit 1; }
 cat "$fixture/run.out"

@@ -11,7 +11,7 @@ Every manifest contains three literal declarations. It can also select a
 [finite transition law](#finite-transition-laws) or a [finite call law](#finite-call-laws).
 
 ```rust
-const UNITS: &[&str] = &["math=math.lkj", "app=app.lkj"];
+const UNITS: &[&str] = &["math=math.vva", "app=app.vva"];
 const DEPENDS: &[&str] = &["app=math"];
 const ENTRY: &str = "app::main";
 ```
@@ -23,7 +23,7 @@ lifetimes and visibility within the root crate are accepted. Attributes and
 `cfg` are refused with a diagnostic: select a separate manifest for each
 configuration. Computed constants, macros and other declarations are refused.
 
-Unit names are identifiers; sources are relative `.lkj` paths beneath
+Unit names are identifiers; sources are relative `.vva` paths beneath
 `--source-dir`, without `..`. Dependencies must form a DAG. Mutually
 dependent modules belong to the same unit. The compiler repeatedly selects the
 lexically smallest ready unit, including units made ready by the preceding
@@ -45,17 +45,17 @@ by a streamed rehash of the original manifest before publication. There is no
 manifest-size or nesting policy cap.
 
 Each unit source is mounted as a module bearing its unit name. For example,
-`math.lkj` can declare `pub fn twice(value: i64) -> i64 { value + value }`,
-and `app.lkj` can call `crate::math::twice(21i64)`. Existing module-local
+`math.vva` can declare `pub fn twice(value: i64) -> i64 { value + value }`,
+and `app.vva` can call `crate::math::twice(21i64)`. Existing module-local
 paths keep their meaning; an old crate-root path to a unit's own child must
 now include the unit name, or use an appropriate relative path. This is an
 explicit source boundary, not automatic decomposition of an existing crate.
 
 ```sh
 key=$(sh tools/store-key.sh)
-target/lkjscript check-units units.lkj --source-dir example \
+target/velvalia check-units units.vva --source-dir example \
   --store target/unit-store --store-key "$key" --stats
-target/lkjscript build-units units.lkj --source-dir example \
+target/velvalia build-units units.vva --source-dir example \
   --store target/unit-store --store-key "$key" --grant out \
   -o target/example --stats
 ```
@@ -96,7 +96,7 @@ configuration under the client's control. A Lean requirement uses
 that uses the named imports.
 
 ```text
-lkjscript-unit-law 1
+velvalia-unit-law 1
 entry client::main
 target sel::pick
 proposition first-argument
@@ -126,14 +126,14 @@ A `signed-result-range MINIMUM MAXIMUM` law uses the built-in checked IR
 query. Pass only `--require-unit-law FILE` for this proposition.
 
 ```text
-lkjscript-unit-law 1
+velvalia-unit-law 1
 entry app::main
 target quota::clamp
 proposition signed-result-range 0 100
 import quota::clamp quota quota::clamp
-at app.lkj:7:13
-at app.lkj:8:13
-at app.lkj:9:13
+at app.vva:7:13
+at app.vva:8:13
+at app.vva:9:13
 ```
 
 The target names the single required import. Each `at` row identifies a
@@ -145,7 +145,7 @@ interval from checked IR. Both required endpoints apply to every normal
 return for the full signed input domain. The proof is independent of
 declared postconditions. Termination and freedom from traps require their own proof.
 
-On publication, `LKJSCRIPT_UNIT_SIGNED_RANGE` reports the checked caller
+On publication, `VELVALIA_UNIT_SIGNED_RANGE` reports the checked caller
 slot, original call PC and operand, provider interface and definition slot,
 both body identities, zero-based return PCs and signed endpoints. A missing
 or redirected call or an unproved bound refuses publication with
@@ -221,7 +221,7 @@ interface and projection stable and still fail replay on a fully reused build.
 
 The stats fields `unit_transition_valid_states` and `unit_transition_replay_ms`
 record the related physical states and replay interval. Run
-`sh tools/transition-law-test.sh target/lkjscript` to repeat the publication
+`sh tools/transition-law-test.sh target/velvalia` to repeat the publication
 checks and both execution routes.
 
 ## Finite call laws
@@ -230,7 +230,7 @@ The same manifest field can compare the target of one checked direct call
 with an independently authored client function.
 
 ```rust
-const TRANSITION_LAW: &str = "v1 client::allowed_header_byte at http_protocol::parse_with_methods http_protocol.lkj:327:17 http_protocol::token";
+const TRANSITION_LAW: &str = "v1 client::allowed_header_byte at http_protocol::parse_with_methods http_protocol.vva:327:17 http_protocol::token";
 ```
 
 The entry's direct-call closure must reach an authenticated import of the
@@ -243,7 +243,7 @@ Both the client model and target must be local `u8 -> bool` definitions. Replay
 projects their local helper closures through the finite fragment, rechecks
 the projections and compares both normal results for all 256 input bytes.
 A trap or disagreement refuses check and build, including fully reused
-invocations. After completion, `LKJSCRIPT_UNIT_CALL_LAW` reports the selected
+invocations. After completion, `VELVALIA_UNIT_CALL_LAW` reports the selected
 entry, caller, site, zero-based instruction index, target, model, domain,
 input count and authenticated body identities.
 
@@ -251,7 +251,7 @@ The HTTP fixture certifies the selected header-name classifier. Its
 caller-edit control changes acceptance of `Bad/Name: x` while preserving
 the classifier law. Complete-request acceptance and conformance with an
 external standard are outside the claim. Run
-`sh tools/client-call-law-test.sh target/lkjscript` to repeat the
+`sh tools/client-call-law-test.sh target/velvalia` to repeat the
 [production fixture](../formal/examples/import-law/call/) on both engines.
 
 ## Reader cursor laws
@@ -259,7 +259,7 @@ external standard are outside the claim. Run
 The same manifest field accepts a client model for a sealed reader over an
 immutable byte slice.
 
-The [fixture manifest](../formal/examples/import-law/reader/units.lkj) lists
+The [fixture manifest](../formal/examples/import-law/reader/units.vva) lists
 the model, provider operations and abstraction in replay order. Its view read
 names the checked `Reader::take` instance, including its binding arguments.
 
@@ -282,7 +282,7 @@ both cold and fully reused builds. The state counter reports the number of
 compared symbolic read exits for the reached operations.
 [Reader law and replay limits](../formal/reader-cursor-law.md)
 
-The [production decoder manifest](../examples/compiler_check_units/cursor_units.lkj)
+The [production decoder manifest](../examples/compiler_check_units/cursor_units.vva)
 names a constructor followed by method/model pairs. The entry calls the real
 `ir_binary::read`. Replay follows its authenticated call closure into the
 provider and requires the closure to reach every named method. The constructor
@@ -415,8 +415,8 @@ preserving the public row. Widening that row invalidates dependent admission.
 The format retains the ordered template and seal slots, identities that can
 open sealed declarations, separate admission and native digests, and
 authenticated package templates.
-Its framing is `LKJUNIT7` and namespace `lkjscript-unit-interface-7`. Native
-objects retain `LKJUNITOBJECT3` and `unit-native-3`; their keys still bind the
+Its framing is `VVAUNIT7` and namespace `velvalia-unit-interface-7`. Native
+objects retain `VVAUNITOBJECT3` and `unit-native-3`; their keys still bind the
 current compiler, concrete bodies, layouts and linkage. Old interface records
 require fresh admission.
 
@@ -531,7 +531,7 @@ new rule.
 
 ## Executable document across checked units
 
-[`examples/document_units/units.lkj`](../examples/document_units/units.lkj)
+[`examples/document_units/units.vva`](../examples/document_units/units.vva)
 checks `components` and `app` independently. The former owns the arena and
 `Box<dyn Component>` nodes, exports dynamically dispatched inherited
 `requires`/`ensures` guards and has no host capability; the latter owns
@@ -768,7 +768,7 @@ authenticated imports, with unit reuse/invalidation and query controls in
 
 The Track E1 fixture in `examples/compiler_check_units` stages the actual
 IR/transport modules and pure checker under explicit unit roots. Run
-`bash tools/compiler-check-units-test.sh target/lkjscript` after bootstrap.
+`bash tools/compiler-check-units-test.sh target/velvalia` after bootstrap.
 The production checker is not replaced by a reduced fixture. Its admission
 and proof facade has explicit empty host ceilings.
 
@@ -781,9 +781,9 @@ identities retain the canonical owner origin.
 Canonical ordering of those generic bindings makes the same specialization
 link across distinct unit elaborations.
 
-With `--stats`, `LKJSCRIPT_UNIT_DETAIL` reports a unit's selected identities,
+With `--stats`, `VELVALIA_UNIT_DETAIL` reports a unit's selected identities,
 actual admitted local body count (zero for reused units) and object digest/key
-and code size when available. `LKJSCRIPT_UNIT_AUTHORITY` reports the declared
+and code size when available. `VELVALIA_UNIT_AUTHORITY` reports the declared
 and reachable host operations of defined bounded functions. These receipts
 are observations, never inputs to admission. The digest instrumentation
 includes encoding the object in the measured run.

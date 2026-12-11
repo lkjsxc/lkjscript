@@ -38,7 +38,7 @@ contains exactly those five files. The audit took 0.12 s wall / 0.11 s user /
 no compiler or test was invoked during this audit.
 
 Root's retained-line table also matches the integrated commit exactly:
-484 added/deleted production `.lkj` lines, all covered by the operation chain;
+484 added/deleted production `.vva` lines, all covered by the operation chain;
 438 additional lines in twelve retained original/contract specimens, uncredited.
 This contributes 484/922 to the all-retained-language-lines metric, and 484/484
 to the `src/` and `library/` subset. The cumulative lower bounds become

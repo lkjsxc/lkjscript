@@ -3,10 +3,10 @@ use crate::{ast, elaborate, resolve, source};
 
 fn multi_inputs() -> Vec<(String, Vec<u8>)> {
     vec![
-        ("src/main.lkj".to_string(), "mod alpha;\nmod empty;\nmod beta;\ntrait Contract { fn declared(&self) -> i64; }\nfn first(value:i64)->i64 { value + 1i64 }\nfn second(value:i64)->i64 { value + 2i64 }\npub fn main()->i64 { first(1i64)+second(2i64)+alpha::left()+beta::right() }\n".as_bytes().to_vec()),
-        ("src/beta.lkj".to_string(), "pub fn right()->i64 { 26i64 }\n".as_bytes().to_vec()),
-        ("src/empty.lkj".to_string(), "pub const FLAG: bool = true;\n".as_bytes().to_vec()),
-        ("src/alpha.lkj".to_string(), "pub fn left()->i64 { 10i64 }\n".as_bytes().to_vec()),
+        ("src/main.vva".to_string(), "mod alpha;\nmod empty;\nmod beta;\ntrait Contract { fn declared(&self) -> i64; }\nfn first(value:i64)->i64 { value + 1i64 }\nfn second(value:i64)->i64 { value + 2i64 }\npub fn main()->i64 { first(1i64)+second(2i64)+alpha::left()+beta::right() }\n".as_bytes().to_vec()),
+        ("src/beta.vva".to_string(), "pub fn right()->i64 { 26i64 }\n".as_bytes().to_vec()),
+        ("src/empty.vva".to_string(), "pub const FLAG: bool = true;\n".as_bytes().to_vec()),
+        ("src/alpha.vva".to_string(), "pub fn left()->i64 { 10i64 }\n".as_bytes().to_vec()),
         ("unused-note.bin".to_string(), vec![0u8, 255u8, 65u8, 124u8]),
         ("unused-empty.bin".to_string(), Vec::<u8>::new()),
     ]
@@ -14,8 +14,8 @@ fn multi_inputs() -> Vec<(String, Vec<u8>)> {
 
 fn include_inputs() -> Vec<(String, Vec<u8>)> {
     vec![
-        ("inc/main.lkj".to_string(), "mod child;\npub fn main()->u64 { include_bytes!(\"child.lkj\")[0] as u64 + include_bytes!(\"data.bin\")[0] as u64 + include_str!(\"message.txt\").len() as u64 }\n".as_bytes().to_vec()),
-        ("inc/child.lkj".to_string(), "pub fn answer()->i64 { 40i64 }\n".as_bytes().to_vec()),
+        ("inc/main.vva".to_string(), "mod child;\npub fn main()->u64 { include_bytes!(\"child.vva\")[0] as u64 + include_bytes!(\"data.bin\")[0] as u64 + include_str!(\"message.txt\").len() as u64 }\n".as_bytes().to_vec()),
+        ("inc/child.vva".to_string(), "pub fn answer()->i64 { 40i64 }\n".as_bytes().to_vec()),
         ("inc/data.bin".to_string(), vec![0u8, 255u8, 10u8, 3u8]),
         ("inc/message.txt".to_string(), "π\n".as_bytes().to_vec()),
     ]
@@ -105,7 +105,7 @@ fn fixture(case: usize) -> (ast::Program, Vec<(String, Vec<u8>)>) {
     // Include payloads must change before parsing so their expanded AST literals
     // agree with the exact modified input bytes.
     if case == 14usize {
-        assert_eq!(inputs[1].0, "inc/child.lkj");
+        assert_eq!(inputs[1].0, "inc/child.vva");
         inputs[1].1 = "pub fn answer()->i64 { 41i64 }\n".as_bytes().to_vec();
     } else if case == 15usize {
         assert_eq!(inputs[2].0, "inc/data.bin");
@@ -115,9 +115,9 @@ fn fixture(case: usize) -> (ast::Program, Vec<(String, Vec<u8>)>) {
         inputs[3].1 = "ρ\n".as_bytes().to_vec();
     }
     let mut program = if case < 13usize {
-        resolved("src/main.lkj", &inputs)
+        resolved("src/main.vva", &inputs)
     } else {
-        resolved("inc/main.lkj", &inputs)
+        resolved("inc/main.vva", &inputs)
     };
 
     match case {
@@ -131,13 +131,13 @@ fn fixture(case: usize) -> (ast::Program, Vec<(String, Vec<u8>)>) {
         }
         2 => {
             inputs.push((
-                "src/alpha.lkj".to_string(),
+                "src/alpha.vva".to_string(),
                 "ignored later duplicate\n".as_bytes().to_vec(),
             ));
         }
         3 => {
             inputs = prepend(
-                inputs, "src/alpha.lkj",
+                inputs, "src/alpha.vva",
                 "pub fn left()->i64 { 11i64 }\n".as_bytes().to_vec(),
             );
         }
@@ -145,7 +145,7 @@ fn fixture(case: usize) -> (ast::Program, Vec<(String, Vec<u8>)>) {
             let mut kept = Vec::new();
             let mut removed = 0usize;
             for input in inputs {
-                if input.0 == "src/empty.lkj" {
+                if input.0 == "src/empty.vva" {
                     removed += 1usize;
                 } else {
                     kept.push(input);
@@ -155,7 +155,7 @@ fn fixture(case: usize) -> (ast::Program, Vec<(String, Vec<u8>)>) {
             inputs = kept;
         }
         5 => {
-            inputs = prepend(inputs, "src/alpha.lkj", Vec::new());
+            inputs = prepend(inputs, "src/alpha.vva", Vec::new());
         }
         6 => {
             let first = function_index(&program, "first");
@@ -172,7 +172,7 @@ fn fixture(case: usize) -> (ast::Program, Vec<(String, Vec<u8>)>) {
         8 => {
             let first = function_index(&program, "first");
             let body = program.functions[first].body.unwrap();
-            program.blocks[body].span.end = input_length(&inputs, "src/main.lkj") + 1usize;
+            program.blocks[body].span.end = input_length(&inputs, "src/main.vva") + 1usize;
         }
         9 => {
             let first = function_index(&program, "first");
@@ -182,7 +182,7 @@ fn fixture(case: usize) -> (ast::Program, Vec<(String, Vec<u8>)>) {
             program.blocks[second_body].span.start = program.blocks[first_body].span.start;
         }
         10 => {
-            let file = file_index(&program, "src/main.lkj");
+            let file = file_index(&program, "src/main.vva");
             let mut selected = None;
             for index in 0usize..program.types.len() {
                 if program.types[index].span.file == file {
@@ -191,7 +191,7 @@ fn fixture(case: usize) -> (ast::Program, Vec<(String, Vec<u8>)>) {
                 }
             }
             let index = selected.unwrap();
-            program.types[index].span.end = input_length(&inputs, "src/main.lkj") + 1usize;
+            program.types[index].span.end = input_length(&inputs, "src/main.vva") + 1usize;
         }
         11 => {
             let last = inputs.pop().unwrap();
@@ -235,7 +235,7 @@ fn record(case: usize) -> String {
 
 /// The baseline harness calls this; it never calls expected() or run().
 pub fn dump() -> String {
-    let mut out = "lkjscript-fingerprint-goldens 1\n".to_string();
+    let mut out = "velvalia-fingerprint-goldens 1\n".to_string();
     for case in 0usize..17usize {
         out.push_str(&record(case));
     }

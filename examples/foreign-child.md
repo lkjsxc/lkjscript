@@ -1,6 +1,6 @@
 # A foreign command held to a kernel profile
 
-[foreign-status](foreign-status/program.lkj) is a program directory whose
+[foreign-status](foreign-status/program.vva) is a program directory whose
 consumer runs this host's `/usr/bin/git status`. The language now has affine
 `ForeignCommand` and `NullDevice` grants, independent IR checking, native
 leaves, interpreter handles, an authority report and executable cases.
@@ -19,7 +19,7 @@ The consumer's reviewed grants are:
 
 ```text
 tool=/usr/bin/git                    ForeignCommand
-root=env:LKJSCRIPT_FOREIGN_ROOT       ReadDirectory
+root=env:VELVALIA_FOREIGN_ROOT       ReadDirectory
 sink                                NullDevice
 output                              Stdout
 errors                              Stderr
@@ -33,7 +33,7 @@ rebases its ELF interpreter path and seals the resulting memfd against write,
 growth, shrink and further seal changes. A FIFO or device cannot be data-opened
 as an image. The pathname can subsequently change without changing the admitted
 snapshot. This is an immutable foreign ELF snapshot, not an authenticated
-lkjscript image or a checked authority manifest.
+velvalia image or a checked authority manifest.
 
 `NullDevice` has no value argument. It pins `/dev/null`, verifies a character
 device with major 1, minor 3, then reopens that same inode for read/write.
@@ -228,11 +228,11 @@ writable capture results, signed durations, and malformed image grants before
 host acquisition. The optional Rust witness has private typed stubs returning
 an explicit unsupported error; it never uses unconfined spawning as a substitute.
 
-Implementation: [checked wrapper](../library/foreign.lkj),
-[native leaves](../src/native/foreign.lkj),
-[independent broker leaves](../src/host_network/foreign.lkj),
-[consumer](foreign-status/main.lkj), and
-[adversarial source fixture](../tests/fixtures/authority/foreign_command.lkj).
+Implementation: [checked wrapper](../library/foreign.vva),
+[native leaves](../src/native/foreign.vva),
+[independent broker leaves](../src/host_network/foreign.vva),
+[consumer](foreign-status/main.vva), and
+[adversarial source fixture](../tests/fixtures/authority/foreign_command.vva).
 Kernel references: [Landlock](https://docs.kernel.org/userspace-api/landlock.html),
 [seccomp filtering](https://docs.kernel.org/userspace-api/seccomp_filter.html),
 [no_new_privs](https://docs.kernel.org/userspace-api/no_new_privs.html), and
@@ -246,7 +246,7 @@ Those are different, broader authorities, each of which must appear in a report.
 Landlock port rules alone cannot honestly promise a particular remote hostname.
 A future profile must name writable roots, secret inputs, network scope and child lifetime.
 Until those policies are implemented and proved, those tools remain host compositions.
-Authenticated lkjscript children separately await compiler image identity, a comparable entry-authority manifest and descriptor-only startup.
+Authenticated velvalia children separately await compiler image identity, a comparable entry-authority manifest and descriptor-only startup.
 This foreign ELF profile supplies none of those proofs, and does not start cxloop.
 
 ## Long-lived foreign code

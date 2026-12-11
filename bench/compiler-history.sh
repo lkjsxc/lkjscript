@@ -15,15 +15,15 @@ count=${6:-30}
 scan=${7:-300}
 [[ $mode == replay || $mode == compare ]] || exit 2
 [[ $count =~ ^[1-9][0-9]*$ && $scan =~ ^[1-9][0-9]*$ ]] || exit 2
-memory_bytes=${LKJSCRIPT_HISTORY_MEMORY_BYTES:-4294967296}
-timeout_seconds=${LKJSCRIPT_HISTORY_TIMEOUT_SECONDS:-240}
-store_bytes=${LKJSCRIPT_HISTORY_STORE_BYTES:-2147483648}
-keep_fixture=${LKJSCRIPT_HISTORY_KEEP_FIXTURE:-0}
+memory_bytes=${VELVALIA_HISTORY_MEMORY_BYTES:-4294967296}
+timeout_seconds=${VELVALIA_HISTORY_TIMEOUT_SECONDS:-240}
+store_bytes=${VELVALIA_HISTORY_STORE_BYTES:-2147483648}
+keep_fixture=${VELVALIA_HISTORY_KEEP_FIXTURE:-0}
 [[ $keep_fixture == 0 || $keep_fixture == 1 ]] || exit 2
-history_head=$(git -C "$repository" rev-parse --verify "${LKJSCRIPT_HISTORY_HEAD:-HEAD}^{commit}")
+history_head=$(git -C "$repository" rev-parse --verify "${VELVALIA_HISTORY_HEAD:-HEAD}^{commit}")
 compiler_bytes=$(stat -c %s "$compiler")
 compiler_sha=$(sha256sum "$compiler" | cut -d ' ' -f 1)
-resume=${LKJSCRIPT_HISTORY_RESUME:-0}
+resume=${VELVALIA_HISTORY_RESUME:-0}
 [[ $resume == 0 || $resume == 1 ]] || exit 2
 specification="mode=$mode root_policy=common-main-otherwise-common-lib scan=$scan wanted=$count memory_bytes=$memory_bytes timeout_seconds=$timeout_seconds store_bytes=$store_bytes"
 passed=0
@@ -51,7 +51,7 @@ if [[ $resume == 1 ]]; then
     rm -f -- "$output.stop"
 else
     if [[ -e $output || -e $output.logs || -e $output.meta ]]; then
-        printf 'E_HISTORY_EXISTS choose a new output or set LKJSCRIPT_HISTORY_RESUME=1\n' >&2
+        printf 'E_HISTORY_EXISTS choose a new output or set VELVALIA_HISTORY_RESUME=1\n' >&2
         exit 2
     fi
 fi
@@ -63,7 +63,7 @@ free_space() {
     local before_bytes after_bytes allowance required available
     before_bytes=$(archive_blocks "$1") || return 1
     after_bytes=$(archive_blocks "$2") || return 1
-    # Two measured trees, doubled for retained .rs plus .lkj copies; a 128 MiB
+    # Two measured trees, doubled for retained .rs plus .vva copies; a 128 MiB
     # floor covers directory metadata and small revisions. Reserve 2x the store
     # budget for authenticated envelopes/block overhead, plus binary and logs.
     allowance=$((2 * (before_bytes + after_bytes)))
@@ -126,7 +126,7 @@ materialize() {
     git -C "$repository" archive --format=tar "$revision" -- "${areas[@]}" | tar -xf - -C "$destination" || return 15
     if [[ -n $(find "$destination" -type l -print -quit) ]]; then return 12; fi
     while IFS= read -r -d '' file; do
-        projected="${file%.rs}.lkj"
+        projected="${file%.rs}.vva"
         if [[ -e $projected ]]; then
             cmp -s "$file" "$projected" || return 13
         else
@@ -134,7 +134,7 @@ materialize() {
             projection=legacy-rs-copies
         fi
     done < <(rg --files --no-ignore -0 -g '*.rs' "$destination" || true)
-    [[ -f "$destination/src/main.lkj" || -f "$destination/src/lib.lkj" ]] || return 14
+    [[ -f "$destination/src/main.vva" || -f "$destination/src/lib.vva" ]] || return 14
 }
 if [[ $mode == replay ]]; then
     # Prefer bounded historical changes, without pretending ineligible revisions
@@ -157,7 +157,7 @@ while IFS=$'\t' read -r weight revision parent; do
     if rg -Fxq "$revision" "$fixture/completed"; then continue; fi
     ((attempted += 1))
     rm -rf "$fixture/before" "$fixture/after"
-    projection=native-lkj
+    projection=native-vva
     library_environment=not-loaded
     source_root=unavailable
     if ! free_space "$parent" "$revision"; then
@@ -170,10 +170,10 @@ while IFS=$'\t' read -r weight revision parent; do
     if [[ $prep == 0 ]]; then materialize "$revision" "$fixture/after" || prep=$?; fi
     stem="$output.logs/$(printf '%03d' "$attempted")-$revision"
     if [[ $prep == 0 ]]; then
-        if [[ -f "$fixture/before/src/main.lkj" && -f "$fixture/after/src/main.lkj" ]]; then
-            source_root=src/main.lkj
-        elif [[ -f "$fixture/before/src/lib.lkj" && -f "$fixture/after/src/lib.lkj" ]]; then
-            source_root=src/lib.lkj
+        if [[ -f "$fixture/before/src/main.vva" && -f "$fixture/after/src/main.vva" ]]; then
+            source_root=src/main.vva
+        elif [[ -f "$fixture/before/src/lib.vva" && -f "$fixture/after/src/lib.vva" ]]; then
+            source_root=src/lib.vva
         else
             prep=14
         fi
@@ -192,7 +192,7 @@ while IFS=$'\t' read -r weight revision parent; do
         args=(compare "$fixture/after/$source_root"
             --against "$fixture/before/$source_root" --limit 20)
     fi
-    if [[ -f "$fixture/before/library/lib.lkj" && -f "$fixture/after/library/lib.lkj" ]]; then
+    if [[ -f "$fixture/before/library/lib.vva" && -f "$fixture/after/library/lib.vva" ]]; then
         library_environment=historical-roots
         if [[ $mode == replay ]]; then
             args+=(--library-dir "$fixture/before/library" --against-library-dir "$fixture/after/library")
@@ -240,7 +240,7 @@ my $missing = 0;
 while (<$changed>) {
     chomp;
     my $historical = $_;
-    s/\.rs$/.lkj/;
+    s/\.rs$/.vva/;
     unless ($applied{"$before/$_"}) { print "$historical\n"; $missing++; }
 }
 exit($missing ? 1 : 0);
@@ -270,7 +270,7 @@ PERL
         if rg -q 'E_REPLAY_(SOURCE|SPAN).*(duplicate source path|conflicting|absent from snapshot|does not match source)' "$stem.err"; then
             status=implementation-failure
         fi
-        if [[ -e "$fixture/before/.lkjscript-edit.pending" ]]; then
+        if [[ -e "$fixture/before/.velvalia-edit.pending" ]]; then
             (
                 cd "$fixture"
                 prlimit --as="$memory_bytes" -- timeout --kill-after=5s "$timeout_seconds" \

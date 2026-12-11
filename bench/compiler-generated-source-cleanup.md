@@ -60,7 +60,7 @@ the executed argv/redirection paths from that invocation.
 
 The actual baseline producer's source commit was
 `830896f51b449532e99c203a6531844fa399fb50`.
-Its `src/structure_write.lkj` is byte-identical to the repair worktree's
+Its `src/structure_write.vva` is byte-identical to the repair worktree's
 writer: SHA-256
 `96408572b6a687d3906abd946b9644fb11175f03b354c65cc1ec67f94fd26afc`.
 The cleanup guards verified both source hashes.
@@ -68,7 +68,7 @@ The cleanup guards verified both source hashes.
 The relevant source rules are narrow:
 
 - `Writer::open` reads the external 32-byte key and acquires an empty
-  `.lkjscript-edit.lock`.
+  `.velvalia-edit.lock`.
 - `Writer::pending` needs the key to authenticate the pending intent.
 - `Writer::publish_prepared` derives the generation token from a fresh
   entropy nonce; it does not derive that token from the signing key.
@@ -88,8 +88,8 @@ The preserved metadata hashes are:
 
 | File | Bytes | SHA-256 |
 | --- | ---: | --- |
-| `.lkjscript-edit.lock` | 0 | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
-| `.lkjscript-edit.generation` | 64 | `b79e9acd141ea40b4e77e31ccc9735c0849a197a59d1d735aeff6545ac8aaa07` |
+| `.velvalia-edit.lock` | 0 | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
+| `.velvalia-edit.generation` | 64 | `b79e9acd141ea40b4e77e31ccc9735c0849a197a59d1d735aeff6545ac8aaa07` |
 
 Their before/after manifest files compare exactly. The cleanup record contains
 only key identity/path/hash metadata; no private key bytes were printed or

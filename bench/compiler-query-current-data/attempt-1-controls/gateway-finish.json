@@ -18,7 +18,7 @@
     "total_bytes": 0
   },
   "stderr_truncated": false,
-  "stdout": "retained evidence=/home/coder/workspace/lkjscript-compiler-query-container-20261116/target/compiler-query-current-62fa76f4 fixture=/home/coder/workspace/lkjscript-compiler-query-container-20261116/target/compiler-query-current-run.TDPm4g key_directory=/tmp/compiler-query-current-key.seAq58 status=1\n",
+  "stdout": "retained evidence=/home/coder/workspace/velvalia-compiler-query-container-20261116/target/compiler-query-current-62fa76f4 fixture=/home/coder/workspace/velvalia-compiler-query-container-20261116/target/compiler-query-current-run.TDPm4g key_directory=/tmp/compiler-query-current-key.seAq58 status=1\n",
   "stdout_capture_truncated": false,
   "stdout_ref": {
     "available": true,
@@ -32,5 +32,5 @@
   "timed_out": false,
   "tool": "wait_for_exit",
   "truncated": false,
-  "workdir": "/home/coder/workspace/lkjscript-compiler-query-container-20261116"
+  "workdir": "/home/coder/workspace/velvalia-compiler-query-container-20261116"
 }

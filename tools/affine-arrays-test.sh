@@ -5,10 +5,10 @@ cd "$(dirname "$0")/.."
 [[ $# == 1 ]] || { printf 'usage: %s COMPILER\n' "$0" >&2; exit 2; }
 compiler=$(realpath "$1")
 [[ -x $compiler ]] || exit 2
-out=${LKJSCRIPT_AFFINE_OUT:-target/affine-arrays}
+out=${VELVALIA_AFFINE_OUT:-target/affine-arrays}
 mkdir -p "$out"
 out=$(realpath "$out")
-limit=${LKJSCRIPT_AFFINE_TIMEOUT:-120}
+limit=${VELVALIA_AFFINE_TIMEOUT:-120}
 printf 'case\tphase\tstatus\tverdict\n' > "$out/results.tsv"
 sha256sum "$compiler" > "$out/compiler.sha256"
 failures=0
@@ -45,8 +45,8 @@ public_routes() {
         test ! -e "$out/$name/image" || { printf 'FAIL rejected image exists: %s\n' "$name" >&2; failures=$((failures+1)); }
     elif [[ -x $out/$name/image ]]; then phase image "$out/$name/image"; fi
 }
-for source in tests/conformance/affine_arrays/*.lkj tests/conformance/affine_arrays/*.lkjir; do
-    name=${source##*/}; name=${name%.lkj}; name=${name%.lkjir}
+for source in tests/conformance/affine_arrays/*.vva tests/conformance/affine_arrays/*.vvair; do
+    name=${source##*/}; name=${name%.vva}; name=${name%.vvair}
     read -r kind expected _ < <(sed -n -E 's@^(//|#) expect: @@p' "$source")
     mkdir -p "$out/$name"
     : > "$out/$name/expected"
@@ -59,7 +59,7 @@ done
 # These source refusals must name the cleanup site and the mixed moves.
 while IFS='|' read -r variant site; do
     name="affine_optional_whole_root_$variant"
-    source="tests/conformance/fail/$name.lkj"
+    source="tests/conformance/fail/$name.vva"
     mkdir -p "$out/$name"
     kind=reject
     expected="$source:$site: E_UNSUPPORTED fixed array cleanup after both whole and partial moves on different paths is unsupported"
@@ -73,7 +73,7 @@ CASES
 # Independent execution model: no unchecked native execution is used.
 while IFS='|' read -r name kind expected; do
     if [[ $kind == value ]]; then printf '%s\n' "$expected" > "$out/$name/expected"; fi
-    phase unchecked-interpreter "$compiler" run "tests/conformance/affine_arrays/$name.lkjir" --engine interpreter --unchecked-ir --no-store
+    phase unchecked-interpreter "$compiler" run "tests/conformance/affine_arrays/$name.vvair" --engine interpreter --unchecked-ir --no-store
 done <<'CASES'
 raw_slots|value|42
 raw_reinitialize|value|42
@@ -93,7 +93,7 @@ CASES
 # destructor directly in both engines, using the exact Rust-authored source.
 for engine in native interpreter; do
     status=0
-    "$compiler" run tests/affine-arrays/partial_drop_order.lkj --engine "$engine" --no-store > "$out/partial_drop_order.$engine.stdout" 2> "$out/partial_drop_order.$engine.stderr" || status=$?
+    "$compiler" run tests/affine-arrays/partial_drop_order.vva --engine "$engine" --no-store > "$out/partial_drop_order.$engine.stdout" 2> "$out/partial_drop_order.$engine.stderr" || status=$?
     if [[ $status == 1 && ! -s $out/partial_drop_order.$engine.stdout ]] &&
         rg -q 'R0017 second element' "$out/partial_drop_order.$engine.stderr" &&
         ! rg -q 'first element' "$out/partial_drop_order.$engine.stderr"; then

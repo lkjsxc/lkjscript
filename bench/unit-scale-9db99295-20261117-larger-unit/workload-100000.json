@@ -1,20 +1,20 @@
 {
    "dependency_depth" : 1,
    "edit_before_sha256" : "58b6b3b3045d1c36747f0364a0ace613636115ab14f61f00aff2ce39a8abc13b",
-   "edit_file" : "units/leaf00000.lkj",
+   "edit_file" : "units/leaf00000.vva",
    "expected_baseline" : 340,
    "expected_edited" : 346,
    "files" : [
       {
          "bytes" : 3235139,
          "lines" : 99995,
-         "path" : "units/leaf00000.lkj",
+         "path" : "units/leaf00000.vva",
          "sha256" : "58b6b3b3045d1c36747f0364a0ace613636115ab14f61f00aff2ce39a8abc13b"
       },
       {
          "bytes" : 165,
          "lines" : 5,
-         "path" : "units/entry.lkj",
+         "path" : "units/entry.vva",
          "sha256" : "1506366d5b791cb2377eed60521275d39d9f5b62bac7098d4a8f0e52afee79ff"
       }
    ],

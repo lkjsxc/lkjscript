@@ -63,7 +63,7 @@ def flatSplit {n : Nat} (i j : Fin n) (hne : i ≠ j) : Split :=
 abbrev Key := Nat × Nat
 abbrev StaticPath := List Key
 
--- Exact first-difference loop of kernel.lkj, with the common-prefix iteration
+-- Exact first-difference loop of kernel.vva, with the common-prefix iteration
 -- expressed as recursion. Exhausting either list returns false.
 def disjoint_partitions : StaticPath → StaticPath → Bool
   | a :: as, b :: bs =>

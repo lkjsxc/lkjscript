@@ -114,7 +114,7 @@ locked source + typed target policy
            + one within-pair five-owner behavioral suite
 ```
 
-`tools/lkjscript-dev` owns one typed target policy, exact target build and admission, release
+`tools/velvalia-dev` owns one typed target policy, exact target build and admission, release
 preparation, strict archive/static verification, and application-verifier handoff. Target admission
 binds source and candidate identities to direct ELF inspection, two pinned networkless userland
 command lifecycles, transferable offline package composition and pure-tail execution, and the distributed HTTP, stateful HTTP,
@@ -123,7 +123,7 @@ build and the source-wide full receipt remain distinct from this exact-candidate
 
 The hosted workflow supplies exact runner context and two bounded transient handoffs. The release
 handoff owns the archive, checksum, and private release receipt. The verifier handoff binds the exact
-host `lkjscript-dev` bytes and six roles in private handoff version 4: release-verify, distributed-http, outbound-http,
+host `velvalia-dev` bytes and six roles in private handoff version 4: release-verify, distributed-http, outbound-http,
 offline-packages, pure-tail, and stateful-http. Read-only jobs verify those
 bytes before restoring executable mode after artifact transport. The pre-publication job checks out
 no source, safely extracts and re-inspects the packaged candidate, then runs all five transferred
@@ -238,7 +238,7 @@ derived and cannot select or advance semantic authority.
 
 | Layer | Primary code | Owns | Does not own |
 |---|---|---|---|
-| Executable protocol | `src/bin/lkjscript.rs`, `platform/contract`, `platform/cli.rs`, `platform/control` | closed operations and grammar, compact models, built-in/deployment discovery, response bounds, exit mapping | semantic records or repository layout |
+| Executable protocol | `src/bin/velvalia.rs`, `platform/contract`, `platform/cli.rs`, `platform/control` | closed operations and grammar, compact models, built-in/deployment discovery, response bounds, exit mapping | semantic records or repository layout |
 | Current authority | `platform/kernel`, `platform/publication`, `platform/witness`, `platform/storage` | typed meaning graph, exact-interface resource/use meaning, full validation, immutable packs, exact revisions/receipts, one atomic `HEAD` | compiler caches, runtime handles, artifacts, deployment |
 | Authored change | `platform/change`, logical-plan control | typed intent, deterministic allocation, bounded extraction/capture/effect closure, impact/test selection, reviewed semantic effects | publication visibility, source text, stored refactor recipes, or derived cache identity |
 | Inspection and query | `platform/cli.rs`, `platform/normalized_query`, publication read views | exact-owner summary, complete bounded local-function definition projection, namespace, relation, and bounded local-context reads with stateless logical continuations | mutable cursors, body/query indexes, repair, dependency bodies, source export, or authoring authority |
@@ -252,9 +252,9 @@ derived and cannot select or advance semantic authority.
 | Operational data | `platform/data.rs`, normalized data/queue adapters, `platform/queue.rs`, `platform/queue/data.rs` | canonical typed data values, immutable store revisions, exact-base transactions, scans, logical backup/restore, private queue attempt tuples and one durable queue backend | program meaning, public raw lease authority, object bytes, deployment policy, or remote database service |
 | Standalone deployment | `platform/deployment.rs`, normalized deployment/adapters | one strict descriptor/schema inventory, starter HTTP defaults, artifact bundle loading, target/grant/preflight binding, adapter ownership, HTTP/interactive/worker lifecycle | project discovery, accepted publication, or application policy |
 | Native guide implementation and retained policy fixture | `tools/native-guides/project`, `tools/native-policy/project`, `platform/native_tool.rs` | still-native capability-reference rendering; independent policy predecessor used only by tests; shared strict grant-free embedding | registry/Git/filesystem authority, production policy classification, semantic publication, capability grants, or compiler self-hosting |
-| Contributor verification | `tools/lkjscript-dev` | Rust policy classification and bounded filesystem observation, gate DAG, fingerprints, classifications, logs, receipts, product/service evidence | product authority |
-| Public documentation origin | `tools/lkjscript-site` | Rust-rendered compile-time allowlisted documents, bounded text search, read-only HTTP, source-revision metadata | compiler execution, workspace file access, project mutation, TLS termination, DNS or multi-tenant isolation |
-| Release distribution | `tools/lkjscript-dev` release tooling, `.github/workflows/release.yml` | deterministic package validation, transient handoff, immutable publication, anonymous transport verification | program meaning, compiler/runtime authority, or build provenance |
+| Contributor verification | `tools/velvalia-dev` | Rust policy classification and bounded filesystem observation, gate DAG, fingerprints, classifications, logs, receipts, product/service evidence | product authority |
+| Public documentation origin | `tools/velvalia-site` | Rust-rendered compile-time allowlisted documents, bounded text search, read-only HTTP, source-revision metadata | compiler execution, workspace file access, project mutation, TLS termination, DNS or multi-tenant isolation |
+| Release distribution | `tools/velvalia-dev` release tooling, `.github/workflows/release.yml` | deterministic package validation, transient handoff, immutable publication, anonymous transport verification | program meaning, compiler/runtime authority, or build provenance |
 
 The old `SemanticWorkspace`, predecessor repository writer, drafts, history/diff/merge workflows,
 project backup/restore, review projection, query indexes, predecessor artifact reader/runtime, and predecessor value
@@ -559,7 +559,7 @@ parameter remains rejected. Runtime environments have neither semantic equality 
 durable encoding.
 
 Graph 14 adds function-owned effect parameters and exact finite rows. Pure and task callable kinds
-remain distinct; only task types use the new `LKJTFN01` envelope. Effect substitution traverses
+remain distinct; only task types use the new `VVATFN01` envelope. Effect substitution traverses
 nested callable and nominal types before ordinary type arguments are installed. Compiler operands
 retain exact ordered applications, and strict artifact loading compares executable contents with
 canonical owners before preparation. Production closes effect applications under checked work and
@@ -720,7 +720,7 @@ copies the candidate to a fresh root. It creates `minimal`, uses only executable
 public package export/staging to construct one bounded dependency/topology/BBS request and `data`
 deployment, plans and applies through the public CLI, compares clean and
 incremental artifacts, initializes an isolated store, then drives real BBS HTTP behavior through one
-`lkjscript serve` process. Each post has one primary fact and one `(created-at, id)` index fact;
+`velvalia serve` process. Each post has one primary fact and one `(created-at, id)` index fact;
 listing resolves both in one snapshot and create/update/delete maintain them in one transaction. It
 proves header and malformed-input behavior, stale expectations and rollback, schema divergence,
 restart persistence, backup/absent-root restore, corrupt/absent-root failed startup without
@@ -736,7 +736,7 @@ The data authority itself is an independent deployment branch:
 strict data or durable_queue_data grant
                │ validate confined root / namespace / limits
                ▼
-     lkjscript-data-store-1 physical identity
+     velvalia-data-store-1 physical identity
                │ immutable complete revisions
                │ cross-process lock + exact-base recheck
                ▼
@@ -750,7 +750,7 @@ visibility change. Public logical backup pins a head and excludes page/object la
 an equivalent absent root with a new physical identity. This operational head has no dependency on
 and no write path to `GraphRepository::HEAD`.
 
-Contributor-only `lkjscript-dev scale` stays on the public product dependency direction for every
+Contributor-only `velvalia-dev scale` stays on the public product dependency direction for every
 measured effect: it copies one candidate, discovers its operation grammar, and invokes project
 creation, reviewed changes, reads, checks, and builds through that executable. Its separate
 read-only `platform::contributor::semantic_inventory` entry opens an exact `RepositoryView`, fully
@@ -759,7 +759,7 @@ without calling the compact-result formatter or exposing a graph writer. Raw com
 requests, temporary projects, and artifacts remain derived campaign data; the bounded scale receipt
 is evidence rather than program authority.
 
-Contributor-only `lkjscript-dev data-oracle` is outside that product dependency direction. It owns
+Contributor-only `velvalia-dev data-oracle` is outside that product dependency direction. It owns
 the PostgreSQL client and exact isolated PostgreSQL 16.15 container, constructs and exports neutral
 facts, invokes the first-party store only through its independent import side, binds copied BBS and
 service receipts, records resource samples, and removes its temporary authorities. Product,

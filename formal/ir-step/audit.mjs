@@ -6,11 +6,11 @@ const [stack,out] = process.argv.slice(2);
 if (!out) throw Error('usage: audit.mjs STACK OUTPUT_LEAN');
 const git = (...a) => execFileSync('git',['-C',stack,...a],{encoding:'utf8'}).trim();
 if(git('rev-parse','HEAD')!=='be4fe391788a97a34fdd28a30cd2a9dd65ee89e2')throw Error('audit stack drift');
-for(const f of ['src/ir_text.lkj','src/check/kernel.lkj','src/check/kernel/spec_flow.lkj','src/check/kernel/spec_index.lkj','docs/ir.md']) {
+for(const f of ['src/ir_text.vva','src/check/kernel.vva','src/check/kernel/spec_flow.vva','src/check/kernel/spec_index.vva','docs/ir.md']) {
   if(git('hash-object',f)!==git('rev-parse','HEAD:'+f))throw Error('audit source drift: '+f);
 }
-const text = fs.readFileSync(stack+'/src/ir_text.lkj','utf8');
-const kernel = fs.readFileSync(stack+'/src/check/kernel.lkj','utf8');
+const text = fs.readFileSync(stack+'/src/ir_text.vva','utf8');
+const kernel = fs.readFileSync(stack+'/src/check/kernel.vva','utf8');
 const check=(h,why)=>{if(!h)throw Error(why)};
 const instructions=text.slice(text.indexOf('fn instruction('),text.indexOf('fn instruction(')+18000);
 const parser=op=>{
@@ -33,7 +33,7 @@ for(const s of ['consume(&mut state, types, function, *left, line)?;','consume(&
   check(kernel.includes(s),'checker consumption anchor drift: '+s);
 const ds=[['unit',0],['flag',1],['flag',1],['i64',3],['i64',3],['i64',3],['usize',4],['usize',4],['usize',4],['slice',7],['item',8],['vec',9],['sharedVec',10],['mutVec',11],['sharedItem',12]];
 const leanList = xs=>'['+xs.map(s=>JSON.stringify(s)).join(',')+']';
-const output=['import IRStepDecode','open Lkj.IRStep','def auditDecls : List Decl := ['+ds.map(([ty,id])=>'⟨'+id+',.'+ty+',true⟩').join(',')+']'];
+const output=['import IRStepDecode','open Vva.IRStep','def auditDecls : List Decl := ['+ds.map(([ty,id])=>'⟨'+id+',.'+ty+',true⟩').join(',')+']'];
 let count=0;
 function test(sample,expect) {
   const w=sample.split(' ');

@@ -65,7 +65,7 @@ absolute paths for both final constructions and all executions. The two
 preflights stopped at construction.
 
 The serial cohort ran on the shared AMD Ryzen 9 9955HX host from
-19:51:35 to 19:54:39 JST. Each producer built literal `src/main.lkj` with the
+19:51:35 to 19:54:39 JST. Each producer built literal `src/main.vva` with the
 same frozen source root, library and runtime, `--inline-limit 0 --no-store`,
 and a fresh output path. Each row used the historical external 4 GiB
 address-space limit, 900 s watchdog and 10 s kill grace. GNU time supplied
@@ -111,7 +111,7 @@ source/IR images within each arm and policy. The comparison covered
 complete stdout and stderr bytes, process status, exact NaN bits and
 located traps. The forged uninitialized read produced the same `E_MOVE`
 diagnostic and left no executable. The distinct-file bounds trap named
-`failing.lkj:2`. The secondary entry trapped at `custom-entry.lkj:7`
+`failing.vva:2`. The secondary entry trapped at `custom-entry.vva:7`
 with `R0016 regalloc: ordered é`.
 
 Disassembly showed the dead-source `Read` and `Assign` lose

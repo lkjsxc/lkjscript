@@ -21,7 +21,7 @@ case "$mode:$#" in
         esac ;;
     *) usage ;;
 esac
-compiler=$(realpath "${1:-target/lkjscript}")
+compiler=$(realpath "${1:-target/velvalia}")
 library="$PWD/library"
 mkdir -p target
 fixture=$(mktemp -d "$PWD/target/macro-origins.XXXXXX")
@@ -51,7 +51,7 @@ cleanup() {
             fi
         done
     fi
-    if [[ ${LKJSCRIPT_MACRO_KEEP:-0} == 1 ]] && rm -f -- "$fixture/key" && [[ ! -e "$fixture/key" ]]; then
+    if [[ ${VELVALIA_MACRO_KEEP:-0} == 1 ]] && rm -f -- "$fixture/key" && [[ ! -e "$fixture/key" ]]; then
         printf 'retained_fixture=%s\n' "$fixture" >&2
     else
         rm -rf -- "$fixture"
@@ -66,9 +66,9 @@ umask 077
 fail() { printf 'macro-origins: %s\n' "$*" >&2; exit 1; }
 prepare_contracts() {
     mkdir "$fixture/contracts"
-    sh tools/harness-closure.sh tests/fixtures/macro_origins.lkj "$fixture/contracts" main.lkj origins=semantic/origins
+    sh tools/harness-closure.sh tests/fixtures/macro_origins.vva "$fixture/contracts" main.vva origins=semantic/origins
 }
-contracts=(main.lkj --source-dir "$fixture/contracts" --library-dir "$library" --no-store)
+contracts=(main.vva --source-dir "$fixture/contracts" --library-dir "$library" --no-store)
 run_interpreter() {
     phase contracts-interpreter
     "$compiler" run "${contracts[@]}" --engine interpreter "$@" >> "$fixture/contracts-out" 2>> "$fixture/contracts-error" \
@@ -84,10 +84,10 @@ fi
 
 mkdir "$fixture/project" "$fixture/store"
 head -c 32 /dev/urandom > "$fixture/key"
-common=(main.lkj --source-dir "$fixture/project" --library-dir "$library" --store "$fixture/store" --store-key "$fixture/key")
+common=(main.vva --source-dir "$fixture/project" --library-dir "$library" --store "$fixture/store" --store-key "$fixture/key")
 publish() {
     "$compiler" build "${common[@]}" --index -o "$fixture/image" > "$fixture/index" 2> "$fixture/error" || { cat "$fixture/error" >&2; fail build; }
-    snapshot=$(awk '$1=="LKJSCRIPT_SNAPSHOT" { print $2 }' "$fixture/index")
+    snapshot=$(awk '$1=="VELVALIA_SNAPSHOT" { print $2 }' "$fixture/index")
     [[ ${#snapshot} == 64 ]] || fail 'missing indexed snapshot'
 }
 query() {
@@ -95,7 +95,7 @@ query() {
 }
 value() {
     for engine in native interpreter; do
-        actual=$("$compiler" run main.lkj --source-dir "$fixture/project" --library-dir "$library" --no-store --engine "$engine")
+        actual=$("$compiler" run main.vva --source-dir "$fixture/project" --library-dir "$library" --no-store --engine "$engine")
         [[ $actual == "$1" ]] || fail "$engine returned $actual, expected $1"
     done
 }
@@ -105,24 +105,24 @@ edit() {
 }
 refuse() {
     local expected=$1
-    cp "$fixture/project/main.lkj" "$fixture/unchanged"
-    if [[ -f "$fixture/project/.lkjscript-edit.generation" ]]; then
-        cp "$fixture/project/.lkjscript-edit.generation" "$fixture/unchanged-generation"
+    cp "$fixture/project/main.vva" "$fixture/unchanged"
+    if [[ -f "$fixture/project/.velvalia-edit.generation" ]]; then
+        cp "$fixture/project/.velvalia-edit.generation" "$fixture/unchanged-generation"
     fi
     if "$compiler" edit "${common[@]}" --request "$fixture/request" > "$fixture/refused" 2> "$fixture/refused-error"; then fail 'unsafe projection edit accepted'; fi
     grep -Fq "$expected" "$fixture/refused-error" || { cat "$fixture/refused-error" >&2; fail "missing $expected"; }
-    cmp "$fixture/unchanged" "$fixture/project/main.lkj" || fail 'refusal wrote source'
+    cmp "$fixture/unchanged" "$fixture/project/main.vva" || fail 'refusal wrote source'
     if [[ -f "$fixture/unchanged-generation" ]]; then
-        cmp "$fixture/unchanged-generation" "$fixture/project/.lkjscript-edit.generation" || fail 'refusal changed generation'
+        cmp "$fixture/unchanged-generation" "$fixture/project/.velvalia-edit.generation" || fail 'refusal changed generation'
     fi
-    [[ ! -e $fixture/project/.lkjscript-edit.pending ]] || fail 'refusal left pending state'
+    [[ ! -e $fixture/project/.velvalia-edit.pending ]] || fail 'refusal left pending state'
     { cat "$fixture/request"; cat "$fixture/refused-error"; } >> "$fixture/refusals"
 }
 epoch() {
     sed -n 's/.*derived-epoch=\([0-9a-f]*\).*/\1/p' "$1" | head -1
 }
 phase source-queries
-cat > "$fixture/project/main.lkj" <<'SOURCE'
+cat > "$fixture/project/main.vva" <<'SOURCE'
 macro_rules! make {
     ($name:ident) => {
         #[derive(Default, Debug)]
@@ -207,7 +207,7 @@ cat > "$fixture/request" <<'REQUEST'
 {"version":1,"operations":[{"op":"rename","id":"spare","name":"offset"}]}
 REQUEST
 edit
-grep -Fq 'offset()' "$fixture/project/main.lkj" || fail 'authored caller rename missing'
+grep -Fq 'offset()' "$fixture/project/main.vva" || fail 'authored caller rename missing'
 value 43
 publish
 cat > "$fixture/request" <<'REQUEST'
@@ -258,7 +258,7 @@ refuse E_EDIT_GENERATED_SOURCE
 
 # A real template change and a changed immutable include receipt both affect
 # expanded identities; same-length data must not reuse an old body epoch.
-perl -0pi -e 's/helper\(40i64\)/helper(41i64)/' "$fixture/project/main.lkj"
+perl -0pi -e 's/helper\(40i64\)/helper(41i64)/' "$fixture/project/main.vva"
 publish
 value 45
 query meta generated > "$fixture/changed-template-meta"
@@ -287,20 +287,20 @@ refuse E_EDIT_CHECK
 value 46
 
 # Type captures grant no return-origin authority to the producer.
-cat > "$fixture/project/view.lkj" <<'SOURCE'
+cat > "$fixture/project/view.vva" <<'SOURCE'
 macro_rules! borrowed { ($t:ty) => { fn borrowed<'a>(value: $t) -> $t { value } }; }
 borrowed!(&'a i64);
 fn main() -> i64 { let value = 42i64; *borrowed(&value) }
 SOURCE
-"$compiler" ir view.lkj --source-dir "$fixture/project" --library-dir "$library" --no-store -o "$fixture/view.lkjir"
-"$compiler" check "$fixture/view.lkjir" --no-store
+"$compiler" ir view.vva --source-dir "$fixture/project" --library-dir "$library" --no-store -o "$fixture/view.vvair"
+"$compiler" check "$fixture/view.vvair" --no-store
 awk '
     $1 == "fn" { selected = index($0, "borrowed") != 0 }
     selected && $1 == "return-leaf" { changed += sub(/ (exact|bound) .*/, " static") }
     { print }
     END { if (changed != 1) exit 1 }
-' "$fixture/view.lkjir" > "$fixture/forged-view.lkjir" || fail 'captured view origin mutation target'
-if "$compiler" check "$fixture/forged-view.lkjir" --no-store > "$fixture/forged-out" 2> "$fixture/forged-error"; then
+' "$fixture/view.vvair" > "$fixture/forged-view.vvair" || fail 'captured view origin mutation target'
+if "$compiler" check "$fixture/forged-view.vvair" --no-store > "$fixture/forged-out" 2> "$fixture/forged-error"; then
     fail 'captured type forged a static return origin'
 fi
 grep -Eq 'E_BORROW|E_RETURN' "$fixture/forged-error" || fail 'independent return-origin refusal missing'
@@ -324,7 +324,7 @@ raw_body_digest() {
     sed -n 's/.* body=\([0-9a-f]*\) .*/\1/p' "$fixture/raw-body-meta"
 }
 phase raw-identifier-edits
-cat > "$fixture/project/main.lkj" <<'SOURCE'
+cat > "$fixture/project/main.vva" <<'SOURCE'
 mod r#type { pub fn r#fn() -> i64 { 42i64 } }
 struct Packet { r#match: i64 }
 fn main() -> i64 {
@@ -340,7 +340,7 @@ raw_site=$(grep -E '^"value@main"[[:space:]].*fact=uses[[:space:]].*target="valu
 raw_start=$(sed -n 's/.* start=\([0-9]*\) end=.*/\1/p' <<< "$raw_site")
 raw_end=$(sed -n 's/.* end=\([0-9]*\) kind=.*/\1/p' <<< "$raw_site")
 [[ $raw_start =~ ^[0-9]+$ && $raw_end =~ ^[0-9]+$ && $((raw_end - raw_start)) == 4 ]] || fail 'raw call query lost full token extent'
-[[ $(dd if="$fixture/project/main.lkj" bs=1 skip="$raw_start" count=4 status=none) == 'r#fn' ]] || fail 'raw call query chose the wrong source spelling'
+[[ $(dd if="$fixture/project/main.vva" bs=1 skip="$raw_start" count=4 status=none) == 'r#fn' ]] || fail 'raw call query chose the wrong source spelling'
 query signature 'value@type::fn' > "$fixture/raw-function-signature"
 grep -Fq 'r#fn' "$fixture/raw-function-signature" || fail 'raw function query lost source spelling'
 value 42
@@ -350,7 +350,7 @@ REQUEST
 edit
 value 42
 publish
-grep -Fq 'fn r#return()' "$fixture/project/main.lkj" || fail 'raw name extent chose fn keyword'
+grep -Fq 'fn r#return()' "$fixture/project/main.vva" || fail 'raw name extent chose fn keyword'
 cat > "$fixture/request" <<'REQUEST'
 {"version":1,"operations":[{"op":"rename","id":"type@type","name":"r#mod"}]}
 REQUEST
@@ -363,7 +363,7 @@ REQUEST
 edit
 value 42
 publish
-grep -Fq 'r#type: r#match' "$fixture/project/main.lkj" || fail 'field shorthand lost raw binding spelling'
+grep -Fq 'r#type: r#match' "$fixture/project/main.vva" || fail 'field shorthand lost raw binding spelling'
 raw_rename_binding match renamed
 edit
 value 42
@@ -384,7 +384,7 @@ for name in r#self r#Self r#super r#crate r#_ mut; do
 done
 # Same symbol with different spelling still collides, and raw literal-arm
 # selection remains covered by the ordinary capture-replay and meaning proof.
-cat > "$fixture/project/main.lkj" <<'SOURCE'
+cat > "$fixture/project/main.vva" <<'SOURCE'
 macro_rules! read { ($value:ident) => { $value }; }
 fn plain() -> i64 { 0i64 }
 fn r#type() -> i64 { 1i64 }
@@ -406,7 +406,7 @@ value 42
 publish
 plain_digest=$(raw_body_digest)
 [[ $raw_digest =~ ^[0-9a-f]{64}$ && $plain_digest =~ ^[0-9a-f]{64}$ && $raw_digest != "$plain_digest" ]] || fail 'raw/plain spelling collapsed token-body digest'
-cat > "$fixture/project/main.lkj" <<'SOURCE'
+cat > "$fixture/project/main.vva" <<'SOURCE'
 macro_rules! choose { (r#value) => { 0i64 }; ($value:ident) => { $value }; }
 fn main() -> i64 { let value = 42i64; choose!(value) }
 SOURCE
@@ -415,7 +415,7 @@ raw_rename_binding value r#value
 refuse E_EDIT_REFERENCES
 value 42
 
-cat > "$fixture/project/main.lkj" <<'SOURCE'
+cat > "$fixture/project/main.vva" <<'SOURCE'
 macro_rules! install { () => { macro_rules! read { () => { 42i64 } } }; }
 install!();
 fn main() -> i64 { read!() }

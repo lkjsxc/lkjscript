@@ -4,7 +4,7 @@ import IRStep
 /-! Exact selected-image identity, now over the shared per-row relation.
     The old formal3 BoundsFacts witness remains an independent historical
     experiment; this binding no longer uses its compressed loop projection. -/
-namespace Lkj.PointBinding
+namespace Vva.PointBinding
 open PointFacts IRStep
 
 structure Site where
@@ -91,4 +91,4 @@ theorem bound_read (cert : Certificate) (rows : List String) (site : Site)
 #print axioms bound
 #print axioms bound_reached
 #print axioms bound_read
-end Lkj.PointBinding
+end Vva.PointBinding

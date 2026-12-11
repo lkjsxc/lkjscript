@@ -3,10 +3,10 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 trial_root=$PWD
-compiler=target/lkjscript
+compiler=target/velvalia
 revision=26bf2c3c021dd79810a81fa1d9054d59f3768b06
 results=target/compiler-native-inline.tsv
-hash_source=bench/hash.lkj
+hash_source=bench/hash.vva
 phase=all
 memory_mib=3072
 deadline=900
@@ -42,11 +42,11 @@ printf '%s\n' "$BASHPID" > "$run/owner-pid"
 trap 'rm -rf -- "$run"' EXIT
 trap 'exit 130' HUP INT TERM
 mkdir -p "$run/source" "$run/source/target" "$run/source/bench" "$run/source/tools" "$run/source/tests/fixtures/world"
-git archive "$revision" src library seed/lkjscript.gz tools/optimizer-test.sh tools/generators tests/conformance/ir tests/fixtures/world/self_spawn.lkj | tar -x -C "$run/source"
-cp "$hash_source" "$run/source/bench/hash.lkj"
+git archive "$revision" src library seed/velvalia.gz tools/optimizer-test.sh tools/generators tests/conformance/ir tests/fixtures/world/self_spawn.vva | tar -x -C "$run/source"
+cp "$hash_source" "$run/source/bench/hash.vva"
 oracle_script="$run/source/tools/optimizer-test.sh"
-oracle_fixture="$run/source/tests/fixtures/world/self_spawn.lkj"
-gzip -dc "$run/source/seed/lkjscript.gz" > "$run/expected"
+oracle_fixture="$run/source/tests/fixtures/world/self_spawn.vva"
+gzip -dc "$run/source/seed/velvalia.gz" > "$run/expected"
 {
     printf 'revision=%s\nsource_tree=%s\nlibrary_tree=%s\n' "$revision" "$(git rev-parse "$revision:src")" "$(git rev-parse "$revision:library")"
     printf 'emitter_sha256=%s\nexpected_output_sha256=%s\nexpected_output_bytes=%s\n' "$(sha256sum "$compiler" | cut -d ' ' -f 1)" "$(sha256sum "$run/expected" | cut -d ' ' -f 1)" "$(stat -c %s "$run/expected")"
@@ -78,8 +78,8 @@ if [[ $phase != all ]]; then construction=reconstruct; fi
 limits=(0 16)
 if [[ $phase == oracle ]]; then limits=(16); fi
 for limit in "${limits[@]}"; do
-    measure "$construction" "inline$limit" 1 "$run/producer-$limit" "$compiler" build src/main.lkj \
-        --source-dir "$run/source" --library-dir "$run/source/library" --runtime-source "$run/source/library/runtime.lkj" \
+    measure "$construction" "inline$limit" 1 "$run/producer-$limit" "$compiler" build src/main.vva \
+        --source-dir "$run/source" --library-dir "$run/source/library" --runtime-source "$run/source/library/runtime.vva" \
         --no-store --inline-limit "$limit" --stats -o "$run/producer-$limit"
 done
 grep -Eq '"inline_accepted":[1-9][0-9]*' "$results.$construction.inline16.1.stderr"
@@ -90,8 +90,8 @@ repeat0=0
 repeat16=0
 for limit in 0 16 16 0 0 16; do
     if ((limit == 0)); then repeat0=$((repeat0 + 1)); repetition=$repeat0; else repeat16=$((repeat16 + 1)); repetition=$repeat16; fi
-    measure execute "inline$limit" "$repetition" "$run/output" "$run/producer-$limit" build src/main.lkj \
-        --source-dir "$run/source" --library-dir "$run/source/library" --runtime-source "$run/source/library/runtime.lkj" \
+    measure execute "inline$limit" "$repetition" "$run/output" "$run/producer-$limit" build src/main.vva \
+        --source-dir "$run/source" --library-dir "$run/source/library" --runtime-source "$run/source/library/runtime.vva" \
         --no-store --inline-limit 0 -o "$run/output"
     cmp "$run/expected" "$run/output"
     [[ ! -s $run/stdout && ! -s $run/stderr ]] || { echo 'unexpected execution diagnostics' >&2; exit 1; }
@@ -100,8 +100,8 @@ done
 fi
 if [[ $phase != oracle ]]; then
 for limit in 0 16; do
-    measure hash-build "inline$limit" 1 "$run/hash-$limit" "$compiler" build bench/hash.lkj \
-        --source-dir "$run/source" --library-dir "$run/source/library" --runtime-source "$run/source/library/runtime.lkj" \
+    measure hash-build "inline$limit" 1 "$run/hash-$limit" "$compiler" build bench/hash.vva \
+        --source-dir "$run/source" --library-dir "$run/source/library" --runtime-source "$run/source/library/runtime.vva" \
         --no-store --inline-limit "$limit" --stats -o "$run/hash-$limit"
 done
 # Cross both executable sizes with both hash policies: growth and hash-code

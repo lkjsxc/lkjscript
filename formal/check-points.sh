@@ -8,8 +8,8 @@ mkdir -p "$parent"
 out=$(mktemp -d "$parent/point-run.XXXXXX")
 lean=${LEAN:-lean}
 export LEAN="$lean"
-export LKJSCRIPT_COMPILER
-LKJSCRIPT_COMPILER=$(realpath "${LKJSCRIPT_COMPILER:-target/lkjscript}")
+export VELVALIA_COMPILER
+VELVALIA_COMPILER=$(realpath "${VELVALIA_COMPILER:-target/velvalia}")
 export LEAN_PATH="$out/lean"
 mkdir -p "$LEAN_PATH"
 printf 'point witness work directory %s\n' "$out"
@@ -45,7 +45,7 @@ for fixture in range-base range-shadow range-descriptor range-branch d3a d3b; do
         d3a)              label=ScalarGuard; yes=7; no=16; bad=7 ;;
         d3b)              label=SliceGuard; yes=10; no=19; bad=10 ;;
     esac
-    ir="$out/ir/$fixture.lkjir"
+    ir="$out/ir/$fixture.vvair"
     data="$LEAN_PATH/${label}IR.lean"
     proof="$LEAN_PATH/$label.lean"
     measure quote "$label" "$lean" --run formal/QuoteIR.lean "$ir" "$data" Init
@@ -56,7 +56,7 @@ import ${label}IR
 import PointRead
 set_option maxRecDepth 32768
 set_option maxHeartbeats 2400000
-open Lkj Lkj.Bounds
+open Vva Vva.Bounds
 theorem selectedAccess : (parseLoop rows 0).map Loop.access = some $pc := by decide
 #print axioms selectedAccess
 EOF
@@ -84,7 +84,7 @@ import ${label}IR
 import PointTrace
 set_option maxRecDepth 32768
 set_option maxHeartbeats 2400000
-theorem closedProbe : Lkj.PointTrace.probe rows 180 = some $outcome := by decide
+theorem closedProbe : Vva.PointTrace.probe rows 180 = some $outcome := by decide
 #print axioms closedProbe
 EOF
         check_file "${label}Run" "$LEAN_PATH/${label}Run.lean"
@@ -94,7 +94,7 @@ import ${label}IR
 import LendingFacts
 set_option maxRecDepth 32768
 set_option maxHeartbeats 2400000
-open Lkj.LendingFacts
+open Vva.LendingFacts
 def trueGuard := file_holds rows "guard_true" $yes (by decide)
 def falseGuard := file_holds rows "guard_false" $no (by decide)
 def reversedTrue := file_holds rows "guard_rev_true" $yes (by decide)

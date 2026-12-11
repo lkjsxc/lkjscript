@@ -7,7 +7,7 @@ case "$mode:$#" in all:[01]|--native:2|--interpreter:2) ;; *)
     printf 'usage: %s [compiler [--native | --interpreter]]\n' "$0" >&2
     exit 2
 esac
-compiler=$(realpath "${1:-target/lkjscript}")
+compiler=$(realpath "${1:-target/velvalia}")
 library="$PWD/library"
 mkdir -p target
 fixture=$(mktemp -d "$PWD/target/configuration-origins.XXXXXX")
@@ -27,10 +27,10 @@ trap 'exit 130' INT
 trap 'exit 129' HUP
 trap 'exit 143' TERM
 mkdir "$fixture/contracts"
-sh tools/harness-closure.sh tests/fixtures/configuration_origins.lkj "$fixture/contracts"
+sh tools/harness-closure.sh tests/fixtures/configuration_origins.vva "$fixture/contracts"
 for engine in native interpreter; do
     if [[ $mode == --native && $engine != native || $mode == --interpreter && $engine != interpreter ]]; then continue; fi
-    "$compiler" run main.lkj --source-dir "$fixture/contracts" --library-dir "$library" --no-store \
+    "$compiler" run main.vva --source-dir "$fixture/contracts" --library-dir "$library" --no-store \
         --engine "$engine" > "$fixture/$engine.out" 2> "$fixture/$engine.error"
     if [[ $(<"$fixture/$engine.out") != 40 ]]; then
         printf 'configuration-origins: expected 40 controls on %s\n' "$engine" >&2

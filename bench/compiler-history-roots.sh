@@ -39,7 +39,7 @@ cat > "$output.candidates.tsv" <<'ROWS'
 revision	root	entry	changed_source
 43cc8ae9c56bd0951548cece918fc7921d39bfd6	tests/conformance/migrated/backend_vec_probe.rs	probe	tests/conformance/migrated/backend_vec_probe.rs
 60b270ebb91074ea60f909f84676bc1d2d8d198b	tests/conformance/output/process_capture.rs	main	tests/conformance/output/process_capture.rs
-70680680009787b27640fbafa450f89c82a8b5e2	tests/conformance/output/lifecycle.lkj	main	tests/conformance/output/lifecycle.lkj
+70680680009787b27640fbafa450f89c82a8b5e2	tests/conformance/output/lifecycle.vva	main	tests/conformance/output/lifecycle.vva
 075d9801c377e317002548c7edee88a4c9ef2269	examples/http.rs	main	examples/http_server.rs
 ROWS
 {
@@ -73,7 +73,7 @@ materialize() {
     mkdir "$destination"
     local paths=()
     while IFS= read -r path; do
-        [[ $path == *.lkj || $path == *.rs ]] || continue
+        [[ $path == *.vva || $path == *.rs ]] || continue
         if [[ $path == library/* || $path == "$root" || ( $root == examples/* && $path == examples/* ) ]]; then
             paths+=("$path")
         fi
@@ -84,7 +84,7 @@ materialize() {
 }
 source_manifest() {
     local root=$1
-    ( cd "$root"; find . -type f \( -name '*.rs' -o -name '*.lkj' \) -print0 | sort -z | xargs -0 sha256sum )
+    ( cd "$root"; find . -type f \( -name '*.rs' -o -name '*.vva' \) -print0 | sort -z | xargs -0 sha256sum )
 }
 while IFS=$'\t' read -r revision root entry changed; do
     [[ $revision == revision ]] && continue
@@ -92,7 +92,7 @@ while IFS=$'\t' read -r revision root entry changed; do
     parent=$(git -C "$repository" rev-parse "$revision^1")
     [[ -z $(git -C "$repository" diff --name-only "$parent" "$revision" -- src library) ]] || exit 1
     git -C "$repository" diff --name-status "$parent" "$revision" > "$output.logs/$revision.commit-paths"
-    ordinary_changes=$(git -C "$repository" diff --name-only "$parent" "$revision" -- examples tests/conformance | rg '\.(rs|lkj)$' || true)
+    ordinary_changes=$(git -C "$repository" diff --name-only "$parent" "$revision" -- examples tests/conformance | rg '\.(rs|vva)$' || true)
     [[ $ordinary_changes == "$changed" ]] || { echo E_ROOTS_COVERAGE >&2; exit 1; }
     materialize "$parent" "$fixture/before" "$root"
     materialize "$revision" "$fixture/after" "$root"
@@ -155,15 +155,15 @@ while IFS=$'\t' read -r revision root entry changed; do
                 cp -a "$fixture/after" "$fixture/active"
                 active_library=()
                 if [[ $library_environment == historical-roots ]]; then active_library=(--library-dir "$fixture/active/library"); fi
-                run "$revision" exact-desired "$library_environment" "$compiler" ir "$root" --source-dir "$fixture/active" "${active_library[@]}" --entry "$entry" --no-store -o "$fixture/desired.lkjir" --stats
+                run "$revision" exact-desired "$library_environment" "$compiler" ir "$root" --source-dir "$fixture/active" "${active_library[@]}" --entry "$entry" --no-store -o "$fixture/desired.vvair" --stats
                 [[ $RUN_STATUS == 0 ]] || exit 1
                 rm -rf -- "$fixture/active"
                 cp -a "$fixture/before" "$fixture/active"
-                run "$revision" exact-candidate "$library_environment" "$compiler" ir "$root" --source-dir "$fixture/active" "${active_library[@]}" --entry "$entry" --no-store -o "$fixture/candidate.lkjir" --stats
+                run "$revision" exact-candidate "$library_environment" "$compiler" ir "$root" --source-dir "$fixture/active" "${active_library[@]}" --entry "$entry" --no-store -o "$fixture/candidate.vvair" --stats
                 [[ $RUN_STATUS == 0 ]] || exit 1
                 exact_ir=no
-                if cmp -s "$fixture/desired.lkjir" "$fixture/candidate.lkjir"; then exact_ir=yes; fi
-                sha256sum "$fixture/desired.lkjir" "$fixture/candidate.lkjir" > "$output.logs/$revision.exact-ir.sha256"
+                if cmp -s "$fixture/desired.vvair" "$fixture/candidate.vvair"; then exact_ir=yes; fi
+                sha256sum "$fixture/desired.vvair" "$fixture/candidate.vvair" > "$output.logs/$revision.exact-ir.sha256"
                 if [[ $historical_admitted == yes && $coverage == yes && $exact_ir == yes ]]; then
                     classification=strict-applied-exact-ir
                 else classification=applied-limited-proof; fi
@@ -175,6 +175,6 @@ while IFS=$'\t' read -r revision root entry changed; do
     printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$revision" "$parent" "$root" \
         "$historical_admitted" "$embedded_admitted" "$dry" "$publication" "$coverage" "$exact_ir" "$proof" "$classification" >> "$output.results.tsv"
     rm -rf -- "$fixture/before" "$fixture/after" "$fixture/active" "$fixture/store"
-    rm -f -- "$fixture/desired.lkjir" "$fixture/candidate.lkjir"
+    rm -f -- "$fixture/desired.vvair" "$fixture/candidate.vvair"
 done < "$output.candidates.tsv"
 printf 'completed_candidates=4\n' >> "$output.meta"

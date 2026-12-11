@@ -44,8 +44,8 @@ has been invented. The new indexed-image comparisons establish actual byte
 identity with the retained gated executable.
 
 The source archive contains only the frozen `src/library/tools/tests` trees.
-Compiler cwd was the archive root, with relative `src/main.lkj`,
-`--library-dir library`, `--runtime-source library/runtime.lkj` for builds,
+Compiler cwd was the archive root, with relative `src/main.vva`,
+`--library-dir library`, `--runtime-source library/runtime.vva` for builds,
 and no `--source-dir`. The source grant was only `.`; executable, output and
 store were siblings, and the private key was outside all source grants.
 

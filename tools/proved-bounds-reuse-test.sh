@@ -12,7 +12,7 @@ cleanup() {
     if ((status)); then
         for log in "$work"/*.err; do [[ ! -s $log ]] || tail -n 30 "$log" >&2; done
     fi
-    if [[ ${LKJSCRIPT_SPEC_KEEP:-0} == 1 ]]; then echo "retained_fixture=$work" >&2; else rm -rf "$work"; fi
+    if [[ ${VELVALIA_SPEC_KEEP:-0} == 1 ]]; then echo "retained_fixture=$work" >&2; else rm -rf "$work"; fi
     exit "$status"
 }
 trap cleanup EXIT
@@ -22,7 +22,7 @@ fail() { echo "proved-bounds-reuse: $*" >&2; exit 1; }
 umask 077
 mkdir "$work/source" "$work/cold" "$work/warm"
 head -c 32 /dev/urandom > "$work/key"
-cat > "$work/source/main.lkj" <<'SOURCE'
+cat > "$work/source/main.vva" <<'SOURCE'
 fn guarded(s: &[i64]) -> i64 {
     if s.len() < 4usize { return 42i64; }
     s[3]
@@ -33,11 +33,11 @@ pub fn main(mut out: Stdout) {
 }
 SOURCE
 common=(--source-dir "$work/source" --library-dir "$library" --store-key "$work/key")
-"$compiler" check main.lkj "${common[@]}" --store "$work/warm" --stats > "$work/prime.out" 2> "$work/prime.err" || fail 'prime admission'
+"$compiler" check main.vva "${common[@]}" --store "$work/warm" --stats > "$work/prime.out" 2> "$work/prime.err" || fail 'prime admission'
 for phase in cold warm; do
     options=("${common[@]}" --store "$work/$phase")
-    "$compiler" build main.lkj "${options[@]}" --grant out --index --stats -o "$work/image-$phase" > "$work/$phase.out" 2> "$work/$phase.err" || fail "$phase first indexed build"
-    "$compiler" query main.lkj "${options[@]}" --kind contracts --id guarded > "$work/$phase.query" 2> "$work/query.err" || fail "$phase query"
+    "$compiler" build main.vva "${options[@]}" --grant out --index --stats -o "$work/image-$phase" > "$work/$phase.out" 2> "$work/$phase.err" || fail "$phase first indexed build"
+    "$compiler" query main.vva "${options[@]}" --kind contracts --id guarded > "$work/$phase.query" 2> "$work/query.err" || fail "$phase query"
     grep 'scope=checked-index-site' "$work/$phase.query" > "$work/$phase.proofs" || fail "$phase proof missing"
     [[ $(wc -l < "$work/$phase.proofs") == 1 ]] || fail "$phase proof count"
     grep -Eq 'index=3 minimum=4 rule=guard-refined-slice-index-bound enforcement=runtime' "$work/$phase.proofs" || fail "$phase proof rule"
@@ -51,32 +51,32 @@ cmp "$work/cold.proofs" "$work/warm.proofs" || fail 'proof rows differ'
 cmp "$work/image-cold" "$work/image-warm" || fail 'whole images differ'
 # Checked units are a separate reuse boundary, not a proof export format.
 mkdir "$work/unit-source" "$work/unit-store" "$work/unit-whole-store"
-cat > "$work/unit-source/units.lkj" <<'SOURCE'
-const UNITS: &[&str] = &["provider=provider.lkj", "app=app.lkj"];
+cat > "$work/unit-source/units.vva" <<'SOURCE'
+const UNITS: &[&str] = &["provider=provider.vva", "app=app.vva"];
 const DEPENDS: &[&str] = &["app=provider"];
 const ENTRY: &str = "app::main";
 SOURCE
-cat > "$work/unit-source/provider.lkj" <<'SOURCE'
+cat > "$work/unit-source/provider.vva" <<'SOURCE'
 #[authority()]
 pub fn guarded(s: &[i64]) -> i64 {
     if s.len() < 4usize { return 42i64; }
     s[3]
 }
 SOURCE
-cat > "$work/unit-source/app.lkj" <<'SOURCE'
+cat > "$work/unit-source/app.vva" <<'SOURCE'
 pub fn main(mut out: Stdout) {
     let answer = crate::provider::guarded(&[42i64; 4]);
     let _ = out.write(format!("{answer}\n").as_bytes());
 }
 SOURCE
-cat > "$work/unit-source/whole.lkj" <<'SOURCE'
+cat > "$work/unit-source/whole.vva" <<'SOURCE'
 mod provider;
 mod app;
 pub fn main(out: Stdout) { app::main(out); }
 SOURCE
 unit_common=(--source-dir "$work/unit-source" --library-dir "$library" --store-key "$work/key" --grant out)
 for phase in cold warm; do
-    "$compiler" build-units units.lkj "${unit_common[@]}" --store "$work/unit-store" --stats -o "$work/unit-$phase" > "$work/unit-$phase.out" 2> "$work/unit-$phase.err" || fail "$phase unit build"
+    "$compiler" build-units units.vva "${unit_common[@]}" --store "$work/unit-store" --stats -o "$work/unit-$phase" > "$work/unit-$phase.out" 2> "$work/unit-$phase.err" || fail "$phase unit build"
     "$work/unit-$phase" > "$work/unit-$phase.value" 2> "$work/run.err" || fail "$phase unit image execution"
     [[ $(< "$work/unit-$phase.value") == 42 && ! -s "$work/run.err" ]] || fail "$phase unit value"
 done
@@ -84,7 +84,7 @@ grep -Fq 'checked=2 reused=0' "$work/unit-cold.out" || fail 'cold unit admission
 grep -Fq 'checked=0 reused=2 emitted=0' "$work/unit-warm.out" || fail 'warm unit reuse'
 cmp "$work/unit-cold" "$work/unit-warm" || fail 'unit images differ'
 for engine in native interpreter; do
-    "$compiler" run whole.lkj "${unit_common[@]}" --store "$work/unit-whole-store" --engine "$engine" > "$work/$engine.out" 2> "$work/$engine.err" || fail "whole $engine"
+    "$compiler" run whole.vva "${unit_common[@]}" --store "$work/unit-whole-store" --engine "$engine" > "$work/$engine.out" 2> "$work/$engine.err" || fail "whole $engine"
     cmp "$work/unit-cold.value" "$work/$engine.out" && [[ ! -s "$work/$engine.err" ]] || fail "whole $engine output"
 done
 echo 'ok proved bounds reuse: first cold/warm indexed proof rows and image identical; authenticated units 2 checked -> 2 reused; unit image identical; both whole engines agree'

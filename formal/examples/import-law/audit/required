@@ -1,4 +1,4 @@
-lkjscript-unit-law 1
+velvalia-unit-law 1
 entry client::main
 target client::audit
 proposition zero

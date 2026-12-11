@@ -5,7 +5,7 @@
    "extra_page_requested" : "no",
    "extraction" : {
       "manifest_sha256" : "63d59716e15c302d241d9e19ba792a0d715b0a0e25aeda75827b24be0799d480",
-      "path" : "/home/coder/workspace/lkjscript/target/compiler-copy-sites-census-output.20261116-1",
+      "path" : "/home/coder/workspace/velvalia/target/compiler-copy-sites-census-output.20261116-1",
       "selection_sha256" : "3dd145c8920a3169b322bf6fbee0e637ceb4e8989980229260b217c04e38d80c"
    },
    "gain" : "not-inferred",
@@ -64,7 +64,7 @@
       "kind_copy_samples" : "1503",
       "kind_total" : "14658",
       "mapped_copy_samples" : "1503",
-      "path" : "/home/coder/workspace/lkjscript/target/compiler-copy-sites-run.20261116-2/producer-profile64.samples.00000000000002892325",
+      "path" : "/home/coder/workspace/velvalia/target/compiler-copy-sites-run.20261116-2/producer-profile64.samples.00000000000002892325",
       "serial" : "14658",
       "serial_minus_kind_total" : "0",
       "sha256" : "7849d4dd69906491d07664f493eb0f4fd8340cfde3760f6e4f168dbbde95f302",

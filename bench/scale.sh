@@ -22,7 +22,7 @@ if [[ ${1-} == --cleanup ]]; then
         echo 'a command still refers to the benchmark tree; cleanup refused' >&2; exit 2
     fi
     authority=$(cat "$candidate/owner-key")
-    [[ $authority == /tmp/lkjscript-scale-key.* && ${authority#/tmp/} != */* && ! -L $authority ]] || exit 2
+    [[ $authority == /tmp/velvalia-scale-key.* && ${authority#/tmp/} != */* && ! -L $authority ]] || exit 2
     [[ -f $authority/owner-run && $(cat "$authority/owner-run") == "$candidate" ]] || exit 2
     evidence="$scale_root/target/${candidate##*/}.recovery"
     mkdir "$evidence"
@@ -33,7 +33,7 @@ if [[ ${1-} == --cleanup ]]; then
     printf 'removed interrupted run; retained evidence %s\n' "$evidence"
     exit 0
 fi
-compiler=target/lkjscript
+compiler=target/velvalia
 rungs=10000,100000,1000000,10000000
 seed=20261116
 memory_ceiling_mib=8192
@@ -71,7 +71,7 @@ for count in "$seed" "$memory_ceiling_mib" "$timeout_ceiling"; do
 done
 compiler=$(realpath "$compiler")
 shape_root=$(realpath "$shape_root")
-[[ -f $shape_root/src/main.lkj && -d $shape_root/library ]] || exit 2
+[[ -f $shape_root/src/main.vva && -d $shape_root/library ]] || exit 2
 if [[ $structural == yes ]]; then
     [[ -n $query_driver ]] || query_driver="$scale_root/bench/scale-query.sh"
     [[ -n $operation_driver ]] || operation_driver="$scale_root/bench/scale-operation.sh"
@@ -95,7 +95,7 @@ done
 umask 077
 mkdir -p target "$(dirname "$results")"
 temporary=$(mktemp -d "$scale_root/target/scale.XXXXXX")
-authority_directory=$(mktemp -d /tmp/lkjscript-scale-key.XXXXXX)
+authority_directory=$(mktemp -d /tmp/velvalia-scale-key.XXXXXX)
 printf '%s\n' "$scale_root" > "$temporary/owner-repository"
 printf '%s\n' "$BASHPID" > "$temporary/owner-pid"
 printf '%s\n' "$authority_directory" > "$temporary/owner-key"
@@ -119,11 +119,11 @@ initial_limit_mib=2048
 ((initial_limit_mib <= memory_ceiling_mib)) || initial_limit_mib=$memory_ceiling_mib
 preflight $((128 * 1024 * 1024)) || exit 1
 cp -R src "$temporary/analysis"
-cp bench/scale.lkj "$temporary/analysis/main.lkj"
+cp bench/scale.vva "$temporary/analysis/main.vva"
 build_before=$(load)
 build_started=$(date +%s%N)
 prlimit --as=$((initial_limit_mib * 1024 * 1024)) -- timeout --kill-after=10s "${timeout_ceiling}s" \
-    "$compiler" build analysis/main.lkj --source-dir "$temporary" --no-store -o "$temporary/scale"
+    "$compiler" build analysis/main.vva --source-dir "$temporary" --no-store -o "$temporary/scale"
 build_after=$(load)
 build_elapsed=$(awk -v first="$build_started" -v last="$(date +%s%N)" 'BEGIN {printf "%.6f", (last-first)/1000000000}')
 printf 'generator build: %s s, load %s -> %s\n' "$build_elapsed" "$build_before" "$build_after"
@@ -169,7 +169,7 @@ measure() {
     if [[ -f $image ]]; then image_bytes=$(wc -c < "$image"); fi
     if [[ -d $store ]]; then store_bytes=$(du -sb "$store" | awk '{print $1}'); fi
     if ((store_bytes > rung_store_peak)); then rung_store_peak=$store_bytes; fi
-    statistics=$(sed -n '/^LKJSCRIPT_STATS /p' "$temporary/stderr" | head -n 1)
+    statistics=$(sed -n '/^VELVALIA_STATS /p' "$temporary/stderr" | head -n 1)
     observed=$(printf '%s\n' "$statistics" | sed -n 's/.*"ir_functions":\([0-9][0-9]*\).*/\1/p')
     if [[ -n $observed && $observed != 0 ]]; then instances=$observed; fi
     if [[ $rss =~ ^[0-9]+$ ]] && ((rss > rung_peak)); then rung_peak=$rss; fi
@@ -186,7 +186,7 @@ measure() {
     printf '%s %s %s %s %s %s %s %s %s %s %s %s\n' "$label" "$phase" "$outcome" \
         "$wall" "$cpu" "$rss" "$limit_mib" "$store_bytes" "$image_bytes" "$instances" "$before" "$after"
     if [[ -n $statistics ]]; then
-        sed -n '/^LKJSCRIPT_STATS /p' "$temporary/stderr" | awk -v rung="$label" -v phase="$phase" '{print rung, phase, $0}' >> "$results.phases"
+        sed -n '/^VELVALIA_STATS /p' "$temporary/stderr" | awk -v rung="$label" -v phase="$phase" '{print rung, phase, $0}' >> "$results.phases"
     fi
     if [[ $phase == *_transaction || $phase == rename ]]; then
         printf '%s %s\n' "$label" "$phase" >> "$results.operations"
@@ -210,7 +210,7 @@ if [[ $real == yes ]]; then
     label=compiler
     line_count=$(awk '$1=="source_lines" {print $2}' "$temporary/shape")
     tree=$shape_root
-    source_path=src/main.lkj
+    source_path=src/main.vva
     store="$temporary/real-store"
     mkdir "$store"
     image="$temporary/real-image"
@@ -218,7 +218,7 @@ if [[ $real == yes ]]; then
     deadline=$timeout_ceiling
     store_budget=268435456
     instances=-
-    extra=(--library-dir "$shape_root/library" --runtime-source "$shape_root/library/runtime.lkj")
+    extra=(--library-dir "$shape_root/library" --runtime-source "$shape_root/library/runtime.vva")
     if build cold; then build unchanged || true; fi
     rm -rf "$store" "$image"
 fi
@@ -266,7 +266,7 @@ for line_count in "${sizes[@]}"; do
     store="$temporary/store"
     mkdir "$tree" "$store"
     image="$temporary/image"
-    source_path=main.lkj
+    source_path=main.vva
     instances=-
     extra=()
     generator_before=$(load)
@@ -284,7 +284,7 @@ for line_count in "${sizes[@]}"; do
     generator_elapsed=$(awk -v first="$generator_started" -v last="$(date +%s%N)" 'BEGIN {printf "%.6f", (last-first)/1000000000}')
     printf '%s generation %s s load %s -> %s\n' "$label" "$generator_elapsed" "$generator_before" "$generator_after"
     cat "$temporary/workload"
-    actual_lines=$(find "$tree" -name '*.lkj' -type f -exec cat {} + | wc -l)
+    actual_lines=$(find "$tree" -name '*.vva' -type f -exec cat {} + | wc -l)
     ((actual_lines == line_count)) || { echo 'generated line count differs' >&2; exit 1; }
     if ! build cold; then stopped=yes; rm -rf "$tree" "$store" "$image"; continue; fi
     cold_rss=$rss cold_wall=$wall
@@ -294,10 +294,10 @@ for line_count in "${sizes[@]}"; do
     cmp "$temporary/baseline-image" "$image"
     if [[ -n $query_driver ]]; then
         if ! build index --index; then stopped=yes; rm -rf "$tree" "$store" "$image"; continue; fi
-        snapshot=$(sed -n 's/^LKJSCRIPT_SNAPSHOT \([0-9a-f]*\) .*/\1/p' "$temporary/stdout")
+        snapshot=$(sed -n 's/^VELVALIA_SNAPSHOT \([0-9a-f]*\) .*/\1/p' "$temporary/stdout")
         [[ $snapshot =~ ^[0-9a-f]{64}$ ]] || { echo 'indexed build omitted snapshot' >&2; exit 1; }
         if ! build index_unchanged --index; then stopped=yes; rm -rf "$tree" "$store" "$image"; continue; fi
-        repeated=$(sed -n 's/^LKJSCRIPT_SNAPSHOT \([0-9a-f]*\) .*/\1/p' "$temporary/stdout")
+        repeated=$(sed -n 's/^VELVALIA_SNAPSHOT \([0-9a-f]*\) .*/\1/p' "$temporary/stdout")
         [[ $repeated == "$snapshot" ]] || { echo 'unchanged index identity differs' >&2; exit 1; }
         cmp "$temporary/baseline-image" "$image"
         query_status=0
@@ -318,13 +318,13 @@ for line_count in "${sizes[@]}"; do
         fi
     else
         # Historical projection-edit baseline, explicitly not an identity transaction.
-        sed 's/value \^ 1u64/value ^ 2u64/' "$tree/edit.lkj" > "$temporary/edit"
-        mv "$temporary/edit" "$tree/edit.lkj"
+        sed 's/value \^ 1u64/value ^ 2u64/' "$tree/edit.vva" > "$temporary/edit"
+        mv "$temporary/edit" "$tree/edit.vva"
     fi
     if ! build one_body; then stopped=yes; rm -rf "$tree" "$store" "$image"; continue; fi
     if cmp -s "$temporary/baseline-image" "$image"; then echo 'body edit left image unchanged' >&2; exit 1; fi
     cp "$image" "$temporary/body-image"
-    if ! measure "$label" "$line_count" body_control "$compiler" build main.lkj --source-dir "$tree" --stats --no-store -o "$image"; then
+    if ! measure "$label" "$line_count" body_control "$compiler" build main.vva --source-dir "$tree" --stats --no-store -o "$image"; then
         stopped=yes; rm -rf "$tree" "$store" "$image"; continue
     fi
     cmp "$temporary/body-image" "$image"
@@ -336,22 +336,22 @@ for line_count in "${sizes[@]}"; do
         printf '%s signature source_dependents=%s transaction=checked\n' "$label" "$expected"
     else
         sed -e 's/target(value: u64)/target(value: u64, extra: u64)/' -e 's/value \^ 2u64/value ^ extra ^ 2u64/' \
-            "$tree/edit.lkj" > "$temporary/edit"
-        mv "$temporary/edit" "$tree/edit.lkj"
+            "$tree/edit.vva" > "$temporary/edit"
+        mv "$temporary/edit" "$tree/edit.vva"
         dependents=0
         while IFS= read -r file; do
             sites=$(awk '{n+=gsub(/crate::edit::target\(value\)/,"")} END {print n+0}' "$file")
             dependents=$((dependents + sites))
             sed 's/crate::edit::target(value)/crate::edit::target(value, 1u64)/g' "$file" > "$temporary/edit"
             mv "$temporary/edit" "$file"
-        done < <(rg -l 'crate::edit::target\(value\)' "$tree" -g '*.lkj' | sort)
+        done < <(rg -l 'crate::edit::target\(value\)' "$tree" -g '*.vva' | sort)
         expected=$(awk '$1=="signature_direct_dependents" {print $2}' "$temporary/workload")
         ((dependents == expected)) || { echo 'signature dependent count differs' >&2; exit 1; }
         printf '%s signature direct_dependents=%s\n' "$label" "$dependents"
     fi
     if ! build signature; then stopped=yes; rm -rf "$tree" "$store" "$image"; continue; fi
     cp "$image" "$temporary/signature-image"
-    if ! measure "$label" "$line_count" signature_control "$compiler" build main.lkj --source-dir "$tree" --stats --no-store -o "$image"; then
+    if ! measure "$label" "$line_count" signature_control "$compiler" build main.vva --source-dir "$tree" --stats --no-store -o "$image"; then
         stopped=yes; rm -rf "$tree" "$store" "$image"; continue
     fi
     cmp "$temporary/signature-image" "$image"
@@ -367,7 +367,7 @@ for line_count in "${sizes[@]}"; do
         while IFS= read -r file; do
             relative=${file#"$tree/"}
             cmp <(sed -e 's/pub fn target(/pub fn target_renamed(/g' -e 's/edit::target(/edit::target_renamed(/g' "$temporary/before-rename/$relative") "$file"
-        done < <(rg --files "$tree" -g '*.lkj' | sort)
+        done < <(rg --files "$tree" -g '*.vva' | sort)
         printf '%s rename checked_ir=%s source_dependents=%s projection=exact\n' "$label" "$new_meaning" "$expected"
         rm -rf "$temporary/before-rename"
     else record_skipped "$label" "$line_count" rename pending_transaction_interface; fi

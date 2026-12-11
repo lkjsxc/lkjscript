@@ -2,7 +2,7 @@
 # Authenticated caller-binding sites, complete capture replay, and pattern epochs.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-compiler=$(realpath "${1:-target/lkjscript}")
+compiler=$(realpath "${1:-target/velvalia}")
 root=$PWD
 mkdir -p target
 work=$(mktemp -d "$root/target/macro-pattern-edits.XXXXXX")
@@ -13,7 +13,7 @@ cleanup() {
         for log in "$work/error" "$work/plan"; do [[ ! -f $log ]] || cat "$log" >&2; done
     fi
     rm -f -- "$work/key"
-    if [[ ${LKJSCRIPT_MACRO_KEEP:-0} == 1 ]]; then printf 'retained_fixture=%s\n' "$work" >&2
+    if [[ ${VELVALIA_MACRO_KEEP:-0} == 1 ]]; then printf 'retained_fixture=%s\n' "$work" >&2
     else rm -rf -- "$work"; fi
     exit "$status"
 }
@@ -29,12 +29,12 @@ load() {
     case_name=$1
     project="$work/$case_name/project"
     mkdir -p "$project" "$work/$case_name/store"
-    cp "${2:-tests/fixtures/macro_patterns_edits/$case_name.lkj}" "$project/main.lkj"
-    common=(main.lkj --source-dir "$project" --library-dir "$root/library" --store "$work/$case_name/store" --store-key "$work/key")
+    cp "${2:-tests/fixtures/macro_patterns_edits/$case_name.vva}" "$project/main.vva"
+    common=(main.vva --source-dir "$project" --library-dir "$root/library" --store "$work/$case_name/store" --store-key "$work/key")
 }
 publish() {
     "$compiler" build "${common[@]}" --index -o "$work/image" > "$work/index" 2> "$work/error" || fail "$case_name indexed build"
-    snapshot=$(awk '$1=="LKJSCRIPT_SNAPSHOT" {print $2}' "$work/index")
+    snapshot=$(awk '$1=="VELVALIA_SNAPSHOT" {print $2}' "$work/index")
     [[ ${#snapshot} == 64 ]] || fail 'missing snapshot'
 }
 query() {
@@ -49,7 +49,7 @@ binding() {
 }
 value() {
     for engine in native interpreter; do
-        actual=$("$compiler" run main.lkj --source-dir "$project" --library-dir "$root/library" --no-store --engine "$engine" 2> "$work/error") || fail "$case_name $engine run"
+        actual=$("$compiler" run main.vva --source-dir "$project" --library-dir "$root/library" --no-store --engine "$engine" 2> "$work/error") || fail "$case_name $engine run"
         [[ $actual == "$1" ]] || fail "$case_name $engine value $actual != $1"
         checks=$((checks + 1))
     done
@@ -62,7 +62,7 @@ exact_uses() {
         start=$(sed -n 's/.* start=\([0-9]*\) end=.*/\1/p' <<< "$line")
         end=$(sed -n 's/.* end=\([0-9]*\) kind=.*/\1/p' <<< "$line")
         [[ -n $start && -n $end ]] || fail 'missing source reference offsets'
-        spelling=$(dd if="$project/main.lkj" bs=1 skip="$start" count="$((end-start))" status=none)
+        spelling=$(dd if="$project/main.vva" bs=1 skip="$start" count="$((end-start))" status=none)
         [[ $spelling == "$2" ]] || fail "$case_name source reference widened beyond $2: $spelling"
         count=$((count+1))
     done < <(awk '/fact=uses/ && /kind=local-value/' "$work/exact-uses")
@@ -79,17 +79,17 @@ apply() {
 }
 refuse() {
     local reason=$1
-    cp "$project/main.lkj" "$work/before"
+    cp "$project/main.vva" "$work/before"
     local generation=no
-    if [[ -f "$project/.lkjscript-edit.generation" ]]; then
-        generation=yes; cp "$project/.lkjscript-edit.generation" "$work/before-generation"
+    if [[ -f "$project/.velvalia-edit.generation" ]]; then
+        generation=yes; cp "$project/.velvalia-edit.generation" "$work/before-generation"
     fi
     if "$compiler" edit "${common[@]}" --request "$work/request" > "$work/plan" 2> "$work/error"; then fail "$case_name unsafe edit accepted"; fi
     grep -Eq "$reason" "$work/error" || fail "$case_name missing refusal $reason"
-    cmp "$work/before" "$project/main.lkj" || fail 'refusal changed source'
-    if [[ $generation == yes ]]; then cmp "$work/before-generation" "$project/.lkjscript-edit.generation" || fail 'refusal changed generation'
-    else [[ ! -e "$project/.lkjscript-edit.generation" ]] || fail 'refusal invented generation'; fi
-    [[ ! -e "$project/.lkjscript-edit.pending" ]] || fail 'refusal left pending transaction'
+    cmp "$work/before" "$project/main.vva" || fail 'refusal changed source'
+    if [[ $generation == yes ]]; then cmp "$work/before-generation" "$project/.velvalia-edit.generation" || fail 'refusal changed generation'
+    else [[ ! -e "$project/.velvalia-edit.generation" ]] || fail 'refusal invented generation'; fi
+    [[ ! -e "$project/.velvalia-edit.pending" ]] || fail 'refusal left pending transaction'
     checks=$((checks + 1))
 }
 epoch() {
@@ -113,7 +113,7 @@ if grep -Eq 'origin=generated' "$work/meta"; then fail 'exact caller binding rem
 checks=$((checks + 4))
 rename_request "$identity" r#amount
 apply
-grep -Eq 'bind!\(r#amount\).*r#amount \+ spare' "$project/main.lkj" || fail 'capture and caller reference were not renamed together'
+grep -Eq 'bind!\(r#amount\).*r#amount \+ spare' "$project/main.vva" || fail 'capture and caller reference were not renamed together'
 value 42
 publish
 printf '%s\n' '{"version":1,"operations":[{"op":"replace-body","id":"spare","source":"{ 3i64 }"}]}' > "$work/request"
@@ -136,14 +136,14 @@ for case_name in pat nested_capture parameter let_else let_else_pat mixed_captur
     apply
     if [[ $case_name == let_else || $case_name == let_else_pat || $case_name == mixed_captures ]]; then
         if [[ $case_name == let_else_pat ]]; then
-            grep -Fq 'payload!(Some(changed))' "$project/main.lkj" || fail 'let-else pattern capture was not renamed'
+            grep -Fq 'payload!(Some(changed))' "$project/main.vva" || fail 'let-else pattern capture was not renamed'
         else
-            grep -Fq 'payload!(changed)' "$project/main.lkj" || fail 'let-else capture token was not renamed'
+            grep -Fq 'payload!(changed)' "$project/main.vva" || fail 'let-else capture token was not renamed'
         fi
         if [[ $case_name == let_else || $case_name == let_else_pat ]]; then
-            grep -Eq '^    changed$' "$project/main.lkj" || fail 'let-else continuation use was not renamed'
+            grep -Eq '^    changed$' "$project/main.vva" || fail 'let-else continuation use was not renamed'
         else
-            grep -Eq 'ordinary \+ changed' "$project/main.lkj" || fail 'mixed let-else continuation use was not renamed'
+            grep -Eq 'ordinary \+ changed' "$project/main.vva" || fail 'mixed let-else continuation use was not renamed'
         fi
         checks=$((checks+1))
     fi
@@ -159,7 +159,7 @@ for case_name in pat nested_capture parameter let_else let_else_pat mixed_captur
         value 42
     fi
 done
-load at_binding_spans tests/conformance/macro_patterns/at_binding_spans.lkj
+load at_binding_spans tests/conformance/macro_patterns/at_binding_spans.vva
 for binding_case in 'by_value value r#value mut renamed_value 2' 'by_reference shared shared ref renamed_shared 1' 'by_mut_reference editable editable ref_mut renamed_editable 2'; do
     read -r owner old spelling mode renamed uses <<< "$binding_case"
     publish
@@ -173,9 +173,9 @@ for binding_case in 'by_value value r#value mut renamed_value 2' 'by_reference s
     rename_request "$identity" "$renamed"
     apply
     case "$mode" in
-        mut) grep -Fq "capture!(mut $renamed @ _)" "$project/main.lkj" || fail 'mut @ capture was not renamed' ;;
-        ref) grep -Fq "capture!(ref $renamed @ _)" "$project/main.lkj" || fail 'ref @ capture was not renamed' ;;
-        ref_mut) grep -Fq "capture!(ref mut $renamed @ _)" "$project/main.lkj" || fail 'ref mut @ capture was not renamed' ;;
+        mut) grep -Fq "capture!(mut $renamed @ _)" "$project/main.vva" || fail 'mut @ capture was not renamed' ;;
+        ref) grep -Fq "capture!(ref $renamed @ _)" "$project/main.vva" || fail 'ref @ capture was not renamed' ;;
+        ref_mut) grep -Fq "capture!(ref mut $renamed @ _)" "$project/main.vva" || fail 'ref mut @ capture was not renamed' ;;
     esac
     checks=$((checks + 1))
     value 42
@@ -217,7 +217,7 @@ done
 load nested_epoch
 publish
 before=$(epoch macro-expansion:0)
-sed -i 's/=> { hidden }/=> { mut hidden }/' "$project/main.lkj"
+sed -i 's/=> { hidden }/=> { mut hidden }/' "$project/main.vva"
 publish
 after=$(epoch macro-expansion:0)
 [[ $before != "$after" ]] || fail 'outer pattern epoch ignored nested producer change'
@@ -227,7 +227,7 @@ load mixed_epoch
 publish
 before_identity=$(binding macro-expansion:1 hidden)
 before=$(epoch macro-expansion:1)
-sed -i 's/=> { _ }/=> { 0i64 }/' "$project/main.lkj"
+sed -i 's/=> { _ }/=> { 0i64 }/' "$project/main.vva"
 publish
 identity=$(binding macro-expansion:1 hidden)
 after=$(epoch macro-expansion:1)

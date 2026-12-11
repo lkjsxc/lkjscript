@@ -11,11 +11,11 @@ build_probe() (
         --grant arguments --grant output --grant errors --grant status -o "$work/select"
     "$compiler" build "$source" --library-dir "$library" --no-store \
         --grant arguments --grant input --grant output --grant errors --grant status \
-        --grant scratch=env:LKJSCRIPT_PROBE_SCRATCH --grant clock \
-        --grant compiler_dir=env:LKJSCRIPT_PROBE_COMPILER_DIR \
-        --grant library_dir=env:LKJSCRIPT_PROBE_LIBRARY_DIR \
-        --grant projection_dir=env:LKJSCRIPT_PROBE_PROJECTION_DIR \
-        --grant time_dir=env:LKJSCRIPT_PROBE_TIME_DIR -o "$work/probe"
+        --grant scratch=env:VELVALIA_PROBE_SCRATCH --grant clock \
+        --grant compiler_dir=env:VELVALIA_PROBE_COMPILER_DIR \
+        --grant library_dir=env:VELVALIA_PROBE_LIBRARY_DIR \
+        --grant projection_dir=env:VELVALIA_PROBE_PROJECTION_DIR \
+        --grant time_dir=env:VELVALIA_PROBE_TIME_DIR -o "$work/probe"
 )
 
 run_probe() (
@@ -61,9 +61,9 @@ run_probe() (
     [[ ! -d $projection ]] || projection_dir=$projection
     IFS= read -r -d '' output_parent < <(dirname -z -- "$output")
     mkfifo "$scratch/requests" "$scratch/replies"
-    LKJSCRIPT_PROBE_SCRATCH=$scratch LKJSCRIPT_PROBE_COMPILER_DIR=$compiler_dir \
-    LKJSCRIPT_PROBE_LIBRARY_DIR=$library_dir LKJSCRIPT_PROBE_PROJECTION_DIR=$projection_dir \
-    LKJSCRIPT_PROBE_TIME_DIR=$time_dir \
+    VELVALIA_PROBE_SCRATCH=$scratch VELVALIA_PROBE_COMPILER_DIR=$compiler_dir \
+    VELVALIA_PROBE_LIBRARY_DIR=$library_dir VELVALIA_PROBE_PROJECTION_DIR=$projection_dir \
+    VELVALIA_PROBE_TIME_DIR=$time_dir \
         "$main" "${paths[@]}" "$compiler_ok" "$time_ok" "$exists" "$verifier_ok" "$leaf" "$@" \
         < "$scratch/replies" > "$scratch/requests" &
     child=$!

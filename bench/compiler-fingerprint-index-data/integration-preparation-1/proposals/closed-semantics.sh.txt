@@ -5,36 +5,36 @@
 # part of each closed execution identity.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-compiler=${1:-target/lkjscript}
+compiler=${1:-target/velvalia}
 action=${2:-run}
 closed_directory=${3:-target/gate/closed}
 reuse=()
-if [[ -n "${LKJSCRIPT_STORE_KEY:-}" ]]; then
-    reuse=(--store "${LKJSCRIPT_STORE:-target/store}" --store-key "$LKJSCRIPT_STORE_KEY")
+if [[ -n "${VELVALIA_STORE_KEY:-}" ]]; then
+    reuse=(--store "${VELVALIA_STORE:-target/store}" --store-key "$VELVALIA_STORE_KEY")
 fi
 run_closed() {
     local name=$1 count=$2 entry=$3
     "$closed_directory/runner" "$closed_directory/$name" "$closed_directory/$name.authority" \
-        tools/closed-semantics.sh "$count" "${LKJSCRIPT_STORE:-target/store}" "${LKJSCRIPT_STORE_KEY:-}" "$entry"
+        tools/closed-semantics.sh "$count" "${VELVALIA_STORE:-target/store}" "${VELVALIA_STORE_KEY:-}" "$entry"
 }
 if [[ "$action" == build ]]; then
     mkdir -p "$closed_directory"
-    "$compiler" build src/gate_reuse_main.lkj -o "$closed_directory/runner" "${reuse[@]}"
-    "$compiler" ir src/closed_semantics.lkj -o "$closed_directory/cases.lkjir" "${reuse[@]}"
-    "$compiler" build-entries "$closed_directory/cases.lkjir" -o "$closed_directory" \
+    "$compiler" build src/gate_reuse_main.vva -o "$closed_directory/runner" "${reuse[@]}"
+    "$compiler" ir src/closed_semantics.vva -o "$closed_directory/cases.vvair" "${reuse[@]}"
+    "$compiler" build-entries "$closed_directory/cases.vvair" -o "$closed_directory" \
         --artifact cases=main "${reuse[@]}"
-    "$compiler" ir src/semantic_main.lkj -o "$closed_directory/structure.lkjir" "${reuse[@]}"
-    "$compiler" build-entries "$closed_directory/structure.lkjir" -o "$closed_directory" \
+    "$compiler" ir src/semantic_main.vva -o "$closed_directory/structure.vvair" "${reuse[@]}"
+    "$compiler" build-entries "$closed_directory/structure.vvair" -o "$closed_directory" \
         --artifact live=main --artifact structure-main=closed_core \
         --artifact structure-source_0=closed_source_0 --artifact structure-source_1=closed_source_1 \
         --artifact structure-source_2=closed_source_2 --artifact structure-source_3=closed_source_3 "${reuse[@]}"
 elif [[ "$action" == run ]]; then
     if ! run_closed cases 28 main; then
-        "$compiler" run "$closed_directory/cases.lkjir" --engine native "${reuse[@]}" >&2 || true
+        "$compiler" run "$closed_directory/cases.vvair" --engine native "${reuse[@]}" >&2 || true
         exit 1
     fi
 elif [[ "$action" == structure ]]; then
-    closed_jobs=${LKJSCRIPT_GATE_JOBS:-4}
+    closed_jobs=${VELVALIA_GATE_JOBS:-4}
     [[ "$closed_jobs" =~ ^[1-4]$ ]] || { echo 'closed semantics: expected one to four workers' >&2; exit 1; }
     declare -A closed_active=()
     closed_failed=0

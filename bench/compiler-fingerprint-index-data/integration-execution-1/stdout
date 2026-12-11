@@ -3,11 +3,11 @@
 "semantic_tests" level=source-claim operation-target
 "semantic_tests::core" level=source-claim operation-target
 "semantic_tests::incremental_fingerprint" level=source-claim operation-target
-"semantic_tests::incremental_fingerprint" level=source-claim projection parent="semantic_tests" path="src/semantic_tests/incremental_fingerprint.lkj" bytes=15640 source=ccaad8644eddaab9f4ae344648922ef7e3df032751a732e8923dcdbe1df7d956
-"/home/coder/workspace/lkjscript/src/elaborate/incremental.lkj" level=source-claim file before=760485a5a12d97ce320ba9113797370df584c154084ee4a1f9689da28c7d1127 after=5e917048bb58d9cce214a7821ada2cc8a7539209623dc7d20d73d049cebb9316
-"/home/coder/workspace/lkjscript/src/semantic_main.lkj" level=source-claim file before=6e6fe4120f041247ccdff5679bff6aabb342dee9e537fbad4fb65e403de68ad6 after=61cacbbcefc9353d37770f84783780b5d516abaddddd89bf957272c21f70c0f3
-"/home/coder/workspace/lkjscript/src/semantic_tests.lkj" level=source-claim file before=4d174b8311b10c29d417c0b7907a0d0d8a7de2797af5a915fb80fb932fd4c94f after=356e0b8fe45bb9b012212cc9116cdb9e042071f9b4de84badaa951b251901de6
-"/home/coder/workspace/lkjscript/src/semantic_tests/incremental_fingerprint.lkj" level=source-claim file before=absent after=ccaad8644eddaab9f4ae344648922ef7e3df032751a732e8923dcdbe1df7d956
+"semantic_tests::incremental_fingerprint" level=source-claim projection parent="semantic_tests" path="src/semantic_tests/incremental_fingerprint.vva" bytes=15640 source=ccaad8644eddaab9f4ae344648922ef7e3df032751a732e8923dcdbe1df7d956
+"/home/coder/workspace/velvalia/src/elaborate/incremental.vva" level=source-claim file before=760485a5a12d97ce320ba9113797370df584c154084ee4a1f9689da28c7d1127 after=5e917048bb58d9cce214a7821ada2cc8a7539209623dc7d20d73d049cebb9316
+"/home/coder/workspace/velvalia/src/semantic_main.vva" level=source-claim file before=6e6fe4120f041247ccdff5679bff6aabb342dee9e537fbad4fb65e403de68ad6 after=61cacbbcefc9353d37770f84783780b5d516abaddddd89bf957272c21f70c0f3
+"/home/coder/workspace/velvalia/src/semantic_tests.vva" level=source-claim file before=4d174b8311b10c29d417c0b7907a0d0d8a7de2797af5a915fb80fb932fd4c94f after=356e0b8fe45bb9b012212cc9116cdb9e042071f9b4de84badaa951b251901de6
+"/home/coder/workspace/velvalia/src/semantic_tests/incremental_fingerprint.vva" level=source-claim file before=absent after=ccaad8644eddaab9f4ae344648922ef7e3df032751a732e8923dcdbe1df7d956
 transaction sites=4 files=4 identities=5
 "closed_core" level=source-claim changed=body
 "elaborate::incremental::fingerprint" level=source-claim changed=body

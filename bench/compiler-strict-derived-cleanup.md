@@ -5,7 +5,7 @@ prospective scale measurements ended. Only the accepted owned fixture was
 removed:
 
 ```text
-/home/coder/workspace/lkjscript-compiler-strict-derived-20261116/target/compiler-strict-derived.ZQv7cu
+/home/coder/workspace/velvalia-compiler-strict-derived-20261116/target/compiler-strict-derived.ZQv7cu
 ```
 
 It contained **3,706 regular files and 71,949,767 logical bytes**: the copied

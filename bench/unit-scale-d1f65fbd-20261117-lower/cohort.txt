@@ -1,6 +1,6 @@
 started_utc=2026-11-17T03:07:03Z
-repository=/home/coder/workspace/lkjscript
-compiler=/home/coder/workspace/lkjscript/target/unit-ordinal-current
+repository=/home/coder/workspace/velvalia
+compiler=/home/coder/workspace/velvalia/target/unit-ordinal-current
 rungs=100000,1000000
 compiler_sha256=d1f65fbd3b08de2496694ad3bda013b7c337cd203b58d98183db7a27060154b8
 source_commit=6b02dd1dddfd7a9dd1fced1337249a46b6c33f44

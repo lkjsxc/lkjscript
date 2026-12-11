@@ -2,7 +2,7 @@
 set -eu
 cd "$(dirname "$0")/.."
 lean=${LEAN:-lean}
-compiler=${LKJSCRIPT_COMPILER:-target/lkjscript}
+compiler=${VELVALIA_COMPILER:-target/velvalia}
 case "$("$lean" --version)" in "Lean (version 4.19.0,"*) ;; *) echo 'expected Lean 4.19.0' >&2; exit 1;; esac
 mkdir -p target
 tmp=$(mktemp -d "$PWD/target/sealed-invariants.XXXXXX")
@@ -24,34 +24,34 @@ for module in Scalar Native Input Calls Bundle CallInput CallRules SealedOwners 
     check_lean -o "$tmp/$module.olean" "formal/$module.lean"
 done
 
-src=formal/examples/sealed/even-invariant.lkj
+src=formal/examples/sealed/even-invariant.vva
 for scenario in old-read good-read broken-read broken-unread old-overflow good-overflow deferred-overflow; do
     case $scenario in
         old-*) sed -e 's/half: i64, spare: i64/value: i64/' -e 's/{ half, spare: /{ value: /' \
-            -e 's/s.half + s.half/s.value/' -e 's/s.spare/s.value/' "$src" > "$tmp/provider.lkj"; owner=old;;
-        good-*) cp "$src" "$tmp/provider.lkj"; owner=good;;
-        broken-*) sed 's/{ half, spare: /{ half: 9223372036854775807i64, spare: /' "$src" > "$tmp/provider.lkj"; owner=broken;;
-        deferred-*) sed 's/spare: half + half/spare: 0i64/' "$src" > "$tmp/provider.lkj"; owner=deferred;;
+            -e 's/s.half + s.half/s.value/' -e 's/s.spare/s.value/' "$src" > "$tmp/provider.vva"; owner=old;;
+        good-*) cp "$src" "$tmp/provider.vva"; owner=good;;
+        broken-*) sed 's/{ half, spare: /{ half: 9223372036854775807i64, spare: /' "$src" > "$tmp/provider.vva"; owner=broken;;
+        deferred-*) sed 's/spare: half + half/spare: 0i64/' "$src" > "$tmp/provider.vva"; owner=deferred;;
     esac
     case $scenario in
         *-overflow) sed -e 's/let s = Even::make(21i64)/let _s = Even::make(9223372036854775807i64)/' \
-            -e 's/^    Even::read(\&s)$/    1i64/' "$tmp/provider.lkj" > "$tmp/input.lkj";;
+            -e 's/^    Even::read(\&s)$/    1i64/' "$tmp/provider.vva" > "$tmp/input.vva";;
         *-unread) sed -e 's/let s = Even::make/let _s = Even::make/' -e 's/^    Even::read(\&s)$/    1i64/' \
-            "$tmp/provider.lkj" > "$tmp/input.lkj";;
-        *) cp "$tmp/provider.lkj" "$tmp/input.lkj";;
+            "$tmp/provider.vva" > "$tmp/input.vva";;
+        *) cp "$tmp/provider.vva" "$tmp/input.vva";;
     esac
     case $scenario in
-        broken-read) expected=overflow; site=$(awk '/^pub fn read/{print NR; exit}' "$tmp/input.lkj");;
-        old-overflow|good-overflow) expected=overflow; site=$(awk '/^    Even \{/{print NR}' "$tmp/input.lkj");;
+        broken-read) expected=overflow; site=$(awk '/^pub fn read/{print NR; exit}' "$tmp/input.vva");;
+        old-overflow|good-overflow) expected=overflow; site=$(awk '/^    Even \{/{print NR}' "$tmp/input.vva");;
         deferred-overflow|broken-unread) expected=1;;
         *) expected=42;;
     esac
-    "$compiler" ir "$tmp/input.lkj" --no-store -o "$tmp/program.lkjir"
-    "$compiler" check "$tmp/program.lkjir" --no-store
+    "$compiler" ir "$tmp/input.vva" --no-store -o "$tmp/program.vvair"
+    "$compiler" check "$tmp/program.vvair" --no-store
     for engine in native interpreter; do
-        if "$compiler" run "$tmp/program.lkjir" --engine "$engine" --no-store >"$tmp/out" 2>"$tmp/err"; then status=0; else status=$?; fi
+        if "$compiler" run "$tmp/program.vvair" --engine "$engine" --no-store >"$tmp/out" 2>"$tmp/err"; then status=0; else status=$?; fi
         if [ "$expected" = overflow ]; then
-            test "$status" = 1 && test ! -s "$tmp/out" && grep -Fq "input.lkj:$site: R0001 integer overflow" "$tmp/err" || {
+            test "$status" = 1 && test ! -s "$tmp/out" && grep -Fq "input.vva:$site: R0001 integer overflow" "$tmp/err" || {
                 cat "$tmp/out" "$tmp/err"; exit 1;
             }
         else
@@ -61,9 +61,9 @@ for scenario in old-read good-read broken-read broken-unread old-overflow good-o
         fi
     done
     proof="$tmp/Actual.lean"
-    "$lean" --run formal/QuoteIR.lean "$tmp/program.lkjir" "$proof" InvariantEvenInput
+    "$lean" --run formal/QuoteIR.lean "$tmp/program.vvair" "$proof" InvariantEvenInput
     cat >> "$proof" <<'LEAN'
-open Lkj Lkj.Sealed Lkj.Sealed.Invariant.EvenIR
+open Vva Vva.Sealed Vva.Sealed.Invariant.EvenIR
 namespace Actual
 def file : File := (parse rows).get (by decide)
 theorem decoded : parse rows = some file := rfl

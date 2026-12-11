@@ -42,7 +42,7 @@ byte-for-byte; its 17 directory headers are expected parents; its sole global
 metadata record is the exact frozen Git comment. Source archive modes are
 recorded separately from physical extracted modes; source bytes are equal.
 
-The seed/lkjscript.gz member, SHA-256
+The seed/velvalia.gz member, SHA-256
 85b4e70de34dfa759aaf3cfb7e1009ba6b49b57499e01e4a3d49ae9182a6193c,
 was recovered through the newly retained source archive and decompressed directly
 into comparisons with fixture/expected and all six outputs. All seven are exactly

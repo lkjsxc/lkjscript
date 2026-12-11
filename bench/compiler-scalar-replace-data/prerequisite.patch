@@ -1,7 +1,7 @@
-diff --git a/library/iter.lkj b/library/iter.lkj
+diff --git a/library/iter.vva b/library/iter.vva
 index 62c34fdc3..0ec7d2107 100644
---- a/library/iter.lkj
-+++ b/library/iter.lkj
+--- a/library/iter.vva
++++ b/library/iter.vva
 @@ -78,35 +78,6 @@ impl<T> IterSource<T> for [T] {
      }
  }
@@ -93,8 +93,8 @@ index 4daf3acef..84dc5c26f 100755
 --- a/witness/check.sh
 +++ b/witness/check.sh
 @@ -23,5 +23,4 @@ fi
- target/lkjscript test tests/conformance --witness "$witness_rustc"
- bash tools/directory-rename-new-test.sh target/lkjscript --witness "$witness_rustc"
- bash tools/directory-identity-test.sh target/lkjscript --witness "$witness_rustc"
+ target/velvalia test tests/conformance --witness "$witness_rustc"
+ bash tools/directory-rename-new-test.sh target/velvalia --witness "$witness_rustc"
+ bash tools/directory-identity-test.sh target/velvalia --witness "$witness_rustc"
 -bash tools/real-programs-rust.sh "$witness_rustc"
  printf 'ok optional Rust witness and compiler byte identity\n'

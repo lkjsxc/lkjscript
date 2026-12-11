@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 root=tests/gap-census
-out=${LKJSCRIPT_CENSUS_OUT:-target/gap-census}/rust
+out=${VELVALIA_CENSUS_OUT:-target/gap-census}/rust
 mkdir -p "$out"
 rustc --version >"$out/version"
 printf 'program\tcurrent\tdesired\n'
@@ -28,8 +28,8 @@ witness() {
     else printf 'wrong:%s' "$(sha256sum "$dir/run.stdout" | cut -c1-12)"; fi
 }
 while IFS=$'\t' read -r name expected gap note; do
-    a=$(witness "$name/current" "$root/current/$name.lkj" "$expected")
+    a=$(witness "$name/current" "$root/current/$name.vva" "$expected")
     b=same
-    if [[ -f "$root/desired/$name.lkj" ]]; then b=$(witness "$name/desired" "$root/desired/$name.lkj" "$expected"); fi
+    if [[ -f "$root/desired/$name.vva" ]]; then b=$(witness "$name/desired" "$root/desired/$name.vva" "$expected"); fi
     printf '%s\t%s\t%s\n' "$name" "$a" "$b"
 done <"$root/corpus.tsv"

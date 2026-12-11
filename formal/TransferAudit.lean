@@ -4,7 +4,7 @@ import BoundsFacts
 the same checked file with the production reader and runs the checker-private
 fact transfer on sentinel bounds. The proof tests below use ordinary reduction;
 no oracle output is assumed by the bounds theorems. -/
-namespace Lkj.Bounds.Audit
+namespace Vva.Bounds.Audit
 open Bundle
 
 inductive Shape where
@@ -160,4 +160,4 @@ def coverage (oracle : List OracleRow) : Bool :=
     "lt", "le", "not", "if", "indexed", "loop", "break", "end", "continue", "return",
     "other"].all (fun name => kinds.contains name)
 
-end Lkj.Bounds.Audit
+end Vva.Bounds.Audit

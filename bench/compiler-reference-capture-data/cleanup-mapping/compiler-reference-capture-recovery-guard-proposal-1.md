@@ -46,8 +46,8 @@ The offline mapper compared all 3,056 regular files, totaling 160,438,247 logica
 - Direct committed copies under `bench/compiler-reference-capture-data` cover operation/adoption/query/commit/bootstrap/gate/CI/setup/cleanup records. Completed CI is included from the pinned e68 commit.
 - The already committed `preliminary/preliminary-roots.tar.gz` covers all seven original preparation/desired/core-check/semantics roots. It was decoded in memory and members compared; no extraction or new archive was written.
 - The committed gate `raw-logs.tar.gz` and named direct blobs supply exact capture recoveries, including duplicate raw values where bytes match.
-- Closed failed setup1 retains its failure boundary and uses existing committed copies for input artifacts. Its copied A executable and gzip recover through `7d0731e99aeaf241c4334fc5ff065a341fb388c8:seed/lkjscript.gz`.
-- Both seed-1 `candidate.gz` and `repeated.gz` byte-compare to `e5294c339d9aefbbafc2e951c997f4fefabcc9ad:seed/lkjscript.gz`, SHA-256 `c7912e43e0bbb26f814008a6616f3e8b2e4dbe09b45166e5b9523ce0461018ae`. Its complete expansion byte-compares to `expanded`, SHA-256 `b01eabfa60015ad93d86dd991f5f64a59754811062b578e12737e2feb4e0d5db` (32,588,975 bytes). These are the three formerly unmapped extras; no new gzip was produced.
+- Closed failed setup1 retains its failure boundary and uses existing committed copies for input artifacts. Its copied A executable and gzip recover through `7d0731e99aeaf241c4334fc5ff065a341fb388c8:seed/velvalia.gz`.
+- Both seed-1 `candidate.gz` and `repeated.gz` byte-compare to `e5294c339d9aefbbafc2e951c997f4fefabcc9ad:seed/velvalia.gz`, SHA-256 `c7912e43e0bbb26f814008a6616f3e8b2e4dbe09b45166e5b9523ce0461018ae`. Its complete expansion byte-compares to `expanded`, SHA-256 `b01eabfa60015ad93d86dd991f5f64a59754811062b578e12737e2feb4e0d5db` (32,588,975 bytes). These are the three formerly unmapped extras; no new gzip was produced.
 
 Recovery kinds by original file: committed-git-blob=946, committed-gzip-expansion=2, committed-gzip-tar-member=2108.
 
@@ -63,7 +63,7 @@ Accordingly, only 29 of the mapped roots (3,050 files / 160,418,647 logical byte
 2. Before the first unlink, enumerate each permitted root without following links. Require the exact recorded file and directory populations, regular-file/owner/link-count and held root identities, all stored metadata, SHA-256 bytes and every named committed recovery. Refuse extra, missing, changed, unsafe or unmapped entries. Recheck the whole set before any mutation.
 3. After successful complete preflight, remove only the enumerated regular paths, then the enumerated empty directories deepest-first. No recursive blanket removal, prefix expansion or generic cleanup tool is proposed. Preserve a per-step progress capture and stop on any failure.
 4. Require explicit ENOENT for every completed root. Deletion across roots is non-atomic; a partial stop must be reported with the exact removed/remaining set and preserved recovery. Never continue by widening the scope.
-5. Canonical `target/lkjscript`, `target/gate`, global/foreign credentials, other target prefixes and worktrees are excluded. The mapper read no credential contents; only the three known test-source basenames containing key words were read as archived source files.
+5. Canonical `target/velvalia`, `target/gate`, global/foreign credentials, other target prefixes and worktrees are excluded. The mapper read no credential contents; only the three known test-source basenames containing key words were read as archived source files.
 
 ## Execution boundary and evidence
 

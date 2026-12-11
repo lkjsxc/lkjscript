@@ -1,5 +1,5 @@
 pub fn fingerprint(source: &a::Program, inputs: &[(String, Vec<u8>)]) -> Option<Fingerprint> {
-    let mut data = b"lkjscript-front-topology-2"[..].to_vec();
+    let mut data = b"velvalia-front-topology-2"[..].to_vec();
     let mut bodies = vec![String::new(); source.functions.len()];
     let mut source_paths = BTreeSet::new();
     for (file, descriptor) in source.files.iter().enumerate() {

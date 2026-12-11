@@ -15,8 +15,8 @@ awk -v root="$work" '
     END {if(section != 2 || count > 25) exit 1}
 ' examples/site-switch.md
 for kind in switch rollback; do
-    sed -e "s|/opt/lkjscript-site|$work/site|g" \
-        -e "s|/etc/systemd/system/lkjscript-site.service|$work/live.service|g" \
+    sed -e "s|/opt/velvalia-site|$work/site|g" \
+        -e "s|/etc/systemd/system/velvalia-site.service|$work/live.service|g" \
         "$work/$kind.raw" >"$work/$kind.sh"
     if grep -E '/opt/|/etc/' "$work/$kind.sh"; then exit 1; fi
 done
@@ -32,18 +32,18 @@ cat >"$work/bin/systemctl" <<'SH'
 #!/bin/sh
 exit 0
 SH
-cat >"$work/target/lkjscript" <<'SH'
+cat >"$work/target/velvalia" <<'SH'
 #!/bin/sh
-printf 'candidate\n' >target/lkjscript-site
+printf 'candidate\n' >target/velvalia-site
 SH
 cat >"$work/tools/http-site-test.sh" <<'SH'
 #!/bin/sh
 exit 0
 SH
-chmod +x "$work/bin/"* "$work/target/lkjscript"
+chmod +x "$work/bin/"* "$work/target/velvalia"
 printf 'original unit\n' >"$work/live.service"
 cp "$work/live.service" "$work/original.service"
-cp examples/lkjscript-site.service "$work/examples/lkjscript-site.service"
+cp examples/velvalia-site.service "$work/examples/velvalia-site.service"
 printf 'failed attempt retained\n' >"$work/site/releases/programs-reused/marker"
 ln -s "$work/site/releases/original" "$work/site/current"
 ln -s "$work/site/releases/programs-reused" "$work/site/.programs-attempt"
@@ -57,7 +57,7 @@ run ./switch.sh
 first=$(readlink -f "$work/site/current")
 test "$first" != "$work/site/releases/programs-reused"
 test "$(readlink -f "$work/site/.programs-attempt")" = "$first"
-cmp "$work/live.service" examples/lkjscript-site.service
+cmp "$work/live.service" examples/velvalia-site.service
 run ./rollback.sh
 run ./rollback.sh
 restored

@@ -26,7 +26,7 @@ The Default classifier checks the resolved struct target, definition and field
 spans, one derive request, one method with the exact implementation owner, its
 signature and block, and the named/tuple/unit constructor shape. It resolves
 fresh declaration-free paths for `std::default::Default` and
-`std::default::__lkjscript_default` in the recorded scopes, then compares their
+`std::default::__velvalia_default` in the recorded scopes, then compares their
 canonical declaration identities and names. Re-exports remain valid; no
 `prelude` owner is hardcoded. A pre-existing declaration field on a malformed
 path cannot bypass this comparison.
@@ -47,7 +47,7 @@ Generated query signatures are logical descriptors with origin labels. Text
 queries return `text-unavailable`; each generated item metadata row marks its
 span as a definition anchor. Generated calls have
 `FUNCTION::derived:EPOCH::call:N` identities, with a domain-separated
-`lkjscript-derived-default-body-1` epoch over the defining identity and
+`velvalia-derived-default-body-1` epoch over the defining identity and
 token-normalized declaration. Call metadata inherits that epoch. These call
 Items exist in both full and declaration-only catalogs. The previous erroneous
 source-body aliases are not retained.
@@ -91,7 +91,7 @@ The five successful requests contain **26 operations and 11 file facts**.
 Every file fact's before/after hashes chains to the parent Git blob and final
 source file. The initial new helper's bytes also match the operation's
 projection source exactly. Neither refused request changed a file.
-[audit.pl](https://github.com/lkjsxc/lkjscript/blob/589e11b5a5ede874d05917c2c8b9227c7af62fc5/bench/compiler-generated-source-data/audit.pl) and
+[audit.pl](https://github.com/lkjsxc/velvalia/blob/589e11b5a5ede874d05917c2c8b9227c7af62fc5/bench/compiler-generated-source-data/audit.pl) and
 [audit.txt](compiler-generated-source-data/audit.txt) verify this chain;
 the request JSON, status, stdout, stderr and before/after manifests are retained.
 
@@ -99,15 +99,15 @@ Final source hashes:
 
 | File | SHA-256 |
 |---|---|
-| `src/semantic.lkj` | `f85b5d25336462e58505a07d4426c94489e9df849306174c3719b8de5a8a91d0` |
-| `src/semantic/origins.lkj` | `b1922fef4fb8100c64caf936ffb237653e74174143b44f706ec3351c990df2d7` |
-| `src/semantic_facts.lkj` | `013429fb13d9fc43c6304a838356603d7c41107b96e8c68261a0e68b58edafa9` |
-| `src/structure_edit.lkj` | `8ff0523e958c4f71f4b0322eabd52ff89ad58c1690dac7c0bf177766a8dcd5e4` |
-| `src/structure_replay.lkj` | `aa2af86f2cee2393b3be2ae5b67e3738e0f493162d0f64a9ee0a75c20b23d47f` |
+| `src/semantic.vva` | `f85b5d25336462e58505a07d4426c94489e9df849306174c3719b8de5a8a91d0` |
+| `src/semantic/origins.vva` | `b1922fef4fb8100c64caf936ffb237653e74174143b44f706ec3351c990df2d7` |
+| `src/semantic_facts.vva` | `013429fb13d9fc43c6304a838356603d7c41107b96e8c68261a0e68b58edafa9` |
+| `src/structure_edit.vva` | `8ff0523e958c4f71f4b0322eabd52ff89ad58c1690dac7c0bf177766a8dcd5e4` |
+| `src/structure_replay.vva` | `aa2af86f2cee2393b3be2ae5b67e3738e0f493162d0f64a9ee0a75c20b23d47f` |
 
 ### Retained-line adoption
 
-The denominator is added plus deleted lines in retained `.lkj` files, not
+The denominator is added plus deleted lines in retained `.vva` files, not
 cumulative transaction sizes. Copied specimens keep their original filenames
 and bytes and receive no operation credit.
 
@@ -115,13 +115,13 @@ and bytes and receive no operation credit.
 |---|---:|---:|---:|---:|
 | Production `src/` and `library/` | 467 | 17 | 484 | 484 |
 | Twelve retained original/contract specimen files | 438 | 0 | 438 | 0 |
-| All retained `.lkj` files | 905 | 17 | 922 | 484 (52.5%) |
+| All retained `.vva` files | 905 | 17 | 922 | 484 (52.5%) |
 
 Thus the production subset is 484/484; the inclusive lower bound is 484/922.
-[retained-lkj-lines.tsv](compiler-generated-source-data/retained-lkj-lines.tsv)
+[retained-vva-lines.tsv](compiler-generated-source-data/retained-vva-lines.tsv)
 lists every file, and [adoption.tsv](compiler-generated-source-data/adoption.tsv)
 records both scopes. Shell fixtures, documentation and JSON requests are outside
-this specifically named `.lkj` denominator.
+this specifically named `.vva` denominator.
 
 ## Validation and retained failures
 

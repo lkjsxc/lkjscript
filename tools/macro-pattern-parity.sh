@@ -10,14 +10,14 @@ if [[ ${1:-} == --rust-only ]]; then
     witness=$2
 else
     [[ $# -le 2 ]] || usage
-    compiler=$(realpath "${1:-target/lkjscript}")
+    compiler=$(realpath "${1:-target/velvalia}")
     witness=${2:-}
 fi
 if [[ -n $witness ]]; then witness=$(command -v "$witness"); fi
 root=$PWD
-jobs=${LKJSCRIPT_MACRO_PATTERN_JOBS:-2}
+jobs=${VELVALIA_MACRO_PATTERN_JOBS:-2}
 [[ $jobs =~ ^[1-4]$ ]] || usage
-parent=${LKJSCRIPT_MACRO_PATTERN_OUTPUT:-$root/target}
+parent=${VELVALIA_MACRO_PATTERN_OUTPUT:-$root/target}
 mkdir -p "$parent"
 work=$(mktemp -d "$parent/macro-patterns.XXXXXX")
 cleanup() {
@@ -28,7 +28,7 @@ cleanup() {
             [[ ! -s $file ]] || tail -n 35 "$file" >&2
         done
     fi
-    if [[ -n ${LKJSCRIPT_MACRO_PATTERN_OUTPUT:-} ]]; then
+    if [[ -n ${VELVALIA_MACRO_PATTERN_OUTPUT:-} ]]; then
         printf 'macro_pattern_results=%s\n' "$work"
     else
         rm -rf -- "$work"
@@ -41,7 +41,7 @@ trap 'exit 143' TERM
 fail() { printf 'macro-patterns: %s\n' "$*" >&2; exit 1; }
 values=0
 refusals=0
-for source in tests/conformance/macro_patterns/*.lkj; do
+for source in tests/conformance/macro_patterns/*.vva; do
     expectation=$(sed -n 's|^// expect: ||p' "$source")
     case "$expectation" in
         'value '*) values=$((values + 1)) ;;
@@ -68,7 +68,7 @@ if [[ -n $witness ]]; then
     printf 'case\tdebug_assertions\topt_level\tclassification\tresult\n' > "$work/rust-matrix.tsv"
     for mode in off on; do
         for level in 0 3; do
-            for source in tests/conformance/macro_patterns/*.lkj; do
+            for source in tests/conformance/macro_patterns/*.vva; do
                 name=${source##*/}
                 expectation=$(sed -n 's|^// expect: ||p' "$source")
                 cp "$source" "$work/rust.rs"
@@ -87,7 +87,7 @@ if [[ -n $witness ]]; then
                     classification=value
                     rust_values=$((rust_values + 1))
                 elif grep -Eq '^// witness: .*"rustAccept":[[:space:]]*true' "$source"; then
-                    # Explicit lkjscript boundaries remain separate from agreed refusals.
+                    # Explicit velvalia boundaries remain separate from agreed refusals.
                     [[ $status == 0 ]] || fail "Rust $name $mode/opt$level expected accepted boundary"
                     result=$(sed -n 's|^// rust-value: ||p' "$source")
                     [[ -n $result ]] || fail "missing Rust boundary value: $source"
@@ -119,5 +119,5 @@ if [[ -n $witness ]]; then
             done
         done
     done
-    printf 'ok macro-patterns Rust: %s agreed values, %s agreed refusals and %s explicit lkjscript boundaries at opt0/opt3 in both debug configurations\n' "$rust_values" "$rust_refusals" "$rust_boundaries"
+    printf 'ok macro-patterns Rust: %s agreed values, %s agreed refusals and %s explicit velvalia boundaries at opt0/opt3 in both debug configurations\n' "$rust_values" "$rust_refusals" "$rust_boundaries"
 fi

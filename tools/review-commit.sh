@@ -8,7 +8,7 @@ if (( $# < 1 || $# > 3 )); then
 fi
 parent=$(git rev-parse --verify --end-of-options "$1^{commit}")
 candidate=$(git rev-parse --verify HEAD^{commit})
-compiler=$(realpath "${2:-target/lkjscript}")
+compiler=$(realpath "${2:-target/velvalia}")
 limit=${3:-27}
 if [[ ! $limit =~ ^[0-9]+$ ]]; then
     echo "ROW_LIMIT must be a nonnegative integer" >&2
@@ -23,8 +23,8 @@ mkdir "$work/parent" "$work/candidate"
 git archive "$parent" src library | tar -xf - -C "$work/parent"
 git archive "$candidate" src library | tar -xf - -C "$work/candidate"
 for side in parent candidate; do
-    "$compiler" ir src/main.lkj --source-dir "$work/$side" \
-        --library-dir "$work/$side/library" --no-store -o "$work/$side.lkjir"
+    "$compiler" ir src/main.vva --source-dir "$work/$side" \
+        --library-dir "$work/$side/library" --no-store -o "$work/$side.vvair"
 done
-"$compiler" certificate "$work/candidate.lkjir" --against "$work/parent.lkjir" \
+"$compiler" certificate "$work/candidate.vvair" --against "$work/parent.vvair" \
     --limit "$limit" --format human --no-store

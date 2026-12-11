@@ -2,19 +2,19 @@
 # The historical reader cannot acquire compiler-proof APIs or writer authority.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-compiler=${1:-target/lkjscript}
+compiler=${1:-target/velvalia}
 case "$compiler" in /*) ;; *) compiler="$PWD/$compiler";; esac
 fixture=$(mktemp -d target/compiler-query-store-test.XXXXXX)
 fixture="$PWD/$fixture"
 finish() {
     local status=$?
     trap - EXIT HUP INT TERM
-    if [[ -n ${LKJSCRIPT_QUERY_STORE_EVIDENCE:-} ]]; then
-        mkdir -p "$LKJSCRIPT_QUERY_STORE_EVIDENCE"
+    if [[ -n ${VELVALIA_QUERY_STORE_EVIDENCE:-} ]]; then
+        mkdir -p "$VELVALIA_QUERY_STORE_EVIDENCE"
         while IFS= read -r -d '' record; do
             case $(basename "$record") in key|producer-a|reader-b) continue ;; esac
             if [[ ! -s $record ]] || LC_ALL=C grep -Iq '' "$record"; then
-                cp "$record" "$LKJSCRIPT_QUERY_STORE_EVIDENCE/"
+                cp "$record" "$VELVALIA_QUERY_STORE_EVIDENCE/"
             fi
         done < <(find "$fixture" -maxdepth 1 -type f -print0)
     fi
@@ -26,9 +26,9 @@ trap 'exit 130' HUP INT TERM
 mkdir "$fixture/store"
 head -c 32 /dev/urandom > "$fixture/key"
 mkdir "$fixture/build-source"
-sh tools/harness-closure.sh src/query_store_cases.lkj "$fixture/build-source" query_store_cases.lkj
-"$compiler" build query_store_cases.lkj --source-dir "$fixture/build-source" --no-store --library-dir library \
-    --runtime-source library/runtime.lkj -o "$fixture/producer-a"
+sh tools/harness-closure.sh src/query_store_cases.vva "$fixture/build-source" query_store_cases.vva
+"$compiler" build query_store_cases.vva --source-dir "$fixture/build-source" --no-store --library-dir library \
+    --runtime-source library/runtime.vva -o "$fixture/producer-a"
 cp "$fixture/producer-a" "$fixture/reader-b"
 printf 'different query executable\n' >> "$fixture/reader-b"
 fail() { printf 'query-store: %s\n' "$*" >&2; exit 1; }
@@ -82,12 +82,12 @@ sub write_file { open my $f, '>:raw', $_[0] or die "$_[0]: $!"; print {$f} $_[1]
 my $secret = read_file($key_path); die "key size\n" unless length($secret) == 32;
 my $producer = pack('H*', $producer_hex);
 my $slot = sha256_hex($producer);
-my $magic = "lkjscript-store-2\n";
+my $magic = "velvalia-store-v2\n";
 sub word { return pack('Q<', $_[0]); }
 sub field { return word(length($_[0])) . $_[0]; }
 sub tag {
     my ($owner, $namespace, $key, $length, $digest) = @_;
-    return hmac_sha256(field('lkjscript-authenticated-store-root-2') . field($owner)
+    return hmac_sha256(field('velvalia-authenticated-store-root-2') . field($owner)
         . field('linux-x86_64') . field($namespace) . field($key) . word($length) . field($digest), $secret);
 }
 sub seal {
@@ -95,7 +95,7 @@ sub seal {
     my $digest = sha256($payload);
     return $magic . word(length($payload)) . $digest . tag($owner, $namespace, $key, length($payload), $digest) . $payload;
 }
-my $budget_owner = sha256('lkjscript-store-size-index-1');
+my $budget_owner = sha256('velvalia-store-size-index-1');
 my $budget = read_file("$directory/.budget-index");
 die "budget magic\n" unless substr($budget, 0, 18) eq $magic;
 my $size = unpack('Q<', substr($budget, 18, 8));
@@ -130,7 +130,7 @@ for my $entry (
 }
 my $locator = "semantic-locator-$id";
 my $locator_payload = word(2) . $producer . pack('H*', $selector) . pack('H*', $root);
-my $locator_bytes = seal(sha256('lkjscript-semantic-locator-2'), 'semantic-locator', $id, $locator_payload);
+my $locator_bytes = seal(sha256('velvalia-semantic-locator-2'), 'semantic-locator', $id, $locator_payload);
 die "legacy locator size\n" unless length($locator_bytes) == 194;
 write_file("$directory/$locator", $locator_bytes); $rows{$locator} = [$slot, length($locator_bytes)]; push @legacy, $locator;
 my $similar_key = sha256_hex('similar prefix');
@@ -215,8 +215,8 @@ done
 # There is no public arbitrary-namespace read/write/record conversion on the
 # restricted reader, even in an otherwise well-typed consumer.
 mkdir "$fixture/source"
-sh tools/harness-closure.sh src/query_store_cases.lkj "$fixture/source" query_store_cases.lkj
-cat >> "$fixture/source/query_store_cases.lkj" <<'SOURCE'
+sh tools/harness-closure.sh src/query_store_cases.vva "$fixture/source" query_store_cases.vva
+cat >> "$fixture/source/query_store_cases.vva" <<'SOURCE'
 fn cannot_read_proofs(reader: &mut store::QueryReader) {
     let _ = reader.get("check", "untrusted");
 }
@@ -228,7 +228,7 @@ fn cannot_obtain_records(reader: &mut store::QueryReader) {
     let _ = reader.records("check", "untrusted", &keys);
 }
 SOURCE
-refuse "$compiler" check query_store_cases.lkj --source-dir "$fixture/source" --no-store --library-dir "$PWD/library"
+refuse "$compiler" check query_store_cases.vva --source-dir "$fixture/source" --no-store --library-dir "$PWD/library"
 for method in get put records; do
     grep -Fq "E_UNSUPPORTED method $method on store::QueryReader has 0 applicable implementations" "$fixture/refused.err" || {
         cat "$fixture/refused.err" >&2

@@ -4,27 +4,27 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 if [[ $# != 1 ]]; then echo "usage: $0 OUTPUT_DIR" >&2; exit 2; fi
-compiler=$(realpath "${LKJSCRIPT_COMPILER:-target/lkjscript}")
+compiler=$(realpath "${VELVALIA_COMPILER:-target/velvalia}")
 mkdir -p "$1"
 out=$(realpath "$1")
 src="$out/source"
 mkdir -p "$src"
-cp formal/examples/points/*.lkj "$src"
-base="$src/range-base.lkj"
-sed '/    let mut s/i\    let n = n + 1usize;' "$base" > "$src/range-shadow.lkj"
-sed '/    let mut s/i\    let input = \&input[0usize..1usize];' "$base" > "$src/range-descriptor.lkj"
-sed 's/while k < n/while k <= n/' "$base" > "$src/range-branch.lkj"
+cp formal/examples/points/*.vva "$src"
+base="$src/range-base.vva"
+sed '/    let mut s/i\    let n = n + 1usize;' "$base" > "$src/range-shadow.vva"
+sed '/    let mut s/i\    let input = \&input[0usize..1usize];' "$base" > "$src/range-descriptor.vva"
+sed 's/while k < n/while k <= n/' "$base" > "$src/range-branch.vva"
 # The fixed-point compiler embeds its library. Emit from the source directory
 # so canonical source paths and complete IR bytes survive checkout relocation.
 cd "$src"
 for fixture in range-base range-shadow range-descriptor range-branch d3a d3b; do
-    "$compiler" ir "$fixture.lkj" --no-store -o "$out/$fixture.lkjir"
-    "$compiler" check "$out/$fixture.lkjir" --no-store
+    "$compiler" ir "$fixture.vva" --no-store -o "$out/$fixture.vvair"
+    "$compiler" check "$out/$fixture.vvair" --no-store
     if [[ $fixture == range-* ]]; then
-        "$compiler" residual "$out/$fixture.lkjir" --entry probe --no-store > "$out/$fixture.residual"
+        "$compiler" residual "$out/$fixture.vvair" --entry probe --no-store > "$out/$fixture.residual"
         # Independently link the numeric function and instruction offsets
         # in the production trap inventory to the exact projected read.
-        awk -v source="\"$fixture.lkj\"" '
+        awk -v source="\"$fixture.vva\"" '
             NR==FNR {
                 if ($1=="fn") {fid++; pc=0; total=($2=="\"total\"")}
                 if (/^@/) {
@@ -38,7 +38,7 @@ for fixture in range-base range-shadow range-descriptor range-branch d3a d3b; do
             }
             $1=="site" && $2==target && $3==site && $4=="index-bounds" &&
                 $5=="residual" && $7==loc[1] && $8==loc[2] && $9==source {matches++}
-            END {exit !(found==1 && matches==1)}' "$out/$fixture.lkjir" "$out/$fixture.residual"
+            END {exit !(found==1 && matches==1)}' "$out/$fixture.vvair" "$out/$fixture.residual"
     fi
 done
 
@@ -46,7 +46,7 @@ done
 # diagnostic names the line and the IR must have exactly one index on that line.
 run_pair() {
     local fixture=$1 entry=$2 result=$3 line=${4:-} engine rc ir stem
-    ir="$out/$fixture.lkjir"
+    ir="$out/$fixture.vvair"
     if [[ $result == R0003 ]]; then
         awk -v loc="@$line:" 'index($1,loc)==1 && $2=="read" && $0 ~ / deref index [0-9]+$/ {n++}
                               END {exit n!=1}' "$ir"
@@ -61,7 +61,7 @@ run_pair() {
         else
             [[ $rc == 1 && ! -s "$stem.out" ]]
             if [[ $result == R0003 ]]; then
-                grep -Fq "$fixture.lkj:$line: R0003 index out of bounds" "$stem.err"
+                grep -Fq "$fixture.vva:$line: R0003 index out of bounds" "$stem.err"
             else
                 grep -Fq 'R0009 ' "$stem.err"
             fi
@@ -89,7 +89,7 @@ store=$(mktemp -d "$out/store.XXXXXX")
 trap 'rm -rf "$store"' EXIT
 head -c 32 /dev/urandom > "$store/key"
 for fixture in d3a d3b; do
-    source="$fixture.lkj"
+    source="$fixture.vva"
     indexopts=(--store "$store" --store-key "$store/key")
     "$compiler" build "$source" "${indexopts[@]}" --entry probe --index -o "$store/image"
     if [[ $fixture == d3a ]]; then
@@ -122,7 +122,7 @@ for fixture in d3a d3b; do
                     }
                     pc++
                 }
-                END {exit n!=1}' "$out/$fixture.lkjir")
+                END {exit n!=1}' "$out/$fixture.vvair")
             printf -v site '%016x' "$pc"
             if [[ $fixture == d3a ]]; then
                 details='callee="ir:accept_four" parameter=0 bound=4 minimum=4'

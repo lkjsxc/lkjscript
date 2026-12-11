@@ -16,13 +16,13 @@
 "impl:elaborate::Compiler<'a>#1a506747443119d6" level=source-claim operation-target
 "impl:elaborate::definition_types::Infer<'_, '_>#4021917a269aae20" level=source-claim operation-target
 "impl:elaborate::definition_types::Infer<'_, '_>#7f1e93f5b8bb618b" level=source-claim operation-target
-"/home/coder/workspace/lkjscript/src/driver.lkj" level=source-claim file before=333d6ec927416917fa32269730a9a507fcfe31072a2191403a24161b5cf6c412 after=6fda860e13e67c7e95d283dcbaee2a83ba152a5ec7d53e01874690b4e6f0f858
-"/home/coder/workspace/lkjscript/src/elaborate.lkj" level=source-claim file before=f6df272d50928d3bc22b1f55412a081ba74839523bb9193b9f375917e3d97d90 after=08ba2b985828c87d8e4250a83abc8f294cfc182003d6ac75bb55bfacc504b1e2
-"/home/coder/workspace/lkjscript/src/elaborate/definition_types.lkj" level=source-claim file before=163766449e8cbcc5d4d48a6979f26172db6ff8f08980038b1114a62c0338adf8 after=cd8a2596846865636db72b5c3dad354639d5dc460b2db8ab558700705ed6b689
-"/home/coder/workspace/lkjscript/src/elaborate/definition_types/pattern_equations.lkj" level=source-claim file before=e2b888ecc5f9f16f49b9c4a45f07484e6a3ec2177e67b6dfedecb49761055c7c after=d7d6ed0b7d716fd80043596fee926529896622ad9ee8bd2038fd8343b120feaa
-"/home/coder/workspace/lkjscript/src/elaborate/diagnostic_inference.lkj" level=source-claim file before=045f4ac68f29d42b0340eafccc7f1278f71c898ba7e980b73b08890f560e26c0 after=84f00b1f5925b102c24a64d8ced6276738d4dab1bf22324661317249d2197cf0
-"/home/coder/workspace/lkjscript/src/elaborate/generic_check.lkj" level=source-claim file before=a41123b95d2cf375e6a8b929abbee98bdd3db55b33fd94107a576abedc9ef472 after=6e3a5796dc4392594e5fc4af089a1a06574a9d21fac1d67a1a41bbd9f7c23fd5
-"/home/coder/workspace/lkjscript/src/elaborate/incremental.lkj" level=source-claim file before=3f19c06a0022e69856fd4693020672de07455ad1962bb6be7bf874e979e37537 after=760485a5a12d97ce320ba9113797370df584c154084ee4a1f9689da28c7d1127
+"/home/coder/workspace/velvalia/src/driver.vva" level=source-claim file before=333d6ec927416917fa32269730a9a507fcfe31072a2191403a24161b5cf6c412 after=6fda860e13e67c7e95d283dcbaee2a83ba152a5ec7d53e01874690b4e6f0f858
+"/home/coder/workspace/velvalia/src/elaborate.vva" level=source-claim file before=f6df272d50928d3bc22b1f55412a081ba74839523bb9193b9f375917e3d97d90 after=08ba2b985828c87d8e4250a83abc8f294cfc182003d6ac75bb55bfacc504b1e2
+"/home/coder/workspace/velvalia/src/elaborate/definition_types.vva" level=source-claim file before=163766449e8cbcc5d4d48a6979f26172db6ff8f08980038b1114a62c0338adf8 after=cd8a2596846865636db72b5c3dad354639d5dc460b2db8ab558700705ed6b689
+"/home/coder/workspace/velvalia/src/elaborate/definition_types/pattern_equations.vva" level=source-claim file before=e2b888ecc5f9f16f49b9c4a45f07484e6a3ec2177e67b6dfedecb49761055c7c after=d7d6ed0b7d716fd80043596fee926529896622ad9ee8bd2038fd8343b120feaa
+"/home/coder/workspace/velvalia/src/elaborate/diagnostic_inference.vva" level=source-claim file before=045f4ac68f29d42b0340eafccc7f1278f71c898ba7e980b73b08890f560e26c0 after=84f00b1f5925b102c24a64d8ced6276738d4dab1bf22324661317249d2197cf0
+"/home/coder/workspace/velvalia/src/elaborate/generic_check.vva" level=source-claim file before=a41123b95d2cf375e6a8b929abbee98bdd3db55b33fd94107a576abedc9ef472 after=6e3a5796dc4392594e5fc4af089a1a06574a9d21fac1d67a1a41bbd9f7c23fd5
+"/home/coder/workspace/velvalia/src/elaborate/incremental.vva" level=source-claim file before=3f19c06a0022e69856fd4693020672de07455ad1962bb6be7bf874e979e37537 after=760485a5a12d97ce320ba9113797370df584c154084ee4a1f9689da28c7d1127
 transaction sites=20 files=7 identities=18
 "driver::compile_snapshot" level=source-claim changed=body
 "elaborate::Compiler" level=source-claim changed=signature

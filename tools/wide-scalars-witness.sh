@@ -6,7 +6,7 @@ if [ "$#" -gt 2 ]; then
     exit 2
 fi
 cd "$(dirname "$0")/.."
-compiler=$(realpath "${1:-target/lkjscript}")
+compiler=$(realpath "${1:-target/velvalia}")
 # Keep the rustc basename when rustup supplies a symlink to its proxy.
 witness_rustc=$(command -v -- "${2:-rustc}")
 witness_rustc=$(realpath -s "$witness_rustc")
@@ -83,7 +83,7 @@ fn main() {
     for bits in floats {let f=f64::from_bits(bits);writeln!(out,"FU\tcast\t{bits}\t0\t{}",f as u128).unwrap();writeln!(out,"FI\tcast\t{bits}\t0\t{}",(f as i128) as u128).unwrap();}
 
     let rows=String::from_utf8(out).unwrap();let rows:Vec<&str>=rows.lines().collect();
-    let mut ir=String::from("lkjscript-ir 1\ntype \"()\" unit\ntype bool bool\ntype i32 int 32 signed\ntype i64 int 64 signed\ntype usize int 64 unsigned\ntype u8 int 8 unsigned\ntype f64 f64\ntype u128 int 128 unsigned\ntype i128 int 128 signed\n");
+    let mut ir=String::from("velvalia-ir 1\ntype \"()\" unit\ntype bool bool\ntype i32 int 32 signed\ntype i64 int 64 signed\ntype usize int 64 unsigned\ntype u8 int 8 unsigned\ntype f64 f64\ntype u128 int 128 unsigned\ntype i128 int 128 signed\n");
     for (index,row) in rows.iter().enumerate() {ir.push_str(&case(index+1,row));}
     ir.push_str("fn main 0 2\n");for index in 0..rows.len(){ir.push_str(&format!("local c{index} 0 let\n"));}ir.push_str("local answer 2 let\n");
     for index in 0..rows.len(){ir.push_str(&format!("@1 call {index} {index}\n@1 drop {index}\n"));}
@@ -96,16 +96,16 @@ for mode in on off; do
     if [ "$mode" = on ]; then assertion=yes; else assertion=no; fi
     for optimization in 0 3; do
         "$witness_rustc" --edition=2021 -C opt-level="$optimization" -C debug-assertions="$assertion" -C overflow-checks="$assertion" "$work/oracle.rs" -o "$work/oracle"
-        observed=$("$work/oracle" "$work/$mode-$optimization.lkjir")
-        if [ -z "$count" ]; then count=$observed; cp "$work/$mode-$optimization.lkjir" "$work/matrix.lkjir"; fi
+        observed=$("$work/oracle" "$work/$mode-$optimization.vvair")
+        if [ -z "$count" ]; then count=$observed; cp "$work/$mode-$optimization.vvair" "$work/matrix.vvair"; fi
         [ "$observed" = "$count" ]
-        cmp "$work/matrix.lkjir" "$work/$mode-$optimization.lkjir"
+        cmp "$work/matrix.vvair" "$work/$mode-$optimization.vvair"
     done
 done
 # Serialized IR already contains its selected overflow behavior; source cfg
 # flags are inapplicable here. The four Rust configurations must agree first.
 for engine in native interpreter; do
-    "$compiler" run "$work/matrix.lkjir" --engine "$engine" --no-store > "$work/result"
+    "$compiler" run "$work/matrix.vvair" --engine "$engine" --no-store > "$work/result"
     [ "$(cat "$work/result")" = 42 ]
 done
 printf 'ok wide scalar Rust witness: %s values, four Rust configurations, two IR engine routes\n' "$count"

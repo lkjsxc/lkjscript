@@ -4,7 +4,7 @@ Only register instructions and the exact RAX-preserving epilogue are admitted.
 File selection, frame validity, ISA correspondence and the external trap ABI
 remain explicit boundaries. Neither disassembler text nor emitter metadata
 is used as instruction authority. -/
-namespace Lkj.LowerDecode
+namespace Vva.LowerDecode
 open LowerMachine
 abbrev Byte := Fin 256
 def le : List Byte → Nat
@@ -173,4 +173,4 @@ theorem decoded_frame_preserved {bytes entry trap code s post r}
 #print axioms decoded_abi
 #print axioms decoded_frame_preserved
 #print axioms decoded_targets
-end Lkj.LowerDecode
+end Vva.LowerDecode

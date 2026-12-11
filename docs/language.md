@@ -1,6 +1,6 @@
 # Language
 
-lkjscript has a Rust-shaped surface over independently checked monomorphic IR.
+velvalia has a Rust-shaped surface over independently checked monomorphic IR.
 Programs both compilers accept behave the same. [Status](status.md) records gaps;
 [IR](ir.md) defines the admission boundary. Executable reference examples live in
 [tests/reference](../tests/reference/), with expectations checked by the native gate.
@@ -21,7 +21,7 @@ Expressions execute left to right; logical operators short circuit. Assignment
 and primitive compound assignment evaluate RHS before destination/index expressions,
 then compound assignment reads the old value. Each operand executes once. Empty [] needs an element type: use a [T; 0] binding, or &[0u8; 0] for &[u8].
 Traps terminate without cleanup or recovery; there is no unwinding.
-Cases: [scalar bits](../tests/reference/scalar_bits.lkj), [evaluation order](../tests/reference/evaluation_order.lkj).
+Cases: [scalar bits](../tests/reference/scalar_bits.vva), [evaluation order](../tests/reference/evaluation_order.vva).
 
 ### Overflow at direct calls
 
@@ -85,7 +85,7 @@ implemented providers still receive the located unsupported-member refusal.
 [Source controls](../tests/conformance/wide_scalars) and
 [direct IR controls](../tests/fixtures/wide_scalars/ir) cover values and
 refusals on both engines. The required `tools/wide-scalars-test.sh` also runs
-the [unchecked interpreter model](../tests/fixtures/wide_scalars/model/main.lkj),
+the [unchecked interpreter model](../tests/fixtures/wide_scalars/model/main.vva),
 which invokes the independent interpreter without the checker. Rust comparison
 remains an optional witness.
 
@@ -185,7 +185,7 @@ An explicit borrowed RHS can carry its own region, as in
 `impl<'left, 'right> Add<&'right Meters> for &'left Feet`. The implementation
 can give `Output` the type `&'right Meters`. Both `&a + &b` and `a + &b`
 use ordinary calls whose checked return origins govern how long the result
-can be used. [Borrowed addition case](../tests/conformance/operator_traits/borrowed_rhs.lkj).
+can be used. [Borrowed addition case](../tests/conformance/operator_traits/borrowed_rhs.vva).
 Primitive shared-reference forwarding and primitive shift-count widths retain
 their scalar semantics. Source coherence reserves all-primitive operator domains
 for the library, including primitive aliases, one shared-reference layer and
@@ -205,8 +205,8 @@ has no definition-wide inferred type. A known nominal RHS still requires its
 exact source operator application; generic recipes never become primitive
 operations merely because a later instance uses scalar types. Source operator
 calls remain outside the supported const-function contract.
-[Bit-accumulation case](../tests/conformance/pass/numeric_traits_bits.lkj),
-[evaluation-order case](../tests/conformance/pass/numeric_traits_compound_order.lkj).
+[Bit-accumulation case](../tests/conformance/pass/numeric_traits_bits.vva),
+[evaluation-order case](../tests/conformance/pass/numeric_traits_compound_order.vva).
 
 ## Statements, control and patterns
 
@@ -273,7 +273,7 @@ remain located limits. Source queries retain const qualification, and checked
 renames/body edits preserve it; changing a callee to non-const is rejected when
 a const caller depends on it. General function calls in module constant
 initializers remain a located compile-time-evaluation limit.
-[Const-function cases](../tests/conformance/pass/const_function_construct.lkj),
+[Const-function cases](../tests/conformance/pass/const_function_construct.vva),
 [queries and edits](../tools/const-functions-test.sh).
 
 `std::mem::size_of::<T>()` and `core::mem::size_of::<T>()` produce a
@@ -339,7 +339,7 @@ guards and arms after a default retain the general pattern path.
 
 ## Source graph and names
 
-The owned loader reads inline/file modules, child.lkj or child/mod.lkj, and nested
+The owned loader reads inline/file modules, child.vva or child/mod.vva, and nested
 directories through the source Directory. Missing, ambiguous and duplicate inputs
 have distinct diagnostics. File identities survive into IR and diagnostics.
 An unescaped reserved keyword in a module declaration produces `E_PARSE` at the
@@ -359,7 +359,7 @@ options retain the ordinary unsupported-cfg refusal.
 include_str!("path") produces static UTF-8 text; include_bytes!("path") produces
 a static reference to an exact-size byte array. Paths are literal, relative to the
 containing file and beneath the granted source root. Missing/escaping paths reject;
-invalid UTF-8 needs include_bytes. [Include case](../tests/reference/include.lkj).
+invalid UTF-8 needs include_bytes. [Include case](../tests/reference/include.vva).
 The same loader accepts outer and inner `doc = include_str!("path")` attributes.
 Documentation is inert, but its included bytes and file identity remain source inputs
 for replay, reusable builds, source units and checked edits. Disabled owners do not
@@ -377,8 +377,8 @@ with `E_UNSUPPORTED`, including bare names. Unifying direct bare-attribute admis
 requires an authenticated model of external derive helpers. Non-doc bare values keep
 their single-token boundary, also for implemented conditional outputs. Leading `::`
 does not select the tool prelude. Arguments, including empty parentheses, on rustfmt::skip remain an
-explicit lkjscript boundary: Rust accepts those tool inputs. Inner tool attributes
-and several expression placements are lkjscript extensions to stable Rust.
+explicit velvalia boundary: Rust accepts those tool inputs. Inner tool attributes
+and several expression placements are velvalia extensions to stable Rust.
 
 Resolution uses declaration/module identities, lexical scopes, aliases, qualified
 crate/self/super paths and prelude priority. Local declarations shadow prelude and
@@ -666,10 +666,10 @@ proportional to the fixed length, and iteration uses heap storage; there is no
 fixed-storage iterator ABI in this slice. Partial arrays cannot cross a function
 boundary. [Slot rules and qualification](../tests/affine-arrays/README.md).
 
-Cases: [dynamic pairs](../tests/conformance/disjoint_loans/dynamic_pair.lkj),
-[affine cleanup](../tests/conformance/disjoint_loans/affine_normal.lkj),
-[ranges](../tests/reference/range_views.lkj), [UTF-8 trap](../tests/reference/text_boundary.lkj),
-[holder rejection](../tests/reference/holder_liveness.lkj), [scope rewrite](../tests/reference/holder_scope.lkj).
+Cases: [dynamic pairs](../tests/conformance/disjoint_loans/dynamic_pair.vva),
+[affine cleanup](../tests/conformance/disjoint_loans/affine_normal.vva),
+[ranges](../tests/reference/range_views.vva), [UTF-8 trap](../tests/reference/text_boundary.vva),
+[holder rejection](../tests/reference/holder_liveness.vva), [scope rewrite](../tests/reference/holder_scope.vva).
 
 Wholly static outputs, including aggregates, lower to Static result contracts
 checked on each live leaf. A named shared output lifetime without a source input
@@ -677,7 +677,7 @@ is universal and also requires static origin. Inactive leaves satisfy that contr
 absence of active input leaves does not prove output absence. Ordinary dynamic
 outputs may shorten static literals. Explicit static input/local/field/alias/bound
 constraints or mixed static/dynamic source output annotations remain unsupported; own a text label as String instead of a &'static str field, take the constructor input as &str, and construct the owned field with label.to_string().
-Direct IR can express mixed per-leaf maps. [Static view](../tests/reference/static_view.lkj).
+Direct IR can express mixed per-leaf maps. [Static view](../tests/reference/static_view.vva).
 
 ### Sealed structs and enums
 
@@ -781,7 +781,7 @@ The current ownership facts can lose that distinction and refuse the final
 cleanup. Transfer the whole token to a settlement function in **each** arm,
 for example `if cancel { compensate(pending) } else { complete(pending) }`.
 Both arms now reach the join with the local moved. See the
-[branch settlement fixture](../tests/fixtures/cancel-delivery/branch_settlement.lkj).
+[branch settlement fixture](../tests/fixtures/cancel-delivery/branch_settlement.vva).
 
 Cancellation uses ordinary authored control flow. The type rules require each
 token to reach a discharging operation. The provider's compensation law
@@ -828,12 +828,12 @@ nonparameter where predicates on structs, enums or aliases remain explicit
 `E_UNSUPPORTED` boundaries.
 Dependent defaults that require deferred nested well-formedness and bounded or
 unsized alias defaults also retain located `E_UNSUPPORTED` boundaries.
-[Default argument cases](../tests/conformance/pass/type_defaults_nominal.lkj).
+[Default argument cases](../tests/conformance/pass/type_defaults_nominal.vva).
 
 Definition checking solves structural constraints over lexical binding/expression identities using rigid generic parameters and declared assumptions; specialization uses the checked plan.
 Assignments/returns, signatures, composite literals, fields, aliases, projections and scalar patterns check. Expected types flow inward; unsuffixed integers default after known constraints propagate.
 Unequal byte-string branches passed to &[u8] need &b"..."[..] views. Generic/receiver context may require annotations: use BTreeSet::<String>::new() for owned text before later insert calls.
-Complete Rust inference is not promised. [Inference case](../tests/reference/inference.lkj).
+Complete Rust inference is not promised. [Inference case](../tests/reference/inference.vva).
 
 A solved type is not a coercion site: Some(r), inferred generic fields and identity(r) move unconstrained mutable r; reuse is E_MOVE.
 Explicit Option<&mut T>, view-field or result expectations can authorize a reborrow; pass &mut *argument for repeated generic mutable arguments. Aliases/nesting preserve this distinction.
@@ -862,7 +862,7 @@ declaration's scope using the actual receiver and preceding arguments.
 For a receiver `T`, `T: Blend` and `T: Blend<T, (T, i64)>` establish the same
 application. Defaults that introduce a written region require a source
 region recipe and receive `E_UNSUPPORTED`.
-[Trait default case](../tests/conformance/operator_traits/trait_defaults.lkj).
+[Trait default case](../tests/conformance/operator_traits/trait_defaults.vva).
 
 Generic bodies are checked with rigid argument identities, including unused
 bodies. Sibling associated equalities refine applied arguments independently of
@@ -889,15 +889,15 @@ constraints; a borrowed-slice parameter does not choose an unsized owned local.
 This also retains the declared `Option<String>` result through `as_ref().is_some_and()`
 on a generic trait receiver, and the owned `String` element of a Vec loop before
 its later `&str` argument coercion. The original diagnostic bodies now have
-positive [closure-context](../tests/conformance/pass/generic_option_closure_context.lkj)
-and [loop-element](../tests/conformance/pass/vec_loop_element_inference.lkj) witnesses.
-[Prerequisite witness case](../tests/conformance/pass/trait_equality_witness.lkj).
+positive [closure-context](../tests/conformance/pass/generic_option_closure_context.vva)
+and [loop-element](../tests/conformance/pass/vec_loop_element_inference.vva) witnesses.
+[Prerequisite witness case](../tests/conformance/pass/trait_equality_witness.vva).
 Trait lifetime/const parameters remain separate located source boundaries. Written reference arguments, arguments through
 lifetime-parameterized nominal types/aliases, and projections that normalize to
 views require a region-aware witness identity and are refused. The existing
 region-erased IR type identity cannot prove that two written lifetimes denote the
 same trait argument. Ordinary type parameters can still carry borrowed values
-through uniformly generic implementations; no lifetime-specific witness is inferred. [Positional trait cases](../tests/conformance/pass/positional_trait_identity.lkj).
+through uniformly generic implementations; no lifetime-specific witness is inferred. [Positional trait cases](../tests/conformance/pass/positional_trait_identity.vva).
 Concrete method arguments and result context can also determine implementation
 parameters absent from the receiver, such as `Input` in a tuple parser's
 `Parser<Input>` prerequisites. Definition inference retains those equations with
@@ -906,12 +906,12 @@ every completed prerequisite before using the candidate. Unresolved or competing
 candidates do not become witnesses. The completed application supplies no new
 argument coercion site: an inferred mutable-reference argument still moves unless
 the source establishes a reborrow. Checked specialization, references, and method
-renames retain the same application. [Tuple dispatch](../tests/conformance/pass/positional_method_tuple.lkj).
+renames retain the same application. [Tuple dispatch](../tests/conformance/pass/positional_method_tuple.vva).
 Recorded concrete applications also retain method-local type arguments fixed by
 result or chained-call context, such as `parse`'s `T` in `text.parse().ok()`.
 Final instantiation checks the method's written bounds. An unresolved method-local
 argument may still be inferred from its value expression without discarding an
-already complete implementation application. [Result context](../tests/conformance/pass/method_result_arguments_chain.lkj).
+already complete implementation application. [Result context](../tests/conformance/pass/method_result_arguments_chain.vva).
 
 **Generic associated types.** A declared family such as `Mode::Output<T>`
 keeps its receiver, complete trait application, member, and ordered family
@@ -943,9 +943,9 @@ region-specific family identity needs a separate region contract.
 Family input bounds currently require well-formed trait arguments at declaration
 time. A declaration whose input contracts rely on Rust's deferred well-formedness
 is refused with `E_UNSUPPORTED`; its conditions are never silently discarded.
-[Mode family case](../tests/conformance/pass/gat_mode.lkj) and
-[Parser mode case](../tests/conformance/pass/gat_parser_modes.lkj).
-The [delegated parser case](../tests/conformance/pass/gat_delegated_parser.lkj)
+[Mode family case](../tests/conformance/pass/gat_mode.vva) and
+[Parser mode case](../tests/conformance/pass/gat_parser_modes.vva).
+The [delegated parser case](../tests/conformance/pass/gat_delegated_parser.vva)
 combines exact `OutputM`/`PResult` projections with a handwritten tuple parser,
 including emitting, discarding and error propagation through `?`.
 
@@ -1017,9 +1017,9 @@ Queries preserve written relaxed bounds and their ordinary trait references.
 Checked renames and bound replacements revalidate existing callers; rejected
 changes leave the admitted source intact. Header changes invalidate frontend
 checkpoints, while unchanged authenticated images remain reusable.
-[Borrowed unsized cases](../tests/conformance/pass/maybe_sized_borrowed_str.lkj),
-[view aggregates](../tests/conformance/pass/maybe_sized_nominal_view.lkj),
-[mixed const and relaxed parameters](../tests/conformance/pass/maybe_sized_const_borrowed.lkj),
+[Borrowed unsized cases](../tests/conformance/pass/maybe_sized_borrowed_str.vva),
+[view aggregates](../tests/conformance/pass/maybe_sized_nominal_view.vva),
+[mixed const and relaxed parameters](../tests/conformance/pass/maybe_sized_const_borrowed.vva),
 [meaning, edits and cache checks](../tools/maybe-sized-test.sh).
 
 Associated equations key on receiver variable, resolved declaring trait, its positional type arguments and member, including inherited members; different trait applications remain distinct.
@@ -1038,7 +1038,7 @@ Projections require checked child witnesses, and pending/cyclic nonstructural go
 Conflicting, unknown, ambiguous or incompatible member bindings reject at the binding. Equalities on ordinary types or implementation trait headers reject.
 Positional arguments can precede equality bindings, as in `Parser<u8, Output = i64>`; the equality belongs to that exact applied trait. Generic associated types retain their existing limits.
 Equalities lower to ordinary concrete types/calls with no new checked-IR operation or checker authority.
-Queries retain binding syntax and resolved member references; checked function changes preserve constraints. [Equality cases](../tests/conformance/pass/associated_equality.lkj).
+Queries retain binding syntax and resolved member references; checked function changes preserve constraints. [Equality cases](../tests/conformance/pass/associated_equality.vva).
 
 **Inherited Self associated types.** Within a trait or its implementation,
 `Self::Item` retains the current trait's own associated declaration when one
@@ -1061,7 +1061,7 @@ Signature comparison imports concrete parent equations only after proving the
 selected implementation's complete premises, then refreshes projected impl
 predicates. Predicate checking retains the enclosing implementation identity.
 This adds no checked-IR type, operation or trusted trait evidence. The existing
-current-trait precedence is an lkjscript extension: Rust reports E0221 when a
+current-trait precedence is an velvalia extension: Rust reports E0221 when a
 trait and a parent both declare that name. The [32 focused cases](../tests/conformance/self_item)
 and [source/IR/refusal and optional Rust matrix](../tools/self-item-test.sh)
 keep that extension separate from the shared Rust outcomes.
@@ -1114,10 +1114,10 @@ where assumptions requiring a lazy contract remain located refusals. These forms
 operation or trusted trait proof. Queries preserve the written qualified type and
 exact receiver/trait/member references; checked renames update the selected trait
 family, and checked body changes run through ordinary admission.
-[Qualified path cases](../tests/conformance/pass/qualified_associated_paths.lkj),
-[predicate cases](../tests/conformance/pass/qualified_where_blanket.lkj),
-[chained calls](../tests/conformance/pass/qualified_chain_where.lkj),
-[qualified equality bounds](../tests/conformance/pass/qualified_equality_where.lkj).
+[Qualified path cases](../tests/conformance/pass/qualified_associated_paths.vva),
+[predicate cases](../tests/conformance/pass/qualified_where_blanket.vva),
+[chained calls](../tests/conformance/pass/qualified_chain_where.vva),
+[qualified equality bounds](../tests/conformance/pass/qualified_equality_where.vva).
 
 Const `usize` parameters are supported on structs, enums, free functions,
 inherent functions and implementation blocks whose receiver contains each const
@@ -1188,9 +1188,9 @@ as an ordinary concrete length and retains the written reference for queries
 and checked rename.
 Module constants in repeat counts or const-generic arguments and calls or
 arithmetic in named length initializers remain located source boundaries.
-[Const array cases](../tests/conformance/pass/const_generic_arrays.lkj),
-[const receiver cases](../tests/conformance/pass/const_generic_borrowed.lkj),
-[distinct opaque captures](../tests/conformance/fail/const_generic_opaque_identity.lkj).
+[Const array cases](../tests/conformance/pass/const_generic_arrays.vva),
+[const receiver cases](../tests/conformance/pass/const_generic_borrowed.vva),
+[distinct opaque captures](../tests/conformance/fail/const_generic_opaque_identity.vva).
 
 Argument-position `impl Trait` introduces a distinct anonymous generic parameter
 
@@ -1204,7 +1204,7 @@ Source queries retain the written `impl Trait` bounds and checked changes repars
 that ordinary form. Anonymous parameters are not separate editable declarations.
 Nested `impl Trait` inside another bound, function-pointer signatures, local/type
 aliases remain located unsupported forms.
-[Argument cases](../tests/conformance/pass/argument_impl_trait.lkj).
+[Argument cases](../tests/conformance/pass/argument_impl_trait.vva).
 
 Direct return-position `impl Trait` on free and inherent functions exposes the
 written bounds while retaining one hidden concrete result type per definition
@@ -1246,8 +1246,8 @@ The returned loan follows the selected argument independently of later calls
 or destruction of the callable. Concrete closure origins must fit the
 advertised contract. Captured views and trait-method positional loans remain
 separate source rules.
-[Shared](../tests/conformance/pass/opaque_callable_shared.lkj) and
-[exclusive](../tests/conformance/pass/opaque_callable_mutable.lkj) cases exercise
+[Shared](../tests/conformance/pass/opaque_callable_shared.vva) and
+[exclusive](../tests/conformance/pass/opaque_callable_mutable.vva) cases exercise
 both execution engines.
 
 Associated-type equalities in argument and result bounds use the ordinary
@@ -1267,8 +1267,8 @@ an edit, while unchanged authenticated images remain reusable.
 Nested result positions, trait method results, recursive hidden-result inference,
 multiple independent result lifetime bounds, and implicit lifetime capture of
 view-bearing generic results remain located unsupported forms.
-[Result cases](../tests/conformance/pass/return_impl_trait.lkj),
-[returned closures](../tests/conformance/pass/return_impl_trait_callable.lkj),
+[Result cases](../tests/conformance/pass/return_impl_trait.vva),
+[returned closures](../tests/conformance/pass/return_impl_trait_callable.vva),
 [opaque queries and edits](../tools/return-impl-trait-test.sh).
 
 Unused generic function/impl/default bodies and unreachable expressions check under
@@ -1277,7 +1277,7 @@ sampling concrete types. Bounds, associated relationships, method signatures and
 explicit arguments check. Selected trait/source methods and receiver dereference
 counts survive specialization; newly applicable inherent methods cannot replace
 them. Rigid verification types/functions never reach execution.
-[Generic selection](../tests/reference/generic_selection.lkj).
+[Generic selection](../tests/reference/generic_selection.vva).
 
 | Trait operation | Meaning and lowering | Rejection or rewrite |
 | --- | --- | --- |
@@ -1438,8 +1438,8 @@ checker or runtime rule is added. These edges also apply to const-qualified
 functions with mixed lifetime, type and builtin-usize constant parameters, and
 to borrowed `T: ?Sized` referents. They preserve distinct opaque constant
 captures and mutable-storage invariance.
-[Lifetime where cases](../tests/conformance/pass/outlives_where_outer_impl.lkj)
-and [const-array opaque case](../tests/conformance/pass/outlives_const_array_opaque.lkj).
+[Lifetime where cases](../tests/conformance/pass/outlives_where_outer_impl.vva)
+and [const-array opaque case](../tests/conformance/pass/outlives_const_array_opaque.vva).
 
 ### Named type-outlives bounds
 
@@ -1464,8 +1464,8 @@ obligations. Actual reference leaves must satisfy those regions, while an
 abstract caller type needs an established bound. A fresh, unconstrained callee
 lifetime may be chosen for that call. Existing reference-origin and mutable
 storage checks continue to apply independently of the whole-type proof.
-The [capture case](../tests/conformance/pass/type_outlives_capture.lkj) and
-[parser buffer case](../tests/conformance/pass/type_outlives_parser_fill.lkj)
+The [capture case](../tests/conformance/pass/type_outlives_capture.vva) and
+[parser buffer case](../tests/conformance/pass/type_outlives_parser_fill.vva)
 exercise these contracts on both engines. A later opaque-callable use can also
 supply the producer's input type argument while the written slice parameter
 retains its ordinary coercion and borrow contract.
@@ -1684,13 +1684,13 @@ satisfy a Send requirement.
 | Tail expressions | A temporary guard in a block's tail expression is released before the block's locals, so `cell.borrow().len()` may end a function that owns `cell`. | Rust 2021 refuses that form (E0597); bind the value to a local first for a program both accept. |
 | Other cell forms | None. | `get_mut`, `swap`, `Ref::map`, `Ref::clone`, `Ref::leak` and a source `DerefMut` trait are not implemented. `UnsafeCell`, `OnceCell`, `LazyCell` and interior-mutable statics keep `E_CAPABILITY` or the static refusal. Unsized payloads refuse. |
 
-Cases: [cells](../tests/conformance/cells/cell_values.lkj),
-[aliasing writes](../tests/conformance/cells/cell_shared_alias.lkj),
-[guards as values](../tests/conformance/cells/refcell_guard_contracts.lkj),
-[named guard regions](../tests/conformance/cells/refcell_annotated_guard.lkj),
-[payload destruction](../tests/conformance/cells/cell_payload_drop.lkj),
-[temporaries](../tests/conformance/cells/temporaries.lkj),
-[conflict trap](../tests/conformance/cells/refcell_conflict_writer.lkj). The
+Cases: [cells](../tests/conformance/cells/cell_values.vva),
+[aliasing writes](../tests/conformance/cells/cell_shared_alias.vva),
+[guards as values](../tests/conformance/cells/refcell_guard_contracts.vva),
+[named guard regions](../tests/conformance/cells/refcell_annotated_guard.vva),
+[payload destruction](../tests/conformance/cells/cell_payload_drop.vva),
+[temporaries](../tests/conformance/cells/temporaries.vva),
+[conflict trap](../tests/conformance/cells/refcell_conflict_writer.vva). The
 [representation](ir.md#interior-mutation) is part of the checked IR.
 
 ### Deterministic hashing and hash collections
@@ -1701,7 +1701,7 @@ The default hasher is 64-bit FNV-1a followed by a fixed fmix64 avalanche,
 which mixes high input bits into the low bucket bits. Integer helpers write
 little-endian bytes; `RandomState` always constructs the same default state and
 reads no entropy. The fixed `DefaultHasher` algorithm and deterministic
-`RandomState` are lkjscript extensions; Rust does not specify these guarantees.
+`RandomState` are velvalia extensions; Rust does not specify these guarantees.
 FNV-1a is neither a cryptographic hash nor protection against deliberately
 colliding keys.
 Custom builders use `with_hasher` or `with_capacity_and_hasher`.
@@ -1777,7 +1777,7 @@ comparison bounds; key operations require `Eq + Hash` and a `BuildHasher`.
 | Set operations | `insert`, `contains`, `get`, `remove`, `take`, `retain`, `union`, `intersection`, `difference`, `symmetric_difference`, `is_disjoint`, `is_subset`, and `is_superset`. |
 
 Iteration follows insertion order, including after growth and compaction.
-This insertion order is an lkjscript extension; Rust leaves hash iteration
+This insertion order is an velvalia extension; Rust leaves hash iteration
 order unspecified.
 Replacing a value leaves its position unchanged; removing and reinserting a
 key places it last. Set difference and intersection follow the left set.
@@ -1867,7 +1867,7 @@ retain their existing boundaries.
 Option/Result also provide map, map_or/map_or_else, and_then/or_else/unwrap_or_else;
 Option has filter and Result map_err. A map_err closure needs known input/result types: annotate the missing type. For a literal.to_string() result use |_| -> std::String { literal.to_string() }; this supplies the result type while preserving receiver evaluation and the closure's capture/return/? scope. String ordering/from conversion, scalar
 ASCII helpers and min/max are ordinary source conveniences, not general trait evidence.
-[Formatting case](../tests/reference/formatting.lkj).
+[Formatting case](../tests/reference/formatting.vva).
 
 Iteration resolves source Iterator::Item/next and IntoIterator evidence.
 Collection for holds iterable temporaries in an outer match, loops over next and
@@ -1889,7 +1889,7 @@ enumerate/skip/take/zip are source adapters; chain currently needs identical
 iterator types to prove Item equality. map/filter/filter_map/inspect store the
 iterator/callable. filter/inspect borrow fresh items; map/filter_map transfer them.
 Adapters follow next even after a previous None and do not silently fuse.
-fold/for_each/count stop at first None and consume in order; fold owns its accumulator. collect returns Vec<I::Item>, preserving ownership and order; use HashMap::from_iter or HashSet::from_iter for the new ordinary FromIterator implementations. Range values call ordinary source constructors in std::range, with each written endpoint evaluated once. Range, RangeFrom and RangeInclusive implement source Iterator/IntoIterator for all twelve integer types; advancing uses the selected scalar arithmetic policy, and an inclusive maximum is returned once before exhaustion without incrementing past it. Range indexing keeps its existing borrowed-view rules, and directly bounded numeric for ranges keep their endpoint semantics. [Consumer cases](../tests/reference/iterator_consumers.lkj).
+fold/for_each/count stop at first None and consume in order; fold owns its accumulator. collect returns Vec<I::Item>, preserving ownership and order; use HashMap::from_iter or HashSet::from_iter for the new ordinary FromIterator implementations. Range values call ordinary source constructors in std::range, with each written endpoint evaluated once. Range, RangeFrom and RangeInclusive implement source Iterator/IntoIterator for all twelve integer types; advancing uses the selected scalar arithmetic policy, and an inclusive maximum is returned once before exhaustion without incrementing past it. Range indexing keeps its existing borrowed-view rules, and directly bounded numeric for ranges keep their endpoint semantics. [Consumer cases](../tests/reference/iterator_consumers.vva).
 any/all borrow the iterator mutably, pass items by value to FnMut and stop at a
 decisive result/None; empty answers are false/true. Iteration resumes after that
 consumed item; callbacks/captures drop on return and remaining items stay owned.
@@ -1897,7 +1897,7 @@ find borrows predicate inputs and returns the matching owned item; position
 consumes and returns an index. Receiver evaluation precedes callback construction.
 Owned temporary receivers, including projected/indexed values, are writable without
 making named bindings or shared references mutable.
-[Iterator/Option case](../tests/reference/iterator_options.lkj).
+[Iterator/Option case](../tests/reference/iterator_options.vva).
 
 ### Core facade and integer contracts
 
@@ -2291,7 +2291,7 @@ existing single-root behavior. A client can require a total source model of a
 finite owner's transitions. Publication checks the selected operations against
 the provider's private relation. [Finite transition laws](units.md#finite-transition-laws)
 See [IR rules](ir.md) for exact provenance, tag, join, destruction and loop contracts,
-and [executable scalar IR](../tests/reference/scalar.lkjir) for the primitive prefix.
+and [executable scalar IR](../tests/reference/scalar.vvair) for the primitive prefix.
 
 Strict drop requires initialized storage; drop-if skips an absent exact owned place
 but still requires initialized ancestors. Neither moves/drops through a reference
@@ -2334,15 +2334,15 @@ reproduction without Rust or Node. The optional witness lives under witness/.
 
 | Command | Result |
 | --- | --- |
-| lkjscript check PATH | Source/.lkjir check; silent success or located diagnostics. |
-| lkjscript ir PATH [-o FILE] | Checked textual IR, to stdout unless an output file is supplied. |
-| lkjscript build-child SOURCE --entry NAME --image-key KEY -o IMAGE; lkjscript image-authority IMAGE --image-key KEY | Checked transfer-only image and authenticated canonical authority; verification retains a sealed executable File. See [child image ABI](child-image.md). |
-| lkjscript build PATH [-o FILE]; lkjscript build-entries SOURCE -o DIR --artifact NAME=ENTRY ... | Static executable(s); build defaults to PATH.elf and preserves an existing destination on rejection. Multi-entry checks one source/runtime snapshot and every entry/grant before publishing each NAME and its matched NAME.authority report. |
-| lkjscript run PATH [--entry NAME] | Execute main, else probe, with native default or --engine interpreter. |
-| lkjscript test PATH | Discover expectation cases or execute #[test]/IR test functions across native/interpreter routes; details on failure. |
-| lkjscript authority PATH | Entry grants and conservatively reachable operations/calls/owned cleanup, from checked IR alone. |
-| lkjscript delta | Frequent accepted rewrites for a writer who knows Rust; ordered from retained diagnostic cases. |
-| lkjscript build PATH --profile [--profile-ir IR]; lkjscript profile FILE [--copy-sites --profile-ir IR --limit N --bytes B] | Sample CPU instruction/frame addresses to OUTPUT.samples.PID; optionally retain exact selected native IR. The default function/kind summary remains at most 40 lines. Explicit copy-site detail requires the matching companion and positive row/byte bounds; see [profile contract](ir.md#native-cpu-profiles-and-selected-ir). |
+| velvalia check PATH | Source/.vvair check; silent success or located diagnostics. |
+| velvalia ir PATH [-o FILE] | Checked textual IR, to stdout unless an output file is supplied. |
+| velvalia build-child SOURCE --entry NAME --image-key KEY -o IMAGE; velvalia image-authority IMAGE --image-key KEY | Checked transfer-only image and authenticated canonical authority; verification retains a sealed executable File. See [child image ABI](child-image.md). |
+| velvalia build PATH [-o FILE]; velvalia build-entries SOURCE -o DIR --artifact NAME=ENTRY ... | Static executable(s); build defaults to PATH.elf and preserves an existing destination on rejection. Multi-entry checks one source/runtime snapshot and every entry/grant before publishing each NAME and its matched NAME.authority report. |
+| velvalia run PATH [--entry NAME] | Execute main, else probe, with native default or --engine interpreter. |
+| velvalia test PATH | Discover expectation cases or execute #[test]/IR test functions across native/interpreter routes; details on failure. |
+| velvalia authority PATH | Entry grants and conservatively reachable operations/calls/owned cleanup, from checked IR alone. |
+| velvalia delta | Frequent accepted rewrites for a writer who knows Rust; ordered from retained diagnostic cases. |
+| velvalia build PATH --profile [--profile-ir IR]; velvalia profile FILE [--copy-sites --profile-ir IR --limit N --bytes B] | Sample CPU instruction/frame addresses to OUTPUT.samples.PID; optionally retain exact selected native IR. The default function/kind summary remains at most 40 lines. Explicit copy-site detail requires the matching companion and positive row/byte bounds; see [profile contract](ir.md#native-cpu-profiles-and-selected-ir). |
 
 Program arguments after -- remain exact bytes; compiler arguments require UTF-8.
 Scalar runs print integer decimal, bool text, UTF-8 char (including NUL), or
@@ -2364,13 +2364,13 @@ shared signatures, independent inference/IR body errors accumulate; each failing
 body stops at its diagnostic. Diagnostic-only placeholders preserve known signatures
 for dependent checks, never executable authority. Shared resolution/signature errors
 block dependent work; no fabricated types or ownership facts continue analysis.
-Single-error APIs select the first diagnostic from these same production paths. When a rewrite is available, stderr adds LKJSCRIPT_EDITS followed by one JSON object {version:1,path,code,edits:[{start,end,replacement}]}; edits use half-open UTF-8 byte offsets in the unchanged input named by path. Apply each nonoverlapping set atomically, then check the rewritten source again; display line/column values are not edit offsets.
+Single-error APIs select the first diagnostic from these same production paths. When a rewrite is available, stderr adds VELVALIA_EDITS followed by one JSON object {version:1,path,code,edits:[{start,end,replacement}]}; edits use half-open UTF-8 byte offsets in the unchanged input named by path. Apply each nonoverlapping set atomically, then check the rewritten source again; display line/column values are not edit offsets.
 
 ### Item diagnostics after a source refusal
 
 A source refusal remains authoritative: the command fails and publishes no
 checked IR, executable or execution authority. The `check` command additionally emits
-`LKJSCRIPT_ITEMS` followed by a schema-1 JSON report of independent function
+`VELVALIA_ITEMS` followed by a schema-1 JSON report of independent function
 checks. This report cannot replace the ordinary successful source check. Fully
 valid inputs retain their existing checking and output behavior.
 
@@ -2930,7 +2930,7 @@ All capability types, including World, File and Child, are affine, without const
 | Process.spawn_file(executable,&args,stdin,stdout,stderr,result) | Result<Child,i64>, explicit executable File, argument byte vectors and four File streams; result maps to descriptor 3. |
 | Child.wait()/try_wait()/terminate()/request_stop() | Wait gives exit code or 128+signal (Option when polling); reaped children later fail ECHILD. Signals give Result<(),i64>, affect only the owned child and do not wait. Dropping a live Child kills and reaps it. |
 
-Convenience methods live in library/io.lkj, command.lkj, read_io.lkj and foreign.lkj. The loader mounts new typed helper modules beside canonical $std/lib.lkj so stored seeds can still build the compiler. Result errors carry positive Linux errno; `std::io::errno_name(errno)` returns its static Linux name (EUNKNOWN otherwise). Explicit matches retain operation/grant context; Result::unwrap never formats generic E. Raw read/write leaves return negative errno. EINTR retries except close, which consumes once.
+Convenience methods live in library/io.vva, command.vva, read_io.vva and foreign.vva. The loader mounts new typed helper modules beside canonical $std/lib.vva so stored seeds can still build the compiler. Result errors carry positive Linux errno; `std::io::errno_name(errno)` returns its static Linux name (EUNKNOWN otherwise). Explicit matches retain operation/grant context; Result::unwrap never formats generic E. Raw read/write leaves return negative errno. EINTR retries except close, which consumes once.
 Paths reject NUL; raw paths need exactly one trailing NUL. Descendants use openat2 RESOLVE_BENEATH|RESOLVE_NO_MAGICLINKS. Only ENOSYS selects anchored openat component traversal: absolute paths, parent/empty components and every symlink reject; held directories retain their inode across rename. The fallback allocates the actual path length, with no guessed path/component limit. Removal, rename and directory creation derive a parent then validate the basename. Ordinary new files/directories use 0666/0777 subject to umask; create_private uses 0600 subject to umask atomically, without an initially broader permission window. set_private sets exactly 0600 regardless of umask, permitting owner read/write after restrictive creation and restricting future opens; it cannot revoke already-open descriptors.
 
 Unix stream grants resolve only the specified socket pathname, or the specified environment selector at invocation/startup. Missing/empty selectors fail with errno 2; a pathname must be absolute, NUL-free and shorter than 108 bytes. There is no inherited-descriptor integer grant or ambient display selection. Directory.unix_connect accepts a descendant path, rejects escapes, opens the target with O_PATH|O_NOFOLLOW under the held root, checks that it is a socket, then connects through that pinned descriptor. The final socket cannot be retargeted by replacing its pathname; a missing /proc/self/fd path returns its OS error without an ambient fallback. Connections and received descriptors use CLOEXEC, preserve closed standard streams, and become ordinary affine File values compatible with Readiness. ReadDirectory has no connect operation. A full Unix listen backlog returns EAGAIN without blocking the event loop.
@@ -2949,7 +2949,7 @@ Until its first true, requested() consumes one pending SIGTERM or returns false 
 Native Stop.target is the program PID; interpreted Stop.target is the owned syscall broker PID. The interpreter CLI driver/wrapper PID is not this endpoint: graceful requests must use the published target.
 After a successful Stop claim, spawned children restore only the SIGTERM mask bit saved before the first successful acquisition, preserving every other bit. Without a claim the mask stays unchanged; an originally blocked SIGTERM remains blocked.
 
-Captured process files share offsets; rewind before reading. Closed File returns EBADF, drops harmlessly and closes the assigned child stream. Spawn validates NUL-free arguments, chooses argv0 lkjscript, clears environment and executes the File with execveat, without PATH/shell fallback; exec failure returns errno. Direct children receive parent-death SIGKILL. No caller slice pointer survives I/O.
+Captured process files share offsets; rewind before reading. Closed File returns EBADF, drops harmlessly and closes the assigned child stream. Spawn validates NUL-free arguments, chooses argv0 velvalia, clears environment and executes the File with execveat, without PATH/shell fallback; exec failure returns errno. Direct children receive parent-death SIGKILL. No caller slice pointer survives I/O.
 File/ReadFile/Directory/ReadDirectory/ForeignCommand/Image/Channel/NullDevice/Listener/Readiness/Stop drops close once; ReadRegion unmaps/closes; Worker and ForeignSession kill/reap/close. Standard-stream drops leave inherited streams open; acquisition preserves inherited closed streams.
 TemporaryFiles grants only creation of fresh, initially empty anonymous read/write Files through the same operation as World.temporary_file(). Grant acquisition and destruction perform no host I/O; each temporary_file call exclusively borrows the affine grant, returns an independent owned File, and propagates existing host errors. The File can outlive the grant and retains ordinary File operations, including sealing and typed descriptor transfer. This grant has no path or environment selector, no byte/file-count policy, no implicit stream or executable access, no source constructor or World factory, and no child-image transfer slot. `Image.buffer(bytes)` instead returns sealed immutable storage; a Weston wl_shm pool refuses its writable shared mapping. [Narrow grant and real compositor proof](../bench/anonymous-files.md).
 
@@ -2960,7 +2960,7 @@ Connector.connect_deadline checks expiry before opening its destination socket a
 Readiness drops only its wait set. Unwatch before closing a watched descriptor if aliases remain. Wait batches at most 64 events without limiting registrations; expired deadlines poll once.
 Read interest reports half-close; drain readable final bytes. Write-only interest does not report peer write-half closure repeatedly.
 
-ForeignCommand admits one immutable initial image, then borrows a read/execute subtree and explicit null device under kernel confinement: no sockets/descendants, credential changes or filesystem metadata mutation syscalls; parent death and deadline kill the child; reexec keeps confinement. Private read/write/seekable output memfds can supply reexecuted anonymous code under the same confinement. Preexisting special files and mutable runtime code inside the root remain available, and outside metadata/clock/entropy remain observable. This is not an authenticated lkjscript child. The exact fixed environment and limits are in docs/ir.md.
+ForeignCommand admits one immutable initial image, then borrows a read/execute subtree and explicit null device under kernel confinement: no sockets/descendants, credential changes or filesystem metadata mutation syscalls; parent death and deadline kill the child; reexec keeps confinement. Private read/write/seekable output memfds can supply reexecuted anonymous code under the same confinement. Preexisting special files and mutable runtime code inside the root remain available, and outside metadata/clock/entropy remain observable. This is not an authenticated velvalia child. The exact fixed environment and limits are in docs/ir.md.
 Generated programs have no ambient filesystem/environment/process imports or source-declared host imports. std::time::http_date formats supplied time; it grants no ambient clock. std::text supplies source-only utf8_lossy (maximal ill-formed subparts), form_decode, escape_html, Unicode whitespace trim and Unicode 17 scalar lowercase_chars (expansions, no contextual final sigma); it grants no effects.
 Normal destruction follows the [ownership rules](#ownership-storage-and-views),
 including the order for partially consumed arrays. Outputs and statuses stay
@@ -3070,7 +3070,7 @@ and invoked by the imported name or an accessible module path. Nested groups,
 module aliases, explicit roots, glob reexports and block-local imports use the
 same source bindings. A grouped `self` leaf never imports a macro; for ordinary
 names it keeps binding every namespace of the named item, and a `self` segment
-inside a path stays transparent, as before (both are lkjscript extensions).
+inside a path stays transparent, as before (both are velvalia extensions).
 Private, parent, crate and ancestor-restricted visibility apply at every path
 component; a reexport cannot widen the imported binding. A nonexported textual
 macro can be reexported within its crate; public reexports require an exported
@@ -3129,7 +3129,7 @@ body replacements may change them. All candidates revalidate exact macro origins
 
 A compiler invocation selects a declarative provider with
 `--source-dir DIR --macro-provider CRATE:ALIAS=PATH`. Each selector names a
-separate relative `.lkj` root beneath DIR and loads its declared modules through
+separate relative `.vva` root beneath DIR and loads its declared modules through
 the source directory capability. Selected crate names, consumer aliases and roots
 are unique. Selection exposes exported macros as `ALIAS::NAME!` or
 `::ALIAS::NAME!` in the consumer's external prelude; it never imports them
@@ -3230,10 +3230,10 @@ crate name and PATH is a canonical relative path beneath `--source-dir`.
 Select compile-time path-expression values with repeatable
 `--macro-provider-env OWNER:NAME=VALUE`. An environment value grants no file
 or directory access, and no host environment is consulted. For example, a root
-at `atoms/lib.lkj` can use these explicit inputs:
+at `atoms/lib.vva` can use these explicit inputs:
 
 ```text
---macro-provider atoms:front=atoms/lib.lkj
+--macro-provider atoms:front=atoms/lib.vva
 --macro-provider-generated atoms=generated/atoms.rs
 --macro-provider-env atoms:OUT_DIR=../generated
 ```

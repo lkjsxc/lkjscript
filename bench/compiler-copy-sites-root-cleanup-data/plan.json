@@ -1,12 +1,12 @@
 {
   "version": 1,
   "state": "prepared-no-deletion-release",
-  "repository": "/home/coder/workspace/lkjscript",
+  "repository": "/home/coder/workspace/velvalia",
   "planned_repository_prefix": "bench/compiler-copy-sites-root-cleanup-data",
   "inventory_pin": "416da03c86b6073832c9b2cdbb319ff8a3b8c991",
   "source_archive_baseline": "27c94440646d787efc4e7b43a712405288c22c61",
   "gate_source": "d461c2d98e93aeed6061508ee80ab36b9eeaa04f",
-  "target": "/home/coder/workspace/lkjscript/target",
+  "target": "/home/coder/workspace/velvalia/target",
   "scopes": [
     "compiler-copy-sites-integrated",
     "compiler-copy-sites-driver-candidate",
@@ -57,7 +57,7 @@
     "focused_generated_image_bytes": 229667
   },
   "canonical_recovery": {
-    "reference": "7d0731e99aeaf241c4334fc5ff065a341fb388c8:seed/lkjscript.gz",
+    "reference": "7d0731e99aeaf241c4334fc5ff065a341fb388c8:seed/velvalia.gz",
     "compressed_bytes": 6547345,
     "compressed_sha256": "505be947525d53b4db1bff6c85cb77622cb2f5dc7e7d7fe92b772ee3b8ffc3e2",
     "decoded_bytes": 32584542,
@@ -69,7 +69,7 @@
     "state": "Both copies remain live. No removal until root confirms no remaining consumer and explicitly releases this exact committed plan."
   },
   "outside_scope": [
-    "/home/coder/workspace/lkjscript/target/lkjscript",
+    "/home/coder/workspace/velvalia/target/velvalia",
     "all other target paths, including cohort 2 run/evidence and extractor/census proposals",
     "all worktrees and shared parent directories",
     "global store key and every operation credential",
@@ -90,7 +90,7 @@
     "no_process_or_fd_observer": true,
     "no_private_key_read": true,
     "no_compiler_or_image_execution": true,
-    "result_directory": "/home/coder/workspace/lkjscript-compiler-copy-sites-native-20261116/target/compiler-copy-sites-root-inventory-20261116/cleanup-results",
+    "result_directory": "/home/coder/workspace/velvalia-compiler-copy-sites-native-20261116/target/compiler-copy-sites-root-inventory-20261116/cleanup-results",
     "capture": "Root-released future invocation only, with stdout/stderr/status, UTC endpoints, GNU elapsed time and before/after load retained outside all six scopes."
   },
   "limitations": [

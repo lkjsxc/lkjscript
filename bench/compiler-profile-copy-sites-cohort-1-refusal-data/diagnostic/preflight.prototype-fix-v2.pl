@@ -83,7 +83,7 @@ for my $pair (["src","source_tree"],["library","library_tree"]) {
     my $v=git("rev-parse","$w->{revision}:$pair->[0]"); chomp $v;
     die_if($v ne $w->{$pair->[1]},"witness tree mismatch");
 }
-for my $pair (["library/runtime.lkj","runtime_sha256"],["src/optimizer.lkj","optimizer_sha256"],["seed/lkjscript.gz","seed_archive_sha256"]) {
+for my $pair (["library/runtime.vva","runtime_sha256"],["src/optimizer.vva","optimizer_sha256"],["seed/velvalia.gz","seed_archive_sha256"]) {
     die_if(Digest::SHA::sha256_hex(git("show","$w->{revision}:$pair->[0]")) ne $w->{$pair->[1]},"witness blob mismatch");
 }
 my $p=$r->{producer};
@@ -99,15 +99,15 @@ for my $pair (["src","source_tree"],["library","library_tree"]) {
     die_if($v ne $p->{$pair->[1]},"producer source tree mismatch");
 }
 hash($p->{runtime_sha256});
-die_if(Digest::SHA::sha256_hex(git("show","$p->{source_commit}:library/runtime.lkj")) ne $p->{runtime_sha256},"producer runtime mismatch");
-my $seed=git("show","$p->{seed_commit}:seed/lkjscript.gz");
+die_if(Digest::SHA::sha256_hex(git("show","$p->{source_commit}:library/runtime.vva")) ne $p->{runtime_sha256},"producer runtime mismatch");
+my $seed=git("show","$p->{seed_commit}:seed/velvalia.gz");
 die_if(length($seed) ne $p->{seed_archive_bytes} ||
        Digest::SHA::sha256_hex($seed) ne hash($p->{seed_archive_sha256}),"producer seed archive mismatch");
 die_if(Digest::SHA::sha256_hex(git("show","$p->{bootstrap_revision}:".rel($p->{bootstrap_path}))) ne
        hash($p->{bootstrap_sha256}),"bootstrap recipe mismatch");
 die_if(system("git","merge-base","--is-ancestor",$p->{source_commit},$head)!=0,"producer source not in release history");
 die_if(system("git","diff","--quiet",$p->{source_commit},"--","src","library")!=0,"current source/library differs from gated producer");
-for my $f (".lkjscript-edit.pending","..lkjscript-edit.pending.lkjscript-next","..lkjscript-edit.generation.lkjscript-next") {
+for my $f (".velvalia-edit.pending","..velvalia-edit.pending.velvalia-next","..velvalia-edit.generation.velvalia-next") {
     die_if(-e "$repo/$f" || -l "$repo/$f","pending source transaction");
 }
 die_if(ref($r->{evidence}) ne "ARRAY","evidence array required");

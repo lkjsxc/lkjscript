@@ -2,7 +2,7 @@
 # Gate: complete ordered result publication. Optional: killed parent at every phase.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-compiler=target/lkjscript
+compiler=target/velvalia
 campaign=0
 while (($#)); do
     case "$1" in
@@ -32,8 +32,8 @@ cp "$compiler" "$work/compiler"
 compiler="$work/compiler"
 mkdir "$work/normal"
 head -c 32 /dev/urandom >"$work/key"
-"$compiler" build-child tests/fixtures/authority/programs_publication_worker.lkj --library-dir library --no-store --image-key "$work/key" -o "$work/worker" >"$work/build.out" 2>"$work/build.err"
-"$compiler" build tests/fixtures/authority/programs_pool_publication.lkj --library-dir library --no-store --image-key "$work/key" --grant "image=$work/worker" --grant root=env:PROGRAMS_PUBLICATION_ROOT --grant clock --grant input --grant output -o "$work/parent" >>"$work/build.out" 2>>"$work/build.err"
+"$compiler" build-child tests/fixtures/authority/programs_publication_worker.vva --library-dir library --no-store --image-key "$work/key" -o "$work/worker" >"$work/build.out" 2>"$work/build.err"
+"$compiler" build tests/fixtures/authority/programs_pool_publication.vva --library-dir library --no-store --image-key "$work/key" --grant "image=$work/worker" --grant root=env:PROGRAMS_PUBLICATION_ROOT --grant clock --grant input --grant output -o "$work/parent" >>"$work/build.out" 2>>"$work/build.err"
 printf 'old-complete\n' >"$work/normal/published"
 printf 'xxxxxx' >"$work/input"
 PROGRAMS_PUBLICATION_ROOT="$work/normal" timeout --foreground --kill-after=5s 120s "$work/parent" <"$work/input" >"$work/run.out" 2>"$work/run.err" &

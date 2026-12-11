@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 lean=${LEAN:-lean}
-compiler=${LKJSCRIPT_COMPILER:-target/lkjscript}
+compiler=${VELVALIA_COMPILER:-target/velvalia}
 case "$("$lean" --version)" in
     'Lean (version 4.19.0,'*) ;;
     *) echo 'expected Lean 4.19.0' >&2; exit 1 ;;
@@ -28,23 +28,23 @@ for module in Obligation ObligationFacts DeliveryRows; do
     compile "$module" "formal/$module.lean"
 done
 
-"$compiler" ir "$fixtures/delivery.lkj" --no-store -o "$tmp/Good.lkjir"
+"$compiler" ir "$fixtures/delivery.vva" --no-store -o "$tmp/Good.vvair"
 # Ordinary affine lowering yields the same fault rows without admitting an
 # invalid marked source. Keep the source locations by replacing one line.
 for pair in 'missing_rollback Missing' 'early_return Early'; do
     read -r src name <<<"$pair"
-    sed 's/^linear struct /struct /' "$fixtures/$src.lkj" > "$tmp/$src.lkj"
-    "$compiler" ir "$tmp/$src.lkj" --no-store -o "$tmp/$name-unmarked.lkjir"
+    sed 's/^linear struct /struct /' "$fixtures/$src.vva" > "$tmp/$src.vva"
+    "$compiler" ir "$tmp/$src.vva" --no-store -o "$tmp/$name-unmarked.vvair"
     sed '/^type "Pending" struct move/ {
         s/struct move/struct consume/
         a\
 seal-members 24 4 5
-    }' "$tmp/$name-unmarked.lkjir" > "$tmp/$name.lkjir"
+    }' "$tmp/$name-unmarked.vvair" > "$tmp/$name.vvair"
 done
 # Forge a direct projected drop, and separately leave the whole moved local
 # in the frame until Return. They exercise different guards.
-sed 's/^@31:23 read 2 move 0 field 0$/@31:23 drop 0 field 0/' "$tmp/Good.lkjir" > "$tmp/Drop.lkjir"
-sed '/^@41:9 drop 15$/d' "$tmp/Missing.lkjir" > "$tmp/Omitted.lkjir"
+sed 's/^@31:23 read 2 move 0 field 0$/@31:23 drop 0 field 0/' "$tmp/Good.vvair" > "$tmp/Drop.vvair"
+sed '/^@41:9 drop 15$/d' "$tmp/Missing.vvair" > "$tmp/Omitted.vvair"
 # Make the receiver mutable and use a correctly typed replacement value so
 # shape/permission validation reaches the marked payload's Assign rule. The
 # read and assign share @31:23. Lean identifies ordinal 1; the compiler also
@@ -53,7 +53,7 @@ sed '/^fn "compensate\$origin_50656e64696e673a3a636f6d70656e73617465\$f4</,/^end
     s/^local "pending" 24 let$/local "pending" 24 mut/
     /^@31:23 read 2 move 0 field 0$/a\
 @31:23 assign 2 0 field 0
-}' "$tmp/Good.lkjir" > "$tmp/Replace.lkjir"
+}' "$tmp/Good.vvair" > "$tmp/Replace.vvair"
 # This loan's result is a real &mut Box<i64> local. Its complete unmarked
 # twin must pass ordinary checking, including the loan's explicit drop.
 sed -e '/^fn "deliver"/i\
@@ -63,25 +63,25 @@ type "&mut t25" ref mut 25' -e '/^fn "compensate\$origin_50656e64696e673a3a636f6
 local "$" 70 let\
 @31:22 borrow 8 mut 0 field 0\
 @31:22 drop 8
-}' "$tmp/Good.lkjir" > "$tmp/Loan.lkjir"
+}' "$tmp/Good.vvair" > "$tmp/Loan.vvair"
 sed -e 's/type "Pending" struct consume/type "Pending" struct move/' \
-    -e '/^seal-members 24 /d' "$tmp/Loan.lkjir" > "$tmp/loan-unmarked.lkjir"
-"$compiler" check "$tmp/loan-unmarked.lkjir" --no-store
-sed 's/^@31:23 read 2 move 0 field 0$/@31:23 intrinsic 2 "box_new" 0/' "$tmp/Good.lkjir" > "$tmp/Intrinsic.lkjir"
+    -e '/^seal-members 24 /d' "$tmp/Loan.vvair" > "$tmp/loan-unmarked.vvair"
+"$compiler" check "$tmp/loan-unmarked.vvair" --no-store
+sed 's/^@31:23 read 2 move 0 field 0$/@31:23 intrinsic 2 "box_new" 0/' "$tmp/Good.vvair" > "$tmp/Intrinsic.vvair"
 # Box still lies outside the checked storage rule. Insert one unused type
 # declaration to isolate the indirection from any function-body fault.
-boxed_type=$(grep -c '^type ' "$tmp/Good.lkjir")
+boxed_type=$(grep -c '^type ' "$tmp/Good.vvair")
 sed '/^fn "deliver"/i\
-type "box t24" box 24' "$tmp/Good.lkjir" > "$tmp/Boxed.lkjir"
+type "box t24" box 24' "$tmp/Good.vvair" > "$tmp/Boxed.vvair"
 
 # Lower a well-typed Box<Cell<i64>> delivery. Its marked twin differs only
 # in the owner flag. The cell is reachable beyond a heap indirection.
 sed -e 's/^linear struct \(.*\)/use std::cell::Cell;\nstruct \1/' \
     -e 's/struct Pending { request: Box<i64> }/struct Pending { request: Box<Cell<i64>> }/' \
     -e 's/Box::new(request)/Box::new(Cell::new(request))/' \
-    -e 's/\*request/(*request).get()/g' "$fixtures/delivery.lkj" > "$tmp/cell-unmarked.lkj"
-"$compiler" ir "$tmp/cell-unmarked.lkj" --no-store -o "$tmp/cell-unmarked.lkjir"
-sed 's/type "Pending" struct move/type "Pending" struct consume/' "$tmp/cell-unmarked.lkjir" > "$tmp/Cell.lkjir"
+    -e 's/\*request/(*request).get()/g' "$fixtures/delivery.vva" > "$tmp/cell-unmarked.vva"
+"$compiler" ir "$tmp/cell-unmarked.vva" --no-store -o "$tmp/cell-unmarked.vvair"
+sed 's/type "Pending" struct move/type "Pending" struct consume/' "$tmp/cell-unmarked.vvair" > "$tmp/Cell.vvair"
 
 # The public slot of Store returns an i64; only its erased implementation
 # reveals the Cell that can be mutated through a shared receiver.
@@ -89,8 +89,8 @@ sed -e 's/^linear struct \(.*\)/use std::cell::Cell;\nstruct \1/' \
     -e 's/struct Pending { request: Box<i64> }/struct Pending { request: Box<dyn Store> }/' \
     -e 's/Box::new(request)/erase(request)/' \
     -e 's/let request = pending.request;/let saved = pending.request.read(); let request = pending.request; assert_eq!(request.read(), 0i64);/' \
-    -e 's/\*request/saved/g' "$fixtures/delivery.lkj" > "$tmp/dyn-unmarked.lkj"
-cat >> "$tmp/dyn-unmarked.lkj" <<'SOURCE'
+    -e 's/\*request/saved/g' "$fixtures/delivery.vva" > "$tmp/dyn-unmarked.vva"
+cat >> "$tmp/dyn-unmarked.vva" <<'SOURCE'
 trait Store { fn read(&self) -> i64; }
 struct Hidden { cell: Cell<i64> }
 impl Store for Hidden {
@@ -101,12 +101,12 @@ fn erase(request: i64) -> Box<dyn Store> {
     erased
 }
 SOURCE
-"$compiler" ir "$tmp/dyn-unmarked.lkj" --no-store -o "$tmp/dyn-unmarked.lkjir"
-grep -Fqx 'type "dyn Store" dyn' "$tmp/dyn-unmarked.lkjir"
-grep -Fqx 'slot "read" shared 3' "$tmp/dyn-unmarked.lkjir"
-grep -Fqx 'type "Hidden" struct move "cell" 29' "$tmp/dyn-unmarked.lkjir"
-grep -Fq 'witness owned 25 28 none ' "$tmp/dyn-unmarked.lkjir"
-sed 's/type "Pending" struct move/type "Pending" struct consume/' "$tmp/dyn-unmarked.lkjir" > "$tmp/Dyn.lkjir"
+"$compiler" ir "$tmp/dyn-unmarked.vva" --no-store -o "$tmp/dyn-unmarked.vvair"
+grep -Fqx 'type "dyn Store" dyn' "$tmp/dyn-unmarked.vvair"
+grep -Fqx 'slot "read" shared 3' "$tmp/dyn-unmarked.vvair"
+grep -Fqx 'type "Hidden" struct move "cell" 29' "$tmp/dyn-unmarked.vvair"
+grep -Fq 'witness owned 25 28 none ' "$tmp/dyn-unmarked.vvair"
+sed 's/type "Pending" struct move/type "Pending" struct consume/' "$tmp/dyn-unmarked.vvair" > "$tmp/Dyn.vvair"
 
 cat > "$tmp/expected" <<'OUT'
 request=41 done=true r1=true r2=true trace=AB eof=true
@@ -114,7 +114,7 @@ request=41 done=false r1=false r2=false trace=AR eof=true
 OUT
 
 for caseName in Good Missing Early Drop Omitted Replace Loan Intrinsic Boxed Cell Dyn; do
-    ir="$tmp/$caseName.lkjir"
+    ir="$tmp/$caseName.vvair"
     proof="$tmp/Bound$caseName.lean"
     "$lean" --run formal/DeliveryRows.lean "$ir" "$proof"
     # Function ID, instruction ordinal within the body, and source token.

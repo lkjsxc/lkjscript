@@ -2,7 +2,7 @@ import IRStepConcrete
 
 /-! The abstraction is a projection, not a per-program path witness.
     All of the slot primitives commute with the projection. -/
-namespace Lkj.IRStepConcrete
+namespace Vva.IRStepConcrete
 open IRStep
 
 @[simp] theorem eraseSlots_set (mode cut xs i v) :
@@ -517,4 +517,4 @@ theorem checked_word_trap_iff (ty : Ty) (op : Arith) (x y : Word) :
 #print axioms word_result_exact
 #print axioms checked_word_exact
 #print axioms checked_word_trap_iff
-end Lkj.IRStepConcrete
+end Vva.IRStepConcrete

@@ -1,13 +1,13 @@
 # Independently authored programs
 
 These specimens measure distance from real Rust, rather than applications written
-to fit lkjscript. Upstream bytes and licences are retained once in the shared
-`/home/coder/workspace/lkjscript-specimens` source store. Git records the derived
-lkjscript projections, exact origins and hashes, checked edit receipts, and the
+to fit velvalia. Upstream bytes and licences are retained once in the shared
+`/home/coder/workspace/velvalia-specimens` source store. Git records the derived
+velvalia projections, exact origins and hashes, checked edit receipts, and the
 fixtures that the gate actually reads. No deployed service is changed.
 
 The [beyond-Rust census](../tests/beyond-census/README.md) measures the other
-direction: real programs whose wrong twins Rust accepts and lkjscript must refuse
+direction: real programs whose wrong twins Rust accepts and velvalia must refuse
 before publication, scored by `tools/real-programs/beyond-census.sh`.
 
 ## First route: levenshtein 1.0.5
@@ -22,7 +22,7 @@ and the adjacent LICENSE preserve attribution and exact source/test/licence hash
 
 ### Unmodified admission and ranked barriers
 
-The exact .rs input first refuses E_SOURCE_EXTENSION. A hard-linked .lkj path
+The exact .rs input first refuses E_SOURCE_EXTENSION. A hard-linked .vva path
 projection preserves every byte, then exposes the first semantic refusal.
 Blocked line counts below overlap: each algorithm barrier blocks the same
 65-line function, rather than independent regions that may be summed.
@@ -33,7 +33,7 @@ Blocked line counts below overlap: each algorithm barrier blocks the same
 | 2 | Iterator count: located E_UNSUPPORTED at line 17 in the initial byte-identical check | 2 | 65 | Library; ordinary-source count now implemented |
 | 3 | Vec collection: absent IteratorExt method in the baseline library, inventoried rather than independently exposed as the first refusal | 1 | 65 | Library; Vec-only collect remains; HashMap/HashSet now have explicit source FromIterator implementations |
 | 4 | Rust-2015 integration-crate header and crate binding | 2 header lines | 60 | Package/test adapter; both original test bodies and attributes stay exact |
-| 5 | Rust source suffix | 2 source paths | 125 | Intentional .lkj ecosystem naming; path projection only |
+| 5 | Rust source suffix | 2 source paths | 125 | Intentional .vva ecosystem naming; path projection only |
 
 The retained historical normalization is exactly `(1..)` to
 `std::iter::range_from(1)`. It records the original port cost. Source `83f793cb1`
@@ -55,7 +55,7 @@ a checked operation does not erase the source-normalization cost.
 
 ### Oracle and measured result
 
-All eight original tests pass separately under lkjscript native and independent
+All eight original tests pass separately under velvalia native and independent
 interpretation, and under the **unmodified** Rust source/tests at opt-level 0 and 3.
 The independent provenance verifier reverses only the declared normalization and
 restores only the exact integration header. Whole-file byte equality preserves
@@ -68,7 +68,7 @@ combining characters, NUL, CRLF, zero-width joiners and 65-character inputs.
 All **7,239 complete output rows are byte-identical on all four routes**.
 The compressed Rust output is a gate input, not an unused observation archive.
 The checked-IR query for `upstream::levenshtein` reports no reachable capability operations;
-the Rust oracle is never called from the lkjscript specimen.
+the Rust oracle is never called from the velvalia specimen.
 
 The three direct corpus executions were each below GNU time's 0.01 s resolution,
 with load 8.35→8.35; observed peak RSS was native/Rust0/Rust3
@@ -80,19 +80,19 @@ the already-executed full interpreted corpus is an explicit slow option.
 
 ### Reproduction and boundaries
 
-The granted lkjscript restorer is built by the compiler under test. The offline
+The granted velvalia restorer is built by the compiler under test. The offline
 gate uses Bash and base utilities to authenticate the exact reviewed projection,
 manifest and license, reconstruct the two original Rust files, and verify their
 upstream digests. It compares the complete provenance report, checksum list and
 both importer requests with independently constructed expectations. It checks
-the restored bytes before either lkjscript engine reads them and exercises the
+the restored bytes before either velvalia engine reads them and exercises the
 restorer's refusal before publication. The optional Rust route uses its own Node
 provenance verifier and checks the restored files before rustc reads them.
 
-`bash tools/real-programs-test.sh target/lkjscript` is offline and needs no Rust.
+`bash tools/real-programs-test.sh target/velvalia` is offline and needs no Rust.
 `bash tools/real-programs-rust.sh` reconstructs and hash-checks the original
 upstream files, then reruns both Rust profiles. The optional witness gate calls it.
-`bash tools/real-programs-test.sh target/lkjscript --full-interpreter` additionally
+`bash tools/real-programs-test.sh target/velvalia --full-interpreter` additionally
 reruns the complete interpreted corpus. Every wrapper removes its fresh state.
 
 The library regression separately checks ownership/destructor order, terminal
@@ -117,12 +117,12 @@ It reuses 4,551 authenticated case results, runs 912 fresh requests and all host
 suites, and finishes 128 IR mutants with zero findings. Bootstrap takes 80.303 s,
 load 5.09→4.66, and preserves the 32,594,327-byte fixed point. The seed is unchanged.
 The initial failed gate is not counted as a complete pass. Publication
-[CI 43990653851](https://github.com/lkjsxc/lkjscript-archive/actions/runs/43990653851)
+CI 43990653851
 passes both the required gate and optional Rust witness. The completed first-route
 build outputs and gate logs have been removed; the exact cleanup and CI result are
 retained in the [operation receipt](../tests/fixtures/real_programs_levenshtein.operation.json).
 
-Independent adoption audit covers every changed `.lkj` line in the two commits:
+Independent adoption audit covers every changed `.vva` line in the two commits:
 the first route credits 382/408, and the fixture repair 31/33, for **413/441
 (93.65%) through 21 successful operations**. Four scaffold lines, 22 handwritten
 diagnostic lines and two comment-change lines are uncredited. Counts are added
@@ -133,7 +133,7 @@ a port cost even when the checked operation publishes it.
 
 The first route and its own-test oracle completed before this cohort began.
 All three roots below were checked without source edits. None yet admits as a
-large lkjscript program, and none has run its own suite under lkjscript. Their
+large velvalia program, and none has run its own suite under velvalia. Their
 Rust baselines establish the upstream oracle; they do not establish a completed
 port or a native speed ratio.
 
@@ -170,12 +170,12 @@ and notice paths are in [DOM evidence](real-programs-dom.json).
 
 The source store retains each pristine checkout, manifest, notice and asset once.
 The projection tool verifies Git index against HEAD and raw Git blobs, hard-links
-tracked regular files, and adds byte-identical .lkj aliases. nom has 106 tracked
+tracked regular files, and adds byte-identical .vva aliases. nom has 106 tracked
 files/65 aliases, DOM 86 tracked nodes/59 aliases including one internal symlink,
 and Sōzu 196 tracked files/92 aliases. These aliases change paths, not source
 expressions, module contents or test bodies.
 
-Original .rs entries all refuse E_SOURCE_EXTENSION. Their .lkj entries then
+Original .rs entries all refuse E_SOURCE_EXTENSION. Their .vva entries then
 expose syntax/library/design barriers. Twelve observations cover original and
 projected paths for nom, DOM and four Sōzu workspace roots. The initial producer
 was 60149069984ecfe491e322eba406238555c13acc90375c5468e5d5d4954a83ca.
@@ -219,11 +219,11 @@ following an unclassified descendant.
 
 ### Ranked observed barriers
 
-`tools/real-programs/rerank.lkj` repeats the accounting from the complete probe
+`tools/real-programs/rerank.vva` repeats the accounting from the complete probe
 receipts and the reviewed site tables below. Run it once with identical `--before`
 and `--after` inputs to reproduce the baseline, then against each new producer.
-The wrapper builds the ordinary checked tool with `target/lkjscript` (override
-with `LKJSCRIPT_COMPILER`); input paths remain relative to the caller:
+The wrapper builds the ordinary checked tool with `target/velvalia` (override
+with `VELVALIA_COMPILER`); input paths remain relative to the caller:
 
 ```sh
 bash tools/real-programs/rerank.sh --baseline docs/real-programs-nom.json \
@@ -344,16 +344,16 @@ additional diagnostic sites and yielded no admitted calls from the 478-site grou
 #### Declared Sōzu metrics provider
 
 Checking the pinned bin projection with
-`--macro-provider sozu_lib:sozu=lib/src/lib.lkj` under its source directory
+`--macro-provider sozu_lib:sozu=lib/src/lib.vva` under its source directory
 loads the unchanged Sōzu library root. With the selector omitted, the baseline
 and candidate have byte-identical stdout and diagnostics and both refuse.
 
-| Bin invocation | Selected export in `lib/src/metrics/mod.lkj` |
+| Bin invocation | Selected export in `lib/src/metrics/mod.vva` |
 | --- | --- |
-| `bin/src/command/server.lkj:613:9` | `gauge` at 332:14 |
-| `bin/src/command/server.lkj:614:9` | `gauge` at 332:14 |
-| `bin/src/command/server.lkj:615:9` | `gauge` at 332:14 |
-| `bin/src/main.lkj:198:9` | `incr` at 313:14, then unqualified `count` at 302:14 |
+| `bin/src/command/server.vva:613:9` | `gauge` at 332:14 |
+| `bin/src/command/server.vva:614:9` | `gauge` at 332:14 |
+| `bin/src/command/server.vva:615:9` | `gauge` at 332:14 |
+| `bin/src/main.vva:198:9` | `incr` at 313:14, then unqualified `count` at 302:14 |
 
 All four calls expand to a reference to the defining crate's `metrics::METRICS`.
 The selected replay removes just ten bin rows. These are four missing-binding
@@ -365,8 +365,8 @@ calls. The logging calls retain their baseline diagnostic rows.
 
 #### Declared Sōzu logging provider
 
-Use `--macro-provider sozu_command_lib:sozu_command_lib=command/src/lib.lkj`
-for the bin and `--macro-provider sozu_command_lib:sozu_command=command/src/lib.lkj`
+Use `--macro-provider sozu_command_lib:sozu_command_lib=command/src/lib.vva`
+for the bin and `--macro-provider sozu_command_lib:sozu_command=command/src/lib.vva`
 for the lib. The pinned source is Sōzu 1.0.6 at
 `c5ff06a12bd514e06ab28965052d0ad1e19c45b3`; the byte-preserving projection
 verifies all 196 tracked files and 92 suffix aliases.
@@ -389,9 +389,9 @@ provider calls and forwarded captures, using ordinary static-string lowering.
 | Total | 472 | 280 → 0 | 272 | 5 | 190 | 2 | 3 |
 
 All three newly complete expansions are the original access-log calls:
-`log_access!` at `lib/src/protocol/kawa_h1/mod.lkj:944:9` and
-`lib/src/protocol/pipe.lkj:239:9`, and `info_access!` at
-`lib/src/tcp.lkj:219:9`. The 190 configuration and two unsafe-argument
+`log_access!` at `lib/src/protocol/kawa_h1/mod.vva:944:9` and
+`lib/src/protocol/pipe.vva:239:9`, and `info_access!` at
+`lib/src/tcp.vva:219:9`. The 190 configuration and two unsafe-argument
 frontiers remain unchanged. All 75 existing consumer capability rows (20 bin,
 55 lib) are byte-identical across both fresh audits and the frozen ordinary
 baseline. Provider interior mutation, ambient streams and socket types retain
@@ -492,7 +492,7 @@ edges and cannot supply a semantic-check substitute. The agreed next slice is
 therefore the first conservative stage of item diagnostics after source refusal,
 with exact recovery ownership and dependency accounting.
 
-The initial implementation made `check` emit a non-authorizing `LKJSCRIPT_ITEMS`
+The initial implementation made `check` emit a non-authorizing `VELVALIA_ITEMS`
 report. Refused regions retain tombstones, and uncertain names, imports, macros
 and coherence inputs poison affected lookups. Eligible nongeneric free functions
 and their complete direct-call closures are reparsed from the exact loaded source
@@ -514,8 +514,8 @@ these calls remain unproved.
 
 | Rank | Root-first source barrier | Complete logging sites behind it |
 | --- | --- | ---: |
-| 1 | Lib: `E_CAPABILITY`, unavailable `std::cell::RefCell`, `lib/src/lib.lkj:340:18` | 357 |
-| 2 | Bin: `E_UNSUPPORTED`, `extern`, `bin/src/main.lkj:27:1` | 113 |
+| 1 | Lib: `E_CAPABILITY`, unavailable `std::cell::RefCell`, `lib/src/lib.vva:340:18` | 357 |
+| 2 | Bin: `E_UNSUPPORTED`, `extern`, `bin/src/main.vva:27:1` | 113 |
 
 The completed paired census uses ordinary production CLI executables built from
 the accepted and candidate compiler sources by the Rust witness. These are the
@@ -537,22 +537,22 @@ contains 176 consumer and 431 declared command-provider functions; lib contains
 populations must not be summed as distinct functions.
 
 Every Sōzu item is blocked by an incomplete recovered declaration environment:
-the ordinary declaration catalog refuses `./command/src/proto/mod.lkj:10:5`
+the ordinary declaration catalog refuses `./command/src/proto/mod.vva:10:5`
 with `E_UNSUPPORTED: external modules require a source bundle or the normal CLI`.
 This guard records an upstream catalog limitation, not a local logging failure.
 nom has 657 poisoned lookups and two functions overlapping owned source refusals;
 its root-first source refusal is unsupported `cfg(doctest)` at
-`src/lib.lkj:385:1`. Selectors has 177 poisoned lookups and 171 functions
+`src/lib.vva:385:1`. Selectors has 177 poisoned lookups and 171 functions
 overlapping refused regions. Its source stream first refuses unsafe code at
-`tree.lkj:19:1`; item poison also retains the higher-ranked trait application
-refusal at `parser.lkj:275:6`. Every blocked row records an exact printed
+`tree.vva:19:1`; item poison also retains the higher-ranked trait application
+refusal at `parser.vva:275:6`. Every blocked row records an exact printed
 upstream cause.
 
 All 472 frozen logging identities map to retained enclosing-function records.
 All 470 previously syntax-complete contexts remain unchecked in both modes;
 there is consequently no admitted original call to execute. The two unsafe
-arguments at `bin/src/worker.lkj:194:26` and
-`bin/src/upgrade.lkj:86:26` remain separate and exact. All 75 original capability
+arguments at `bin/src/worker.vva:194:26` and
+`bin/src/upgrade.vva:86:26` remain separate and exact. All 75 original capability
 rows (20 bin, 55 lib) retain their bytes, with no additions, omissions or duplicate
 rows in either mode.
 
@@ -576,7 +576,7 @@ passes eight native/interpreter source-and-IR value routes and 60 execution or
 publication refusals, and runs Rust opt0/opt3 controls covering eight value
 observations and 56 context/boundary verdicts. Twelve accepted Rust context
 executions and four unsafe-shadowing value observations exercise intentional
-lkjscript boundaries; these are not claims of identical admission decisions. Regressions include mutable/qualified headers,
+velvalia boundaries; these are not claims of identical admission decisions. Regressions include mutable/qualified headers,
 intermediate and normalized-`self` imports, transitive import poison, structural
 library inputs and exact dependency causes. Standalone bootstrap passes in
 186.965 s and reproduces native SHA-256
@@ -720,14 +720,14 @@ outside this macro-only interface and is rejected at selection and replay.
 The DOM experiment selects html5ever 0.39.0, markup5ever 0.39.0 and web_atoms
 0.2.3 from the original DOM lockfile. Cached crate archives match their pinned
 checksums. The staged DOM projection retains every original byte and symlink;
-31 additional `.lkj` aliases expose unchanged provider `.rs` bytes. No
+31 additional `.vva` aliases expose unchanged provider `.rs` bytes. No
 upstream code is edited, and no generated atom definitions are supplied.
 The exact explicit selections are:
 
 ```text
-html5ever:html5ever=providers/html5ever-0.39.0/src/lib.lkj
-markup5ever:markup5ever=providers/markup5ever-0.39.0/lib.lkj
-web_atoms:web_atoms=providers/web_atoms-0.2.3/lib.lkj
+html5ever:html5ever=providers/html5ever-0.39.0/src/lib.vva
+markup5ever:markup5ever=providers/markup5ever-0.39.0/lib.vva
+web_atoms:web_atoms=providers/web_atoms-0.2.3/lib.vva
 ```
 
 The paired five-root census compares a fresh `ea54a118c` compiler with the
@@ -749,10 +749,10 @@ source extents remain, with no status changes. The added blocked owners are
 219 html5ever and 44 markup5ever items; web_atoms contributes no item rows.
 
 Of the 288 changed DOM first causes, 287 move from unavailable `ns!` at
-`src/document.lkj:74:33` to html5ever's ambient `print!` refusal at
-`src/tree_builder/mod.lkj:301:30`. Their reason remains implementation
+`src/document.vva:74:33` to html5ever's ambient `print!` refusal at
+`src/tree_builder/mod.vva:301:30`. Their reason remains implementation
 coherence depending on refused source. The other row changes an unresolved
-`html5ever::serialize::Serializer` import at `src/node/serializing.lkj:5:1`
+`html5ever::serialize::Serializer` import at `src/node/serializing.vva:5:1`
 to the explicit ordinary-provider-path refusal at the same location. The
 remaining 128 original rows are deeply identical.
 
@@ -806,7 +806,7 @@ All 62 targeted invocation refusals clear: two `time!` and 60
 `unwrap_or_return!`. Nine unwrap sites now expose nested `small_char_set!`
 refusals; the other 51 have no replacement macro-refusal tombstone within their
 original extents. The 60 unwrap sites belong to tokenizer `step`, whose first
-cause remains the authored unsafe construct at `tokenizer/mod.lkj:766:38`.
+cause remains the authored unsafe construct at `tokenizer/mod.vva:766:38`.
 The two time-owning item rows, `process_token` and `run`, move from unavailable
 macros at 245:29 and 361:37 to the refused unsafe impl member at 1947:5. Their
 reasons report uncertain name lookup after that source refusal. The full-root
@@ -881,10 +881,10 @@ tombstones. They expose 192 unavailable `ns!` and 192 unavailable
 `local_name!` invocation tombstones, reported as 36 ordinary diagnostic lines
 for each helper. Exactly 83 selected html5ever item rows change only their first
 cause, from `expanded_name!` to `ns!` at the same coordinate: 59 in
-tree-builder `mod.lkj`, six in `rules.lkj`, 15 in `tag_sets.lkj` and
-three in `driver.lkj`. Two owners retain an earlier helper blocker:
-`step_foreign` retains `local_name!` at `rules.lkj:1626:17`, and
-`is_foreign` retains `ns!` at `mod.lkj:1625:16`.
+tree-builder `mod.vva`, six in `rules.vva`, 15 in `tag_sets.vva` and
+three in `driver.vva`. Two owners retain an earlier helper blocker:
+`step_foreign` retains `local_name!` at `rules.vva:1626:17`, and
+`is_foreign` retains `ns!` at `mod.vva:1625:16`.
 
 Per debug mode, DOM ordinary diagnostics change 2,153 → 2,334 and tombstones
 1,556 → 1,723. Unsupported macro lines change 708 → 734, exactly
@@ -902,7 +902,7 @@ remain separate observations.
 #### Selected generated provider inputs in the DOM census
 
 The selected input surface now authenticates the two generated files included
-by pinned web_atoms 0.2.3 at `lib.lkj:54:1` and `55:1`. Preparation reused the
+by pinned web_atoms 0.2.3 at `lib.vva:54:1` and `55:1`. Preparation reused the
 crate archive's unchanged `build.rs`, `entities.rs` and `local_names.txt`.
 The archived build program was compiled as an explicitly invoked binary, with
 implicit package build-script execution disabled, using the pinned DOM
@@ -927,7 +927,7 @@ The selected run adds exactly:
 ```
 
 The relative value resolves from the including
-`providers/web_atoms-0.2.3/lib.lkj` directory. The runner deletes ambient
+`providers/web_atoms-0.2.3/lib.vva` directory. The runner deletes ambient
 `OUT_DIR`; the explicit values and exact selected bytes participate in
 authentication and replay. Included tokens preserve their source file, include
 ancestry and defining provider identity.
@@ -976,17 +976,17 @@ causes remain authentic refusals at these authored locations:
 
 | Rows | Consumer / provider | New first cause |
 | ---: | ---: | --- |
-| 96 | 0 / 96 | Unsupported unsafe impl member, html5ever `tokenizer/mod.lkj:1947:5` |
-| 42 | 41 / 1 | Ambient `print!`, html5ever `tree_builder/mod.lkj:301:30` |
-| 34 | 16 / 18 | `std::cell::Ref`, consumer `src/selection.lkj:1:19` |
-| 1 | 0 / 1 | Unavailable `warn!`, html5ever `serialize/mod.lkj:69:13` |
-| 4 | 0 / 4 | Unavailable `warn!`, html5ever `serialize/mod.lkj:153:21` |
+| 96 | 0 / 96 | Unsupported unsafe impl member, html5ever `tokenizer/mod.vva:1947:5` |
+| 42 | 41 / 1 | Ambient `print!`, html5ever `tree_builder/mod.vva:301:30` |
+| 34 | 16 / 18 | `std::cell::Ref`, consumer `src/selection.vva:1:19` |
+| 1 | 0 / 1 | Unavailable `warn!`, html5ever `serialize/mod.vva:69:13` |
+| 4 | 0 / 4 | Unavailable `warn!`, html5ever `serialize/mod.vva:153:21` |
 
 The six added rows are generated methods, all blocked. Three `get` methods
 retain parse refusals at block-local static expressions in `generated.rs`,
 at 3:118, 4125:115 and 4150:118. Three `empty_string_index` methods retain
 namespace uncertainty caused by the existing unsupported static at web_atoms
-`lib.lkj:19:5`. The final DOM catalog contains 416 original consumer rows,
+`lib.vva:19:5`. The final DOM catalog contains 416 original consumer rows,
 263 selected-provider rows and these six generated rows. No DOM item or root
 is newly checked or executed; ordinary provider types, static initialization,
 trait/coherence, borrowing, unsafe behavior and capabilities remain separate
@@ -999,7 +999,7 @@ stderr changes only its statistics line, with decoded differences limited to
 timings and peak RSS. These are refusal-frontier measurements, not a performance
 or whole-program admission claim. Raw commands, source inventories, generated
 source provenance and independent comparisons are retained outside the repository
-under `/home/coder/.local/state/crew-m3/reports/lkjscript-web-atoms-pro/`:
+under `/home/coder/.local/state/crew-m3/reports/velvalia-web-atoms-pro/`:
 `census-investigation/generation-provenance.json` and
 `final/census-report.md` identify the exact preparation and final runs.
 
@@ -1049,11 +1049,11 @@ becomes newly checked. Each row below applies independently to both debug modes.
 
 Across both modes, **18 first causes** move among **22 changed blocked rows**;
 there are eight reason changes and no dependency changes. The four Sōzu
-`access_logs.lkj` duplicate methods at 29:12, 39:12, 45:12 and 51:12 now retain
+`access_logs.vva` duplicate methods at 29:12, 39:12, 45:12 and 51:12 now retain
 their own unsafe impl-member causes at columns 5. Previously three reached
 raw-pointer body refusals at 30:32, 46:49 and 52:46, and the fourth inherited the
 preceding unsafe trait-item cause at 24:5. These four changes occur in both bin
-and lib roots. DOM's SSE2 method at `tokenizer/mod.lkj:2003:12` moves from the
+and lib roots. DOM's SSE2 method at `tokenizer/mod.vva:2003:12` moves from the
 raw-pointer body cause at 2031:56 to its own unsafe impl-member cause at 2003:5.
 Sōzu's `get_executable_path` and DOM's SIMD method retain their existing unsafe
 causes while their reasons become direct overlap with the complete refusal.
@@ -1083,7 +1083,7 @@ original capability refusal and uncertainty for opaque or malformed producers.
 
 Commands, exact input inventories, raw streams and the independent comparison
 are retained under
-`/home/coder/.local/state/crew-m3/reports/lkjscript-qualified-recovery-pro/`:
+`/home/coder/.local/state/crew-m3/reports/velvalia-qualified-recovery-pro/`:
 `final/comparison/report.md` summarizes the census and `report.md` records
 verification and the bounded next work. Lead owns the full integration gate.
 
@@ -1094,7 +1094,7 @@ The receiver fixture retains Sōzu's `Ready` tuple declaration and
 `is_empty` method, a named-field buffer capacity reduction, two applications
 of a source trait, a second trait with the same short name, and the buffer
 destructor. Checked item records advance from one to seven in each debug mode.
-The corresponding valid source evaluates to 42 on both lkjscript engines and at Rust opt0 and
+The corresponding valid source evaluates to 42 on both velvalia engines and at Rust opt0 and
 opt3. An unresolved import and an ambient-output refusal keep the reduced root
 in item-reporting mode.
 
@@ -1122,7 +1122,7 @@ The full Sōzu and nom roots keep their existing checked sets while unrelated
 opaque implementation producers remain in their source closures.
 
 The independent fixture checks one borrowed scalar method across a refused
-sibling. Its valid twin agrees on 42 across both lkjscript engines and Rust.
+sibling. Its valid twin agrees on 42 across both velvalia engines and Rust.
 The semantic-only control enters the report through ordinary checking,
 retains the unresolved-name diagnostic, and still checks the sibling method.
 A repeated member name or refused member header blocks the affected owner.
@@ -1146,7 +1146,7 @@ The nom 8.0.0 reduction retains the authored `ToUsize` declaration and the
 `u8`, `u16` and `usize` implementations, with a re-export alias and a
 refused `u32` member. In both modes, it advances from zero checked methods to
 three at the original lines 1240, 1247 and 1254. The valid twin evaluates to 42
-on both lkjscript engines and in Rust at opt0 and opt3. The full pinned Sōzu and
+on both velvalia engines and in Rust at opt0 and opt3. The full pinned Sōzu and
 nom roots at that revision still have opaque declaration producers and keep
 eight, nine and eight checked items respectively.
 
@@ -1179,7 +1179,7 @@ byte-identical. Changed blocker rows: zero. No original upstream item is newly
 admitted by this slice, so no new import-driven reduction value is claimed.
 Earlier poison precedes this replay limit: Sōzu lib's 47 poisoned block-local
 leaves (including macro-produced leaves) inherit `thread_local!` at
-`lib/src/metrics/mod.lkj:22:1`; all six nom glob leaves inherit the retained
+`lib/src/metrics/mod.vva:22:1`; all six nom glob leaves inherit the retained
 `cfg(doctest)` refusal. DOM's three local `super::*` globs inherit its unavailable
 `std::cell::Ref` input. Selectors' local enum globs retain the `bitflags!` cause.
 
@@ -1203,7 +1203,7 @@ Empty local import trees and enum glob targets remain separate bounded contexts.
 #### Scalar layout queries in refused Sōzu roots
 
 The pinned command provider's `channel::delimiter_size` at
-`command/src/channel.lkj:461` calls `std::mem::size_of::<usize>()`.
+`command/src/channel.vva:461` calls `std::mem::size_of::<usize>()`.
 The same source closure supplies both Sōzu roots. The scalar layout query now
 resolves through the ordinary value namespace and becomes a checked `usize`
 literal. Replay observes the original path and its type argument.
@@ -1222,7 +1222,7 @@ The actual source checkpoint, independent source review, completed unchanged-sou
 
 The numeric form is limited to the exact ordinary source operator and conversion contracts proved by its authenticated numeric source checkpoint. Its declared RHS applications, selected implementation identities, provider behavior, focused cases, retained boundaries and query/unit evidence remain bound to that final producer and source library.
 
-The focused numeric population passes 37 cases / 74 engine routes. Rust covers 13 values/output cases and 24 verdicts: 20 matching refusals and four Rust-accepted LKJ boundaries. The unchanged prior population passes 200 cases / 400 routes. First bits and RHS checks are one case / two routes each; the four range-repair cases are eight routes. The closed source proof contains 200 core and 536 source cases (736 total). Numeric query/edit evidence and retained core/defaults/origins proofs are separate; only the explicit core-unit artifacts establish cold/warm unit behavior.
+The focused numeric population passes 37 cases / 74 engine routes. Rust covers 13 values/output cases and 24 verdicts: 20 matching refusals and four Rust-accepted VVA boundaries. The unchanged prior population passes 200 cases / 400 routes. First bits and RHS checks are one case / two routes each; the four range-repair cases are eight routes. The closed source proof contains 200 core and 536 source cases (736 total). Numeric query/edit evidence and retained core/defaults/origins proofs are separate; only the explicit core-unit artifacts establish cold/warm unit behavior.
 
 Twelve unchanged-source observations across six projected roots give nom 45 -> 45 classified, 0 prior-unclassified, 0 recovery; dom 39 -> 39 classified, 0 prior-unclassified, 0 recovery; sozu 968 -> 968 classified, 34 prior-unclassified, 18 recovery. The actual changed diagnostic-stream count is 0; new unclassified identities are zero. Original source/projection bytes are unchanged. These refusals do not admit a whole foreign root or execute nom's own tests.
 
@@ -1278,11 +1278,11 @@ Twelve unchanged-source observations across six projected roots give nom 45 -> 4
 | sozu | 33 | shared_heap_ownership | 1 |
 | sozu | 34 | Tuple destructuring in a function parameter | 1 |
 
-The [numeric proof](../bench/numeric-traits.md) records actual gate and standalone outcomes. Exact reviewed identities are retained for [nom](https://github.com/lkjsxc/lkjscript-archive/blob/evidence-archive-20261120/docs/real-programs-numeric-traits-nom-review.json), [DOM](https://github.com/lkjsxc/lkjscript-archive/blob/evidence-archive-20261120/docs/real-programs-numeric-traits-dom-review.json), and [Sozu](https://github.com/lkjsxc/lkjscript-archive/blob/evidence-archive-20261120/docs/real-programs-numeric-traits-sozu-review.json). The [previous frontier](https://github.com/lkjsxc/lkjscript-archive/blob/evidence-archive-20261120/bench/numeric-traits-data/previous-frontier.json) and its published core proof remain immutable history. Disappearing diagnostics alone do not establish source admission.
+The [numeric proof](../bench/numeric-traits.md) records actual gate and standalone outcomes. Exact reviewed identities are retained for nom, DOM, and Sozu. The previous frontier and its published core proof remain immutable history. Disappearing diagnostics alone do not establish source admission.
 
 #### Earlier lifetime-where frontier
 
-The [preceding lifetime-where implementation](https://github.com/lkjsxc/lkjscript-archive/blob/evidence-archive-20261120/bench/positional-traits-data/previous-frontier.json), producer
+The preceding lifetime-where implementation, producer
 `59c7df4c…749a0836a`, adds named lifetime-outlives where predicates on free
 functions and inherent methods to the earlier forms, within the
 [language limits](language.md). A predicate such as `where 'long: 'short`
@@ -1313,7 +1313,7 @@ nom sites and 17 DOM sites. The primary frontier is nom **149→17** and DOM
 explicit type-outlives where refusals and one removed named-lifetime predicate.
 Sōzu remains at **448 classified sites and 34 prior-unclassified rows**.
 No large root or real nom module tree has been admitted, and no nom own test
-has run under lkjscript.
+has run under velvalia.
 
 | Stage | nom primary sites | DOM primary sites | Original target diagnostics absent | Semantic scope established |
 | --- | ---: | ---: | ---: | --- |
@@ -1341,9 +1341,9 @@ as documented.
 
 The summary pins durable raw receipts, exact re-ranking payloads and reviewed
 original-source hashes. Reproduce the results with the
-[nom review](https://github.com/lkjsxc/lkjscript-archive/blob/evidence-archive-20261120/docs/real-programs-lifetime-where-nom-review.json),
-[DOM review](https://github.com/lkjsxc/lkjscript-archive/blob/evidence-archive-20261120/docs/real-programs-lifetime-where-dom-review.json), and
-[Sōzu review](https://github.com/lkjsxc/lkjscript-archive/blob/evidence-archive-20261120/docs/real-programs-lifetime-where-sozu-review.json) passed to
+nom review,
+DOM review, and
+Sōzu review passed to
 `bash tools/real-programs/rerank.sh --review`. Ten complete exit/status/stdout/stderr identities are
 byte-identical to published Sized; only the nom and DOM projections change.
 Original-suffix observations, source/projection hashes and the literal library
@@ -1373,7 +1373,7 @@ hosted populations are retained as history, without aggregation.
 
 The native self-build reaches a byte-identical fixed point and passes library
 checking with the refreshed seed. The first unpublished lifetime bootstrap
-failed on `prelude.lkj:148:9`: duplicate result-scope proof retained both
+failed on `prelude.vva:148:9`: duplicate result-scope proof retained both
 exclusive enum alternatives despite the existing returned-view contract.
 The frontend repair skips only surface-result obligations already covered at
 the exact projection and region. Nested and invariant regions, and unrelated
@@ -1383,7 +1383,7 @@ logs, source patch and Rust-hosted repair proof remain in the validation record;
 the canonical proof above is fresh on final native `59c7df4c…`.
 The full four-worker gate passes in 721.195 seconds with 6175 fresh case
 requests and 128 IR mutants, zero findings. The standalone real-programs
-validation also passes. Publication CI is recorded with the landing report. [Historical proof records](https://github.com/lkjsxc/lkjscript-archive/blob/evidence-archive-20261120/bench/positional-traits-data/previous-frontier.json)
+validation also passes. Publication CI is recorded with the landing report. Historical proof records
 pin completed checks and root-owned validation paths.
 
 The original fifteen foreign reductions retain **six checking and nine
@@ -1463,7 +1463,7 @@ unchanged `bool` functions also exposes their partial `(_, u32)` annotation
 boundary, even with explicit producer arguments. Completing that annotation in
 a separate control makes the baseline execute. These are remaining boundaries,
 not admissions credited to this change. No whole nom root or upstream test suite
-is claimed to execute under lkjscript.
+is claimed to execute under velvalia.
 
 #### nom: generic code
 
@@ -1582,7 +1582,7 @@ category. The two earlier removed unknown rows remain explicitly recorded at
 
 The earlier `MAX_FDS_OUT` parser diagnostic at `scm_socket.rs:111:39` was absent
 from this cohort. The later literal module constant change admits the
-`[RawFd; MAX_FDS_OUT]` type in a [reduction](../tests/conformance/pass/sozu_module_constant_array_length.lkj)
+`[RawFd; MAX_FDS_OUT]` type in a [reduction](../tests/conformance/pass/sozu_module_constant_array_length.vva)
 from the pinned Sōzu 1.0.6 file. The reduction preserves the count of 200
 and uses `i32` for `RawFd`. It uses a literal repeat count. The full receive
 function still includes the named repeat count and separate socket and macro
@@ -1617,7 +1617,7 @@ ERROR, HUP and ALL in command/src/ready.rs. The original build script generates
 command/src/proto/command.rs: isolated Rust output is 1,678 lines/68,847 bytes,
 SHA-256 145d713a68f1ffb6b05de24ddfcae546a0e67a003fad306648022ba4c8accfdc.
 That file is absent from the pristine original and is counted separately,
-not silently supplied to the unmodified lkjscript check.
+not silently supplied to the unmodified velvalia check.
 
 ### Port cost and command adoption
 
@@ -1637,7 +1637,7 @@ count every omitted/rewritten form, and run the upstream tests. A hand rewrite
 bypassing a refusal remains charged to it.
 
 Fifteen independently reduced Rust-valid diagnostic fixtures retain specific
-exposed forms. Their original 105 handwritten .lkj lines earn no operation credit.
+exposed forms. Their original 105 handwritten .vva lines earn no operation credit.
 The associated-equality, three qualified-path, opaque-return and relaxed-Sized
 view reductions now check: six checking reductions and nine located refusals.
 The opaque-return and Holder<T: ?Sized> reductions are accepted on both engines
@@ -1692,7 +1692,7 @@ All build scripts and broad tests use fresh user/mount/PID/network/IPC/UTS
 namespaces with loopback, no host home/credentials, read-only toolchains,
 registry, system and protoc, private writable source overlays/targets/tmp,
 dropped capabilities and no-new-privileges. This contains Rust oracle tooling;
-it does not establish a lkjscript package authority guarantee.
+it does not establish a velvalia package authority guarantee.
 
 These are one-shot shared-host measurements. One-minute load before/after
 build then test is nom0 7.35→7.15 / 7.15→6.69; nom3 6.69→7.34 / 7.34→6.46;
@@ -1700,7 +1700,7 @@ DOM0 3.69→3.69 / 3.69→3.63; DOM3 3.63→3.62 / 3.62→3.81;
 Sōzu0 4.10→7.25 / 6.39→3.64; Sōzu3 4.30→6.53 / 8.22→6.39.
 Test-driver time includes Cargo verification, additional compilation and rustdoc
 compilation. GNU time reports the maximum RSS of an individual measured process,
-not the simultaneous aggregate. No large lkjscript execution exists yet
+not the simultaneous aggregate. No large velvalia execution exists yet
 against which to calculate a ratio.
 
 Disposable Rust build outputs (about 4.4 GiB Sōzu, 677 MiB nom and 1.2 GiB DOM)
@@ -1720,7 +1720,7 @@ belong to the sealed runtime contract; ordinary code cannot add an unchecked
 intrinsic or a same-address-space FFI call. When an implementation must remain
 foreign, place it behind the existing explicit ForeignCommand/process boundary
 and validate its returned data. This preserves a port route without treating the
-foreign implementation as checked lkjscript.
+foreign implementation as checked velvalia.
 
 **Raw pointers.** Replace address arithmetic with bounds-checked slices and
 temporary shared or exclusive views. Represent persistent graphs with owned
@@ -1745,7 +1745,7 @@ macro name nor a generation receipt substitutes for checking the result.
 The first dependency-bearing specimen is nom. Its normal memchr requirement
 (^2.3) resolved to **memchr 2.8.3**, archive SHA-256
 cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98.
-The ordinary-source [package module](../src/programs_package.lkj) implements
+The ordinary-source [package module](../src/programs_package.vva) implements
 the least source contract for this edge: exact name, version, origin, revision,
 content-tree digest and sorted exact dependency identities. This is not a Cargo
 resolver, feature/target selector, transitive package graph or test-dependency
@@ -1803,7 +1803,7 @@ runs the 21 independent inventory controls, 80 checked CLI controls, six pure
 contract tests on each execution engine,
 and 24 native read/issue/substitution controls including catalog isolation.
 This is source authentication; none of these large crates thereby becomes an
-admitted lkjscript program.
+admitted velvalia program.
 
 The final source-store native phase passed in 1.20 s with peak process RSS
 65,388 KiB. The subsequent private-catalog migration, three envelope reissues
@@ -1817,7 +1817,7 @@ source history, so earlier execution is never relabeled as testing final bytes.
 
 ## Concrete authority and compiler handoffs
 
-[Concrete unit policy](../src/programs_unit_policy.lkj) consumes the landed
+[Concrete unit policy](../src/programs_unit_policy.vva) consumes the landed
 checked/authenticated unit contracts. Its private affine Admission owns the
 exact CheckedUnit or an authenticated Interface. Its binding includes the trusted
 caller's 32-byte producer identity, unit name, input, exact body, interface and
@@ -1995,14 +1995,14 @@ ordinary statement bindings, blocks and discarded-capture fallback remain
 admitted with unchanged baseline IR.
 
 The next bounded slice is the separate compositional declaration/coherence
-footprint for the print-containing match at tree_builder/mod.lkj:300, preserving
+footprint for the print-containing match at tree_builder/mod.vva:300, preserving
 the print! capability refusal at 301:30. Its 376 first-cause rows per debug mode
 remain an observed population, not a prediction of new admission. It must cover
 every branch and nested block while retaining uncertainty for opaque producers,
 malformed delimiters and unproved attributes. No footprint code changes here.
 
 Commands, exact input inventories, raw reports and comparison results are under
-`/home/coder/.local/state/crew-m3/reports/lkjscript-fragment-integrity-pro/`.
+`/home/coder/.local/state/crew-m3/reports/velvalia-fragment-integrity-pro/`.
 The report records final verification and the commit;
 `final/comparison/summary.json` and `differences.json` retain the complete paired
 accounting. Lead owns the full integration gate.
@@ -2025,8 +2025,8 @@ configuration; only their namespace/coherence flags become false:
 
 | Refused match | Exact bytes | Owner scope/block | Retained primary cause |
 | --- | --- | --- | --- |
-| tree_builder/mod.lkj:300:13 | [10327, 10453) | 34 / 818 | E_CAPABILITY print! at 301:30 |
-| tree_builder/mod.lkj:308:13 | [10600, 10979) | 34 / 819 | E_CAPABILITY print! at 309:41 |
+| tree_builder/mod.vva:300:13 | [10327, 10453) | 34 / 818 | E_CAPABILITY print! at 301:30 |
+| tree_builder/mod.vva:308:13 | [10600, 10979) | 34 / 819 | E_CAPABILITY print! at 309:41 |
 
 The second proof includes the later arm's let binding and nested match at line
 312. Every record retains its original path, extent, declared names, owner and
@@ -2049,7 +2049,7 @@ ordinary diagnostic streams are unchanged. Before and after counts are identical
 All 54 previously checked complete objects, all 7,140 ordered identities and all
 5,550 tombstone identities are preserved. In each DOM configuration, 376 first
 causes advance from print! at 301:30 to the existing unsupported-static refusal
-at tree_builder/data.lkj:15:1. No row becomes newly checked; the new footprint
+at tree_builder/data.vva:15:1. No row becomes newly checked; the new footprint
 facts remove the match blocker but do not prove the later static owner harmless.
 The existing unsafe-member and Ref capability populations remain separate.
 
@@ -2066,12 +2066,12 @@ compiler-in-interpreter replay and Rust context witnesses run in witness/check.s
 the serialized native gate adds only the bounded native suite.
 
 This checkpoint exposed the five immutable borrowed-string-array statics in
-html5ever tree_builder/data.lkj. The following slice measures their empty
+html5ever tree_builder/data.vva. The following slice measures their empty
 coherence footprint while retaining static refusals.
 
 Raw input inventories, exact commands, paired outputs, full changed rows and
 verification logs are in
-`/home/coder/.local/state/crew-m3/reports/lkjscript-match-footprint-pro/`.
+`/home/coder/.local/state/crew-m3/reports/velvalia-match-footprint-pro/`.
 Lead owns tools/check.sh at integration; this slice does not run that full gate.
 
 #### Literal string table declaration footprints
@@ -2091,7 +2091,7 @@ initializer is checked or executed. Only the coherence flag becomes false.
 | HTML4_PUBLIC_PREFIXES | 86–89 | [3489, 3618) | 2 |
 
 Every table belongs to module scope 36 in
-`providers/html5ever-0.39.0/src/tree_builder/data.lkj`. The proof is a pure
+`providers/html5ever-0.39.0/src/tree_builder/data.vva`. The proof is a pure
 inspection of actual token kinds and complete delimiters. Strings containing
 keywords, punctuation or declaration text remain data. Visibility, qualifiers,
 attributes, attached outer documentation, opaque fragments, all other type/value
@@ -2122,8 +2122,8 @@ the other 5,540 complete tombstones are unchanged. Counts remain:
 | DOM | off and on, each | 0 / 685 / 0 | 685 |
 | selectors | off and on, each | 0 / 348 / 0 | 348 |
 
-In each DOM mode, 376 first causes move from the static refusal at data.lkj:15:1
-to the existing unsafe refusal at tokenizer/mod.lkj:766:38. The latter is
+In each DOM mode, 376 first causes move from the static refusal at data.vva:15:1
+to the existing unsafe refusal at tokenizer/mod.vva:766:38. The latter is
 `unsafe { self.data_state_simd_fast_path(&mut front_buffer) }`. All 752 changed
 rows differ only in their first cause; status, reason and dependencies are
 unchanged. No row becomes newly checked, so the exhaustive new-admission list is
@@ -2142,7 +2142,7 @@ compiler-in-interpreter replay and the Rust matrix are witness-only.
 
 Raw inputs, full paired outputs, independent census audit, exact first-cause
 transitions and focused verification results are retained in
-`/home/coder/.local/state/crew-m3/reports/lkjscript-literal-statics-pro/`.
+`/home/coder/.local/state/crew-m3/reports/velvalia-literal-statics-pro/`.
 Real immutable static storage is a separate candidate for the 2026-12-01 language
 council; this slice does not start that implementation.
 
@@ -2150,7 +2150,7 @@ council; this slice does not start that implementation.
 
 The tokenizer blocker is the complete statement
 `let result = unsafe { self.data_state_simd_fast_path(&mut front_buffer) };`
-at `providers/html5ever-0.39.0/src/tokenizer/mod.lkj:766:38`. Its recovery extent
+at `providers/html5ever-0.39.0/src/tokenizer/mod.vva:766:38`. Its recovery extent
 is [29032, 29106), scope 33/block 1444, inside the original `Tokenizer::step`
 item [27335, 67917). The existing extent already contains the complete statement.
 Its wildcard coherence fact, rather than an incomplete owner, prevents unrelated
@@ -2227,7 +2227,7 @@ independent blockers. No unchecked SIMD support follows from this result.
 
 Raw source inventories, all paired outputs, exact changed rows and source ranges,
 independent raw-output audit and verification logs are retained in
-`/home/coder/.local/state/crew-m3/reports/lkjscript-unsafe-block-pro/`.
+`/home/coder/.local/state/crew-m3/reports/velvalia-unsafe-block-pro/`.
 
 #### DOM blocker inventory and first default-body admissions
 
@@ -2284,8 +2284,8 @@ The exhaustive new-admission list is:
 
 | Original DOM identity, in each mode | Method fact |
 | --- | --- |
-| providers/html5ever-0.39.0/src/tokenizer/interface.lkj@131:5 | TokenSink::end has an empty body under its original borrowed Self contract |
-| providers/html5ever-0.39.0/src/tokenizer/interface.lkj@138:5 | TokenSink::adjusted_current_node_present_but_not_in_html_namespace returns false without reading Self |
+| providers/html5ever-0.39.0/src/tokenizer/interface.vva@131:5 | TokenSink::end has an empty body under its original borrowed Self contract |
+| providers/html5ever-0.39.0/src/tokenizer/interface.vva@138:5 | TokenSink::adjusted_current_node_present_but_not_in_html_namespace returns false without reading Self |
 
 The exact source declarations and provider inputs are unchanged. Each row checks
 in debug off and on: two distinct functions, four new observations. The paired
@@ -2521,7 +2521,7 @@ generated IDs remain a compiler follow-up.
 Tombstone totals change **5,475 → 5,471**. Sōzu bin removes ten per mode,
 Sōzu lib fourteen per mode, and selectors-on two. Selectors-off adds 46 library
 dependent-import bindings: 24 in lib, ten each in hash_map and hash_set, and two
-prelude imports. All retain the existing `parser.lkj:413:53` unsupported `*`
+prelude imports. All retain the existing `parser.vva:413:53` unsupported `*`
 cause. Existing library bindings have recorded position/scope relocations;
 45 Sōzu-lib and three DOM block-owned tombstones per mode also have an observed
 +274 block-ordinal shift. Raw changes are retained and source-object comparison
@@ -2602,7 +2602,7 @@ its local IDs; unrelated anchors cannot.
 
 The refreshed baseline and complete raw captures, inputs, commands, mappings and
 verifiers are retained in the private crew report
-`reports/lkjscript-census-identity/census/accepted-after`. Its input/source copies
+`reports/velvalia-census-identity/census/accepted-after`. Its input/source copies
 and compiler are hash-verified before making the baseline read-only. Six verifier
 mutants reject reordered rows, changed non-ID bytes, collisions, changed ordinary
 diagnostics, a wrong report envelope and an unmapped catalog field.
@@ -2677,7 +2677,7 @@ agrees with Rust, while storing `HashSet<(&str, &Key)>` retains its exact E_BORR
 
 All **5,471 tombstones** remain. Adding generated blocks shifts only `block`
 and `owner.block` in **1,040** of them; every other tombstone field is exact.
-The private `reports/lkjscript-derive-hash/census` evidence retains fresh
+The private `reports/velvalia-derive-hash/census` evidence retains fresh
 before/after captures, raw row comparisons, explicit empty admission/diagnostic
 lists, all added rows and the complete tombstone comparison.
 
@@ -2706,8 +2706,8 @@ with **two pending**, in **343.845 seconds**. Lead owns the full integration gat
 
 ## Independent blocker-set measurement
 
-`check --blocker-sets` appends a non-authorizing `LKJSCRIPT_BLOCKER_SETS`
-JSON envelope after a refused source check's ordinary `LKJSCRIPT_ITEMS` report.
+`check --blocker-sets` appends a non-authorizing `VELVALIA_BLOCKER_SETS`
+JSON envelope after a refused source check's ordinary `VELVALIA_ITEMS` report.
 The ordinary analysis finishes first. Its statuses, first causes/reasons,
 dependencies, diagnostic streams and tombstones are unchanged. The flag is
 accepted only by source `check`; it grants no IR, execution, publication or edit
@@ -2733,10 +2733,10 @@ prevents where-clause or type boundaries from being mislabeled `extern`,
 Regenerate the ten-report table and machine-readable sets in one command:
 
 ```sh
-node tools/blocker-sets.mjs target/lkjscript \
-  /home/coder/.local/state/crew-m3/reports/lkjscript-trait-contract/census/accepted-after \
-  /home/coder/.local/state/crew-m3/reports/lkjscript-blocker-sets/NEW_CAPTURE \
-  --input-root /home/coder/workspace/lkjscript-blocker-sets-20261129/target/blocker-census-inputs
+node tools/blocker-sets.mjs target/velvalia \
+  /home/coder/.local/state/crew-m3/reports/velvalia-trait-contract/census/accepted-after \
+  /home/coder/.local/state/crew-m3/reports/velvalia-blocker-sets/NEW_CAPTURE \
+  --input-root /home/coder/workspace/velvalia-blocker-sets-20261129/target/blocker-census-inputs
 ```
 
 The explicit input root contains the unchanged sozu, nom, dom and selectors
@@ -2745,7 +2745,7 @@ SHA-256 still has to match the historical baseline. Original command bytes and
 logical root identities remain fixed; input manifests record the physical
 working-directory mapping separately. Duplicate root names are refused.
 Authenticated backup trees survive under
-/home/coder/.local/state/crew-m3/reports/lkjscript-derive-hash/census/accepted-after/input-files.
+/home/coder/.local/state/crew-m3/reports/velvalia-derive-hash/census/accepted-after/input-files.
 The recovery proof is beside the report in input-recovery.json.
 
 For a later language slice, append `--current` to the same command. It still
@@ -2828,7 +2828,7 @@ and four become checked. The 48 new rows are all blocked inventory; all ten
 rejected-body counts remain zero. Tombstones change from 5,471 to 5,406.
 
 The new checked observations are the unchanged Sōzu library trait defaults
-socket::socket_wants_write (lib/src/socket.lkj:52, returns false) and
+socket::socket_wants_write (lib/src/socket.vva:52, returns false) and
 socket::socket_close (line 55, empty body), each in both debug modes. These do
 not establish complete socket contracts or authorize I/O. No whole root is
 admitted. Other rows reach their existing extern, dyn, unsafe, generated-macro,
@@ -2846,7 +2846,7 @@ manifest before execution. The actual cwd map is explicit; the saved frozen
 commands retain the original paths. The unchanged DOM benchmark-only test-pages
 symlink has a removed external referent, is not consumed by the selected library
 root, and makes no benchmark-byte claim. The ordinary root test-pages files
-remain hashed regular inputs. Private reports/lkjscript-std-values/census holds
+remain hashed regular inputs. Private reports/velvalia-std-values/census holds
 the complete streams, raw object comparisons, source snapshots, execution map,
 compiler/source/library identities and reproduction scripts.
 
@@ -2856,7 +2856,7 @@ ordinary IR values, 12 located traps, 54 exact refusal observations and four
 empty-authority closures. The required suite takes **125.954 seconds**, within
 its 300-second watchdog. Four Rust opt0/opt3 suites agree on 72 ordinary values,
 12 traps, eight shared borrow refusals, four ordinary namespace-collision
-refusals and 96 explicitly classified Rust-accepted lkjscript boundaries.
+refusals and 96 explicitly classified Rust-accepted velvalia boundaries.
 The complete optional matrix takes **131.337 seconds**. Default embedded-library
 execution also passes the ErrorKind/Simple/Custom padding control on both engines.
 Optional Rust comparisons remain in witness/check.sh.
@@ -2951,12 +2951,12 @@ Transitions are identical in debug off and on; each entry below is per mode.
 | method receiver is not an unchanged bounded parameter | 11 |
 | E_IMPORT: unresolved or cyclic import tendril::StrTendril | 6 |
 | macro definitions | 6 |
-| E_MODULE_MISSING: module command needs command/src/proto/command.lkj or command/src/proto/command/mod.lkj | 4 |
+| E_MODULE_MISSING: module command needs command/src/proto/command.vva or command/src/proto/command/mod.vva | 4 |
 | generic or qualified selection | 4 |
 | nested function declaration context | 4 |
 | unresolved input tendril::StrTendril | 4 |
 
-The 18 applied-bound observations are the same nine nom functions per mode that retain `no_std`; for example `bytes::tag` at `./src/bytes/mod.lkj@45:5`. Among the 46 new singletons, 20 still need a complete source declaration and six retain coherence poison. Exact row witnesses and all remaining causes are in the accepted capture.
+The 18 applied-bound observations are the same nine nom functions per mode that retain `no_std`; for example `bytes::tag` at `./src/bytes/mod.vva@45:5`. Among the 46 new singletons, 20 still need a complete source declaration and six retain coherence poison. Exact row witnesses and all remaining causes are in the accepted capture.
 
 ### Verification and next steps
 
@@ -2964,15 +2964,15 @@ The 29-specimen nominal suite passes 58 exact inventories, 232 execution/publica
 
 The blocker observer passes 22 raw ordinary/flag-off/flag-on controls with the verified producer in 18.87 s, including supported where clauses and independent callable inputs. Stored-seed bootstrap reaches byte identity in 245.40 s, and the captured producer matches it. The paired capture takes 453.68 s: 66.186 s ordinary and 382.995 s measured. The required nominal suite has a 300-second watchdog in the native and handoff gates; the optional Rust matrix is in `witness/check.sh`. The four-worker handoff passes all 23 suites in 682.359 s; its nominal stage takes 87.261 s. Lead owns the full integration gate.
 
-1. **Authenticate compiler-known container dependencies.** Twenty new singleton observations are ten Sōzu HTTP response helpers across both modes. `sozu-lib-off::./lib/src/protocol/kawa_h1/answers.lkj@345:1` (`default_301`) returns `String::from(...)`; its witness reaches the frozen source `String` declaration and the `Vec<u8>` field. Establish that exact container/library closure before claiming an admission, coordinating any library work with its owner.
+1. **Authenticate compiler-known container dependencies.** Twenty new singleton observations are ten Sōzu HTTP response helpers across both modes. `sozu-lib-off::./lib/src/protocol/kawa_h1/answers.vva@345:1` (`default_301`) returns `String::from(...)`; its witness reaches the frozen source `String` declaration and the `Vec<u8>` field. Establish that exact container/library closure before claiming an admission, coordinating any library work with its owner.
 
-2. **Carry derive provenance through nominal replay.** At this checkpoint, `nom-off::./src/error.lkj@319:5` (`error::error_to_u32`) reaches the nested/generated-owner boundary on the authored `ErrorKind` enum with Debug/PartialEq/Eq/Hash/Clone/Copy derives. This selected the [follow-up below](#compiler-owned-derives-in-refused-roots), preserving complete generated members and original declaration identities.
+2. **Carry derive provenance through nominal replay.** At this checkpoint, `nom-off::./src/error.vva@319:5` (`error::error_to_u32`) reaches the nested/generated-owner boundary on the authored `ErrorKind` enum with Debug/PartialEq/Eq/Hash/Clone/Copy derives. This selected the [follow-up below](#compiler-owned-derives-in-refused-roots), preserving complete generated members and original declaration identities.
 
-3. **Inspect one applied associated-binding contract.** `$macro_provider0::state::diff_map` at `sozu-bin-off::./command/src/state.lkj@1405:1` now has the generic-or-qualified-selection boundary. Its `Iterator<Item = (K, &'a V)>` bounds and `DiffMap` result give a concrete follow-up. The function appears in both Sōzu roots and modes, producing four observations.
+3. **Inspect one applied associated-binding contract.** `$macro_provider0::state::diff_map` at `sozu-bin-off::./command/src/state.vva@1405:1` now has the generic-or-qualified-selection boundary. Its `Iterator<Item = (K, &'a V)>` bounds and `DiffMap` result give a concrete follow-up. The function appears in both Sōzu roots and modes, producing four observations.
 
-4. **Prove a narrow coherence footprint before reducing poison.** `dom-off::./providers/html5ever-0.39.0/src/util/str.lkj@20:12` (`lower_ascii_letter`) is a character match returning `Option<char>`, with a sole observed coherence refusal carrying `std::cell::Ref` provenance. Inspect the exact selected operations and retained producer before changing that boundary.
+4. **Prove a narrow coherence footprint before reducing poison.** `dom-off::./providers/html5ever-0.39.0/src/util/str.vva@20:12` (`lower_ascii_letter`) is a character match returning `Option<char>`, with a sole observed coherence refusal carrying `std::cell::Ref` provenance. Inspect the exact selected operations and retained producer before changing that boundary.
 
-Accepted evidence: `/home/coder/.local/state/crew-m3/reports/lkjscript-partial-nominal/census/accepted-after/acceptance.json`. It authenticates identical before/after source, input, provider and library manifests; raw flag-off/on parity; preserved ordinary records; and exact row-level cause movement. The early `trial-1` capture failed its source-stability guard and is excluded from acceptance.
+Accepted evidence: `/home/coder/.local/state/crew-m3/reports/velvalia-partial-nominal/census/accepted-after/acceptance.json`. It authenticates identical before/after source, input, provider and library manifests; raw flag-off/on parity; preserved ordinary records; and exact row-level cause movement. The early `trial-1` capture failed its source-stability guard and is excluded from acceptance.
 
 ## Compiler-owned derives in refused roots
 
@@ -3106,7 +3106,7 @@ regression rejects the earlier overbroad implementation-generics guard.
 The paired container census uses the same 736 authenticated corpus files and 47
 pinned library files on the required `2ba81dc48` baseline and this candidate. It
 checks all ten Sōzu HTTP response defaults in both library modes, including
-`default_301` at `answers.lkj:345:1`: 20 newly checked observations, for 84 checked
+`default_301` at `answers.vva:345:1`: 20 newly checked observations, for 84 checked
 of 7,304 rows. All 64 previous checked raw objects, 4,740 ordinary diagnostic
 records, 5,445 tombstones and ordered source identities remain byte-identical.
 The other eight root/mode catalogs gain no checked rows. Incomplete nominal
@@ -3114,7 +3114,7 @@ declaration incidence falls from 3,437 to 555; 594 competing-trait and 214 expli
 nominal-argument observations expose more precise remaining boundaries. All
 7,220 remaining blocked observations are open, so their counts are not promised
 admissions. Exact anchors, changed incidences, final verification and ranked
-follow-ups are recorded in the [slice report](/home/coder/.local/state/crew-m3/reports/lkjscript-container-closure/report.md).
+follow-ups are recorded in the [slice report](/home/coder/.local/state/crew-m3/reports/velvalia-container-closure/report.md).
 
 ### Text receiver closure
 
@@ -3134,7 +3134,7 @@ while an intermediate is destroyed. Both cases retain their partial receiver
 boundaries on the pinned roots.
 
 The paired census against `c700dacde` checks four new observations of
-`default_sticky_name` at `command/src/config.lkj:278:5`. Sōzu binary and library
+`default_sticky_name` at `command/src/config.vva:278:5`. Sōzu binary and library
 roots each gain the row in both configurations, for 88 checked of 7,304 rows.
 All 84 previous checked objects, 4,740 ordinary diagnostic records, 5,445
 tombstones and every ordered source identity are byte-identical. The other
@@ -3164,7 +3164,7 @@ across both source/IR engine routes.
 ## Applied trait bounds in nom
 
 The open pair covers nine constructors in both debug configurations. The
-upstream refusal at `src/lib.lkj:378:35` is the selected crate attribute
+upstream refusal at `src/lib.vva:378:35` is the selected crate attribute
 `#![cfg_attr(not(feature = "std"), no_std)]`. Its recovery also covers the
 following cfg-disabled extern declaration and poisons root glob imports. The
 ordinary core-only prelude and these exact recovery owners remain dependencies.
@@ -3208,7 +3208,7 @@ under its existing opaque `*` refusal.
 
 A missing-module control for each helper checks the same body with and
 without a competing inherent implementation. Both implementations are
-accepted by ordinary lkjscript and change the result on both engines. With
+accepted by ordinary velvalia and change the result on both engines. With
 the module missing, item checking preserves the receiver boundary and whole
 source execution and artifact publication refuse. Certifying either call in
 an open root requires exact evidence that excludes such a competing provider.
@@ -3270,7 +3270,7 @@ These overlapping observations retain open dependency frontiers. The highest
 remaining first producers are Sōzu's `ready_inner` with dynamic trait syntax
 and unresolved logging macros (642 rows), the DOM tokenizer's cfg-dependent
 unsafe SIMD member (584), Sōzu's unresolved external crate binding (382), and
-nom's higher-ranked trait bound at `src/number/mod.lkj:1356:6` (374).
+nom's higher-ranked trait bound at `src/number/mod.vva:1356:6` (374).
 All 18 tracked nom observations retain their preceding first reasons.
 
 ## Block items and lint attributes in nom
@@ -3283,11 +3283,11 @@ additions come from 12 unchanged nom items in both configurations, including
 five `ToUsize` methods, formatting and error helpers, and `branch::alt`.
 
 Ordinary records fall from 4,660 to 4,652. In each configuration the disabled
-block implementation at `src/error.lkj:523:5` and the inert statement lint at
-`src/number/complete.lkj:1355:5` clear their primary and recovery records.
+block implementation at `src/error.vva:523:5` and the inert statement lint at
+`src/number/complete.vva:1355:5` clear their primary and recovery records.
 Both configurations retain all other ordinary records.
 
-| Previous first cause in the 374-observation cohort | Checked now | First cause at `src/traits.lkj:507:18` |
+| Previous first cause in the 374-observation cohort | Checked now | First cause at `src/traits.vva:507:18` |
 | --- | ---: | ---: |
 | Implementation inside the disabled test function | 18 | 292 |
 | Statement lint attribute | 4 | 60 |
@@ -3336,10 +3336,10 @@ fall from 4,652 to 4,650.
 
 | Prior first cause | Observations | Current first cause |
 | --- | ---: | --- |
-| HTTP state machine at `lib/src/http.lkj:57:1` | 90 | Dynamic trait syntax at the same invocation |
-| TCP state machine at `lib/src/tcp.lkj:51:1` | 56 | Dynamic trait syntax at `lib/src/tcp.lkj:606:51` |
-| TCP state machine at `lib/src/tcp.lkj:51:1` | 30 | `RefCell` at `lib/src/lib.lkj:340:18` |
-| TCP state machine at `lib/src/tcp.lkj:51:1` | 10 | Dynamic trait syntax at `lib/src/tcp.lkj:1016:45` |
+| HTTP state machine at `lib/src/http.vva:57:1` | 90 | Dynamic trait syntax at the same invocation |
+| TCP state machine at `lib/src/tcp.vva:51:1` | 56 | Dynamic trait syntax at `lib/src/tcp.vva:606:51` |
+| TCP state machine at `lib/src/tcp.vva:51:1` | 30 | `RefCell` at `lib/src/lib.vva:340:18` |
+| TCP state machine at `lib/src/tcp.vva:51:1` | 10 | Dynamic trait syntax at `lib/src/tcp.vva:1016:45` |
 
 The TCP invocation expands its inherent members. In the HTTP trait impl,
 `_fn_impl!` reaches the dynamic trait types in the `ready` method signature.

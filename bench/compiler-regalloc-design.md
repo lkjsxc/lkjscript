@@ -116,14 +116,14 @@ effects may affect wall time and remain unmeasured.
 
 Keep checked IR, its checker and independent interpreter, sealed runtime and
 profile format as the input contracts. Work in `src/native/` and its
-`src/native.lkj` emitter. Evaluate the change with a private emitter build so
+`src/native.vva` emitter. Evaluate the change with a private emitter build so
 ordinary compiler policy has no public flag or change during the design and
 qualification work.
 
 The following are bounded single-worker implementation slices if the
 decision is reopened.
 
-1. **Prefer a dead copy source.** In `registers.lkj`, use `Intervals` and the
+1. **Prefer a dead copy source.** In `registers.vva`, use `Intervals` and the
    existing before/after points `2*i` and `2*i+1`. Build incumbent interval
    lists per register from `Registers.locals`. Process the same-block,
    same-bank transfer edges in instruction order. Change only the
@@ -131,14 +131,14 @@ decision is reopened.
    across the destination's range, and update that register's occupants
    immediately. Keep the baseline save set in the experiment to isolate the
    change. `Body::copy_local` already skips the resulting self move. Keep
-   `scalar.lkj` selectors, including rotation fusion, the destructive binary
+   `scalar.vva` selectors, including rotation fusion, the destructive binary
    destination/right alias guard, width normalization, signedness, division
    registers and NaN rules. When the peephole owns an instruction range,
    qualify the emitted machine sequence and count only the moves actually
    removed. Acceptance is one paired machine-code fixture check that compares
    against the interpreter and proves an eligible transfer emits no move
    while a live-source twin still emits its move.
-2. **Promote a spill and share disjoint homes.** In `registers.lkj`, add a
+2. **Promote a spill and share disjoint homes.** In `registers.vva`, add a
    volatile clobber mask for the three verified refinements. `Discriminant`
    preserves the whole pool. `TagTest` reserves R10 from that pool.
    Projected primitive `Read` reserves R10 and RSI. The latter two use
@@ -146,7 +146,7 @@ decision is reopened.
    Unknown forms retain the existing conservative barriers. Keep old
    assignments, then promote only a qualifying spill with a conflict-free
    register across its complete interval. Retain linear-scan loop extensions.
-   In `storage_plan.lkj`, reuse a spill home for strictly disjoint,
+   In `storage_plan.vva`, reuse a spill home for strictly disjoint,
    same-block, unaddressed plain primitive locals of equal width and
    alignment. Keep the aggregate coalescer rule separate, retain slot
    representative indices, and keep the frame offsets and normalized narrow
@@ -193,15 +193,15 @@ to one location. Shared spill homes do not share ownership flags or scratch.
 Keep call, trap and effect order and all original diagnostic spans. Compute
 frame size with existing alignment and signed-displacement checks. Keep
 existing resource policy and test the located exhaustion cases. Preserve
-the BP prologue pattern used by `profiling.lkj` for sampled stack walks.
-`layout.lkj` still owns type layout, `storage.lkj` emits filesystem helpers
+the BP prologue pattern used by `profiling.vva` for sampled stack walks.
+`layout.vva` still owns type layout, `storage.vva` emits filesystem helpers
 and has no allocator work, and unit/object entry points share
 `emit_function`. Use the existing native-build identity for authenticated
 objects and test a new producer against prior store contents. If a proposed
 allocation cannot satisfy a pre-emission invariant, retain the original
 function plan before emitting any code.
 
-The hot `std::sequence::__lkjscript_slice_order<T=t5>` has a loop,
+The hot `std::sequence::__velvalia_slice_order<T=t5>` has a loop,
 pointer-based reads and checked index work. Its 648 self samples include 13
 known aggregate-copy samples, and its body qualifies for none of the three
 direct sample categories. The mapped `builtin:$order:t271` likewise
@@ -272,7 +272,7 @@ procedure (`opt-level=3`, one codegen unit, one Cargo job, and the pinned
 Rust toolchain). Freeze emitter, runtime, trees, toolchain and manufactured
 image hashes before rows start.
 
-Each row runs its producer on literal `src/main.lkj` under the same frozen
+Each row runs its producer on literal `src/main.vva` under the same frozen
 source root, explicit frozen library/runtime, and `--inline-limit 0
 --no-store`, using a new output file. C applies the candidate to the
 construction of the producer executable. At execution the producer emits

@@ -1,12 +1,12 @@
 # Consuming fixed arrays
 
 Fixed arrays of affine elements support ordinary by-value `IntoIterator` and
-array patterns. The original `tests/gap-census/desired/32-owned-array.lkj` is
+array patterns. The original `tests/gap-census/desired/32-owned-array.vva` is
 unchanged and returns 42 on native execution and independent interpretation.
 
 ## Checked representation
 
-This changes trusted checker admission in `src/check/kernel.lkj`: `place_type`
+This changes trusted checker admission in `src/check/kernel.vva`: `place_type`
 admits bounded array fields, and `access` requires an exact slot/ancestor when
 cleanup or replacement overlaps a moved path. It is a trusted rule extension
 and strengthening, despite reusing the existing operation vocabulary.
@@ -69,9 +69,9 @@ concerns normal control-flow exits.
 ## Reproduction and independent oracles
 
 ```sh
-LKJSCRIPT_GATE_JOBS=4 sh tools/bootstrap.sh
-bash tools/affine-arrays-test.sh target/lkjscript
-LKJSCRIPT_GATE_JOBS=4 tests/gap-census/reproduce.sh
+VELVALIA_GATE_JOBS=4 sh tools/bootstrap.sh
+bash tools/affine-arrays-test.sh target/velvalia
+VELVALIA_GATE_JOBS=4 tests/gap-census/reproduce.sh
 # Optional host witness; Rust is not a compiler or native-gate dependency.
 bash tests/affine-arrays/rust-oracle.sh
 ```
@@ -100,10 +100,10 @@ The optional Rust 1.97 adapter preserves each tested body and adds only
 World/Stdout and entry wrappers. All original destructor inventories and exact
 traces agree, including conditional `ABCEFD` and nested `AD|CB`; separate
 first/middle/last, nested-false and replacement-before-move cases exercise the MIR partition
-order. A separate unchanged, adapter-free `partial_drop_order.lkj` asserts that
-Rust and both lkjscript engines first reach the **second** element's panic on
+order. A separate unchanged, adapter-free `partial_drop_order.vva` asserts that
+Rust and both velvalia engines first reach the **second** element's panic on
 the branch retaining every element. Rust's panic status/format differs because
-lkjscript traps without unwinding; the selected failing destructor agrees.
+velvalia traps without unwinding; the selected failing destructor agrees.
 
 The source lowering splits definite fixed-array owner drops into checked
 `drop-if` operations: process intact runs and potentially moved slots from
@@ -112,10 +112,10 @@ into partially moved array children, then retire the owner shell. A conditional
 whole-array scope cleanup can find an absent owner. Elaboration refuses it with
 `E_UNSUPPORTED` when whole and partial moves of that array reach it on
 different paths. Whole-array replacement starts a fresh owner generation, as
-exercised by the [loop replacement fixture](../conformance/affine_arrays/loop_flags.lkj).
-The refusal cases include the [original drop-order specimen](../conformance/fail/affine_optional_whole_root_drop_order.lkj),
+exercised by the [loop replacement fixture](../conformance/affine_arrays/loop_flags.vva).
+The refusal cases include the [original drop-order specimen](../conformance/fail/affine_optional_whole_root_drop_order.vva),
 reversed branches, loop exits and a closure. The
-[accepted neighbours](../conformance/affine_arrays/whole_or_partial_neighbors.lkj)
+[accepted neighbours](../conformance/affine_arrays/whole_or_partial_neighbors.vva)
 move the whole owner on both branches or move a slot on both branches.
 
 | Refusal | Checked diagnostic | Independent interpreter control |

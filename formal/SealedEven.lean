@@ -1,6 +1,6 @@
 import SealedOwners
 
-namespace Lkj.Sealed.Even
+namespace Vva.Sealed.Even
 
 /-- The stable type/export keys are independent of physical layout. -/
 structure Definition where
@@ -137,4 +137,4 @@ example : run old.body false [] [] (.emit (.literal 9)
 #print axioms behaviour
 #print axioms fixtureReuse
 #print axioms deferredRefused
-end Lkj.Sealed.Even
+end Vva.Sealed.Even

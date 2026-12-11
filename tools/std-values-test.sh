@@ -26,7 +26,7 @@ cleanup() {
     if ((status)); then
         [[ ! -s $work/error ]] || tail -n 30 "$work/error" >&2
     fi
-    if [[ ${LKJSCRIPT_STD_VALUES_KEEP:-0} == 1 ]]; then
+    if [[ ${VELVALIA_STD_VALUES_KEEP:-0} == 1 ]]; then
         printf 'retained_fixture=%s\n' "$work" >&2
     else
         rm -rf -- "$work"
@@ -40,7 +40,7 @@ fail() { printf 'std-values: %s\n' "$*" >&2; exit 1; }
 suites=(tests/conformance/std_values)
 sources=()
 for suite in "${suites[@]}"; do
-    found=("$suite"/*.lkj)
+    found=("$suite"/*.vva)
     [[ -f ${found[0]} ]] || fail "missing cases in $suite"
     sources+=("${found[@]}")
 done
@@ -101,7 +101,7 @@ for mode in off on; do
             --jobs 1 --no-store > "$work/output" 2> "$work/error" || fail "$suite/$mode source suite"
         cat "$work/output"
     done
-    for source in tests/conformance/std_values/namespaces.lkj tests/conformance/std_values/io_slice.lkj; do
+    for source in tests/conformance/std_values/namespaces.vva tests/conformance/std_values/io_slice.vva; do
         "$compiler" authority "$source" --library-dir "$library" --debug-assertions "$mode" \
             --no-store --entry probe > "$work/authority" 2> "$work/error" \
             || fail "$source/$mode authority query"
@@ -127,8 +127,8 @@ for mode in off on; do
         entry=$(sed -n 's|^// entry: ||p' "$source")
         entry_flags=()
         [[ -z $entry ]] || entry_flags=(--entry "$entry")
-        name=$(basename "$(dirname "$source")").$(basename "$source" .lkj).$mode
-        ir=$work/$name.lkjir
+        name=$(basename "$(dirname "$source")").$(basename "$source" .vva).$mode
+        ir=$work/$name.vvair
         "$compiler" ir "$source" --library-dir "$library" --debug-assertions "$mode" \
             --no-store "${entry_flags[@]}" -o "$ir" > "$work/output" 2> "$work/error" \
             || fail "$source/$mode IR export"

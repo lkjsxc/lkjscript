@@ -1,7 +1,7 @@
 # Invalidation through resolved writes
 
 Run `LEAN=/path/to/lean bash formal/check-write-invalidation.sh` with Lean
-4.19.0 and a bootstrapped compiler. Set `LKJSCRIPT_COMPILER` to repeat with
+4.19.0 and a bootstrapped compiler. Set `VELVALIA_COMPILER` to repeat with
 another compiler. The runner retains the unoptimized checked IR, ELF files,
 engine results and axiom audit under `target/formal-write-invalidation.*`.
 
@@ -20,7 +20,7 @@ an independent storage region can leave the bound intact. The descriptor's
 storage and its referent are distinct inputs to the analysis.
 
 The call model consumes the checked summary interface identified by
-`src/check/kernel/mutations.lkj` at `e4750aa4ea`. It binds each effect of
+`src/check/kernel/mutations.vva` at `e4750aa4ea`. It binds each effect of
 the selected function to the corresponding argument and aggregate reference
 leaf. The invalidation footprint counts writes and conservatively counts
 extraction as a write. Alias escape is a separate effect. A checked empty
@@ -31,7 +31,7 @@ consumer's substitution and invalidation, including all resolved
 alternatives. Recursive summary inference, authenticated import construction
 and the backedge fact-state rule are separate obligations.
 
-The [fixture](controls.lkj) writes through an aggregate-held loan and
+The [fixture](controls.vva) writes through an aggregate-held loan and
 replaces a slice descriptor between two uses of the same index. The checked
 IR binds the actual loans, writes, descriptor, argument slots and callee
 numbers. The control redirects the selected call from function 2 to function

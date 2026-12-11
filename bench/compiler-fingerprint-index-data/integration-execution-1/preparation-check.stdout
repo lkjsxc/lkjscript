@@ -6,10 +6,10 @@ before/core-body.txt: OK
 before/fingerprint-item.txt: OK
 before/git-correspondence.json: OK
 before/goldens.json: OK
-before/incremental.lkj.txt: OK
+before/incremental.vva.txt: OK
 before/inputs.sha256: OK
-before/semantic_main.lkj.txt: OK
-before/semantic_tests.lkj.txt: OK
+before/semantic_main.vva.txt: OK
+before/semantic_tests.vva.txt: OK
 before/tracked-language.sha256: OK
 commands.json: OK
 correspondence.json: OK

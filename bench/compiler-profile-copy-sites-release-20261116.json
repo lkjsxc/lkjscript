@@ -1,7 +1,7 @@
 {
   "schema": "compiler-copy-sites-release-v1",
   "cohort": "compiler-copy-sites-20261116-1",
-  "repository": "/home/coder/workspace/lkjscript",
+  "repository": "/home/coder/workspace/velvalia",
   "release_path": "bench/compiler-profile-copy-sites-release-20261116.json",
   "evidence_directory": "target/compiler-copy-sites-evidence.20261116-1",
   "run_directory": "target/compiler-copy-sites-run.20261116-1",
@@ -20,7 +20,7 @@
     }
   },
   "producer": {
-    "path": "/home/coder/workspace/lkjscript/target/compiler-copy-sites-gate.ccpzZ9/canonical",
+    "path": "/home/coder/workspace/velvalia/target/compiler-copy-sites-gate.ccpzZ9/canonical",
     "sha256": "6cd52308aba91d6f84396e6f999ffba6d97eb7ccbacbb6bec654c31fee7bdacc",
     "bytes": "32584542",
     "source_commit": "d461c2d98e93aeed6061508ee80ab36b9eeaa04f",

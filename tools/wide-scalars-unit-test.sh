@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 [[ $# -le 1 ]] || { printf 'usage: %s [COMPILER]\n' "$0" >&2; exit 2; }
-compiler=$(realpath "${1:-target/lkjscript}")
+compiler=$(realpath "${1:-target/velvalia}")
 mkdir -p target
 work=$(mktemp -d "$PWD/target/wide-units.XXXXXX")
 cleanup() {
@@ -14,7 +14,7 @@ cleanup() {
             [[ ! -s $log ]] || tail -n 20 "$log" >&2
         done
     fi
-    if [[ ${LKJSCRIPT_WIDE_UNITS_KEEP:-0} == 1 ]]; then
+    if [[ ${VELVALIA_WIDE_UNITS_KEEP:-0} == 1 ]]; then
         printf 'retained_fixture=%s\n' "$work" >&2
     else rm -rf -- "$work"; fi
     exit "$status"
@@ -28,18 +28,18 @@ compiler=$work/compiler
 head -c 32 /dev/urandom > "$work/key"
 for specimen in narrow wide; do
     mkdir "$work/$specimen" "$work/$specimen-store"
-    cat > "$work/$specimen/units.lkj" <<'SOURCE'
-const UNITS: &[&str] = &["base=base.lkj", "app=app.lkj"];
+    cat > "$work/$specimen/units.vva" <<'SOURCE'
+const UNITS: &[&str] = &["base=base.vva", "app=app.vva"];
 const DEPENDS: &[&str] = &["app=base"];
 const ENTRY: &str = "app::main";
 SOURCE
 done
 # Neither source mentions a wide type. Unit claims must still authenticate all
 # appended library primitive types without inventing a one-register wide ABI.
-cat > "$work/narrow/base.lkj" <<'SOURCE'
+cat > "$work/narrow/base.vva" <<'SOURCE'
 pub fn advance(value: u64) -> u64 { value + 1u64 }
 SOURCE
-cat > "$work/narrow/app.lkj" <<'SOURCE'
+cat > "$work/narrow/app.vva" <<'SOURCE'
 pub fn main(mut out: Stdout) -> u64 {
     let answer = crate::base::advance(41u64);
     assert_eq!(answer, 42u64);
@@ -48,7 +48,7 @@ pub fn main(mut out: Stdout) -> u64 {
 }
 SOURCE
 printf 'narrow 42\n' > "$work/narrow.expected"
-cat > "$work/wide/base.lkj" <<'SOURCE'
+cat > "$work/wide/base.vva" <<'SOURCE'
 #[derive(Clone, Copy)]
 pub struct Packed { pub before: u8, pub unsigned: u128, pub signed: i128, pub after: u16 }
 pub fn make() -> Packed {
@@ -60,7 +60,7 @@ pub fn unsigned(value: u128) -> u128 { value }
 pub fn signed(value: i128) -> i128 { value }
 pub fn replace(values: &mut [u128; 3], value: u128) { values[1] = value; }
 SOURCE
-cat > "$work/wide/app.lkj" <<'SOURCE'
+cat > "$work/wide/app.vva" <<'SOURCE'
 pub fn main(mut out: Stdout) -> u128 {
     let packed = crate::base::roundtrip(crate::base::make());
     let unsigned = crate::base::unsigned(packed.unsigned);
@@ -78,7 +78,7 @@ SOURCE
 printf 'wide 340282366920938463463374607431768211455 -170141183460469231731687303715884105728\n' > "$work/wide.expected"
 for specimen in narrow wide; do
     for phase in cold warm; do
-        "$compiler" build-units units.lkj --source-dir "$work/$specimen" --library-dir "$PWD/library" \
+        "$compiler" build-units units.vva --source-dir "$work/$specimen" --library-dir "$PWD/library" \
             --store "$work/$specimen-store" --store-key "$work/key" --grant out --stats \
             -o "$work/$specimen-$phase" > "$work/$specimen-$phase.out" 2> "$work/$specimen-$phase.err" \
             || fail "$specimen/$phase unit build"

@@ -8,10 +8,10 @@ not a refinement proof for the production parser, schema or checker. -/
 namespace PackageRows
 open PackageRule
 
-private def words (s : String) : List String := (Lkj.Input.splitChar ' ' s).filter (· != "")
-private def n (s : String) : Option Nat := Lkj.Input.decimal s.toList
+private def words (s : String) : List String := (Vva.Input.splitChar ' ' s).filter (· != "")
+private def n (s : String) : Option Nat := Vva.Input.decimal s.toList
 private def named (tag row : String) : Option (String × List String) := do
-  let head :: name :: tail := Lkj.Input.splitChar '"' row | none
+  let head :: name :: tail := Vva.Input.splitChar '"' row | none
   guard (head == tag ++ " " && !name.isEmpty && !tail.isEmpty)
   return (name,words (String.intercalate "\"" tail))
 
@@ -113,7 +113,7 @@ private def rawRow (count : Nat) (f : Function) (line : String) : Option Unit :=
   | "struct" :: d :: args => do let _ ← slots (d :: args); pure ()
   | ["return",s] | ["drop",s] | ["drop-if",s] | ["unit",s] => do let _ ← slot s; pure ()
   | ["assign",s,d] => do let _ ← slots [s,d]; pure ()
-  | ["int",d,value] => do let _ ← slot d; let cs := value.toList; let _ ← Lkj.Input.decimal (if cs.head? == some '-' then cs.drop 1 else cs); pure ()
+  | ["int",d,value] => do let _ ← slot d; let cs := value.toList; let _ ← Vva.Input.decimal (if cs.head? == some '-' then cs.drop 1 else cs); pure ()
   | ["binary",d,op,a,b] => do
     let _ ← slots [d,a,b]; guard (["+","-","*","/","%","==","!=","<",">","<=",">="].contains op)
   | "call" :: d :: target :: args => do
@@ -125,10 +125,10 @@ private def rawRow (count : Nat) (f : Function) (line : String) : Option Unit :=
 
 /-- Every function's rows are consumed, including nonselected client/Drop bodies. -/
 def program (rows : List String) : Option Program := do
-  let "lkjscript-ir 1" :: rest := rows | none
+  let "velvalia-ir 1" :: rest := rows | none
   let (sources,rest) := rest.span (fun s => (words s).head? == some "source")
   for s in sources do
-    let ["source ",name,""] := Lkj.Input.splitChar '"' s | none
+    let ["source ",name,""] := Vva.Input.splitChar '"' s | none
     guard (!name.isEmpty)
   let (types,rest) := rest.span (fun s => (words s).head? == some "type")
   let ts ← types.mapM declaration
@@ -253,7 +253,7 @@ def descriptor (row : String) : Option Descriptor := do
   let file :: owner :: family :: operation :: arg :: rep :: fn :: rest := words row | none
   let mapping ← match rest with
     | [] => pure none
-    | [map] => ((Lkj.Input.splitChar ',' map).mapM n).map some
+    | [map] => ((Vva.Input.splitChar ',' map).mapM n).map some
     | _ => none
   guard (!owner.isEmpty && !family.isEmpty && !operation.isEmpty)
   return ⟨file,⟨owner,family⟩,operation,← n arg,← n rep,← n fn,mapping⟩
@@ -295,7 +295,7 @@ private def mapShape (types : List Nat) : Shape → Option Shape
   | .record fs => return .record (← fs.mapM (fun i => types[i]?))
   | .reference to => return .reference (← types[to]?)
 
-/-- Pinned to src/ir.lkj::primitives(): (), bool, i32, i64, usize, u8, f64.
+/-- Pinned to src/ir.vva::primitives(): (), bool, i32, i64, usize, u8, f64.
 This constant and the quoted fixture headers must change with that table; their
 agreement is an explicit source-to-model obligation, not a proved extraction. -/
 private def canonicalPrimitiveCount : Nat := 7

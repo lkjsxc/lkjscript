@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-compiler=${1:-target/lkjscript}
+compiler=${1:-target/velvalia}
 test_directory=$(mktemp -d target/store-test.XXXXXX)
 children=()
 cleanup() {
@@ -24,7 +24,7 @@ umask 077
 store="$test_directory/store"
 key="$test_directory/key"
 source_directory="$test_directory/source"
-source_file="$source_directory/main.lkj"
+source_file="$source_directory/main.vva"
 mkdir "$store" "$source_directory"
 head -c 32 /dev/urandom > "$key"
 cp "$key" "$test_directory/key-copy"
@@ -33,9 +33,9 @@ mod dependency;
 fn add(value: i64) -> i64 { value + 2 }
 pub fn probe() -> i64 { add(dependency::answer()) }
 SOURCE
-printf 'pub fn answer() -> i64 { 40 }\n' > "$source_directory/dependency.lkj"
-cat > "$test_directory/invalid.lkjir" <<'IR'
-lkjscript-ir 1
+printf 'pub fn answer() -> i64 { 40 }\n' > "$source_directory/dependency.vva"
+cat > "$test_directory/invalid.vvair" <<'IR'
+velvalia-ir 1
 type "()" unit
 type "i64" int 64 signed
 fn "probe" 0 1
@@ -51,7 +51,7 @@ field() {
 cached_build() {
     local label=$1
     shift
-    "$compiler" build main.lkj --source-dir "$source_directory" --store "$store" --store-key "$key" --stats \
+    "$compiler" build main.vva --source-dir "$source_directory" --store "$store" --store-key "$key" --stats \
         -o "$test_directory/result" "$@" > "$test_directory/$label.out" 2> "$test_directory/$label.log"
 }
 without_image() {
@@ -71,7 +71,7 @@ rejected() {
 entries() { find "$store" -maxdepth 1 -type f ! -name '.*' -print; }
 
 # All emitted bytes are independent of an absent, cold or warm store.
-"$compiler" build main.lkj --source-dir "$source_directory" -o "$test_directory/expected"
+"$compiler" build main.vva --source-dir "$source_directory" -o "$test_directory/expected"
 same_build cold
 (( $(field "$test_directory/cold.log" store_writes) > 0 )) || fail "cold store wrote no entries"
 same_build warm
@@ -138,29 +138,29 @@ cmp "$key" "$test_directory/key-copy"
 
 # Old results cannot survive a changed source dependency, even at the same path.
 restore
-printf 'pub fn answer() -> i64 { 41 }\n' > "$source_directory/dependency.lkj"
-"$compiler" build main.lkj --source-dir "$source_directory" -o "$test_directory/changed-expected"
+printf 'pub fn answer() -> i64 { 41 }\n' > "$source_directory/dependency.vva"
+"$compiler" build main.vva --source-dir "$source_directory" -o "$test_directory/changed-expected"
 cached_build replayed
 (( $(field "$test_directory/replayed.log" front_reused) > 0 )) || fail "body edit did not reuse unaffected front-end definitions"
 (( $(field "$test_directory/replayed.log" front_definitions) == 1 )) || fail "body edit elaborated more than its changed definition"
 cmp "$test_directory/changed-expected" "$test_directory/result"
-"$compiler" run main.lkj --source-dir "$source_directory" --store "$store" --store-key "$key" > "$test_directory/changed-value"
+"$compiler" run main.vva --source-dir "$source_directory" --store "$store" --store-key "$key" > "$test_directory/changed-value"
 [[ $(cat "$test_directory/changed-value") == 43 ]] || fail "changed dependency replayed old native code"
-printf 'pub fn answer() -> i64 { 42 }\n' > "$source_directory/dependency.lkj"
-"$compiler" build main.lkj --source-dir "$source_directory" --no-store -o "$test_directory/changed-next-expected"
+printf 'pub fn answer() -> i64 { 42 }\n' > "$source_directory/dependency.vva"
+"$compiler" build main.vva --source-dir "$source_directory" --no-store -o "$test_directory/changed-next-expected"
 cached_build replayed-next
 (( $(field "$test_directory/replayed-next.log" front_reused) > 0 )) || fail "successive body edit did not reuse the advanced checkpoint"
 (( $(field "$test_directory/replayed-next.log" front_definitions) == 1 )) || fail "successive body edit elaborated more than one definition"
 cmp "$test_directory/changed-next-expected" "$test_directory/result"
-"$compiler" run main.lkj --source-dir "$source_directory" --store "$store" --store-key "$key" > "$test_directory/changed-next-value"
+"$compiler" run main.vva --source-dir "$source_directory" --store "$store" --store-key "$key" > "$test_directory/changed-next-value"
 [[ $(cat "$test_directory/changed-next-value") == 44 ]] || fail "successive dependency edit replayed an earlier body"
-printf 'pub fn answer() -> i64 { 40 }\n' > "$source_directory/dependency.lkj"
+printf 'pub fn answer() -> i64 { 40 }\n' > "$source_directory/dependency.vva"
 
 # Signature, constant-control and source-span changes cannot replay an old front end.
-cp "$source_file" "$test_directory/front-original.lkj"
+cp "$source_file" "$test_directory/front-original.vva"
 for variant in generic control length; do
-    cp "$test_directory/front-original.lkj" "$source_file"
-    printf 'pub fn answer() -> i64 { 40 }\n' > "$source_directory/dependency.lkj"
+    cp "$test_directory/front-original.vva" "$source_file"
+    printf 'pub fn answer() -> i64 { 40 }\n' > "$source_directory/dependency.vva"
     case "$variant" in
         generic)
             cat > "$source_file" <<'SOURCE'
@@ -178,17 +178,17 @@ pub fn probe() -> i64 { add(dependency::answer()) }
 SOURCE
             ;;
         length)
-            printf 'pub fn answer() -> i64 { 400 }\n' > "$source_directory/dependency.lkj"
+            printf 'pub fn answer() -> i64 { 400 }\n' > "$source_directory/dependency.vva"
             ;;
     esac
-    "$compiler" build main.lkj --source-dir "$source_directory" --no-store -o "$test_directory/front-expected"
+    "$compiler" build main.vva --source-dir "$source_directory" --no-store -o "$test_directory/front-expected"
     cached_build "front-$variant"
     cmp "$test_directory/front-expected" "$test_directory/result"
     (( $(field "$test_directory/front-$variant.log" front_reused) == 0 )) ||
         fail "$variant context change reused an inapplicable front end"
 done
-cp "$test_directory/front-original.lkj" "$source_file"
-printf 'pub fn answer() -> i64 { 40 }\n' > "$source_directory/dependency.lkj"
+cp "$test_directory/front-original.vva" "$source_file"
+printf 'pub fn answer() -> i64 { 40 }\n' > "$source_directory/dependency.vva"
 
 # A generic item target edit rebuilds all of its saved concrete instances.
 # Keep both applications and both declarations live. A same-width local import
@@ -196,7 +196,7 @@ printf 'pub fn answer() -> i64 { 40 }\n' > "$source_directory/dependency.lkj"
 (
     source_directory="$source_directory/function-items"
     store="$test_directory/function-item-store"
-    source_file="$source_directory/main.lkj"
+    source_file="$source_directory/main.vva"
     mkdir "$source_directory" "$store"
     cat > "$source_file" <<'SOURCE'
 mod a { pub type Tag = i64; }
@@ -219,7 +219,7 @@ SOURCE
             application) sed -i 's/use a::Tag/use b::Tag/' "$source_file"; expected=73 ;;
             declaration) sed -i 's/left = value::<Tag>/left = other::<Tag>/' "$source_file"; expected=62 ;;
         esac
-        "$compiler" build main.lkj --source-dir "$source_directory" --no-store -o "$test_directory/function-item-expected"
+        "$compiler" build main.vva --source-dir "$source_directory" --no-store -o "$test_directory/function-item-expected"
         label="function-item-$edit"
         cached_build "$label"
         cmp "$test_directory/function-item-expected" "$test_directory/result"
@@ -230,7 +230,7 @@ SOURCE
         else
             (( $(field "$test_directory/$label.log" front_reused) == 0 )) || fail "item $edit switch reused stale frontend state"
         fi
-        "$compiler" run main.lkj --source-dir "$source_directory" --store "$store" --store-key "$key" > "$test_directory/$label.value"
+        "$compiler" run main.vva --source-dir "$source_directory" --store "$store" --store-key "$key" > "$test_directory/$label.value"
         [[ $(cat "$test_directory/$label.value") == "$expected" ]] || fail "item $edit edit used an earlier target"
     done
 )
@@ -241,20 +241,20 @@ SOURCE
 block_source="$source_directory/block-import"
 block_store="$test_directory/block-import-store"
 mkdir "$block_source" "$block_store"
-printf 'pub const VALUE: i64 = 1;\n' > "$block_source/a.lkj"
-printf 'pub const VALUE: i64 = 2;\n' > "$block_source/b.lkj"
+printf 'pub const VALUE: i64 = 1;\n' > "$block_source/a.vva"
+printf 'pub const VALUE: i64 = 2;\n' > "$block_source/b.vva"
 for block_module in a b; do
-    cat > "$block_source/main.lkj" <<SOURCE
+    cat > "$block_source/main.vva" <<SOURCE
 mod a;
 mod b;
 fn peer() -> i64 { 0 }
 pub fn probe() -> i64 { { use $block_module::VALUE; VALUE + peer() } }
 SOURCE
-    "$compiler" build main.lkj --source-dir "$block_source" --no-store -o "$test_directory/block-expected"
-    "$compiler" build main.lkj --source-dir "$block_source" --store "$block_store" --store-key "$key" \
+    "$compiler" build main.vva --source-dir "$block_source" --no-store -o "$test_directory/block-expected"
+    "$compiler" build main.vva --source-dir "$block_source" --store "$block_store" --store-key "$key" \
         --stats -o "$test_directory/block-result" > "$test_directory/block-$block_module.out" 2> "$test_directory/block-$block_module.log"
     cmp "$test_directory/block-expected" "$test_directory/block-result"
-    "$compiler" run main.lkj --source-dir "$block_source" --store "$block_store" --store-key "$key" > "$test_directory/block-value"
+    "$compiler" run main.vva --source-dir "$block_source" --store "$block_store" --store-key "$key" > "$test_directory/block-value"
     if [[ "$block_module" == a ]]; then
         [[ $(cat "$test_directory/block-value") == 1 ]] || fail "cold local import selected the wrong declaration"
     else
@@ -278,7 +278,7 @@ for variant in base literal helper callee; do
         helper) number=2; helper_literal=2 ;;
         callee) number=2; helper_literal=2; callee=other ;;
     esac
-    cat > "$method_source/main.lkj" <<SOURCE
+    cat > "$method_source/main.vva" <<SOURCE
 struct Counter { value: i64 }
 trait Count { fn count(&self) -> i64; }
 impl Count for Counter {
@@ -292,10 +292,10 @@ fn first(value: i64) -> i64 { value + 1 }
 fn other(value: i64) -> i64 { value + 2 }
 pub fn probe() -> i64 { Counter { value: 40 }.count() }
 SOURCE
-    "$compiler" ir main.lkj --source-dir "$method_source" --no-library --no-store -o "$test_directory/method-cold.lkjir"
-    "$compiler" ir main.lkj --source-dir "$method_source" --no-library --store "$method_store" --store-key "$key" \
-        --stats -o "$test_directory/method-warm.lkjir" > "$test_directory/method-$variant.out" 2> "$test_directory/method-$variant.log"
-    cmp "$test_directory/method-cold.lkjir" "$test_directory/method-warm.lkjir"
+    "$compiler" ir main.vva --source-dir "$method_source" --no-library --no-store -o "$test_directory/method-cold.vvair"
+    "$compiler" ir main.vva --source-dir "$method_source" --no-library --store "$method_store" --store-key "$key" \
+        --stats -o "$test_directory/method-warm.vvair" > "$test_directory/method-$variant.out" 2> "$test_directory/method-$variant.log"
+    cmp "$test_directory/method-cold.vvair" "$test_directory/method-warm.vvair"
 done
 (( $(field "$test_directory/method-literal.log" front_definitions) == 1 )) || fail 'method literal edit did not isolate its body'
 (( $(field "$test_directory/method-helper.log" front_reused) == 0 )) || fail 'changed closure helper reused an inapplicable front end'
@@ -309,11 +309,11 @@ for kind in str bytes; do
     include_store="$test_directory/include-$kind-store"
     mkdir "$include_store"
     if [[ "$kind" == str ]]; then
-        expression='include_str!("dependency.lkj").as_bytes()[26usize]'
+        expression='include_str!("dependency.vva").as_bytes()[26usize]'
     else
-        expression='include_bytes!("dependency.lkj")[26usize]'
+        expression='include_bytes!("dependency.vva")[26usize]'
     fi
-    cat > "$include_source/main.lkj" <<SOURCE
+    cat > "$include_source/main.vva" <<SOURCE
 mod dependency;
 pub fn main(mut world: World) {
     let byte = $expression;
@@ -321,10 +321,10 @@ pub fn main(mut world: World) {
 }
 SOURCE
     for value in 40 41 42; do
-        printf 'pub fn answer() -> i64 { %s }\n' "$value" > "$include_source/dependency.lkj"
-        "$compiler" build main.lkj --source-dir "$include_source" --no-library --no-store \
+        printf 'pub fn answer() -> i64 { %s }\n' "$value" > "$include_source/dependency.vva"
+        "$compiler" build main.vva --source-dir "$include_source" --no-library --no-store \
             -o "$test_directory/include-expected"
-        "$compiler" build main.lkj --source-dir "$include_source" --no-library \
+        "$compiler" build main.vva --source-dir "$include_source" --no-library \
             --store "$include_store" --store-key "$key" --stats -o "$test_directory/include-result" \
             > "$test_directory/include-$kind-$value.out" 2> "$test_directory/include-$kind-$value.log"
         cmp "$test_directory/include-expected" "$test_directory/include-result"
@@ -332,7 +332,7 @@ SOURCE
             fail "$kind parsed-source include retained old bytes after body $value"
         (( $(field "$test_directory/include-$kind-$value.log" front_reused) == 0 )) ||
             fail "$kind changed include payload resumed stale peer IR"
-        "$compiler" build main.lkj --source-dir "$include_source" --no-library \
+        "$compiler" build main.vva --source-dir "$include_source" --no-library \
             --store "$include_store" --store-key "$key" --stats -o "$test_directory/include-result" \
             > "$test_directory/include-$kind-$value-warm.out" 2> "$test_directory/include-$kind-$value-warm.log"
         cmp "$test_directory/include-expected" "$test_directory/include-result"
@@ -345,9 +345,9 @@ done
 # Compare build refusals directly; check additionally reports independent item diagnostics.
 restore
 mkdir "$source_directory/dependency"
-printf 'pub fn answer() -> i64 { 9 }\n' > "$source_directory/dependency/mod.lkj"
+printf 'pub fn answer() -> i64 { 9 }\n' > "$source_directory/dependency/mod.vva"
 cp "$test_directory/result" "$test_directory/ambiguous-before"
-if "$compiler" build main.lkj --source-dir "$source_directory" --no-store -o "$test_directory/result" \
+if "$compiler" build main.vva --source-dir "$source_directory" --no-store -o "$test_directory/result" \
     > "$test_directory/ambiguous.out" 2> "$test_directory/ambiguous.expected"; then
     fail "alternate module fixture was not ambiguous"
 fi
@@ -356,18 +356,18 @@ cmp "$test_directory/ambiguous-before" "$test_directory/result" || fail "uncache
 if cached_build absent-alternative; then fail "cached source plan ignored a newly present module"; fi
 [[ ! -s $test_directory/absent-alternative.out ]] || fail "cached ambiguous module build wrote ordinary output"
 cmp "$test_directory/ambiguous-before" "$test_directory/result" || fail "cached ambiguous module build replaced its destination"
-sed '/^LKJSCRIPT_STATS /d; /^LKJSCRIPT_STORE_IO /d' "$test_directory/absent-alternative.log" > "$test_directory/ambiguous.actual"
+sed '/^VELVALIA_STATS /d; /^VELVALIA_STORE_IO /d' "$test_directory/absent-alternative.log" > "$test_directory/ambiguous.actual"
 cmp "$test_directory/ambiguous.expected" "$test_directory/ambiguous.actual"
-rm "$source_directory/dependency/mod.lkj"
+rm "$source_directory/dependency/mod.vva"
 rmdir "$source_directory/dependency"
 
 # A cached build never expands the source Directory grant. This sibling is
 # harmless fixture data; the signing key is never included in source.
 printf 'outside source grant\\n' > "$test_directory/outside"
-cat > "$source_directory/escape.lkj" <<'SOURCE'
+cat > "$source_directory/escape.vva" <<'SOURCE'
 pub fn probe() -> i64 { include_bytes!("../outside")[0] as i64 }
 SOURCE
-if "$compiler" check escape.lkj --source-dir "$source_directory" --store "$store" --store-key "$key" \
+if "$compiler" check escape.vva --source-dir "$source_directory" --store "$store" --store-key "$key" \
     > "$test_directory/escape.out" 2> "$test_directory/escape.log"; then
     fail "source include escaped its Directory"
 fi
@@ -375,21 +375,21 @@ fi
 # Options also identify code. Use the same output path because profile output
 # embeds its sample-file prefix.
 restore
-"$compiler" build main.lkj --source-dir "$source_directory" --profile -o "$test_directory/profile"
+"$compiler" build main.vva --source-dir "$source_directory" --profile -o "$test_directory/profile"
 cp "$test_directory/profile" "$test_directory/profile-expected"
-"$compiler" build main.lkj --source-dir "$source_directory" --profile --store "$store" --store-key "$key" \
+"$compiler" build main.vva --source-dir "$source_directory" --profile --store "$store" --store-key "$key" \
     -o "$test_directory/profile"
 cmp "$test_directory/profile-expected" "$test_directory/profile"
 
 # Invalid direct IR remains rejected with valid, corrupted and warm entries.
-if "$compiler" check "$test_directory/invalid.lkjir" > "$test_directory/reject.out" 2> "$test_directory/reject.expected"; then
+if "$compiler" check "$test_directory/invalid.vvair" > "$test_directory/reject.out" 2> "$test_directory/reject.expected"; then
     fail "invalid fixture was accepted without a store"
 fi
 for attempt in cold warm corrupted; do
     if [[ $attempt == corrupted ]]; then
         while IFS= read -r entry; do printf 'forged verdict\n' > "$entry"; done < <(entries)
     fi
-    if "$compiler" check "$test_directory/invalid.lkjir" --store "$store" --store-key "$key" \
+    if "$compiler" check "$test_directory/invalid.vvair" --store "$store" --store-key "$key" \
         > "$test_directory/reject.out" 2> "$test_directory/reject.actual"; then
         fail "$attempt store admitted invalid IR"
     fi
@@ -416,7 +416,7 @@ cp "$test_directory/key-copy" "$key"
 restore
 cp "$compiler" "$test_directory/another-compiler"
 printf 'different compiler identity\n' >> "$test_directory/another-compiler"
-"$test_directory/another-compiler" build main.lkj --source-dir "$source_directory" --store "$store" --store-key "$key" --stats \
+"$test_directory/another-compiler" build main.vva --source-dir "$source_directory" --store "$store" --store-key "$key" --stats \
     -o "$test_directory/result" > "$test_directory/producer.out" 2> "$test_directory/producer.log"
 cmp "$test_directory/expected" "$test_directory/result"
 (( $(field "$test_directory/producer.log" store_hits) == 0 )) || fail "another producer reused entries"
@@ -424,7 +424,7 @@ cached_build producer-a-repeat
 cmp "$test_directory/expected" "$test_directory/result"
 (( $(field "$test_directory/producer-a-repeat.log" build_reused) > 0 )) ||
     fail "another producer displaced the original producer's image"
-"$test_directory/another-compiler" build main.lkj --source-dir "$source_directory" --store "$store" --store-key "$key" --stats \
+"$test_directory/another-compiler" build main.vva --source-dir "$source_directory" --store "$store" --store-key "$key" --stats \
     -o "$test_directory/result" > "$test_directory/producer-b-repeat.out" 2> "$test_directory/producer-b-repeat.log"
 cmp "$test_directory/expected" "$test_directory/result"
 (( $(field "$test_directory/producer-b-repeat.log" build_reused) > 0 )) ||
@@ -435,7 +435,7 @@ cmp "$test_directory/expected" "$test_directory/result"
 # instead of killing the process; this command publishes no ordinary output.
 rm -rf "$store"
 mkdir "$store"
-( trap '' XFSZ; ulimit -f 0; "$compiler" check main.lkj --source-dir "$source_directory" --store "$store" --store-key "$key" )
+( trap '' XFSZ; ulimit -f 0; "$compiler" check main.vva --source-dir "$source_directory" --store "$store" --store-key "$key" )
 same_build after-refusal
 
 rm -rf "$store"
@@ -445,10 +445,10 @@ rm "$store"
 mkdir "$store"
 
 # Both writers publish exactly the same independently checked bytes.
-"$compiler" build main.lkj --source-dir "$source_directory" --store "$store" --store-key "$key" -o "$test_directory/race-a" \
+"$compiler" build main.vva --source-dir "$source_directory" --store "$store" --store-key "$key" -o "$test_directory/race-a" \
     > "$test_directory/race-a.out" 2> "$test_directory/race-a.log" &
 children+=("$!")
-"$compiler" build main.lkj --source-dir "$source_directory" --store "$store" --store-key "$key" -o "$test_directory/race-b" \
+"$compiler" build main.vva --source-dir "$source_directory" --store "$store" --store-key "$key" -o "$test_directory/race-b" \
     > "$test_directory/race-b.out" 2> "$test_directory/race-b.log" &
 children+=("$!")
 for child in "${children[@]}"; do wait "$child"; done
@@ -460,7 +460,7 @@ same_build after-race
 
 # Test observations are reusable only with their complete pure input closure.
 mkdir "$source_directory/cases"
-cat > "$source_directory/cases/pure.lkj" <<'SOURCE'
+cat > "$source_directory/cases/pure.vva" <<'SOURCE'
 // expect: value 42
 pub fn probe() -> i64 { 42 }
 SOURCE
@@ -471,10 +471,10 @@ for pass in cold warm; do
 done
 cmp "$test_directory/test-cold.summary" "$test_directory/test-warm.summary"
 (( $(field "$test_directory/test-warm.log" test_reused) > 0 )) || fail "warm pure test was not reused"
-sed -i 's/42/43/g' "$source_directory/cases/pure.lkj"
+sed -i 's/42/43/g' "$source_directory/cases/pure.vva"
 "$compiler" test "$source_directory/cases" --jobs 2 --store "$store" --store-key "$key" \
     > "$test_directory/test-changed.out" 2> "$test_directory/test-changed.log"
-sed -i 's/expect: value 43/expect: value 44/' "$source_directory/cases/pure.lkj"
+sed -i 's/expect: value 43/expect: value 44/' "$source_directory/cases/pure.vva"
 if "$compiler" test "$source_directory/cases" --jobs 2 --store "$store" --store-key "$key" \
     > "$test_directory/test-expectation.out" 2> "$test_directory/test-expectation.log"; then
     fail "changed test expectation replayed an old pass"
@@ -483,7 +483,7 @@ fi
 # Fixed private stdout/stderr captures are closed observations, including writes
 # reached through calls and custom cleanup. Both checked graphs must prove this.
 mkdir "$source_directory/captured"
-cat > "$source_directory/captured/output.lkj" <<'SOURCE'
+cat > "$source_directory/captured/output.vva" <<'SOURCE'
 // expect: output 6162
 // stderr: 6364
 struct Tail { errors: Stderr }
@@ -498,7 +498,7 @@ pub fn main(mut world: World) {
     world.stdout().write(b"b");
 }
 SOURCE
-cat > "$source_directory/captured/trap.lkj" <<'SOURCE'
+cat > "$source_directory/captured/trap.vva" <<'SOURCE'
 // expect: trap R0005
 // stdout: 78
 // stderr: 79
@@ -520,20 +520,20 @@ for limit in 0 64; do
     (( $(field "$test_directory/captured-$limit-warm.log" test_reused) == 2 )) ||
         fail "fixed stdout/stderr success and trap were not reused at inline $limit"
 done
-sed -i 's/write(b"b")/write(b"e")/' "$source_directory/captured/output.lkj"
-if "$compiler" test "$source_directory/captured/output.lkj" --jobs 1 --inline-limit 0 \
+sed -i 's/write(b"b")/write(b"e")/' "$source_directory/captured/output.vva"
+if "$compiler" test "$source_directory/captured/output.vva" --jobs 1 --inline-limit 0 \
     --store "$store" --store-key "$key" --stats \
     > "$test_directory/captured-changed.out" 2> "$test_directory/captured-changed.log"; then
     fail "changed output body replayed an old passing capture"
 fi
 (( $(field "$test_directory/captured-changed.log" test_reused) == 0 )) ||
     fail "changed output body was reused"
-sed -i 's/expect: output 6162/expect: output 6165/' "$source_directory/captured/output.lkj"
-"$compiler" test "$source_directory/captured/output.lkj" --jobs 1 --inline-limit 0 \
+sed -i 's/expect: output 6162/expect: output 6165/' "$source_directory/captured/output.vva"
+"$compiler" test "$source_directory/captured/output.vva" --jobs 1 --inline-limit 0 \
     --store "$store" --store-key "$key" --stats \
     > "$test_directory/captured-corrected.out" 2> "$test_directory/captured-corrected.log"
-sed -i 's/expect: output 6165/expect: output 6166/' "$source_directory/captured/output.lkj"
-if "$compiler" test "$source_directory/captured/output.lkj" --jobs 1 --inline-limit 0 \
+sed -i 's/expect: output 6165/expect: output 6166/' "$source_directory/captured/output.vva"
+if "$compiler" test "$source_directory/captured/output.vva" --jobs 1 --inline-limit 0 \
     --store "$store" --store-key "$key" --stats \
     > "$test_directory/captured-expectation.out" 2> "$test_directory/captured-expectation.log"; then
     fail "changed output expectation replayed an old pass"
@@ -544,33 +544,33 @@ fi
 # A fixed observed value cannot make external authority deterministic. Effects
 # in a callee, an owned destructor, and either checked branch all prevent replay.
 mkdir "$source_directory/external"
-cat > "$source_directory/external/clock.lkj" <<'SOURCE'
+cat > "$source_directory/external/clock.vva" <<'SOURCE'
 // expect: output
 pub fn main(mut world: World) { let _ = world.clock().nanoseconds().unwrap(); }
 SOURCE
-cat > "$source_directory/external/args.lkj" <<'SOURCE'
+cat > "$source_directory/external/args.vva" <<'SOURCE'
 // expect: output
 pub fn main(mut world: World) { let _ = world.args(); }
 SOURCE
-cat > "$source_directory/external/entropy.lkj" <<'SOURCE'
+cat > "$source_directory/external/entropy.vva" <<'SOURCE'
 // expect: output
 pub fn main(mut world: World) {
     let mut bytes = [0u8; 1];
     world.entropy().fill(&mut bytes).unwrap();
 }
 SOURCE
-cat > "$source_directory/external/callee.lkj" <<'SOURCE'
+cat > "$source_directory/external/callee.vva" <<'SOURCE'
 // expect: output
 fn hidden(world: &mut World) { let _ = world.args(); }
 pub fn main(mut world: World) { hidden(&mut world); }
 SOURCE
-cat > "$source_directory/external/destructor.lkj" <<'SOURCE'
+cat > "$source_directory/external/destructor.vva" <<'SOURCE'
 // expect: output
 struct Hidden { world: World }
 impl Drop for Hidden { fn drop(&mut self) { let _ = self.world.args(); } }
 pub fn main(world: World) { let hidden = Hidden { world }; }
 SOURCE
-cat > "$source_directory/external/branch.lkj" <<'SOURCE'
+cat > "$source_directory/external/branch.vva" <<'SOURCE'
 // expect: output 42
 pub fn main(mut world: World) {
     if false { let _ = world.args(); }
@@ -592,26 +592,26 @@ done
 # Closed language traps are deterministic observations on both execution routes.
 # Resource/host failures remain observations to rerun, even with trap-looking paths.
 mkdir "$source_directory/traps"
-cp tests/conformance/trap/integer_shift_width.lkj "$source_directory/traps/overflow.lkj"
-cat > "$source_directory/traps/division.lkj" <<'SOURCE'
+cp tests/conformance/trap/integer_shift_width.vva "$source_directory/traps/overflow.vva"
+cat > "$source_directory/traps/division.vva" <<'SOURCE'
 // expect: trap R0002
 pub fn probe() -> i64 {
     let divisor = 0i64;
     7i64 / divisor
 }
 SOURCE
-cat > "$source_directory/traps/bounds.lkj" <<'SOURCE'
+cat > "$source_directory/traps/bounds.vva" <<'SOURCE'
 // expect: trap R0003
 pub fn probe() -> i64 {
     let values = vec![1i64];
     values[1]
 }
 SOURCE
-cat > "$source_directory/traps/assertion.lkj" <<'SOURCE'
+cat > "$source_directory/traps/assertion.vva" <<'SOURCE'
 // expect: trap R0005
 pub fn probe() { assert!(false); }
 SOURCE
-cat > "$source_directory/traps/explicit.lkj" <<'SOURCE'
+cat > "$source_directory/traps/explicit.vva" <<'SOURCE'
 // expect: trap R0004
 pub fn probe() { panic!("a closed semantic trap\nR0006 is message text"); }
 SOURCE
@@ -623,10 +623,10 @@ done
 cmp "$test_directory/traps-cold.summary" "$test_directory/traps-warm.summary"
 (( $(field "$test_directory/traps-warm.log" test_reused) == 5 )) || fail "closed semantic traps were not reused"
 
-cat > "$source_directory/R0003-native-resource.lkj" <<'SOURCE'
+cat > "$source_directory/R0003-native-resource.vva" <<'SOURCE'
 pub fn probe() -> i64 { 42 }
 SOURCE
-printf 'run\tprobe\t%s/R0003-native-resource.lkj\n' "$source_directory" > "$test_directory/resource-batch"
+printf 'run\tprobe\t%s/R0003-native-resource.vva\n' "$source_directory" > "$test_directory/resource-batch"
 for pass in first repeated; do
     (ulimit -n 10; exec "$compiler" batch "$test_directory/resource-batch" --engines native \
         --store "$store" --store-key "$key" --stats) \
@@ -652,7 +652,7 @@ grep -q '"checkStatus":0,"status":0,"stdoutHex":"34320a"' "$test_directory/resou
 # body checking remains independent, but its executions are not closed observations.
 for pass in cold warm; do
     "$compiler" batch "$test_directory/resource-batch" --engines native,interpreter --roundtrip \
-        --runtime-source library/runtime.lkj --store "$store" --store-key "$key" --stats \
+        --runtime-source library/runtime.vva --store "$store" --store-key "$key" --stats \
         > "$test_directory/runtime-$pass.out" 2> "$test_directory/runtime-$pass.log"
     grep -q '"checkStatus":0,"status":0,"stdoutHex":"34320a"' "$test_directory/runtime-$pass.out" ||
         fail "explicit runtime probe did not complete"
@@ -665,20 +665,20 @@ done
     fail "explicit runtime did not recheck bodies"
 
 # Whole-image identity includes exact runtime-source bytes, even a harmless edit.
-cp library/runtime.lkj "$test_directory/runtime.lkj"
-cached_build runtime-image-cold --runtime-source "$test_directory/runtime.lkj"
+cp library/runtime.vva "$test_directory/runtime.vva"
+cached_build runtime-image-cold --runtime-source "$test_directory/runtime.vva"
 cp "$test_directory/result" "$test_directory/runtime-image-expected"
-cached_build runtime-image-warm --runtime-source "$test_directory/runtime.lkj"
+cached_build runtime-image-warm --runtime-source "$test_directory/runtime.vva"
 (( $(field "$test_directory/runtime-image-warm.log" build_reused) > 0 )) ||
     fail "explicit runtime image was not reused"
-printf '\n// changed runtime input closure\n' >> "$test_directory/runtime.lkj"
-cached_build runtime-image-changed --runtime-source "$test_directory/runtime.lkj"
+printf '\n// changed runtime input closure\n' >> "$test_directory/runtime.vva"
+cached_build runtime-image-changed --runtime-source "$test_directory/runtime.vva"
 cmp "$test_directory/runtime-image-expected" "$test_directory/result"
 (( $(field "$test_directory/runtime-image-changed.log" build_reused) == 0 )) ||
     fail "runtime-source edit replayed an old image"
 
 # Directory effects must run even if source and expected output are unchanged.
-cat > "$source_directory/effect.lkj" <<SOURCE
+cat > "$source_directory/effect.vva" <<SOURCE
 // expect: output
 pub fn main(mut world: World) {
     let mut directory = world.directory("$test_directory").unwrap();
@@ -688,7 +688,7 @@ pub fn main(mut world: World) {
 SOURCE
 for pass in cold warm; do
     rm -f "$test_directory/effect"
-    "$compiler" test "$source_directory/effect.lkj" --jobs 1 --store "$store" --store-key "$key" --stats \
+    "$compiler" test "$source_directory/effect.vva" --jobs 1 --store "$store" --store-key "$key" --stats \
         > "$test_directory/effect-$pass.out" 2> "$test_directory/effect-$pass.log"
     [[ $(cat "$test_directory/effect") == executed ]] || fail "$pass effectful test was skipped"
     (( $(field "$test_directory/effect-$pass.log" test_reused) == 0 )) ||
@@ -699,7 +699,7 @@ done
 # control flow, literal interning and demanded owning cleanup.
 relocation_store="$test_directory/relocation-store"
 mkdir "$relocation_store"
-cat > "$source_directory/relocation.lkj" <<'SOURCE'
+cat > "$source_directory/relocation.vva" <<'SOURCE'
 struct Owner { value: i64 }
 impl Drop for Owner {
     fn drop(&mut self) { assert!(self.value == 7); }
@@ -723,31 +723,31 @@ SOURCE
 relocation_build() {
     local label=$1
     rm -f "$relocation_store"/inputs-image-*
-    "$compiler" build relocation.lkj --source-dir "$source_directory" --store "$relocation_store" --store-key "$key" --stats \
+    "$compiler" build relocation.vva --source-dir "$source_directory" --store "$relocation_store" --store-key "$key" --stats \
         -o "$test_directory/relocation-result" > "$test_directory/relocation-$label.out" 2> "$test_directory/relocation-$label.log"
     cmp "$test_directory/relocation-expected" "$test_directory/relocation-result"
 }
-"$compiler" build relocation.lkj --source-dir "$source_directory" --no-store -o "$test_directory/relocation-expected"
+"$compiler" build relocation.vva --source-dir "$source_directory" --no-store -o "$test_directory/relocation-expected"
 relocation_build cold
 relocation_build warm
 warm_emitted=$(field "$test_directory/relocation-warm.log" emitted_reused)
 (( warm_emitted > 1 )) || fail "relocation fixture did not reuse multiple functions"
 # A pack authenticates several fragments together. Changing one equal-span
 # body leaves its peers reusable while requiring one new native fragment.
-sed -i 's/if shared.len() > 3/if shared.len() > 4/' "$source_directory/relocation.lkj"
-"$compiler" build relocation.lkj --source-dir "$source_directory" --no-store -o "$test_directory/relocation-expected"
+sed -i 's/if shared.len() > 3/if shared.len() > 4/' "$source_directory/relocation.vva"
+"$compiler" build relocation.vva --source-dir "$source_directory" --no-store -o "$test_directory/relocation-expected"
 relocation_build mixed
 mixed_emitted=$(field "$test_directory/relocation-mixed.log" emitted_reused)
 (( mixed_emitted > 0 && mixed_emitted < warm_emitted )) || fail "mixed emission did not combine hits and misses"
 # Preserve line numbers so unchanged bodies retain their exact diagnostic input.
-sed -i 's/if x > 2 { shared.len() as i64 } else { x }/if x > 2 { if x > 3 { let extra = "earlier extra literal"; shared.len() as i64 + extra.len() as i64 - extra.len() as i64 } else { x } } else { x }/' "$source_directory/relocation.lkj"
-"$compiler" build relocation.lkj --source-dir "$source_directory" --no-store -o "$test_directory/relocation-expected"
+sed -i 's/if x > 2 { shared.len() as i64 } else { x }/if x > 2 { if x > 3 { let extra = "earlier extra literal"; shared.len() as i64 + extra.len() as i64 - extra.len() as i64 } else { x } } else { x }/' "$source_directory/relocation.vva"
+"$compiler" build relocation.vva --source-dir "$source_directory" --no-store -o "$test_directory/relocation-expected"
 relocation_build changed
 changed_emitted=$(field "$test_directory/relocation-changed.log" emitted_reused)
 (( changed_emitted > 0 && changed_emitted < warm_emitted )) || fail "body change did not retain unchanged function fragments"
-"$compiler" run relocation.lkj --source-dir "$source_directory" --engine native --store "$relocation_store" --store-key "$key" \
+"$compiler" run relocation.vva --source-dir "$source_directory" --engine native --store "$relocation_store" --store-key "$key" \
     > "$test_directory/relocation-native"
-"$compiler" run relocation.lkj --source-dir "$source_directory" --engine interpreter --no-store \
+"$compiler" run relocation.vva --source-dir "$source_directory" --engine interpreter --no-store \
     > "$test_directory/relocation-interpreted"
 cmp "$test_directory/relocation-native" "$test_directory/relocation-interpreted"
 [[ $(cat "$test_directory/relocation-native") == 56 ]] || fail "relocated fragments changed observable behavior"
@@ -757,8 +757,8 @@ cmp "$test_directory/relocation-native" "$test_directory/relocation-interpreted"
 bounded="$test_directory/bounded"
 mkdir "$bounded"
 mkdir "$test_directory/capacity-source"
-sh tools/harness-closure.sh tools/store-capacity.lkj "$test_directory/capacity-source"
-"$compiler" build main.lkj --source-dir "$test_directory/capacity-source" --no-store -o "$test_directory/capacity-a"
+sh tools/harness-closure.sh tools/store-capacity.vva "$test_directory/capacity-source"
+"$compiler" build main.vva --source-dir "$test_directory/capacity-source" --no-store -o "$test_directory/capacity-a"
 "$test_directory/capacity-a" "$bounded" "$key" 4096 0 3 > "$test_directory/capacity-a.log"
 mapfile -t generation_a < <(find "$bounded" -maxdepth 1 -type f -name 'capacity-*')
 (( ${#generation_a[@]} == 3 )) || fail "capacity fixture did not retain its first generation"
@@ -804,7 +804,7 @@ cmp "$bounded/.budget-index" "$test_directory/budget-before"
 [[ ! -e "$stale_entry" ]] || fail "writer trusted stale byte accounting for a larger pack"
 bounded_bytes=$(find "$bounded" -maxdepth 1 -type f -printf '%s\n' | awk '{ sum += $1 } END { print sum+0 }')
 (( bounded_bytes <= 4096 )) || fail "checkpoint interruption escaped the publication bound"
-"$compiler" build main.lkj --source-dir "$source_directory" --store "$bounded" --store-key "$key" --store-bytes 4096 -o "$test_directory/capacity-result"
+"$compiler" build main.vva --source-dir "$source_directory" --store "$bounded" --store-key "$key" --store-bytes 4096 -o "$test_directory/capacity-result"
 cmp "$test_directory/expected" "$test_directory/capacity-result"
 bounded_bytes=$(find "$bounded" -maxdepth 1 -type f -printf '%s\n' | awk '{ sum += $1 } END { print sum+0 }')
 (( bounded_bytes <= 4096 )) || fail "ordinary build exceeded its explicit disposable-store bound"
@@ -813,7 +813,7 @@ bounded_bytes=$(find "$bounded" -maxdepth 1 -type f -printf '%s\n' | awk '{ sum 
 # old-generation metadata that this compilation would not otherwise request.
 fifo_build() {
     local label=$1 executable=$2
-    if ! timeout --kill-after=2s 30s "$executable" build main.lkj --source-dir "$source_directory" \
+    if ! timeout --kill-after=2s 30s "$executable" build main.vva --source-dir "$source_directory" \
         --store "$store" --store-key "$key" -o "$test_directory/result" \
         > "$test_directory/fifo-$label.out" 2> "$test_directory/fifo-$label.log"; then
         fail "FIFO $label blocked or changed an ordinary build"
@@ -845,11 +845,11 @@ done
 # Remove the directory after the compiler has actually opened its capability.
 # Bodies are deliberately independent; the test exercises store disappearance,
 # not large-program acceptance limits.
-awk 'BEGIN { for (i=0;i<1000;i++) print "fn f" i "() -> i64 { " i " }"; print "pub fn probe() -> i64 { f0() + 42 }" }' > "$source_directory/many.lkj"
+awk 'BEGIN { for (i=0;i<1000;i++) print "fn f" i "() -> i64 { " i " }"; print "pub fn probe() -> i64 { f0() + 42 }" }' > "$source_directory/many.vva"
 rm -rf "$store"
 mkdir "$store"
 absolute_store=$(realpath "$store")
-"$compiler" check many.lkj --source-dir "$source_directory" --store "$store" --store-key "$key" \
+"$compiler" check many.vva --source-dir "$source_directory" --store "$store" --store-key "$key" \
     > "$test_directory/disappeared.out" 2> "$test_directory/disappeared.log" &
 children=("$!")
 observed=0
@@ -871,9 +871,9 @@ bash tools/parse-cache-test.sh "$compiler"
 # callee operation changes, before advancing the checkpoint or replacing an ELF.
 mkdir "$store"
 printf 'mod dependency;\npub fn probe() -> u16 { dependency::price(200, 200) }\n' > "$source_file"
-printf 'pub fn price(a: u16, b: u16) -> u16 { a * b }\n' > "$source_directory/dependency.lkj"
+printf 'pub fn price(a: u16, b: u16) -> u16 { a * b }\n' > "$source_directory/dependency.vva"
 cached_build range-product
-[[ $("$compiler" run main.lkj --source-dir "$source_directory" --no-store) == 40000 ]]
+[[ $("$compiler" run main.vva --source-dir "$source_directory" --no-store) == 40000 ]]
 
 reject_source_edit() {
     local label=$1 diagnostic=$2 route
@@ -883,7 +883,7 @@ reject_source_edit() {
     (( $(field "$warm_log" front_reused) > 0 )) || fail "$label edit did not resume the authenticated checkpoint"
     (( $(field "$warm_log" front_definitions) == 1 )) || fail "$label edit did not isolate one definition"
     cmp "$test_directory/result" "$test_directory/prior-image"
-    if "$compiler" build main.lkj --source-dir "$source_directory" --no-store \
+    if "$compiler" build main.vva --source-dir "$source_directory" --no-store \
         -o "$test_directory/result" > "$test_directory/$label-cold.out" \
         2> "$test_directory/$label-cold.log"; then
         fail "$label edit was admitted in cold elaboration"
@@ -895,13 +895,13 @@ reject_source_edit() {
     done
     cmp "$test_directory/warm-diagnostic" "$test_directory/cold-diagnostic"
 }
-overflow='^.*main\.lkj:2:.*: E_OVERFLOW .*dependency\.lkj:1:.*: 300 \* 300 does not fit u16$'
+overflow='^.*main\.vva:2:.*: E_OVERFLOW .*dependency\.vva:1:.*: 300 \* 300 does not fit u16$'
 sed -i 's/200/300/g' "$source_file"
 reject_source_edit range-caller "$overflow"
-sed -i 's/\*/+/' "$source_directory/dependency.lkj"
+sed -i 's/\*/+/' "$source_directory/dependency.vva"
 cached_build range-sum
-[[ $("$compiler" run main.lkj --source-dir "$source_directory" --no-store) == 600 ]]
-sed -i 's/+/\*/' "$source_directory/dependency.lkj"
+[[ $("$compiler" run main.vva --source-dir "$source_directory" --no-store) == 600 ]]
+sed -i 's/+/\*/' "$source_directory/dependency.vva"
 reject_source_edit range-callee "$overflow"
 
 cat > "$source_file" <<'SOURCE'
@@ -909,7 +909,7 @@ mod dependency;
 use dependency::{Codec, Plain};
 pub fn probe() -> usize { dependency::need(4usize) + Plain.width(8usize) }
 SOURCE
-cat > "$source_directory/dependency.lkj" <<'SOURCE'
+cat > "$source_directory/dependency.vva" <<'SOURCE'
 #[requires(n >= 4usize)]
 pub fn need(n: usize) -> usize { n }
 pub trait Codec {
@@ -923,8 +923,8 @@ impl Codec for Plain {
 SOURCE
 cached_build spec-valid
 sed -i 's/need(4usize)/need(3usize)/' "$source_file"
-reject_source_edit spec-caller 'main\.lkj:3:[0-9]+: E_CONTRACT cannot prove precondition .*arg0 >= 4usize .*dependency\.lkj:1:1'
+reject_source_edit spec-caller 'main\.vva:3:[0-9]+: E_CONTRACT cannot prove precondition .*arg0 >= 4usize .*dependency\.vva:1:1'
 sed -i 's/need(3usize)/need(4usize)/' "$source_file"
-sed -i 's,n / 2usize,n + 2usize,' "$source_directory/dependency.lkj"
-reject_source_edit spec-inherited 'dependency\.lkj:9:[0-9]+: E_CONTRACT cannot prove inherited postcondition .*result <= arg1 .*dependency\.lkj:4:5'
+sed -i 's,n / 2usize,n + 2usize,' "$source_directory/dependency.vva"
+reject_source_edit spec-inherited 'dependency\.vva:9:[0-9]+: E_CONTRACT cannot prove inherited postcondition .*result <= arg1 .*dependency\.vva:4:5'
 printf 'ok authenticated store (identity, byte reproduction, rejection, hostile entries, unavailable storage, concurrent publication)\n'

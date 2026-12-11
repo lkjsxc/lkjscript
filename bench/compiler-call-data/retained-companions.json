@@ -26,7 +26,7 @@
             "mode" : "commands",
             "model" : "gpt-6-luna",
             "outside_tool_calls" : 0,
-            "path" : "/tmp/lkjscript-stranger-luna-help-schema-20261117/06-commands/state.json",
+            "path" : "/tmp/velvalia-stranger-luna-help-schema-20261117/06-commands/state.json",
             "payload_bytes" : 79914,
             "preparation_active_seconds" : 93.6436858177185,
             "preparation_seconds" : 93.6436858177185,
@@ -51,7 +51,7 @@
             "timed_out" : false,
             "wall_seconds" : 56.6187000274658
          },
-         "source_path" : "/home/coder/workspace/lkjscript/bench/compiler-stranger-data/schema-luna-20261117-results.json",
+         "source_path" : "/home/coder/workspace/velvalia/bench/compiler-stranger-data/schema-luna-20261117-results.json",
          "source_row_index" : 10,
          "source_sha256" : "311a50aa986f844b30b61cfcb5c2cf25332b9e7d9909888505506e2c307d4bf8"
       },
@@ -76,7 +76,7 @@
             "mode" : "files",
             "model" : "gpt-6-luna",
             "outside_tool_calls" : 0,
-            "path" : "/tmp/lkjscript-stranger-luna-help-schema-20261117/06-files/state.json",
+            "path" : "/tmp/velvalia-stranger-luna-help-schema-20261117/06-files/state.json",
             "payload_bytes" : 45351,
             "preparation_active_seconds" : 0.243404865264893,
             "preparation_seconds" : 0.243404865264893,
@@ -101,8 +101,8 @@
                "first_proposal" : {
                   "empty" : false,
                   "paths" : [
-                     "src/host_network/foreign_session.lkj",
-                     "src/native/foreign_session.lkj"
+                     "src/host_network/foreign_session.vva",
+                     "src/native/foreign_session.vva"
                   ],
                   "snapshot_sha256" : "e15a031341494fcc134fb858b96d1c287fcc4ad0c4825210ee5f9675bf9bfb6b"
                },
@@ -117,7 +117,7 @@
             "timed_out" : false,
             "wall_seconds" : 278.482812166214
          },
-         "source_path" : "/home/coder/workspace/lkjscript/bench/compiler-stranger-data/schema-luna-20261117-results.json",
+         "source_path" : "/home/coder/workspace/velvalia/bench/compiler-stranger-data/schema-luna-20261117-results.json",
          "source_row_index" : 11,
          "source_sha256" : "311a50aa986f844b30b61cfcb5c2cf25332b9e7d9909888505506e2c307d4bf8"
       },
@@ -147,7 +147,7 @@
             "mode" : "commands",
             "model" : "gpt-6-luna",
             "outside_tool_calls" : 0,
-            "path" : "/tmp/lkjscript-stranger-luna-help-operation-20261117/14-commands/state.json",
+            "path" : "/tmp/velvalia-stranger-luna-help-operation-20261117/14-commands/state.json",
             "payload_bytes" : 60230,
             "preparation_active_seconds" : 169.226008892059,
             "preparation_seconds" : 169.226008892059,
@@ -172,7 +172,7 @@
             "timed_out" : false,
             "wall_seconds" : 54.7144799232483
          },
-         "source_path" : "/home/coder/workspace/lkjscript/bench/compiler-stranger-data/operation-luna-20261117-results.json",
+         "source_path" : "/home/coder/workspace/velvalia/bench/compiler-stranger-data/operation-luna-20261117-results.json",
          "source_row_index" : 26,
          "source_sha256" : "12b4e75f49e10c1ea161329c69ad5e8543d95b029f94dbc197cbab96db0dee39"
       },
@@ -197,7 +197,7 @@
             "mode" : "files",
             "model" : "gpt-6-luna",
             "outside_tool_calls" : 0,
-            "path" : "/tmp/lkjscript-stranger-luna-help-operation-20261117/14-files/state.json",
+            "path" : "/tmp/velvalia-stranger-luna-help-operation-20261117/14-files/state.json",
             "payload_bytes" : 81273,
             "preparation_active_seconds" : 0.38320517539978,
             "preparation_seconds" : 0.38320517539978,
@@ -222,7 +222,7 @@
                "first_proposal" : {
                   "empty" : false,
                   "paths" : [
-                     "src/driver/structure.lkj"
+                     "src/driver/structure.vva"
                   ],
                   "snapshot_sha256" : "ddb2932fbaf9ac73f4c69bcff261b0f24012a64163c5e09e59d45fc2773c16f6"
                },
@@ -237,7 +237,7 @@
             "timed_out" : false,
             "wall_seconds" : 243.329111099243
          },
-         "source_path" : "/home/coder/workspace/lkjscript/bench/compiler-stranger-data/operation-luna-20261117-results.json",
+         "source_path" : "/home/coder/workspace/velvalia/bench/compiler-stranger-data/operation-luna-20261117-results.json",
          "source_row_index" : 27,
          "source_sha256" : "12b4e75f49e10c1ea161329c69ad5e8543d95b029f94dbc197cbab96db0dee39"
       }

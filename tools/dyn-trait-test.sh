@@ -13,7 +13,7 @@ cleanup() {
     local status=$?
     trap - EXIT HUP INT TERM
     if ((status)); then [[ ! -s $work/error ]] || tail -n 35 "$work/error" >&2; fi
-    if [[ ${LKJSCRIPT_DYN_KEEP:-0} == 1 ]]; then printf 'retained_fixture=%s\n' "$work" >&2
+    if [[ ${VELVALIA_DYN_KEEP:-0} == 1 ]]; then printf 'retained_fixture=%s\n' "$work" >&2
     else rm -rf -- "$work"; fi
     exit "$status"
 }
@@ -21,7 +21,7 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' HUP TERM
 fail() { printf 'dyn-trait: %s\n' "$*" >&2; exit 1; }
-sources=(tests/conformance/dyn_trait/*.lkj)
+sources=(tests/conformance/dyn_trait/*.vva)
 [[ ${#sources[@]} == 45 ]] || fail 'expected 45 source cases'
 exports=0 values=0 refusals=0 exact=0 rust=0
 for mode in off on; do
@@ -45,7 +45,7 @@ for mode in off on; do
             refusals=$((refusals + 1))
         else
             [[ $expectation == 'value 42' ]] || fail "$source unexpected value expectation"
-            ir=$work/$(basename "$source" .lkj).$mode.lkjir
+            ir=$work/$(basename "$source" .vva).$mode.vvair
             "$compiler" ir "$source" --library-dir "$library" --debug-assertions "$mode" --no-store -o "$ir" \
                 > "$work/output" 2> "$work/error" || fail "$source/$mode IR export"
             [[ -s $ir && ! -s $work/output && ! -s $work/error ]] || fail "$source/$mode IR export streams"
@@ -61,9 +61,9 @@ for mode in off on; do
     done
 done
 "$compiler" test tests/fixtures/dyn_trait/ir --jobs 1 --no-store
-ir_cases=(tests/fixtures/dyn_trait/ir/*.lkjir)
+ir_cases=(tests/fixtures/dyn_trait/ir/*.vvair)
 [[ ${#ir_cases[@]} == 23 ]] || fail 'expected 23 direct IR cases'
-for input in tests/fixtures/dyn_trait/ir/reject-*.lkjir; do
+for input in tests/fixtures/dyn_trait/ir/reject-*.vvair; do
     reason=$(sed -n 's|^# reason: ||p' "$input")
     [[ -n $reason ]] || continue
     status=0
@@ -71,7 +71,7 @@ for input in tests/fixtures/dyn_trait/ir/reject-*.lkjir; do
     [[ $status == 1 && ! -s $work/output ]] || fail "$input direct IR refusal status"
     grep -Fq -- "$reason" "$work/error" || fail "$input direct IR refusal reason"
 done
-owned_ir=tests/fixtures/dyn_trait/ir/owned-box.lkjir
+owned_ir=tests/fixtures/dyn_trait/ir/owned-box.vvair
 owned_refusals=0
 for mutation in destructor layout use-after-move bypass-drop partial-payload; do
     case "$mutation" in
@@ -83,7 +83,7 @@ for mutation in destructor layout use-after-move bypass-drop partial-payload; do
     esac
     sed_options=()
     for change in "${edit[@]}"; do sed_options+=(-e "$change"); done
-    invalid=$work/reject-owned-$mutation.lkjir
+    invalid=$work/reject-owned-$mutation.vvair
     sed "${sed_options[@]}" "$owned_ir" > "$invalid"
     cmp -s "$owned_ir" "$invalid" && fail "$mutation did not change the owned IR"
     status=0
@@ -92,7 +92,7 @@ for mutation in destructor layout use-after-move bypass-drop partial-payload; do
     grep -Fq -- "$reason" "$work/error" || fail "$mutation owned IR refusal reason"
     owned_refusals=$((owned_refusals + 1))
 done
-bounded_cleanup=$work/reject-owned-cleanup-ceiling.lkjir
+bounded_cleanup=$work/reject-owned-cleanup-ceiling.vvair
 sed 's/^authority @0\/43:1$/& stdout_write/' "$owned_ir" > "$bounded_cleanup"
 cmp -s "$owned_ir" "$bounded_cleanup" && fail 'cleanup ceiling did not change the owned IR'
 status=0
@@ -111,7 +111,7 @@ for mode in off on; do
     for index in "${!drop_entries[@]}"; do
         for engine in native interpreter; do
             status=0
-            "$compiler" run "$work/owned_collection.$mode.lkjir" --entry "${drop_entries[index]}" --engine "$engine" --no-store \
+            "$compiler" run "$work/owned_collection.$mode.vvair" --entry "${drop_entries[index]}" --engine "$engine" --no-store \
                 > "$work/output" 2> "$work/drop-$engine" || status=$?
             [[ $status == 1 && ! -s $work/output ]] || fail "${drop_entries[index]}/$mode/$engine drop trap status"
             grep -Eq "R[0-9]+ ${drop_messages[index]}$" "$work/drop-$engine" \
@@ -133,7 +133,7 @@ for name in witness-index slot-index receiver-mode unused-witness return-contrac
         unsized-payload) reason='dynamic signature has an unsized value' ;;
     esac
     status=0
-    "$compiler" run "tests/fixtures/dyn_trait/ir/reject-$name.lkjir" --unchecked-ir --engine interpreter --no-store \
+    "$compiler" run "tests/fixtures/dyn_trait/ir/reject-$name.vvair" --unchecked-ir --engine interpreter --no-store \
         > "$work/output" 2> "$work/error" || status=$?
     [[ $status == 1 && ! -s $work/output ]] || fail "$name unchecked interpreter refusal"
     grep -Fq "M_INVALID_IR $reason" "$work/error" || fail "$name unchecked interpreter reason"
@@ -142,7 +142,7 @@ done
 if [[ -n $witness ]]; then
     witness=$(command -v -- "$witness")
     witness=$(realpath -s -- "$witness")
-    cp tests/conformance/dyn_trait/owned_collection.lkj "$work/drop_order.rs"
+    cp tests/conformance/dyn_trait/owned_collection.vva "$work/drop_order.rs"
     cat >> "$work/drop_order.rs" <<'RUST'
 fn main() {
     std::panic::set_hook(Box::new(|info| {
@@ -176,7 +176,7 @@ RUST
             [[ $status == 77 && ! -s $work/output && $(< "$work/error") == "${drop_messages[index]}" ]] \
                 || fail "${drop_entries[index]}/Rust opt$level first destructor"
         done
-        for source in tests/conformance/dyn_trait/reject_*.lkj; do
+        for source in tests/conformance/dyn_trait/reject_*.vva; do
             grep -q '^// expect: reject E0038$' "$source" || continue
             expected=$(sed -n 's|^// exact: \$SOURCE:||p' "$source")
             location=${expected%%: E0038 *}

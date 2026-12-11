@@ -6,7 +6,7 @@ import IRStepSafety
 independent: physical register/flag evaluation and typed concrete IR.
 Fuel bounds certificate search only; the theorem quantifies over all finite
 native prefixes and all incoming register/flag assignments. -/
-namespace Lkj.LowerValidate
+namespace Vva.LowerValidate
 open IRStepConcrete LowerMachine
 structure ArithmeticSite where
   signed : Bool
@@ -166,4 +166,4 @@ theorem validated_concrete_safety {p bytes entry trap nf rf}
 #print axioms every_finite_execution_refines
 #print axioms validated_terminal_exists
 #print axioms validated_concrete_safety
-end Lkj.LowerValidate
+end Vva.LowerValidate

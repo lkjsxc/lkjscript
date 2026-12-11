@@ -26,22 +26,22 @@ for my $at (103 .. $#order) {
     my ($weight, $revision, $parent) = split /\t/, $order[$at];
     my @changed = grep { length } split /\0/,
         git('diff', '--name-only', '--no-renames', '-z', $parent, $revision);
-    my @outside = grep { /\.(lkj|rs)$/ && !m{^(src|library)/} } @changed;
+    my @outside = grep { /\.(vva|rs)$/ && !m{^(src|library)/} } @changed;
     my (%before, %after);
     for my $path (split /\n/, git('ls-tree', '-r', '--name-only', $parent, '--', 'src', 'library')) {
-        next unless $path =~ /\.(lkj|rs)$/;
-        $path =~ s/\.rs$/.lkj/;
+        next unless $path =~ /\.(vva|rs)$/;
+        $path =~ s/\.rs$/.vva/;
         $before{$path} = 1;
     }
     for my $path (split /\n/, git('ls-tree', '-r', '--name-only', $revision, '--', 'src', 'library')) {
-        next unless $path =~ /\.(lkj|rs)$/;
-        $path =~ s/\.rs$/.lkj/;
+        next unless $path =~ /\.(vva|rs)$/;
+        $path =~ s/\.rs$/.vva/;
         $after{$path} = 1;
     }
     my @added = sort grep { !$before{$_} } keys %after;
     my @removed = sort grep { !$after{$_} } keys %before;
-    my $root = $before{'src/main.lkj'} && $after{'src/main.lkj'} ? 'src/main.lkj'
-        : $before{'src/lib.lkj'} && $after{'src/lib.lkj'} ? 'src/lib.lkj' : 'missing';
+    my $root = $before{'src/main.vva'} && $after{'src/main.vva'} ? 'src/main.vva'
+        : $before{'src/lib.vva'} && $after{'src/lib.vva'} ? 'src/lib.vva' : 'missing';
     my $old = $prior{$revision};
     my $status = $old ? $old->[3] : 'not-in-original-data';
     my $reason = $old ? $old->[13] : '-';

@@ -262,7 +262,7 @@ my $ok=eval {
  die "acceptance proof pin\n" unless sha256_hex($accept) eq $PIN{acceptance};
  my $layout_source=read_regular($args{layout},1048576);
  die "native layout source pin\n" unless sha256_hex($layout_source) eq $PIN{layout};
- write_bytes('layout-source.lkj',$layout_source);write_bytes('accepted-measurement.json',$accept);
+ write_bytes('layout-source.vva',$layout_source);write_bytes('accepted-measurement.json',$accept);
  my $m=read_regular("$args{extraction}/manifest.sha256",1048576);
  die "extraction manifest pin\n" unless sha256_hex($m) eq $PIN{extraction_manifest};
  my(%blob,%verified);my $inventory="sha256\tbytes\tpath\n";
@@ -270,21 +270,21 @@ my $ok=eval {
   die "extraction manifest framing\n" unless defined($name)&&$name!~m{(?:\A|/)\.\.?(?:/|\z)}&&!exists($verified{$name});
   my $bytes=read_regular("$args{extraction}/$name",134217728);die "extraction hash mismatch $name\n" unless sha256_hex($bytes) eq $sha;
   $verified{$name}=$sha;$blob{$name}=$bytes;$inventory.=join("\t",$sha,length($bytes),$name)."\n";}
- for my $required(qw(extraction.json selection.tsv inputs/companion.lkjir inputs/detail.txt shared/destructors.lkjir)){
+ for my $required(qw(extraction.json selection.tsv inputs/companion.vvair inputs/detail.txt shared/destructors.vvair)){
   die "missing extraction input $required\n" unless exists $blob{$required};}
  $result->{extraction}={path=>$args{extraction},manifest_sha256=>$PIN{extraction_manifest},selection_sha256=>$PIN{selection}};
  my $all=$J->decode($blob{'extraction.json'});die "extraction incomplete\n" unless $all->{status} eq 'complete'&&$all->{exit_status} eq '0'&&$all->{selected_functions} eq '20';
  die "selection pin\n" unless sha256_hex($blob{'selection.tsv'}) eq $PIN{selection};
- my $IR=$blob{'inputs/companion.lkjir'};my $DETAIL=$blob{'inputs/detail.txt'};
+ my $IR=$blob{'inputs/companion.vvair'};my $DETAIL=$blob{'inputs/detail.txt'};
  die "companion/detail pins\n" unless sha256_hex($IR) eq $PIN{companion}&&sha256_hex($DETAIL) eq $PIN{detail};
  write_bytes('extraction-inventory-check.tsv',$inventory);write_bytes('selection.tsv',$blob{'selection.tsv'});
- write_bytes('displayed-detail.txt',$DETAIL);write_bytes('shared-destructors.lkjir',$blob{'shared/destructors.lkjir'});
+ write_bytes('displayed-detail.txt',$DETAIL);write_bytes('shared-destructors.vvair',$blob{'shared/destructors.vvair'});
  my(%FUNCTION,%selected,%type_in_function);
  for my $ordinal(0..$#FROZEN){
   my $id=$FROZEN[$ordinal];my $meta=$all->{functions}[$ordinal];
   die "frozen selection mismatch\n" unless $meta->{function} eq dec($id)&&$meta->{ordinal} eq dec($ordinal)&&$meta->{status} eq 'complete';
   $selected{$id}=$ordinal;my $dir=sprintf('functions/%02u-function-%u',$ordinal,$id);
-  my $body=$blob{"$dir/body.lkjir"}//die "missing complete body\n";
+  my $body=$blob{"$dir/body.vvair"}//die "missing complete body\n";
   die "body correspondence\n" unless length($body)==$meta->{body_bytes}&&sha256_hex($body) eq $meta->{body_sha256}
    && substr($IR,$meta->{byte_offset},$meta->{body_bytes}) eq $body;
   my @body_lines=split /(?<=\n)/,$body;my $head=words(shift(@body_lines),1);
@@ -311,12 +311,12 @@ my $ok=eval {
    $type_in_function{$id}{$ty}=1;
   }
  }
- for my $line(split /\n/,$blob{'shared/destructors.lkjir'}){my $w=words($line,1);next unless @$w;
+ for my $line(split /\n/,$blob{'shared/destructors.vvair'}){my $w=words($line,1);next unless @$w;
   exact_count($w,3,'destructor');die "destructor record\n" unless $w->[0] eq 'destructor';
   push @{$DTOR{uint($w->[1],'destructor type')}},uint($w->[2],'destructor function');}
  $P=read_regular($args{profile},268435456);
  die "raw profile pin\n" unless sha256_hex($P) eq $PIN{profile};
- die "profile header\n" unless length($P)>=160&&substr($P,0,8) eq 'LKJPROF4'&&get64(16)==1000000&&get64(72)==0&&get64(152)==0;
+ die "profile header\n" unless length($P)>=160&&substr($P,0,8) eq 'VVAPROF4'&&get64(16)==1000000&&get64(72)==0&&get64(152)==0;
  die "profile companion digest\n" unless unpack('H*',substr($P,80,32)) eq $PIN{companion};
  my $N=get64(8);my $name_at=extent(160,$N,64);my($code_start,$code_end)=(get64(56),get64(64));
  die "code extent\n" unless $code_start<$code_end;
@@ -429,7 +429,7 @@ my $ok=eval {
    rows=>dec($p->{rows}),zero_sample_rows=>dec($p->{zero_rows}),samples=>dec($p->{samples}->bstr),
    functions=>[map {dec($_)}sort {$a<=>$b}keys %{$p->{functions}}],
    declaration_offset=>dec($t->{offset}),declaration_bytes=>dec($t->{length}),declaration_sha256=>$t->{sha256}};
-  write_bytes("payload-types/type-$ty.lkjir",$t->{raw});push @screens,$meta;
+  write_bytes("payload-types/type-$ty.vvair",$t->{raw});push @screens,$meta;
   $type_table.=join("\t",dec($ty),$J->encode($t->{name}),$t->{kind},$t->{copy}//'not-applicable',dec($l->{bytes}->bstr),dec($l->{alignment}),
    $clean?'true':'false',exists($DTOR{$ty})?join(',',@{$DTOR{$ty}}):'none',$status,$J->encode(\@reasons),dec($p->{rows}),dec($p->{zero_rows}),
    dec($p->{samples}->bstr),join(',',sort {$a<=>$b}keys %{$p->{functions}}))."\n";
@@ -454,7 +454,7 @@ my $ok=eval {
  $result->{verified_extraction_files}=dec(scalar keys %verified);
  # Re-read the accepted primary records only as an unchanged-input check.
  die "profile changed after join\n" unless sha256_hex(read_regular($args{profile},268435456)) eq $PIN{profile};
- die "companion changed after join\n" unless sha256_hex(read_regular("$args{extraction}/inputs/companion.lkjir",134217728)) eq $PIN{companion};
+ die "companion changed after join\n" unless sha256_hex(read_regular("$args{extraction}/inputs/companion.vvair",134217728)) eq $PIN{companion};
  die "detail changed after join\n" unless sha256_hex(read_regular("$args{extraction}/inputs/detail.txt",1048576)) eq $PIN{detail};
  die "extraction manifest changed\n" unless sha256_hex(read_regular("$args{extraction}/manifest.sha256",1048576)) eq $PIN{extraction_manifest};
  $result->{primary_inputs_after}='unchanged';$result->{status}='complete';1;

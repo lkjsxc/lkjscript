@@ -14,7 +14,7 @@ its 16-record manifest is
 Only this literal owned directory is proposed for removal:
 
 ```text
-/home/coder/workspace/lkjscript-compiler-strict-derived-20261116/target/compiler-strict-derived.ZQv7cu
+/home/coder/workspace/velvalia-compiler-strict-derived-20261116/target/compiler-strict-derived.ZQv7cu
 ```
 
 It contains **3,706 regular files / 71,949,767 logical bytes**: the copied
@@ -32,20 +32,20 @@ subtree, pending intent or staging leaf is admitted by the inventory.
 
 ## Completed metadata and key lifetime
 
-The before archive's empty `.lkjscript-edit.lock` and 64-byte
-`.lkjscript-edit.generation` have been copied byte-identically into
+The before archive's empty `.velvalia-edit.lock` and 64-byte
+`.velvalia-edit.generation` have been copied byte-identically into
 `compiler-strict-derived-cleanup-data/metadata/`. Those durable evidence copies
 will remain after deletion. Their original files are included in the accepted
 disposable historical archive. There is no worktree-root edit metadata.
 All existing campaign records and raw proof remain byte-identical.
 
-The executing producer's pinned `src/structure_write.lkj` at `62fa76f4`
+The executing producer's pinned `src/structure_write.vva` at `62fa76f4`
 has SHA-256
 `96408572b6a687d3906abd946b9644fb11175f03b354c65cc1ec67f94fd26afc`;
 the exact source excerpts are retained beside this plan.
 
 - `Writer::pending` uses the private secret to authenticate an existing
-  `.lkjscript-edit.pending`; it returns None on ENOENT.
+  `.velvalia-edit.pending`; it returns None on ENOENT.
 - `Writer::publish_prepared` derives the generation from a fresh entropy
   nonce, separately sealing the pending intent with the private secret.
 - `Writer::complete` publishes that generation, completes and synchronizes

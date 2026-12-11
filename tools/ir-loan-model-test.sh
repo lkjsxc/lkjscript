@@ -11,24 +11,24 @@ fixtures=tools/fixtures/ir-effects
 
 check_model() {
     local fixture=$1 expected=$2 controls=$3 engine actual
-    (cd "$fixtures" && "$compiler" ir "$fixture.lkj" --no-store -o "$work/$fixture.lkjir")
-    "$compiler" check "$work/$fixture.lkjir" --no-store
+    (cd "$fixtures" && "$compiler" ir "$fixture.vva" --no-store -o "$work/$fixture.vvair")
+    "$compiler" check "$work/$fixture.vvair" --no-store
     for engine in native interpreter; do
-        actual=$("$compiler" run "$fixtures/$fixture.lkj" --no-store --engine "$engine")
+        actual=$("$compiler" run "$fixtures/$fixture.vva" --no-store --engine "$engine")
         [[ "$actual" == "$expected" ]] || {
             printf '%s %s printed %s, expected %s\n' "$fixture" "$engine" "$actual" "$expected" >&2
             return 1
         }
     done
-    LKJSCRIPT_LOAN_TABLE=tools/ir-effects.table LKJSCRIPT_LOAN_COMPILER="$compiler" \
-        LKJSCRIPT_LOAN_WORK="$work" awk -v ablations="$controls" -f tools/ir-loan-model.awk "$work/$fixture.lkjir"
+    VELVALIA_LOAN_TABLE=tools/ir-effects.table VELVALIA_LOAN_COMPILER="$compiler" \
+        VELVALIA_LOAN_WORK="$work" awk -v ablations="$controls" -f tools/ir-loan-model.awk "$work/$fixture.vvair"
 }
 
 source_mutant() {
     local name=$1 fixture=$2 code=$3 engine source original needle replacement file
     shift 3
-    file="$work/$name.lkj"
-    source=$(< "$fixtures/$fixture.lkj")
+    file="$work/$name.vva"
+    source=$(< "$fixtures/$fixture.vva")
     while (( $# )); do
         needle=$1
         replacement=$2
@@ -96,13 +96,13 @@ source_mutant slot-whole slots E_MOVE 'take(last) * 10 + take(first)' \
 interpreter_loans=tools/fixtures/interpreter-loans
 while read -r name line expected; do
     status=0
-    "$compiler" run "$interpreter_loans/$name.lkjir" --unchecked-ir --engine interpreter --no-store \
+    "$compiler" run "$interpreter_loans/$name.vvair" --unchecked-ir --engine interpreter --no-store \
         > "$work/loan.out" 2> "$work/loan.err" || status=$?
     if [[ $expected == value ]]; then
         [[ $status == 0 && $(< "$work/loan.out") == 7 ]] ||
             { printf 'interpreter loan %s was not accepted\n' "$name" >&2; cat "$work/loan.err" >&2; exit 1; }
     else
-        grep -Fxq "$interpreter_loans/$name.lkjir:$line: M_CONFLICTING_ACCESS $expected" "$work/loan.err" &&
+        grep -Fxq "$interpreter_loans/$name.vvair:$line: M_CONFLICTING_ACCESS $expected" "$work/loan.err" &&
             [[ $status == 1 && ! -s $work/loan.out ]] ||
             { printf 'interpreter loan %s was not refused as expected\n' "$name" >&2; cat "$work/loan.err" >&2; exit 1; }
     fi

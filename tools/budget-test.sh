@@ -9,10 +9,10 @@ fixture=$(realpath "$fixture")
 finish() {
     local status=$?
     trap - EXIT HUP INT TERM
-    if [[ -n ${LKJSCRIPT_BUDGET_EVIDENCE:-} ]]; then
-        mkdir -p "$LKJSCRIPT_BUDGET_EVIDENCE"
+    if [[ -n ${VELVALIA_BUDGET_EVIDENCE:-} ]]; then
+        mkdir -p "$VELVALIA_BUDGET_EVIDENCE"
         for record in "$fixture"/*.stdout "$fixture"/*.stderr "$fixture"/*.time "$fixture"/*.sha256; do
-            [[ -f $record ]] && cp "$record" "$LKJSCRIPT_BUDGET_EVIDENCE/"
+            [[ -f $record ]] && cp "$record" "$VELVALIA_BUDGET_EVIDENCE/"
         done
     fi
     if ((status != 0)); then
@@ -28,7 +28,7 @@ trap finish EXIT
 measured() {
     local record=$1
     shift
-    if [[ -n ${LKJSCRIPT_BUDGET_EVIDENCE:-} ]]; then
+    if [[ -n ${VELVALIA_BUDGET_EVIDENCE:-} ]]; then
         /usr/bin/time -f 'elapsed_seconds=%e\nmaximum_resident_kib=%M\nexit_status=%x' -o "$record" "$@"
     else
         "$@"
@@ -37,7 +37,7 @@ measured() {
 trap 'exit 130' HUP INT TERM
 umask 022
 mkdir "$fixture/source" "$fixture/owned"
-cat > "$fixture/source/unit_budget_main.lkj" <<'ANONYMOUS_SOURCE'
+cat > "$fixture/source/unit_budget_main.vva" <<'ANONYMOUS_SOURCE'
 //! Anonymous-file controls for the authenticated Budget implementation.
 mod diagnostic;
 mod ir;
@@ -52,7 +52,7 @@ fn main(mut world: World) {
     world.stdout().write(format!("ok budget records {count} controls\n").as_bytes());
 }
 ANONYMOUS_SOURCE
-cat > "$fixture/source/unit_budget_host_main.lkj" <<'HOST_SOURCE'
+cat > "$fixture/source/unit_budget_host_main.vva" <<'HOST_SOURCE'
 //! Named host controls are confined to one freshly created child of PARENT.
 mod diagnostic;
 mod ir;
@@ -78,11 +78,11 @@ fn main(mut world: World) {
     }
 }
 HOST_SOURCE
-sh tools/harness-closure.sh "$fixture/source/unit_budget_main.lkj" "$fixture/source" unit_budget_main.lkj
-sh tools/harness-closure.sh "$fixture/source/unit_budget_host_main.lkj" "$fixture/source" unit_budget_host_main.lkj
+sh tools/harness-closure.sh "$fixture/source/unit_budget_main.vva" "$fixture/source" unit_budget_main.vva
+sh tools/harness-closure.sh "$fixture/source/unit_budget_host_main.vva" "$fixture/source" unit_budget_host_main.vva
 sha256sum "$compiler" > "$fixture/compiler.sha256"
 for entry in unit_budget_main unit_budget_host_main; do
-    measured "$fixture/$entry.build.time" "$compiler" build "$entry.lkj" \
+    measured "$fixture/$entry.build.time" "$compiler" build "$entry.vva" \
         --source-dir "$fixture/source" --library-dir "$PWD/library" --no-store \
         -o "$fixture/$entry" > "$fixture/$entry.build.stdout" 2> "$fixture/$entry.build.stderr"
     sha256sum "$fixture/$entry" > "$fixture/$entry.sha256"

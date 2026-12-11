@@ -3,9 +3,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 root=$PWD
-compiler=$(realpath "${1:-target/lkjscript}")
+compiler=$(realpath "${1:-target/velvalia}")
 witness=${2:-}
-parent=${LKJSCRIPT_PROVIDER_PATH_OUTPUT:-$root/target}
+parent=${VELVALIA_PROVIDER_PATH_OUTPUT:-$root/target}
 mkdir -p "$parent"
 work=$(mktemp -d "$parent/provider-paths.XXXXXX")
 cleanup() {
@@ -14,7 +14,7 @@ cleanup() {
     if ((status)); then
         for file in "$work"/*.error; do [[ ! -s $file ]] || tail -n 12 "$file" >&2; done
     fi
-    if [[ -n ${LKJSCRIPT_PROVIDER_PATH_OUTPUT:-} ]]; then printf 'provider_path_results=%s\n' "$work"
+    if [[ -n ${VELVALIA_PROVIDER_PATH_OUTPUT:-} ]]; then printf 'provider_path_results=%s\n' "$work"
     else rm -rf -- "$work"; fi
     exit "$status"
 }
@@ -22,7 +22,7 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' HUP TERM
 fail() { printf 'provider-paths: %s\n' "$*" >&2; exit 1; }
-cat > "$work/leaf.lkj" <<'LKJ'
+cat > "$work/leaf.vva" <<'VVA'
 pub fn value() -> i32 { 42 }
 pub fn twin() -> i32 { 40 }
 #[macro_export] macro_rules! twin { () => { 2i32 }; }
@@ -40,237 +40,237 @@ pub mod mem {
     pub fn size_of<T>() -> usize { 42 }
     pub fn replace(value: i32) -> i32 { value + 2 }
 }
-LKJ
-sed 's/pub fn value() -> i32 { 42 }/pub fn value() -> i32 { 7 }/' "$work/leaf.lkj" > "$work/other.lkj"
-cat > "$work/facade.lkj" <<'LKJ'
+VVA
+sed 's/pub fn value() -> i32 { 42 }/pub fn value() -> i32 { 7 }/' "$work/leaf.vva" > "$work/other.vva"
+cat > "$work/facade.vva" <<'VVA'
 pub use dep::*;
 pub mod exposed { pub use dep::api::*; }
 pub fn via_crate() -> i32 { crate::value() }
 pub fn via_dependency() -> i32 { dep::value() }
-LKJ
+VVA
 specimen() {
     local name=$1 expected=$2 class=${3:-value} profile=${4:-normal} rust_expected=${5:-42}
-    cat > "$work/$name.lkj"
+    cat > "$work/$name.vva"
     printf '%s\t%s\t%s\t%s\t%s\n' "$name" "$expected" "$class" "$profile" "$rust_expected" >> "$work/cases.tsv"
 }
-specimen direct 42 <<'LKJ'
+specimen direct 42 <<'VVA'
 fn probe() -> i32 { atoms::value() }
-LKJ
-specimen imported 42 <<'LKJ'
+VVA
+specimen imported 42 <<'VVA'
 use atoms::value; fn probe() -> i32 { value() }
-LKJ
-specimen absolute 42 <<'LKJ'
+VVA
+specimen absolute 42 <<'VVA'
 fn probe() -> i32 { ::atoms::value() }
-LKJ
-specimen root_glob 42 <<'LKJ'
+VVA
+specimen root_glob 42 <<'VVA'
 use front::*; fn probe() -> i32 { value() }
-LKJ
-specimen absolute_glob 42 <<'LKJ'
+VVA
+specimen absolute_glob 42 <<'VVA'
 use ::atoms::*; fn probe() -> i32 { value() }
-LKJ
-specimen glob_chain 42 <<'LKJ'
+VVA
+specimen glob_chain 42 <<'VVA'
 mod first { pub use front::*; }
 mod second { pub use crate::first::*; }
 fn probe() -> i32 { second::value() }
-LKJ
-specimen submodule_alias 42 <<'LKJ'
+VVA
+specimen submodule_alias 42 <<'VVA'
 use front::{api as renamed}; fn probe() -> i32 { renamed::value() }
-LKJ
-specimen provider_submodule_export 42 <<'LKJ'
+VVA
+specimen provider_submodule_export 42 <<'VVA'
 fn probe() -> i32 { front::exposed::value() }
-LKJ
-specimen provider_crate 42 <<'LKJ'
+VVA
+specimen provider_crate 42 <<'VVA'
 fn probe() -> i32 { front::via_crate() }
-LKJ
-specimen provider_dependency 42 <<'LKJ'
+VVA
+specimen provider_dependency 42 <<'VVA'
 fn probe() -> i32 { front::via_dependency() }
-LKJ
-specimen declared_crate 42 <<'LKJ'
+VVA
+specimen declared_crate 42 <<'VVA'
 extern crate leaf as atoms;
 use crate::atoms::value; fn probe() -> i32 { value() }
-LKJ
-specimen declared_self 42 <<'LKJ'
+VVA
+specimen declared_self 42 <<'VVA'
 extern crate leaf as atoms;
 use self::atoms::value; fn probe() -> i32 { value() }
-LKJ
-specimen declared_super 42 <<'LKJ'
+VVA
+specimen declared_super 42 <<'VVA'
 extern crate leaf as atoms;
 mod child { pub fn answer() -> i32 { super::atoms::value() } }
 fn probe() -> i32 { child::answer() }
-LKJ
-specimen declared_glob 42 <<'LKJ'
+VVA
+specimen declared_glob 42 <<'VVA'
 extern crate leaf as atoms;
 use crate::atoms::*; fn probe() -> i32 { value() }
-LKJ
-specimen nested_external 42 <<'LKJ'
+VVA
+specimen nested_external 42 <<'VVA'
 mod child { pub fn answer() -> i32 { atoms::value() } }
 fn probe() -> i32 { child::answer() }
-LKJ
-specimen public_twins 42 <<'LKJ'
+VVA
+specimen public_twins 42 <<'VVA'
 use atoms::twin; fn probe() -> i32 { twin() + twin!() }
-LKJ
-specimen type_twins 42 <<'LKJ'
+VVA
+specimen type_twins 42 <<'VVA'
 use atoms::Number; fn probe() -> i32 { let n = Number { value: 40 }; n.value + Number!() }
-LKJ
-specimen enum_variants 42 <<'LKJ'
+VVA
+specimen enum_variants 42 <<'VVA'
 use atoms::Choice::*;
 fn probe() -> i32 { match Item(42) { Item(n) => n, Empty => 0 } }
-LKJ
-specimen private_reexport 42 <<'LKJ'
+VVA
+specimen private_reexport 42 <<'VVA'
 fn probe() -> i32 { front::exported_answer() }
-LKJ
-specimen strong_module_shadow 49 <<'LKJ'
+VVA
+specimen strong_module_shadow 49 <<'VVA'
 mod atoms { pub fn value() -> i32 { 7 } }
 fn probe() -> i32 { atoms::value() + ::atoms::value() }
-LKJ
-specimen strong_type_shadow 7 <<'LKJ'
+VVA
+specimen strong_type_shadow 7 <<'VVA'
 struct atoms;
 impl atoms { fn value() -> i32 { 7 } }
 fn probe() -> i32 { atoms::value() }
-LKJ
-specimen generic_shadow 42 <<'LKJ'
+VVA
+specimen generic_shadow 42 <<'VVA'
 fn same<atoms>(value: atoms) -> atoms { value }
 fn probe() -> i32 { same(42) }
-LKJ
-specimen block_shadow 7 <<'LKJ'
+VVA
+specimen block_shadow 7 <<'VVA'
 mod local { pub fn value() -> i32 { 7 } }
 fn probe() -> i32 { use crate::local as atoms; atoms::value() }
-LKJ
-specimen value_namespace 42 <<'LKJ'
+VVA
+specimen value_namespace 42 <<'VVA'
 fn atoms() -> i32 { 42 }
 fn probe() -> i32 { atoms() }
-LKJ
-specimen rooted_weak_shadow 7 <<'LKJ'
+VVA
+specimen rooted_weak_shadow 7 <<'VVA'
 mod local { pub mod atoms { pub fn value() -> i32 { 7 } } }
 use local::*;
 fn probe() -> i32 { crate::atoms::value() }
-LKJ
-specimen explicit_over_glob 42 <<'LKJ'
+VVA
+specimen explicit_over_glob 42 <<'VVA'
 mod local { pub fn value() -> i32 { 7 } }
 use local::*; use atoms::value;
 fn probe() -> i32 { value() }
-LKJ
-specimen alternate_edge 7 value alternate <<'LKJ'
+VVA
+specimen alternate_edge 7 value alternate <<'VVA'
 fn probe() -> i32 { front::via_dependency() }
-LKJ
-specimen selected_core '1:44: E_MACRO_PROVIDER ordinary macro provider alias collides with an intrinsic or prelude name' boundary core <<'LKJ'
+VVA
+specimen selected_core '1:44: E_MACRO_PROVIDER ordinary macro provider alias collides with an intrinsic or prelude name' boundary core <<'VVA'
 fn probe() -> usize { core::mem::size_of::<u8>() }
-LKJ
-specimen missing_member '1:21: E_NAME unresolved name atoms::missing' refuse <<'LKJ'
+VVA
+specimen missing_member '1:21: E_NAME unresolved name atoms::missing' refuse <<'VVA'
 fn probe() -> i32 { atoms::missing() }
-LKJ
-specimen missing_import '1:1: E_IMPORT unresolved or cyclic import atoms::missing' refuse <<'LKJ'
+VVA
+specimen missing_import '1:1: E_IMPORT unresolved or cyclic import atoms::missing' refuse <<'VVA'
 use atoms::missing; fn probe() -> i32 { 42 }
-LKJ
-specimen unselected_root '1:21: E_NAME unresolved name absent::value' refuse <<'LKJ'
+VVA
+specimen unselected_root '1:21: E_NAME unresolved name absent::value' refuse <<'VVA'
 fn probe() -> i32 { absent::value() }
-LKJ
-specimen undeclared_rooted '1:21: E_NAME unresolved name crate::atoms::value' refuse <<'LKJ'
+VVA
+specimen undeclared_rooted '1:21: E_NAME unresolved name crate::atoms::value' refuse <<'VVA'
 fn probe() -> i32 { crate::atoms::value() }
-LKJ
-specimen undeclared_rooted_glob '1:1: E_IMPORT unresolved or cyclic import crate::atoms' refuse <<'LKJ'
+VVA
+specimen undeclared_rooted_glob '1:1: E_IMPORT unresolved or cyclic import crate::atoms' refuse <<'VVA'
 use crate::atoms::*; fn probe() -> i32 { 42 }
-LKJ
-specimen private_module '1:21: E_PRIVACY $macro_provider0::hidden is private' refuse <<'LKJ'
+VVA
+specimen private_module '1:21: E_PRIVACY $macro_provider0::hidden is private' refuse <<'VVA'
 fn probe() -> i32 { atoms::hidden::answer() }
-LKJ
-specimen private_item '1:21: E_PRIVACY $macro_provider0::restricted is private' refuse <<'LKJ'
+VVA
+specimen private_item '1:21: E_PRIVACY $macro_provider0::restricted is private' refuse <<'VVA'
 fn probe() -> i32 { atoms::restricted() }
-LKJ
-specimen malformed_qualifier '1:21: E_NAME unresolved name atoms::super::value' refuse <<'LKJ'
+VVA
+specimen malformed_qualifier '1:21: E_NAME unresolved name atoms::super::value' refuse <<'VVA'
 fn probe() -> i32 { atoms::super::value() }
-LKJ
-specimen weak_alias '3:21: E_MACRO_PROVIDER relative external alias with a glob or generated binding is not implemented; use an explicit crate or absolute path' boundary normal 7 <<'LKJ'
+VVA
+specimen weak_alias '3:21: E_MACRO_PROVIDER relative external alias with a glob or generated binding is not implemented; use an explicit crate or absolute path' boundary normal 7 <<'VVA'
 mod local { pub mod atoms { pub fn value() -> i32 { 7 } } }
 use local::*;
 fn probe() -> i32 { atoms::value() }
-LKJ
-specimen root_alias '1:1: E_MACRO_PROVIDER importing a selected provider root as an ordinary module is not implemented' boundary <<'LKJ'
+VVA
+specimen root_alias '1:1: E_MACRO_PROVIDER importing a selected provider root as an ordinary module is not implemented' boundary <<'VVA'
 use atoms as renamed; fn probe() -> i32 { renamed::value() }
-LKJ
-specimen missing_edge '1:5: E_IMPORT unresolved or cyclic import dep' refuse missing <<'LKJ'
+VVA
+specimen missing_edge '1:5: E_IMPORT unresolved or cyclic import dep' refuse missing <<'VVA'
 fn probe() -> i32 { 42 }
-LKJ
-specimen duplicate_twin '2:1: E_NAME macro import also duplicates an ordinary binding' refuse <<'LKJ'
+VVA
+specimen duplicate_twin '2:1: E_NAME macro import also duplicates an ordinary binding' refuse <<'VVA'
 fn twin() -> i32 { 40 }
 use atoms::twin; fn probe() -> i32 { twin() + twin!() }
-LKJ
+VVA
 
-specimen hoisted_explicit 7 <<'LKJ'
+specimen hoisted_explicit 7 <<'VVA'
 mod local { pub mod atoms { pub fn value() -> i32 { 7 } } }
 use atoms::value;
 use local::atoms;
 fn probe() -> i32 { value() }
-LKJ
-specimen hoisted_explicit_reversed 7 <<'LKJ'
+VVA
+specimen hoisted_explicit_reversed 7 <<'VVA'
 mod local { pub mod atoms { pub fn value() -> i32 { 7 } } }
 use local::atoms;
 use atoms::value;
 fn probe() -> i32 { value() }
-LKJ
-specimen hoisted_glob 7 <<'LKJ'
+VVA
+specimen hoisted_glob 7 <<'VVA'
 mod local { pub mod atoms { pub fn value() -> i32 { 7 } } }
 use atoms::*;
 use local::atoms;
 fn probe() -> i32 { value() }
-LKJ
-specimen hoisted_glob_reversed 7 <<'LKJ'
+VVA
+specimen hoisted_glob_reversed 7 <<'VVA'
 mod local { pub mod atoms { pub fn value() -> i32 { 7 } } }
 use local::atoms;
 use atoms::*;
 fn probe() -> i32 { value() }
-LKJ
-specimen stale_external_glob '4:21: E_NAME unresolved name value' refuse <<'LKJ'
+VVA
+specimen stale_external_glob '4:21: E_NAME unresolved name value' refuse <<'VVA'
 mod local { pub mod atoms { pub fn local() -> i32 { 7 } } }
 use atoms::*;
 use local::atoms;
 fn probe() -> i32 { value() }
-LKJ
-specimen stale_external_glob_reversed '4:21: E_NAME unresolved name value' refuse <<'LKJ'
+VVA
+specimen stale_external_glob_reversed '4:21: E_NAME unresolved name value' refuse <<'VVA'
 mod local { pub mod atoms { pub fn local() -> i32 { 7 } } }
 use local::atoms;
 use atoms::*;
 fn probe() -> i32 { value() }
-LKJ
+VVA
 
-specimen block_hoisted_explicit 7 <<'LKJ'
+specimen block_hoisted_explicit 7 <<'VVA'
 mod local { pub mod atoms { pub fn value() -> i32 { 7 } } }
 fn probe() -> i32 { use atoms::value; use crate::local::atoms; value() }
-LKJ
-specimen block_hoisted_glob 7 <<'LKJ'
+VVA
+specimen block_hoisted_glob 7 <<'VVA'
 mod local { pub mod atoms { pub fn value() -> i32 { 7 } } }
 fn probe() -> i32 { use atoms::*; use crate::local::atoms; value() }
-LKJ
-specimen block_stale_glob '5:5: E_NAME unresolved name value' refuse <<'LKJ'
+VVA
+specimen block_stale_glob '5:5: E_NAME unresolved name value' refuse <<'VVA'
 mod local { pub mod atoms { pub fn local() -> i32 { 7 } } }
 fn probe() -> i32 {
     use atoms::*;
     use crate::local::atoms;
     value()
 }
-LKJ
-specimen absolute_hoisted 42 <<'LKJ'
+VVA
+specimen absolute_hoisted 42 <<'VVA'
 mod local { pub mod atoms { pub fn value() -> i32 { 7 } } }
 use ::atoms::value; use local::atoms;
 fn probe() -> i32 { value() }
-LKJ
-specimen value_alias 42 <<'LKJ'
+VVA
+specimen value_alias 42 <<'VVA'
 use atoms::value as atoms;
 fn probe() -> i32 { atoms() + atoms::value() - 42 }
-LKJ
-specimen macro_value_alias 42 <<'LKJ'
+VVA
+specimen macro_value_alias 42 <<'VVA'
 use atoms::twin as atoms;
 fn probe() -> i32 { atoms::value() + atoms!() - 2 }
-LKJ
-specimen submodule_group_self 42 <<'LKJ'
+VVA
+specimen submodule_group_self 42 <<'VVA'
 use atoms::{api::{self as renamed}}; fn probe() -> i32 { renamed::value() }
-LKJ
-specimen root_group_alias '1:1: E_MACRO_PROVIDER importing a selected provider root as an ordinary module is not implemented' boundary <<'LKJ'
+VVA
+specimen root_group_alias '1:1: E_MACRO_PROVIDER importing a selected provider root as an ordinary module is not implemented' boundary <<'VVA'
 use atoms::{self as renamed}; fn probe() -> i32 { renamed::value() }
-LKJ
-specimen self_alias_boundary '1:1: E_MACRO_PROVIDER external alias depends on an unresolved ordinary import' boundary <<'LKJ'
+VVA
+specimen self_alias_boundary '1:1: E_MACRO_PROVIDER external alias depends on an unresolved ordinary import' boundary <<'VVA'
 use atoms::api as atoms; fn probe() -> i32 { atoms::value() }
-LKJ
+VVA
 
 engines=(native)
 [[ -z $witness ]] || engines+=(interpreter)
@@ -280,19 +280,19 @@ for mode in off on; do
         alias=atoms; edge=leaf
         [[ $profile != core ]] || alias=core
         [[ $profile != alternate ]] || edge=other
-        providers=(--macro-provider "leaf:$alias=leaf.lkj" --macro-provider facade:front=facade.lkj --macro-provider other:other=other.lkj)
+        providers=(--macro-provider "leaf:$alias=leaf.vva" --macro-provider facade:front=facade.vva --macro-provider other:other=other.vva)
         [[ $profile == missing ]] || providers+=(--macro-provider-dependency "facade:dep=$edge")
         args=(--source-dir "$work" --library-dir "$root/library" --entry probe --no-store --debug-assertions "$mode" "${providers[@]}")
         if [[ $class == value ]]; then
-            "$compiler" ir "$name.lkj" "${args[@]}" -o "$work/$name.lkjir" > "$work/compiler.output" 2> "$work/compiler.error" || fail "$name $mode IR"
-            "$compiler" check "$work/$name.lkjir" --no-store > "$work/compiler.output" 2> "$work/compiler.error" || fail "$name $mode IR check"
+            "$compiler" ir "$name.vva" "${args[@]}" -o "$work/$name.vvair" > "$work/compiler.output" 2> "$work/compiler.error" || fail "$name $mode IR"
+            "$compiler" check "$work/$name.vvair" --no-store > "$work/compiler.output" 2> "$work/compiler.error" || fail "$name $mode IR check"
             for engine in "${engines[@]}"; do
                 for form in source ir; do
                     status=0
                     if [[ $form == source ]]; then
-                        "$compiler" run "$name.lkj" "${args[@]}" --engine "$engine" > "$work/compiler.output" 2> "$work/compiler.error" || status=$?
+                        "$compiler" run "$name.vva" "${args[@]}" --engine "$engine" > "$work/compiler.output" 2> "$work/compiler.error" || status=$?
                     else
-                        "$compiler" run "$work/$name.lkjir" --no-store --engine "$engine" > "$work/compiler.output" 2> "$work/compiler.error" || status=$?
+                        "$compiler" run "$work/$name.vvair" --no-store --engine "$engine" > "$work/compiler.output" 2> "$work/compiler.error" || status=$?
                     fi
                     [[ $status == 0 && $(<"$work/compiler.output") == "$expected" && ! -s $work/compiler.error ]] || fail "$name $mode/$engine/$form value"
                     routes=$((routes + 1))
@@ -301,15 +301,15 @@ for mode in off on; do
         else
             for engine in "${engines[@]}"; do
                 status=0
-                "$compiler" run "$name.lkj" "${args[@]}" --engine "$engine" > "$work/compiler.output" 2> "$work/compiler.error" || status=$?
+                "$compiler" run "$name.vva" "${args[@]}" --engine "$engine" > "$work/compiler.output" 2> "$work/compiler.error" || status=$?
                 [[ $status == 1 && ! -s $work/compiler.output ]] || fail "$name $mode/$engine refusal status"
                 grep -Fq ":$expected" "$work/compiler.error" || fail "$name $mode/$engine exact refusal"
                 cp "$work/compiler.error" "$work/$name-$mode-$engine.refusal"
                 routes=$((routes + 1))
             done
             status=0
-            "$compiler" ir "$name.lkj" "${args[@]}" -o "$work/refused.lkjir" > "$work/compiler.output" 2> "$work/compiler.error" || status=$?
-            [[ $status == 1 && ! -e $work/refused.lkjir && ! -s $work/compiler.output ]] || fail "$name refused IR publication"
+            "$compiler" ir "$name.vva" "${args[@]}" -o "$work/refused.vvair" > "$work/compiler.output" 2> "$work/compiler.error" || status=$?
+            [[ $status == 1 && ! -e $work/refused.vvair && ! -s $work/compiler.output ]] || fail "$name refused IR publication"
             grep -Fq ":$expected" "$work/compiler.error" || fail "$name refused IR reason"
         fi
         if [[ -n $witness ]]; then
@@ -318,20 +318,20 @@ for mode in off on; do
                 mkdir -p "$rustdir"
                 for provider in leaf other; do
                     [[ ! -f $rustdir/lib$provider.rlib ]] || continue
-                    "$witness" --edition=2021 -Awarnings --crate-name "$provider" --crate-type rlib -C "debug-assertions=$mode" -C "opt-level=$level" "$work/$provider.lkj" -o "$rustdir/lib$provider.rlib" > "$work/rust.output" 2> "$work/rust.error" || fail "Rust $provider"
+                    "$witness" --edition=2021 -Awarnings --crate-name "$provider" --crate-type rlib -C "debug-assertions=$mode" -C "opt-level=$level" "$work/$provider.vva" -o "$rustdir/lib$provider.rlib" > "$work/rust.output" 2> "$work/rust.error" || fail "Rust $provider"
                 done
                 externs=()
                 [[ $profile == missing ]] || externs=(--extern "dep=$rustdir/lib$edge.rlib")
                 status=0
                 if [[ $profile == missing || ! -f $rustdir/libfacade-$edge.rlib ]]; then
-                    "$witness" --edition=2021 -Awarnings --crate-name facade --crate-type rlib -C "debug-assertions=$mode" -C "opt-level=$level" "$work/facade.lkj" "${externs[@]}" -L "dependency=$rustdir" -o "$rustdir/libfacade-$edge.rlib" > "$work/rust.output" 2> "$work/rust.error" || status=$?
+                    "$witness" --edition=2021 -Awarnings --crate-name facade --crate-type rlib -C "debug-assertions=$mode" -C "opt-level=$level" "$work/facade.vva" "${externs[@]}" -L "dependency=$rustdir" -o "$rustdir/libfacade-$edge.rlib" > "$work/rust.output" 2> "$work/rust.error" || status=$?
                 fi
                 if [[ $profile == missing ]]; then
                     [[ $status != 0 ]] || fail 'Rust missing dependency accepted'
                     refusals=$((refusals + 1)); continue
                 fi
                 [[ $status == 0 ]] || fail 'Rust facade'
-                cat "$work/$name.lkj" > "$work/consumer.rs"
+                cat "$work/$name.vva" > "$work/consumer.rs"
                 printf '\nfn main() { println!("{}", probe()); }\n' >> "$work/consumer.rs"
                 status=0
                 "$witness" --edition=2021 -Awarnings -C "debug-assertions=$mode" -C "opt-level=$level" "$work/consumer.rs" --extern "$alias=$rustdir/libleaf.rlib" --extern "leaf=$rustdir/libleaf.rlib" --extern "front=$rustdir/libfacade-$edge.rlib" --extern "other=$rustdir/libother.rlib" -L "dependency=$rustdir" -o "$work/rust-case" > "$work/rust.output" 2> "$work/rust.error" || status=$?
@@ -356,40 +356,40 @@ done
 # The diagnostic-only replay must not infer an external selection from mounted
 # scope names. A refused local alias remains poison even with a selected provider.
 mkdir "$work/partial"
-cat > "$work/partial/leaf.lkj" <<'LKJ'
+cat > "$work/partial/leaf.vva" <<'VVA'
 pub fn value() -> i32 { 42 }
-LKJ
-cat > "$work/partial/poison.lkj" <<'LKJ'
+VVA
+cat > "$work/partial/poison.vva" <<'VVA'
 use missing::Type as atoms;
 fn independent() -> i32 { 7 }
 fn dependent() -> i32 { atoms::value() }
 fn refusal() { unsafe {} }
-LKJ
-cat > "$work/partial/replay.lkj" <<'LKJ'
+VVA
+cat > "$work/partial/replay.vva" <<'VVA'
 use atoms::value;
 fn independent() -> i32 { 7 }
 fn dependent() -> i32 { value() }
 fn refusal() { unsafe {} }
-LKJ
-"$compiler" build tests/fixtures/provider_paths_verify.lkj --library-dir "$root/library" --no-store -o "$work/verify" > "$work/verifier.output" 2> "$work/verifier.error" || fail 'partial verifier build'
+VVA
+"$compiler" build tests/fixtures/provider_paths_verify.vva --library-dir "$root/library" --no-store -o "$work/verify" > "$work/verifier.output" 2> "$work/verifier.error" || fail 'partial verifier build'
 for mode in off on; do
     for name in poison replay; do
-        args=(--source-dir "$work/partial" --library-dir "$root/library" --macro-provider leaf:atoms=leaf.lkj --no-store --debug-assertions "$mode")
+        args=(--source-dir "$work/partial" --library-dir "$root/library" --macro-provider leaf:atoms=leaf.vva --no-store --debug-assertions "$mode")
         status=0
-        "$compiler" check "$name.lkj" "${args[@]}" --stats > "$work/compiler.output" 2> "$work/$name-$mode.catalog" || status=$?
+        "$compiler" check "$name.vva" "${args[@]}" --stats > "$work/compiler.output" 2> "$work/$name-$mode.catalog" || status=$?
         [[ $status == 1 && ! -s $work/compiler.output ]] || fail 'partial check status'
         "$work/verify" "$work/partial" "$name" < "$work/$name-$mode.catalog" > "$work/verifier.output" 2> "$work/verifier.error" || fail "$name $mode partial catalog"
         for command in ir build; do
             status=0
-            "$compiler" "$command" "$name.lkj" "${args[@]}" --entry independent -o "$work/refused-product" > "$work/compiler.output" 2> "$work/compiler.error" || status=$?
+            "$compiler" "$command" "$name.vva" "${args[@]}" --entry independent -o "$work/refused-product" > "$work/compiler.output" 2> "$work/compiler.error" || status=$?
             [[ $status == 1 && ! -s $work/compiler.output && ! -e $work/refused-product ]] || fail "$name $command publication"
-            ! grep -q '^LKJSCRIPT_ITEMS ' "$work/compiler.error" || fail 'partial facts entered publication'
+            ! grep -q '^VELVALIA_ITEMS ' "$work/compiler.error" || fail 'partial facts entered publication'
         done
         for engine in "${engines[@]}"; do
             status=0
-            "$compiler" run "$name.lkj" "${args[@]}" --entry independent --engine "$engine" > "$work/compiler.output" 2> "$work/compiler.error" || status=$?
+            "$compiler" run "$name.vva" "${args[@]}" --entry independent --engine "$engine" > "$work/compiler.output" 2> "$work/compiler.error" || status=$?
             [[ $status == 1 && ! -s $work/compiler.output ]] || fail "$name $engine execution"
-            ! grep -q '^LKJSCRIPT_ITEMS ' "$work/compiler.error" || fail 'partial facts entered execution'
+            ! grep -q '^VELVALIA_ITEMS ' "$work/compiler.error" || fail 'partial facts entered execution'
         done
     done
 done

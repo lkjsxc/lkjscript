@@ -10,14 +10,14 @@ cd "$(dirname "$0")/.."
 fixtures=$(realpath "$1")
 olean=$(realpath "$2")
 lean=$(command -v "${LEAN:-lean}")
-compiler=$(realpath "${LKJSCRIPT_COMPILER:-target/lkjscript}")
+compiler=$(realpath "${VELVALIA_COMPILER:-target/velvalia}")
 export LEAN_PATH="$olean"
 out=$(mktemp -d "$fixtures/transfer.XXXXXX")
 helper="$out/helper"
 mkdir -p "$helper/spec_flow" "$out/source"
 sh tools/ir-effects.sh --check
-cp src/{ir,ir_text,diagnostic}.lkj "$helper"
-cp src/check/kernel/spec_flow/effects.lkj "$helper/spec_flow/"
+cp src/{ir,ir_text,diagnostic}.vva "$helper"
+cp src/check/kernel/spec_flow/effects.vva "$helper/spec_flow/"
 # Preserve the actual transfer and its dependency definitions verbatim.
 # The subsequent CFG/call analysis is irrelevant to one-instruction kills.
 awk '
@@ -25,9 +25,9 @@ awk '
     { print }
     active && /^}$/ { found=1; exit }
     END { if (!found) exit 1 }
-' src/check/kernel/spec_flow.lkj > "$helper/spec_flow.lkj"
-cat formal/transfer-oracle.lkj >> "$helper/spec_flow.lkj"
-cat > "$helper/main.lkj" <<'LKJ'
+' src/check/kernel/spec_flow.vva > "$helper/spec_flow.vva"
+cat formal/transfer-oracle.vva >> "$helper/spec_flow.vva"
+cat > "$helper/main.vva" <<'VVA'
 mod ir;
 mod ir_text;
 mod diagnostic;
@@ -40,11 +40,11 @@ pub fn main(mut input: Stdin, mut output: Stdout) {
     };
     output.write(spec_flow::audit(&program.functions[0usize]).as_bytes());
 }
-LKJ
-(cd "$helper" && "$compiler" build main.lkj --no-store --grant input --grant output -o oracle)
-cp formal/examples/points/transfer-move.lkj "$out/source/"
-(cd "$out/source" && "$compiler" ir transfer-move.lkj --no-store -o "$out/move.lkjir")
-"$compiler" check "$out/move.lkjir" --no-store
+VVA
+(cd "$helper" && "$compiler" build main.vva --no-store --grant input --grant output -o oracle)
+cp formal/examples/points/transfer-move.vva "$out/source/"
+(cd "$out/source" && "$compiler" ir transfer-move.vva --no-store -o "$out/move.vvair")
+"$compiler" check "$out/move.vvair" --no-store
 
 "$lean" -DwarningAsError=true -o "$olean/TransferTable.olean" formal/TransferTable.lean
 "$lean" -DwarningAsError=true -o "$olean/BoundsFacts.olean" formal/BoundsFacts.lean
@@ -54,14 +54,14 @@ cat > "$proof" <<'LEAN'
 import TransferAudit
 set_option maxRecDepth 32768
 set_option maxHeartbeats 2400000
-open Lkj.Bounds Lkj.Bounds.Audit
+open Vva.Bounds Vva.Bounds.Audit
 LEAN
 for name in Base Descriptor Branch Move; do
     case "$name" in
-        Base) ir="$fixtures/range-base.lkjir";;
-        Descriptor) ir="$fixtures/range-descriptor.lkjir";;
-        Branch) ir="$fixtures/range-branch.lkjir";;
-        Move) ir="$out/move.lkjir";;
+        Base) ir="$fixtures/range-base.vvair";;
+        Descriptor) ir="$fixtures/range-descriptor.vvair";;
+        Branch) ir="$fixtures/range-branch.vvair";;
+        Move) ir="$out/move.vvair";;
     esac
     "$compiler" check "$ir" --no-store
     "$lean" --run formal/QuoteIR.lean "$ir" "$out/$name.quoted.lean" Init
@@ -148,6 +148,6 @@ hand_edit() {
     grep -Fq "$file differs from tools/ir-effects.table" "$dir/stale.log"
     echo "transfer control $name: hand edit refused"
 }
-hand_edit kernel-edit src/check/kernel/spec_flow/effects.lkj '/Op::Borrow /,/}/{/place.local/d}' kernel
+hand_edit kernel-edit src/check/kernel/spec_flow/effects.vva '/Op::Borrow /,/}/{/place.local/d}' kernel
 hand_edit lean-edit formal/TransferTable.lean '/"borrow"/{n;s/, ← token place\]/]/}' lean
 printf 'ok transfer row/loop agreement, all shapes, four table mutations and two hand edits (%s)\n' "$out"

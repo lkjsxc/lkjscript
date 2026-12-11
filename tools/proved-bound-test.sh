@@ -15,7 +15,7 @@ cleanup() {
             [[ ! -s $log ]] || tail -n 30 "$log" >&2
         done
     fi
-    if [[ ${LKJSCRIPT_SPEC_KEEP:-0} == 1 ]]; then echo "retained_fixture=$work" >&2; else rm -rf "$work"; fi
+    if [[ ${VELVALIA_SPEC_KEEP:-0} == 1 ]]; then echo "retained_fixture=$work" >&2; else rm -rf "$work"; fi
     exit "$status"
 }
 trap cleanup EXIT
@@ -24,13 +24,13 @@ trap 'exit 143' HUP TERM
 fail() { echo "proved-bound: $*" >&2; exit 1; }
 umask 077
 mkdir "$work/source" "$work/store"
-cp "$example/"{whole,components,app}.lkj "$work/source/"
+cp "$example/"{whole,components,app}.vva "$work/source/"
 head -c 32 /dev/urandom > "$work/key"
 options=(--source-dir "$work/source" --library-dir "$library" --store "$work/store" --store-key "$work/key")
 heading='<components::Heading as components::Component>::lay_out'
 trait='components::Component::lay_out'
 query() {
-    "$compiler" query whole.lkj "${options[@]}" --kind contracts --id "$1" > "$work/query" 2> "$work/build.err" || fail "query $1"
+    "$compiler" query whole.vva "${options[@]}" --kind contracts --id "$1" > "$work/query" 2> "$work/build.err" || fail "query $1"
 }
 unproved() {
     query "$1"
@@ -39,29 +39,29 @@ unproved() {
 }
 routes=0
 for variant in heading zero dependent extra-return mutable forged; do
-    cp "$example/components.lkj" "$work/source/components.lkj"
+    cp "$example/components.vva" "$work/source/components.vva"
     case "$variant" in
         heading) ;;
-        zero) sed -i 's/^        1usize$/        0usize/' "$work/source/components.lkj" ;;
-        dependent) sed -i 's/^        1usize$/        depth + 1usize/' "$work/source/components.lkj" ;;
-        extra-return) sed -i 's/^        1usize$/        if depth == 0usize { return 0usize; } 1usize/' "$work/source/components.lkj" ;;
-        mutable) sed -i 's/^        1usize$/        let mut answer = 1usize; answer = 0usize; answer/' "$work/source/components.lkj" ;;
-        forged) sed -i 's/ensures(result >= 1usize)/ensures(result >= 2usize)/' "$work/source/components.lkj" ;;
+        zero) sed -i 's/^        1usize$/        0usize/' "$work/source/components.vva" ;;
+        dependent) sed -i 's/^        1usize$/        depth + 1usize/' "$work/source/components.vva" ;;
+        extra-return) sed -i 's/^        1usize$/        if depth == 0usize { return 0usize; } 1usize/' "$work/source/components.vva" ;;
+        mutable) sed -i 's/^        1usize$/        let mut answer = 1usize; answer = 0usize; answer/' "$work/source/components.vva" ;;
+        forged) sed -i 's/ensures(result >= 1usize)/ensures(result >= 2usize)/' "$work/source/components.vva" ;;
     esac
     case "$variant" in
         zero|mutable|forged)
             minimum=1
             [[ $variant != forged ]] || minimum=2
-            if "$compiler" build whole.lkj "${options[@]}" --grant output --index -o "$work/refused" \
+            if "$compiler" build whole.vva "${options[@]}" --grant output --index -o "$work/refused" \
                 > "$work/build.out" 2> "$work/build.err"; then fail "$variant unconditional return admitted"; fi
             [[ ! -e "$work/refused" ]] || fail "$variant published refused image"
-            grep -Fq 'components.lkj:31:5: E_CONTRACT cannot prove inherited postcondition' "$work/build.err" || fail "$variant refusal"
-            grep -Fq "result >= ${minimum}usize (declared at $work/source/components.lkj:17:5)" "$work/build.err" || fail "$variant clause"
+            grep -Fq 'components.vva:31:5: E_CONTRACT cannot prove inherited postcondition' "$work/build.err" || fail "$variant refusal"
+            grep -Fq "result >= ${minimum}usize (declared at $work/source/components.vva:17:5)" "$work/build.err" || fail "$variant clause"
             # A nonzero depth can meet the bound. Depth zero still exercises the exit guard.
-            sed -i '/page.line(depth, "# ", self.title.as_str());/a\        if depth != 0usize { return 2usize; }' "$work/source/components.lkj"
+            sed -i '/page.line(depth, "# ", self.title.as_str());/a\        if depth != 0usize { return 2usize; }' "$work/source/components.vva"
             ;;
     esac
-    "$compiler" build whole.lkj "${options[@]}" --grant output --index -o "$work/image" > "$work/build.out" 2> "$work/build.err" || fail "$variant index build"
+    "$compiler" build whole.vva "${options[@]}" --grant output --index -o "$work/image" > "$work/build.out" 2> "$work/build.err" || fail "$variant index build"
     if [[ $variant == heading ]]; then
         query "$heading"
         grep -Fq 'kind=ensures clause=0000000000000000 rule=constant-return-lower-bound scope=checked-instance bound=1 minimum=1 enforcement=runtime' "$work/query" || fail 'heading proof missing'
@@ -84,7 +84,7 @@ for variant in heading zero dependent extra-return mutable forged; do
     done
     for engine in native interpreter; do
         status=0
-        "$compiler" run whole.lkj "${options[@]}" --grant output --engine "$engine" > "$work/$engine.out" 2> "$work/$engine.err" || status=$?
+        "$compiler" run whole.vva "${options[@]}" --grant output --engine "$engine" > "$work/$engine.out" 2> "$work/$engine.err" || status=$?
         case "$variant" in
             heading|dependent)
                 [[ $status == 0 ]] || fail "$variant/$engine status $status"

@@ -2,13 +2,13 @@
 # Named lifetime predicates retain scope, direction and meaning through edits.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-compiler=$(realpath "${1:-target/lkjscript}")
+compiler=$(realpath "${1:-target/velvalia}")
 mkdir -p target
 fixture=$(mktemp -d "$PWD/target/outlives-where.XXXXXX")
 cleanup() {
     status=$?
     if ((status)); then
-        cat "$fixture/source/main.lkj" >&2
+        cat "$fixture/source/main.vva" >&2
         for file in "$fixture"/*.log "$fixture"/*.query; do [[ ! -f "$file" ]] || cat "$file" >&2; done
     fi
     rm -rf "$fixture"
@@ -18,7 +18,7 @@ trap cleanup EXIT
 trap 'exit 130' HUP INT TERM
 mkdir "$fixture/source" "$fixture/store" "$fixture/front-store"
 head -c 32 /dev/urandom > "$fixture/key"
-cat > "$fixture/source/main.lkj" <<'SOURCE'
+cat > "$fixture/source/main.vva" <<'SOURCE'
 struct Holder<'long> { value: &'long i64 }
 impl<'long> Holder<'long> {
     fn read<'short>(&self, _marker: &'short i64) -> i64
@@ -40,11 +40,11 @@ fn main() -> i64 {
     choose(&first, &second, &marker) + holder.read(&marker)
 }
 SOURCE
-common=(main.lkj --source-dir "$fixture/source" --no-library --store "$fixture/store" --store-key "$fixture/key")
+common=(main.vva --source-dir "$fixture/source" --no-library --store "$fixture/store" --store-key "$fixture/key")
 publish() {
     local phase=${1:-build}
     "$compiler" build "${common[@]}" --index --stats -o "$fixture/program" > "$fixture/$phase.log" 2>&1
-    snapshot=$(awk '$1=="LKJSCRIPT_SNAPSHOT" { print $2 }' "$fixture/$phase.log")
+    snapshot=$(awk '$1=="VELVALIA_SNAPSHOT" { print $2 }' "$fixture/$phase.log")
     [[ ${#snapshot} == 64 ]]
 }
 query() {
@@ -115,7 +115,7 @@ execute 44
 publish
 meaning choose_value
 references choose_value free
-cp "$fixture/source/main.lkj" "$fixture/before-invalid"
+cp "$fixture/source/main.vva" "$fixture/before-invalid"
 cat > "$fixture/request" <<'REQUEST'
 {"version":1,"operations":[{"op":"replace-body","id":"choose_value","source":"{ let local = 0i64; let invalid: &'long i64 = &local; *invalid }"}]}
 REQUEST
@@ -124,13 +124,13 @@ if "$compiler" edit "${common[@]}" --request "$fixture/request" > "$fixture/reje
     exit 1
 fi
 grep -Eq 'E_EDIT_CHECK|E_BORROW' "$fixture/rejected.log"
-cmp "$fixture/before-invalid" "$fixture/source/main.lkj"
-test ! -e "$fixture/source/.lkjscript-edit.pending"
+cmp "$fixture/before-invalid" "$fixture/source/main.vva"
+test ! -e "$fixture/source/.velvalia-edit.pending"
 execute 44
 
 # Const qualification and all three binder domains retain their independent
 # source identities, including a relaxed type referent and an array count.
-cat > "$fixture/source/main.lkj" <<'SOURCE'
+cat > "$fixture/source/main.vva" <<'SOURCE'
 const fn shorten<'long, 'short, 'other, T: ?Sized, const N: usize>(
     first: &'long T, other: &'other T, _array: &[u8; N]
 ) -> &'short T
@@ -186,7 +186,7 @@ mixed_snapshot=$snapshot
 publish mixed-edited-warm
 [[ $snapshot == "$mixed_snapshot" ]]
 grep -Eq '"build_reused":1' "$fixture/mixed-edited-warm.log"
-cp "$fixture/source/main.lkj" "$fixture/mixed-before-invalid"
+cp "$fixture/source/main.vva" "$fixture/mixed-before-invalid"
 cat > "$fixture/request" <<'REQUEST'
 {"version":1,"operations":[{"op":"replace-body","id":"shorten","source":"{ other }"}]}
 REQUEST
@@ -195,8 +195,8 @@ if "$compiler" edit "${common[@]}" --request "$fixture/request" > "$fixture/mixe
     exit 1
 fi
 grep -Eq 'E_EDIT_CHECK|E_BORROW' "$fixture/mixed-rejected.log"
-cmp "$fixture/mixed-before-invalid" "$fixture/source/main.lkj"
-test ! -e "$fixture/source/.lkjscript-edit.pending"
+cmp "$fixture/mixed-before-invalid" "$fixture/source/main.vva"
+test ! -e "$fixture/source/.velvalia-edit.pending"
 publish mixed-rollback
 [[ $snapshot == "$mixed_snapshot" ]]
 grep -Eq '"build_reused":1' "$fixture/mixed-rollback.log"
@@ -204,7 +204,7 @@ execute 42
 
 # Indexed builds intentionally skip frontend checkpoints. A separate lifetime-
 # only source and store exercise a same-width provenance edit on that route.
-cat > "$fixture/source/main.lkj" <<'SOURCE'
+cat > "$fixture/source/main.vva" <<'SOURCE'
 fn retain<'long, 'short>(first: &'long i64, other: &'short i64) -> &'long i64
 where 'long: 'short { first }
 fn main() -> i64 {
@@ -214,14 +214,14 @@ fn main() -> i64 {
 }
 SOURCE
 checkpoint() {
-    "$compiler" build main.lkj --source-dir "$fixture/source" --no-library \
+    "$compiler" build main.vva --source-dir "$fixture/source" --no-library \
         --store "$fixture/front-store" --store-key "$fixture/key" --stats \
         -o "$fixture/front-program" > "$fixture/$1.log" 2>&1
 }
 checkpoint front-cold
 checkpoint front-warm
 grep -Eq '"build_reused":1' "$fixture/front-warm.log"
-perl - "$fixture/source/main.lkj" <<'SOURCE_EDIT'
+perl - "$fixture/source/main.vva" <<'SOURCE_EDIT'
 use strict;
 use warnings;
 my $path = $ARGV[0];
@@ -239,9 +239,9 @@ checkpoint front-literal
 grep -Eq '"build_reused":0' "$fixture/front-literal.log"
 grep -Eq '"front_reused":1' "$fixture/front-literal.log"
 execute 41
-cp "$fixture/source/main.lkj" "$fixture/front-valid-source"
+cp "$fixture/source/main.vva" "$fixture/front-valid-source"
 cp "$fixture/front-program" "$fixture/front-valid-program"
-perl - "$fixture/source/main.lkj" <<'SOURCE_EDIT'
+perl - "$fixture/source/main.vva" <<'SOURCE_EDIT'
 use strict;
 use warnings;
 my $path = $ARGV[0];
@@ -261,7 +261,7 @@ if checkpoint front-invalid; then
 fi
 grep -Fq 'E_BORROW' "$fixture/front-invalid.log"
 cmp "$fixture/front-valid-program" "$fixture/front-program"
-cp "$fixture/front-valid-source" "$fixture/source/main.lkj"
+cp "$fixture/front-valid-source" "$fixture/source/main.vva"
 checkpoint front-restored
 grep -Eq '"build_reused":1' "$fixture/front-restored.log"
 execute 41

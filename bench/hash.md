@@ -9,7 +9,7 @@ with an embedded identifier or metadata hint.
 Run one worker:
 
 ```sh
-bash bench/hash.sh --compiler target/lkjscript --input target/lkjscript \
+bash bench/hash.sh --compiler target/velvalia --input target/velvalia \
   --repeats 20 --results target/compiler-hash.tsv
 ```
 
@@ -32,7 +32,7 @@ It is not a language resource policy. Free space is checked before copying.
 The input was the 17,039,220-byte compiler at source baseline `1f48bd24`,
 SHA-256
 `944d5e663bc6f7f703b8a399656f774a785966af4029ac56294e4b4c0fc2d2e7`.
-The unchanged `library/sha256.lkj` source hash was
+The unchanged `library/sha256.vva` source hash was
 `1cc3ea4cdde49659c4acc438211b7913dc6a274519b07c43a33d56dc8b0ee75c`.
 The native default IR inline limit was zero. Rust was
 `rustc 1.97.0 (2d8144b78 2026-07-07)`, one codegen unit, overflow checks on,
@@ -310,11 +310,11 @@ available, excluding earlier edits and canceled experiment churn.
 
 | Source | Net changed lines through operations |
 | --- | ---: |
-| native.lkj | 50 |
-| native/scalar.lkj | 152 |
-| x86.lkj | 2 |
-| native_u32_selection.lkj | 45 |
-| native_literal_selection.lkj | 49 |
+| native.vva | 50 |
+| native/scalar.vva | 152 |
+| x86.vva | 2 |
+| native_u32_selection.vva | 45 |
+| native_literal_selection.vva | 49 |
 | **Total through operations** | **298** |
 
 Two new trap files added six lines by ordinary file creation; the available
@@ -457,15 +457,15 @@ name the remaining wall; they do not establish a permanent backend floor.
 ### Production-only adoption under the landed-commit denominator
 
 The final status uses a separate, conservative denominator: additions plus
-deletions in retained `src/` and `library/` .lkj files in the landed change,
+deletions in retained `src/` and `library/` .vva files in the landed change,
 excluding benchmark files and tests/conformance. For source commit
 `5ba8e48f` (main's `f9e8eb6e`), that denominator is 152 lines:
 
 | Production file | Landed additions + deletions | Conservatively credited to operations |
 | --- | ---: | ---: |
-| native.lkj | 30 + 4 = 34 | 33 |
-| native/scalar.lkj | 101 + 0 = 101 | 100 |
-| x86.lkj | 17 + 0 = 17 | 0 |
+| native.vva | 30 + 4 = 34 | 33 |
+| native/scalar.vva | 101 + 0 = 101 | 100 |
+| x86.vva | 17 + 0 = 17 | 0 |
 | **Total** | **152** | **133 (87.50%)** |
 
 The credited native hunks are the typed scalar-load replacement (4 additions,
@@ -483,6 +483,6 @@ reapplication with initial authorship. The earlier 298/304 table remains the
 different activation-snapshot-and-fixture measure; it is not substituted for
 this production-only fraction.
 
-The later copied-operands experiment retains no additional production .lkj
+The later copied-operands experiment retains no additional production .vva
 delta after rollback. Its four IR regression fixtures add 137 text lines
 outside this production-source denominator and outside the source operation API.

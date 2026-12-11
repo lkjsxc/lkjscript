@@ -7,7 +7,7 @@
 # A future identity-aware refusal must update this expected current behavior.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-compiler=${1:-target/lkjscript}
+compiler=${1:-target/velvalia}
 if (($# > 1)); then exit 2; fi
 work=$(mktemp -d target/programs-image-key-overlap.XXXXXX)
 before=$(cut -d' ' -f1 /proc/loadavg)
@@ -28,12 +28,12 @@ umask 077
 mkdir "$work/source" "$work/private" "$work/alias"
 head -c 32 /dev/urandom > "$work/private/key"
 ln "$work/private/key" "$work/alias/key"
-cat > "$work/source/worker.lkj" <<'LKJ'
+cat > "$work/source/worker.vva" <<'VVA'
 pub fn main(channel: Channel) -> usize { drop(channel); 0usize }
-LKJ
-"$compiler" build-child worker.lkj --source-dir "$work/source" --library-dir library --no-store --image-key "$work/private/key" -o "$work/worker" > "$work/child.authority" 2>"$work/error"
+VVA
+"$compiler" build-child worker.vva --source-dir "$work/source" --library-dir library --no-store --image-key "$work/private/key" -o "$work/worker" > "$work/child.authority" 2>"$work/error"
 for kind in Directory ReadDirectory; do
-    cat > "$work/source/parent.lkj" <<LKJ
+    cat > "$work/source/parent.vva" <<VVA
 pub fn main(image: Image, mut root: $kind) -> usize {
     drop(image);
     let mut key = root.open("key").unwrap();
@@ -41,13 +41,13 @@ pub fn main(image: Image, mut root: $kind) -> usize {
     assert_eq!(bytes.len(),32usize);
     bytes.len()
 }
-LKJ
+VVA
     for exposure in private alias; do
         for engine in native interpreter; do
-            "$compiler" run parent.lkj --source-dir "$work/source" --library-dir library --no-store --engine "$engine" --image-key "$work/private/key" --grant "image=$work/worker" --grant "root=$work/$exposure" > "$work/output" 2>"$work/error"
+            "$compiler" run parent.vva --source-dir "$work/source" --library-dir library --no-store --engine "$engine" --image-key "$work/private/key" --grant "image=$work/worker" --grant "root=$work/$exposure" > "$work/output" 2>"$work/error"
             grep -qx 32 "$work/output"
         done
-        "$compiler" build parent.lkj --source-dir "$work/source" --library-dir library --no-store --image-key "$work/private/key" --grant "image=$work/worker" --grant "root=$work/$exposure" -o "$work/parent" > "$work/authority" 2>"$work/error"
+        "$compiler" build parent.vva --source-dir "$work/source" --library-dir library --no-store --image-key "$work/private/key" --grant "image=$work/worker" --grant "root=$work/$exposure" -o "$work/parent" > "$work/authority" 2>"$work/error"
         "$work/parent" > "$work/output" 2>"$work/error"
         printf 'pending admission-key provisioning: %s %s read 32 private bytes, three engines\n' "$kind" "$exposure"
     done

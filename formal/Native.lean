@@ -1,6 +1,6 @@
 import Scalar
 
-namespace Lkj.X86
+namespace Vva.X86
 
 /-- Only caller-saved registers used by the scalar region. RSP, RBP, ambient
     platform registers, stores, flags consumers and control transfers are excluded. -/
@@ -140,4 +140,4 @@ theorem return_refinement (p : Body n) (bytes : List Byte) (h : validate p bytes
       apply trace_sound ops (k := fun _ => none) (r := incoming) (by simp [Agrees]) .ax w
       exact h.2
 
-end Lkj.X86
+end Vva.X86

@@ -7,8 +7,8 @@ by this file; root will close the scopes separately after retaining this proposa
 The new scalar worktree, keys, services and every unlisted target sibling are
 outside the scope.
 
-M = /home/coder/workspace/lkjscript
-O = /home/coder/workspace/lkjscript-compiler-scale-refusal-20261116
+M = /home/coder/workspace/velvalia
+O = /home/coder/workspace/velvalia-compiler-scale-refusal-20261116
 All bench paths below are committed paths beneath M.
 
 ## Exact proposed scopes
@@ -42,7 +42,7 @@ There is no remaining gap requiring a new payload copy.
 - source/: 172 frozen inputs, recoverable at the same repository paths from
   Git 26bf2c3c021dd79810a81fa1d9054d59f3768b06. The committed before/after
   inventories and accepted cohort audit retain exact input identities.
-- producer: recover by decompressing seed/lkjscript.gz from
+- producer: recover by decompressing seed/velvalia.gz from
   7d0731e99aeaf241c4334fc5ff065a341fb388c8. Uncompressed identity:
   6cd52308aba91d6f84396e6f999ffba6d97eb7ccbacbb6bec654c31fee7bdacc,
   32,584,542 bytes.
@@ -52,10 +52,10 @@ There is no remaining gap requiring a new payload copy.
   16,228,028 bytes. The accepted oracle comparisons remain committed.
 - producer-profile64.samples.00000000000002892325: recover from
   bench/compiler-profile-copy-sites-cohort-2-data/artifacts/
-  7849d4dd69906491d07664f493eb0f4fd8340cfde3760f6e4f168dbbde95f302.profile.lkjprof.gz.
+  7849d4dd69906491d07664f493eb0f4fd8340cfde3760f6e4f168dbbde95f302.profile.vvaprof.gz.
   Uncompressed length is 55,464,197 bytes.
-- selected-native.lkjir: recover from the same artifacts directory's
-  32c0f43dbde125e43f2ca5a0c6d8548ba0f1774ce3b51bc62d94a6488af0fdca.selected.lkjir.gz.
+- selected-native.vvair: recover from the same artifacts directory's
+  32c0f43dbde125e43f2ca5a0c6d8548ba0f1774ce3b51bc62d94a6488af0fdca.selected.vvair.gz.
   Uncompressed length is 57,649,044 bytes.
 - accounting.pl: exact committed bench/compiler-profile-copy-account.pl,
   SHA-256 0f938e92e961d94581f4424804f798c67cb168269af3de0734f4e7703d8fcb57,

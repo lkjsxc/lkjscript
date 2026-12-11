@@ -1,0 +1,29 @@
+use crate::compiler_ir::ir_binary;
+
+fn byte(data: &[u8], p: usize) -> (Option<u8>, usize) {
+    if p < data.len() { (Some(data[p]), p + 1) } else { (None, p) }
+}
+
+fn fixed(data: &[u8], p: usize) -> (Option<usize>, usize) {
+    if data.len() - p < 8 { return (None, p); }
+    let end = p + 8;
+    let mut at = end;
+    let mut word = 0usize;
+    while at > p {
+        at -= 1;
+        word = (word << 8usize) | (data[at] as usize);
+    }
+    (Some(word), end)
+}
+
+fn boolean(data: &[u8], p: usize) -> (Option<bool>, usize) {
+    if p >= data.len() { return (None, p); }
+    let value = match data[p] { 0 => Some(false), 1 => Some(true), _ => None };
+    (value, p + 1)
+}
+
+pub fn main(mut out: Stdout) {
+    let empty = ir_binary::read(b"VVAIRB10\0\0\0\0\0").unwrap();
+    assert!(empty.functions.is_empty());
+    out.write(b"decoded\n");
+}

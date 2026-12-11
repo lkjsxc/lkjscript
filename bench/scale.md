@@ -2,9 +2,9 @@
 
 Run the compiler source census and four generated sizes with one worker:
 
-    bash bench/scale.sh --compiler target/lkjscript
+    bash bench/scale.sh --compiler target/velvalia
 
-The generator is written in lkjscript. The shell copies the current source
+The generator is written in velvalia. The shell copies the current source
 modules beside the generator as a temporary main, compiles it with the selected
 compiler and uses the actual parser and resolver for the census. It does not
 maintain a second lexer. The copied compiler modules are unchanged. The census
@@ -162,7 +162,7 @@ image bytes differ from the producer's main-worktree image.
 | 10,000,000 lines | not run after prior refusal | — | — | planned ceiling 8,192 | — | — | — | — |
 
 At one million lines, the preserved compiler stderr reports
-"library/runtime.lkj:13: R0006 heap allocation failed". The gateway's native
+"library/runtime.vva:13: R0006 heap allocation failed". The gateway's native
 supervisor then disappeared; its completion result and GNU time file are absent.
 This is evidence of a language allocation refusal under the explicit limit,
 not a measured full-run duration or proof of host OOM. The last independent
@@ -301,9 +301,9 @@ timing from the eventual complete run.
 
 | Attempt | Preserved measurements | Stopping cause |
 | --- | --- | --- |
-| 1,000-line smoke, main producer throughout | [Builds and transactions](compiler-scale-smoke.tsv), [questions](compiler-scale-smoke-queries.tsv) | Rename conservatively refused an unrelated implicit-source site in std::foreign::__lkjscript_run. |
+| 1,000-line smoke, main producer throughout | [Builds and transactions](compiler-scale-smoke.tsv), [questions](compiler-scale-smoke-queries.tsv) | Rename conservatively refused an unrelated implicit-source site in std::foreign::__velvalia_run. |
 | First 10k run | [Builds and transactions](compiler-scale-partial.tsv), [questions](compiler-scale-partial-queries.tsv) | The temporary harness handoff read EOF before rename. This was a harness failure; no rename result exists. The handoff was removed in favor of an explicit immutable producer argument. |
-| 10k run with repaired rename producer | [Builds and transactions](compiler-scale-refused.tsv), [questions](compiler-scale-refused-queries.tsv), [full refusal](https://github.com/lkjsxc/lkjscript/blob/589e11b5a5ede874d05917c2c8b9227c7af62fc5/bench/compiler-scale-refused.log) | Rename refused the lexical-name receiver target in std::bytes::append_bytes, library/bytes.lkj bytes 751..757. The 100k rung was not run after this refusal. |
+| 10k run with repaired rename producer | [Builds and transactions](compiler-scale-refused.tsv), [questions](compiler-scale-refused-queries.tsv), [full refusal](https://github.com/lkjsxc/velvalia/blob/589e11b5a5ede874d05917c2c8b9227c7af62fc5/bench/compiler-scale-refused.log) | Rename refused the lexical-name receiver target in std::bytes::append_bytes, library/bytes.vva bytes 751..757. The 100k rung was not run after this refusal. |
 
 The third attempt's rename producer is source 87a69131, SHA-256
 e681f7e3e186ec5b7e7986ac6c0ce7bd875c777d1db873670456cf937c44908d.
@@ -328,7 +328,7 @@ producer source 498345eeb26d7ca53ff1e02e984549c789001a4f, SHA-256
 4e5a0d3e3ea1cc0c7651ded221093866f00ab32e5f5fc8b0dddd49e9e9b241f0,
 19,812,919 bytes. The latter includes the precise local/member-reference repairs
 and validation of explicitly selected source-library edits. Its driver source
-src/driver/structure.lkj has SHA-256
+src/driver/structure.vva has SHA-256
 a77a8dfa80d533d345fb2e07152c13de3a5d594343605ae0f15074eabd5e3761.
 The ordinary/query producer stayed byte-identical throughout both rungs.
 The operation hook selects the generated user source root and the compiler's
@@ -360,9 +360,9 @@ observations from the older producer; neither large rung was rerun.
 
 The complete portable evidence is the [build/transaction TSV](compiler-scale-final.tsv),
 [question TSV](compiler-scale-final-queries.tsv),
-[phase records](https://github.com/lkjsxc/lkjscript/blob/589e11b5a5ede874d05917c2c8b9227c7af62fc5/bench/compiler-scale-final-phases.log),
-[transaction plans](https://github.com/lkjsxc/lkjscript/blob/589e11b5a5ede874d05917c2c8b9227c7af62fc5/bench/compiler-scale-final-operations.log),
-[run log](https://github.com/lkjsxc/lkjscript/blob/589e11b5a5ede874d05917c2c8b9227c7af62fc5/bench/compiler-scale-final.log) and [producer/shape metadata](https://github.com/lkjsxc/lkjscript/blob/589e11b5a5ede874d05917c2c8b9227c7af62fc5/bench/compiler-scale-final.meta).
+[phase records](https://github.com/lkjsxc/velvalia/blob/589e11b5a5ede874d05917c2c8b9227c7af62fc5/bench/compiler-scale-final-phases.log),
+[transaction plans](https://github.com/lkjsxc/velvalia/blob/589e11b5a5ede874d05917c2c8b9227c7af62fc5/bench/compiler-scale-final-operations.log),
+[run log](https://github.com/lkjsxc/velvalia/blob/589e11b5a5ede874d05917c2c8b9227c7af62fc5/bench/compiler-scale-final.log) and [producer/shape metadata](https://github.com/lkjsxc/velvalia/blob/589e11b5a5ede874d05917c2c8b9227c7af62fc5/bench/compiler-scale-final.meta).
 The earlier incomplete attempts remain intact; no earlier observation replaces
 a row from this complete run.
 

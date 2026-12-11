@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-compiler=${1:-target/lkjscript}
+compiler=${1:-target/velvalia}
 test_directory=$(mktemp -d target/optimizer-test.XXXXXX)
 cleanup() {
     local status=$?
@@ -23,13 +23,13 @@ key="$test_directory/key"
 source_directory="$test_directory/source"
 mkdir "$store" "$source_directory"
 head -c 32 /dev/urandom > "$key"
-cat > "$source_directory/main.lkj" <<'SOURCE'
+cat > "$source_directory/main.vva" <<'SOURCE'
 mod helper;
 pub fn probe() -> i64 { helper::add(40) + 1 }
 SOURCE
-printf 'pub fn add(value: i64) -> i64 { value + 1 }\n' > "$source_directory/helper.lkj"
-cat > "$test_directory/invalid.lkjir" <<'IR'
-lkjscript-ir 1
+printf 'pub fn add(value: i64) -> i64 { value + 1 }\n' > "$source_directory/helper.vva"
+cat > "$test_directory/invalid.vvair" <<'IR'
+velvalia-ir 1
 type "()" unit
 type "bool" bool
 type "i32" int 32 signed
@@ -50,7 +50,7 @@ field() {
 build() {
     local label=$1
     shift
-    "$compiler" build main.lkj --source-dir "$source_directory" --no-library --entry probe \
+    "$compiler" build main.vva --source-dir "$source_directory" --no-library --entry probe \
         --stats -o "$test_directory/result" "$@" \
         > "$test_directory/$label.out" 2> "$test_directory/$label.log"
 }
@@ -63,7 +63,7 @@ without_images() { find "$store" -maxdepth 1 -name 'inputs-image-*' -type f -del
 
 # A rejected original cannot acquire authority through a valid replacement.
 for pass in cold warm; do
-    if "$compiler" build "$test_directory/invalid.lkjir" --entry probe --inline-limit 64 \
+    if "$compiler" build "$test_directory/invalid.vvair" --entry probe --inline-limit 64 \
         --store "$store" --store-key "$key" --stats -o "$test_directory/invalid-image" \
         > "$test_directory/reject-$pass.out" 2> "$test_directory/reject-$pass.log"; then
         fail "invalid original was admitted"
@@ -77,14 +77,14 @@ done
 # IR and authority are observations of the original. Interpretation stays its
 # independent oracle even when native code is selected from a checked candidate.
 for command in ir authority; do
-    "$compiler" "$command" main.lkj --source-dir "$source_directory" --no-library --entry probe --no-opt \
+    "$compiler" "$command" main.vva --source-dir "$source_directory" --no-library --entry probe --no-opt \
         > "$test_directory/$command-zero"
-    "$compiler" "$command" main.lkj --source-dir "$source_directory" --no-library --entry probe --inline-limit 64 \
+    "$compiler" "$command" main.vva --source-dir "$source_directory" --no-library --entry probe --inline-limit 64 \
         > "$test_directory/$command-inline"
     cmp "$test_directory/$command-zero" "$test_directory/$command-inline"
 done
 for engine in interpreter native; do
-    "$compiler" run main.lkj --source-dir "$source_directory" --no-library --entry probe \
+    "$compiler" run main.vva --source-dir "$source_directory" --no-library --entry probe \
         --engine "$engine" --inline-limit 64 \
         > "$test_directory/value-$engine" 2> "$test_directory/value-$engine.log"
     test "$(cat "$test_directory/value-$engine")" = 42 || fail "$engine value changed"
@@ -145,7 +145,7 @@ cached_build profile-warm --inline-limit 64 --profile
     fail "profiled optimized fragments were not reused"
 cmp "$test_directory/expected-profile" "$test_directory/result"
 
-printf 'run\tprobe\tmain.lkj\n' > "$test_directory/batch"
+printf 'run\tprobe\tmain.vva\n' > "$test_directory/batch"
 for setting in default zero inline; do
     options=()
     case "$setting" in
@@ -169,24 +169,24 @@ done
 
 # A copied bounds check reports the callee's source file and source line in the
 # native trap record. Compare raw records, before the driver renders a path.
-cat > "$source_directory/main.lkj" <<'SOURCE'
+cat > "$source_directory/main.vva" <<'SOURCE'
 mod helper;
 pub fn probe(_errors: Stderr) -> i64 { helper::fail(1) }
 SOURCE
-cat > "$source_directory/helper.lkj" <<'SOURCE'
+cat > "$source_directory/helper.vva" <<'SOURCE'
 pub fn fail(index: usize) -> i64 {
     let values = [42i64];
     values[index]
 }
 SOURCE
-"$compiler" residual main.lkj --source-dir "$source_directory" --no-library --entry probe -o "$test_directory/trap-residual.report"
-awk -F '\t' -v path="$source_directory/helper.lkj" '$1=="site" && $4=="index-bounds" && $5=="residual" && $7==3 && $9=="\"" path "\"" {found=1} END {exit !found}' "$test_directory/trap-residual.report" || fail "copied bounds trap has no residual instruction"
+"$compiler" residual main.vva --source-dir "$source_directory" --no-library --entry probe -o "$test_directory/trap-residual.report"
+awk -F '\t' -v path="$source_directory/helper.vva" '$1=="site" && $4=="index-bounds" && $5=="residual" && $7==3 && $9=="\"" path "\"" {found=1} END {exit !found}' "$test_directory/trap-residual.report" || fail "copied bounds trap has no residual instruction"
 for limit in 0 64; do
     build "trap-$limit" --inline-limit "$limit" --grant _errors
     if "$test_directory/result" > "$test_directory/trap-$limit.out" 2> "$test_directory/trap-$limit.raw"; then
         fail "bounds trap returned success"
     fi
-    grep -q "$source_directory/helper.lkj:3: R0003 " "$test_directory/trap-$limit.raw" ||
+    grep -q "$source_directory/helper.vva:3: R0003 " "$test_directory/trap-$limit.raw" ||
         fail "raw cross-file trap lost its source"
 done
 (( $(field "$test_directory/trap-64.log" inline_accepted) > 0 )) ||
@@ -195,12 +195,12 @@ cmp "$test_directory/trap-0.raw" "$test_directory/trap-64.raw"
 
 # Lexical custom-message identity survives an earlier copied callee, including
 # authenticated closed-test replay. Compare complete records across both policies.
-cat > "$source_directory/main.lkj" <<'SOURCE'
+cat > "$source_directory/main.vva" <<'SOURCE'
 mod helper;
 pub fn probe() -> i64 { helper::alpha() }
 fn zeta() -> i64 { panic!("zeta"); 0 }
 SOURCE
-cat > "$source_directory/helper.lkj" <<'SOURCE'
+cat > "$source_directory/helper.vva" <<'SOURCE'
 pub fn alpha() -> i64 {
     panic!("alpha");
     42
@@ -225,7 +225,7 @@ cmp "$test_directory/messages-0-cold.out" "$test_directory/messages-64-cold.out"
 
 # Interpreted World programs embed the selected, rechecked native self-image.
 for engine in native interpreter; do
-    "$compiler" run tests/fixtures/world/self_spawn.lkj --engine "$engine" --inline-limit 64 --stats \
+    "$compiler" run tests/fixtures/world/self_spawn.vva --engine "$engine" --inline-limit 64 --stats \
         > "$test_directory/self-$engine.out" 2> "$test_directory/self-$engine.log"
     test "$(cat "$test_directory/self-$engine.out")" = 42 || fail "$engine self-image changed"
     (( $(field "$test_directory/self-$engine.log" inline_accepted) > 0 )) ||

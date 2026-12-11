@@ -1,4 +1,4 @@
-# replaces: compiler_ir/ir_binary.lkj
+# replaces: compiler_ir/ir_binary.vva
 # expect: reject E_UNIT_LAW
 # reason: entry does not reach required reader role compiler_ir::ir_binary::Reader<'a>::boolean
 s/\.boolean()/\.alternate_boolean()/g

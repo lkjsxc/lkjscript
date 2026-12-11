@@ -1,3 +1,0 @@
-const UNITS: &[&str] = &["quota=quota.lkj", "app=app.lkj"];
-const DEPENDS: &[&str] = &["app=quota"];
-const ENTRY: &str = "app::main";

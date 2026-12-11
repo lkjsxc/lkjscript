@@ -7,7 +7,7 @@ must separately establish that an emitted region has this decoded schedule.
 The normal continuation is closed with RET to observe RAX; that RET is a
 local proof harness, not a claim that every emitted guard ends its function.
 The terminal trap node uses LowerMachine's stated external trap ABI. -/
-namespace Lkj.LowerGuard
+namespace Vva.LowerGuard
 open LowerMachine IRStepConcrete
 
 def simpleCode (op : LowerMachine.Op) (cc : Nat) (line file : Word) : Code :=
@@ -243,4 +243,4 @@ theorem every_guard_execution (signed : Bool) (op : IRStep.Arith)
 #print axioms checked_execution_refines
 #print axioms result_terminal
 #print axioms every_guard_execution
-end Lkj.LowerGuard
+end Vva.LowerGuard

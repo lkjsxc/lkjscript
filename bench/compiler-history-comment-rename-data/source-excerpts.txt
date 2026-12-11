@@ -1,4 +1,4 @@
-revision=f71dd494d2c7b4ea04471bad6e75c26c4076eb67 path=tools/consumer_edit_tests.lkj blob_sha256=2319c9c3accf017f2e86f38f41dac8632c12de8f2c9f3ab08419737480e25faa excerpt=280..298
+revision=f71dd494d2c7b4ea04471bad6e75c26c4076eb67 path=tools/consumer_edit_tests.vva blob_sha256=2319c9c3accf017f2e86f38f41dac8632c12de8f2c9f3ab08419737480e25faa excerpt=280..298
 280:    let rejected = invoke(world, executable, &command(config, "check", name), b"")?;
 281:    report.require(rejected.status == 1
 282:        && contains(&rejected.errors, b"requires a mutable Arguments capability")
@@ -7,16 +7,16 @@ revision=f71dd494d2c7b4ea04471bad6e75c26c4076eb67 path=tools/consumer_edit_tests
 285:    let rewritten = source.replace("command_args<T>(arguments: &mut T)", "command_args(arguments: &mut Arguments)");
 286:    write(directory, name, format!("{rewritten}\npub fn probe() -> usize {{ 42usize }}\n").as_bytes())?;
 287:    run_value(world, executable, config, report, name, "probe", "42\n")?;
-288:    let name = "desk-child-authority.lkj";
-289:    write(directory, name, include_str!("../tests/diagnostics/external_child_authority.lkj").as_bytes())?;
+288:    let name = "desk-child-authority.vva";
+289:    write(directory, name, include_str!("../tests/diagnostics/external_child_authority.vva").as_bytes())?;
 290:    let rejected = invoke(world, executable, &command(config, "check", name), b"")?;
 291:    report.require(rejected.status == 1 && contains(&rejected.errors, b"E_CAPABILITY")
 292:        && contains(&rejected.errors, b"immutable authenticated admitted image")
 293:        && contains(&rejected.errors, b"checked entry grants")
 294:        && contains(&rejected.errors, b"World.process()"),
 295:        format!("external child boundary omitted its missing proof: {}", display_bytes(&rejected.errors)));
-296:    let name = "desk-capability-intern.lkj";
-297:    write(directory, name, include_str!("../tests/diagnostics/command_capability_intern.lkj").as_bytes())?;
+296:    let name = "desk-capability-intern.vva";
+297:    write(directory, name, include_str!("../tests/diagnostics/command_capability_intern.vva").as_bytes())?;
 298:    run_value(world, executable, config, report, name, "main", "ok\n")?;
 
 revision=2d143a1fd27ce8e475653cebf6cdb85332032e32 path=tools/runtime_diagnostic_tests.rs blob_sha256=8e3b89fd3a192e8ea09f1e2b7290947fd6eabcedac7e6baf358023b3636be4f2 excerpt=48..62

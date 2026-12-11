@@ -1,5 +1,5 @@
 "Number::doubled" level=source-claim operation-target
-"target/semantic-operations/repro/source/main.lkj" level=source-claim file before=873487978dc8d0891080042a90d5148f51181eb99da889b1b5720f5ced44df4c after=ac24bcd81c27bdf78218d62dc09addbdfd848cc57a6a75ea38620fb5e3ff9a45
+"target/semantic-operations/repro/source/main.vva" level=source-claim file before=873487978dc8d0891080042a90d5148f51181eb99da889b1b5720f5ced44df4c after=ac24bcd81c27bdf78218d62dc09addbdfd848cc57a6a75ea38620fb5e3ff9a45
 transaction sites=1 files=1 identities=1
 "Number::doubled" level=source-claim changed=body
 "impl:Number#cd19e823f37f5bd8" level=source-claim changed=text-only

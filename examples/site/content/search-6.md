@@ -16,7 +16,7 @@ not a capability conferred by a roadmap or by sharing existing prepared code.
 
 ## Public binary release
 
-**Public/latest is immutable [v0.1.55](https://github.com/lkjsxc/lkjscript/releases/tag/v0.1.55).**
+**Public/latest is immutable [v0.1.55](https://github.com/lkjsxc/velvalia/releases/tag/v0.1.55).**
 It adds ordinary type-generic scoped borrowing and consumption, retaining recorded
 history, the shared service host, typed forms and native web/editor workflows.
 Release `398379899` was published on 2026-09-29 at 00:26:30 JST. The
@@ -25,7 +25,7 @@ identifies accepted producer `36419055364/1`, unchanged source `320dacc0`,
 promotion `36442849973/1` and successful anonymous acquisition/installed smoke.
 The earlier immutable releases and genuinely failed/withheld candidates remain unchanged.
 
-Inspect the actual installed executable with `lkjscript capabilities`. Installing
+Inspect the actual installed executable with `velvalia capabilities`. Installing
 a newer runtime does not silently replace accepted application definitions,
 exact dependency selections, running processes or operational data.
 
@@ -38,7 +38,7 @@ in either order. Ordinary generic values, exact package contracts and synchronou
 recursion compose with this boundary. Different resources can retain different
 requirements even when their interfaces match.
 
-The [literal two-queue workload](../tests/fixtures/resource-suffix.lkjc) and
+The [literal two-queue workload](../tests/fixtures/resource-suffix.vvac) and
 [resource guide](guides/native-resources.md#multiple-resources-in-one-helper) describe
 the public authoring and detached execution path. The
 [continuation record](campaigns/202609291100.md#complete-accepted-source) records
@@ -107,7 +107,7 @@ source acceptance and delivery.
 
 Implementation `60f793eb` is integrated on main and passed all 26 full-profile
 gates freshly, with zero reuse and stable inputs. Candidate
-[`36344022937/1`](https://github.com/lkjsxc/lkjscript/actions/runs/36344022937)
+[`36344022937/1`](https://github.com/lkjsxc/velvalia/actions/runs/36344022937)
 uses that exact source and completed with `candidate_accepted`; its original
 acceptance and terminal artifacts are unexpired. The initial apparent selection
 read blocker was an operator API-path error (missing `/actions/`), not unavailable
@@ -309,10 +309,10 @@ acceptance and completed public delivery.
 v0.1.50, creates an editable authenticated note application from shared ordinary
 UI, form, editor and test definitions. The [separate-package editor](guides/native-editor.md)
 remains another supported composition path. The strict [form library](guides/native-forms.md)
-preserves ordered duplicates and bounded UTF-8; serialization is also ordinary lkjscript.
+preserves ordered duplicates and bounded UTF-8; serialization is also ordinary velvalia.
 
 Data initialization and private credential configuration are explicit.
-`notes.lkjdata` is an operational **directory**, not a source file or new data
+`notes.vvadata` is an operational **directory**, not a source file or new data
 format. GET is read-only; POST performs a conditional update in one completed
 transaction. Conflicts retain the submitted draft and require explicit review.
 Missing data, malformed values or revision exhaustion are not silently replaced.
@@ -395,7 +395,7 @@ establish hostile-code containment or multi-tenant isolation.
   encryption, additional binary targets, minimum-kernel guarantees and universal
   portability remain unproved.
 
-Exact finite bounds are available through `lkjscript capabilities`; admission
+Exact finite bounds are available through `velvalia capabilities`; admission
 limits are not demonstrated scale ceilings. [Performance evidence](performance.md)
 retains slower cases as well as improvements, without universal speed or model-token
 claims. The [roadmap](roadmap.md) contains revisable choices, not promises.
@@ -411,6 +411,6 @@ source tests or an uploaded artifact do not establish publication.
 
 Campaigns preserve actual fresh, reused, failed, cancelled, skipped and pending
 results. Reporting-only descendants never relabel an earlier tested source.
-The [previous detailed snapshot](https://github.com/lkjsxc/lkjscript/blob/60f793eb2eaa38c7dc87adabcbe82d33342e06d8/docs/status.md)
+The previous detailed snapshot
 retains the older milestone chronology; current instructions live in the linked
 guides rather than being duplicated here.

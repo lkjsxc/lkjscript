@@ -8,7 +8,7 @@ The measured scalar gain remains 0.702679%, below the fixed 10% rule. Recovery p
 
 Only these main-worktree directories are eligible:
 
-| Directory below /home/coder/workspace/lkjscript | Regular files | Logical bytes | Directories including root |
+| Directory below /home/coder/workspace/velvalia | Regular files | Logical bytes | Directories including root |
 | --- | ---: | ---: | ---: |
 | target/compiler-scalar-simplify.20261116-1 | 322 | 207,024,988 | 21 |
 | target/compiler-scalar-trial-capture.20261116-1 | 15 | 2,151 | 1 |
@@ -30,7 +30,7 @@ The guard uses the committed, corrected verification report (1df0de7ff7394137880
 | Actual A/B producers | 2 | Their separately retained content-addressed gzips |
 | Original source.tar | 1 | Its exact content-addressed gzip |
 | Extracted source files | 172 | Exact members of the retained source tar |
-| Expected plus six output images | 7 | Expanded seed/lkjscript.gz member in that same source tar |
+| Expected plus six output images | 7 | Expanded seed/velvalia.gz member in that same source tar |
 | Copied experimental emitter E | 1 | Existing preparation f85624e3 compiler.gz |
 
 The maps require exact per-original path, class, length and SHA-256, no duplicate or missing original, full-byte-equality proof flags, and expected class counts. This verifies that the previously accepted recovery bytes and mapping remain present and committed. It does not repeat decompression, archive verification or the compiler/native experiment. The original defective metadata report and all seven documented corrections remain in the committed package and are never edited.
@@ -43,19 +43,19 @@ Before the first unlink, the guard verifies:
 - No symlink, special entry, additional directory or extra/missing file.
 - Each current file's original device/inode, length, mode, mtime and SHA-256.
 - The complete 337-file population and all 337 committed recovery mappings.
-- Canonical target/lkjscript remains SHA 6cd52308aba91d6f84396e6f999ffba6d97eb7ccbacbb6bec654c31fee7bdacc, 32,584,542 bytes, with its recorded identity.
+- Canonical target/velvalia remains SHA 6cd52308aba91d6f84396e6f999ffba6d97eb7ccbacbb6bec654c31fee7bdacc, 32,584,542 bytes, with its recorded identity.
 
 It then visits only the enumerated original files. Immediately before each unlink, it rechecks that file's hash/metadata and enumerated parent chain. It removes directories only by rmdir, deepest first; unknown or newly introduced contents cannot be recursively deleted. Success requires explicit ENOENT from lstat for both root paths and an unchanged canonical compiler.
 
 This is **cooperative, non-atomic closure**. It is not a defence against hostile concurrent filesystem mutation. A refusal before unlink removes nothing. A later failure can leave a partially removed fixture; progress is flushed after each removal, no rollback or automatic retry is attempted, and root reviews the retained state. No process, file-descriptor, syscall, race or kill observer is used.
 
-All paths outside the two roots are excluded from deletion. That includes main target/lkjscript, credentials and keys, durable edit metadata, source/candidate worktrees, stores/caches, all recovery/evidence packages, and this preparation directory. Credentials are neither discovered nor read.
+All paths outside the two roots are excluded from deletion. That includes main target/velvalia, credentials and keys, durable edit metadata, source/candidate worktrees, stores/caches, all recovery/evidence packages, and this preparation directory. Credentials are neither discovered nor read.
 
 ## Prospective invocation and capture
 
 Only after separate root release:
 
-    bash /home/coder/workspace/lkjscript/target/compiler-scalar-cohort-cleanup-preparation-1/launch.sh --remove
+    bash /home/coder/workspace/velvalia/target/compiler-scalar-cohort-cleanup-preparation-1/launch.sh --remove
 
 The launcher exclusively creates target/compiler-scalar-cohort-cleanup-execution-1 and records argv, cwd, reviewed guard hash, UTC/nanosecond endpoints, actual load, GNU time, stdout, stderr and exit status. It applies 4 GiB AS, a 900-second TERM watchdog and 10-second grace. The once-only capture path prevents silently overwriting a refusal or partial result.
 

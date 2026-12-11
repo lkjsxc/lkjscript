@@ -48,9 +48,9 @@ The construction phase load pairs above also apply to these internal stage measu
 | New producer128 | 28,383,764 | `23fd391b93b0609f3115a255029751c825ecad2e9f03d72044e380d4b5e4bb7b` |
 | Original expected seed and all six outputs | 16,228,028 | `8ca3225bebb5738376479d7556cd6d88b666805391fd2477331523ee6c666132` |
 
-The isolated worktree began at `d4d6911a99fc9f3daa6c6994f2898a5ecc528ad8`. The common emitter was decompressed directly from `a4fd685a9bb2e7736110a4ed2a43651dfe040d56:seed/lkjscript.gz`; the compressed archive hash is `6c4b72837d4982c1c90c24ee8212c0934f6a5b836bb7d06194f5a894be3cf306`. The mutable main-worktree target was never used.
+The isolated worktree began at `d4d6911a99fc9f3daa6c6994f2898a5ecc528ad8`. The common emitter was decompressed directly from `a4fd685a9bb2e7736110a4ed2a43651dfe040d56:seed/velvalia.gz`; the compressed archive hash is `6c4b72837d4982c1c90c24ee8212c0934f6a5b836bb7d06194f5a894be3cf306`. The mutable main-worktree target was never used.
 
-Both constructed producers and their computation use revision `26bf2c3c021dd79810a81fa1d9054d59f3768b06`, source tree `3431671024d0a550b3130f2401bde067026d9bd3` and library tree `e442fb3920db7eda2377f92fde0d92761f0562be`. Source is literally `src/main.lkj`; library and runtime selectors point to the same archived physical tree. Runtime-source SHA-256 is `eeeb173d23c597d7b666aca949a32ba171fa5407be4173ad4626abe1ad295d14`. All 171 actual archived source/library files were checked against their frozen Git blobs after the campaign.
+Both constructed producers and their computation use revision `26bf2c3c021dd79810a81fa1d9054d59f3768b06`, source tree `3431671024d0a550b3130f2401bde067026d9bd3` and library tree `e442fb3920db7eda2377f92fde0d92761f0562be`. Source is literally `src/main.vva`; library and runtime selectors point to the same archived physical tree. Runtime-source SHA-256 is `eeeb173d23c597d7b666aca949a32ba171fa5407be4173ad4626abe1ad295d14`. All 171 actual archived source/library files were checked against their frozen Git blobs after the campaign.
 
 ### Why this reconstructed producer64 is 282 bytes larger
 
@@ -66,7 +66,7 @@ The retained metadata and exact construction argument lists agree after replacin
 | Filename pool start/end | 22,600,689 /22,619,182 | 28,044,273 /28,062,766 |
 | Filename entries | 141 | 141 |
 
-The emitter source at `ec3e2ce8:src/native.lkj` appends the program/runtime source list through `native::diagnostics::data`; its `table` function writes pointer/length entries followed by the path bytes. The measured root-length difference therefore accounts for **141 × 2 = 282 bytes**, exactly the observed footprint difference. The companion audit preserves all table offsets/paths, normalized arguments and verified source blobs.
+The emitter source at `ec3e2ce8:src/native.vva` appends the program/runtime source list through `native::diagnostics::data`; its `table` function writes pointer/length entries followed by the path bytes. The measured root-length difference therefore accounts for **141 × 2 = 282 bytes**, exactly the observed footprint difference. The companion audit preserves all table offsets/paths, normalized arguments and verified source blobs.
 
 The prior producer binary was cleaned after its accepted campaign, so this is not an old/new binary comparison and does not assert byte identity outside a replaced string range. The internally paired comparison here uses the same current physical paths in both producers; all six measured output images independently equal the original frozen seed.
 

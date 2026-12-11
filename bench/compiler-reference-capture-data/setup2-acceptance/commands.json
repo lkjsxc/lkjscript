@@ -3,7 +3,7 @@
       "argv" : [
          "/usr/bin/git",
          "-C",
-         "/home/coder/workspace/lkjscript",
+         "/home/coder/workspace/velvalia",
          "show",
          "5e1b82f3cf23654e04d0904e948c202c96723c0d:bench/compiler-reference-capture-data/setup-preparation-2/README.md"
       ],
@@ -15,7 +15,7 @@
       "argv" : [
          "/usr/bin/git",
          "-C",
-         "/home/coder/workspace/lkjscript",
+         "/home/coder/workspace/velvalia",
          "show",
          "5e1b82f3cf23654e04d0904e948c202c96723c0d:bench/compiler-reference-capture-data/setup-preparation-2/controls.json"
       ],
@@ -27,7 +27,7 @@
       "argv" : [
          "/usr/bin/git",
          "-C",
-         "/home/coder/workspace/lkjscript",
+         "/home/coder/workspace/velvalia",
          "show",
          "5e1b82f3cf23654e04d0904e948c202c96723c0d:bench/compiler-reference-capture-data/setup-preparation-2/setup.pl"
       ],
@@ -39,7 +39,7 @@
       "argv" : [
          "/usr/bin/git",
          "-C",
-         "/home/coder/workspace/lkjscript",
+         "/home/coder/workspace/velvalia",
          "show",
          "5e1b82f3cf23654e04d0904e948c202c96723c0d:bench/compiler-reference-capture-data/setup-preparation-2/setup.sh"
       ],
@@ -51,7 +51,7 @@
       "argv" : [
          "/usr/bin/git",
          "-C",
-         "/home/coder/workspace/lkjscript",
+         "/home/coder/workspace/velvalia",
          "show",
          "5e1b82f3cf23654e04d0904e948c202c96723c0d:bench/compiler-reference-capture-data/setup-preparation-2/controls.manifest.sha256"
       ],
@@ -63,7 +63,7 @@
       "argv" : [
          "/usr/bin/git",
          "-C",
-         "/home/coder/workspace/lkjscript",
+         "/home/coder/workspace/velvalia",
          "show",
          "5e1b82f3cf23654e04d0904e948c202c96723c0d:bench/compiler-reference-capture-data/original-cohort-closed.json"
       ],
@@ -75,9 +75,9 @@
       "argv" : [
          "/usr/bin/git",
          "-C",
-         "/home/coder/workspace/lkjscript",
+         "/home/coder/workspace/velvalia",
          "show",
-         "7d0731e99aeaf241c4334fc5ff065a341fb388c8:seed/lkjscript.gz"
+         "7d0731e99aeaf241c4334fc5ff065a341fb388c8:seed/velvalia.gz"
       ],
       "bytes" : 6547345,
       "sha256" : "505be947525d53b4db1bff6c85cb77622cb2f5dc7e7d7fe92b772ee3b8ffc3e2",
@@ -87,9 +87,9 @@
       "argv" : [
          "/usr/bin/git",
          "-C",
-         "/home/coder/workspace/lkjscript",
+         "/home/coder/workspace/velvalia",
          "show",
-         "0b0b27803d27b932a5b91cde2d766bd3c8bb82b9:bench/scale.lkj"
+         "0b0b27803d27b932a5b91cde2d766bd3c8bb82b9:bench/scale.vva"
       ],
       "bytes" : 20625,
       "sha256" : "557d6b124fe739f17c678c77b92e5f6259d87ebca69c2a56aca411071c5ff1e9",
@@ -99,7 +99,7 @@
       "argv" : [
          "/usr/bin/git",
          "-C",
-         "/home/coder/workspace/lkjscript",
+         "/home/coder/workspace/velvalia",
          "show",
          "0b0b27803d27b932a5b91cde2d766bd3c8bb82b9:bench/compiler-query-container-data/measurement-1/shape"
       ],
@@ -111,7 +111,7 @@
       "argv" : [
          "/usr/bin/git",
          "-C",
-         "/home/coder/workspace/lkjscript",
+         "/home/coder/workspace/velvalia",
          "ls-tree",
          "-r",
          "-z",

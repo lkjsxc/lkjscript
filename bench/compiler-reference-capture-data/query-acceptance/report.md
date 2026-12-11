@@ -6,7 +6,7 @@ The bounded raw-record audit passed. It verified seven captured build logs, five
 
 The suite's identical before/after input records pin producer `b01eabfa60015ad93d86dd991f5f64a59754811062b578e12737e2feb4e0d5db` and semantic-query test script `b36bf7c4eed7906d573bd769d26de99a572d6f8f78f0a14bf54c3cec3c930162`. All 25 reply headers independently name that producer.
 
-The outer suite has exit status 0. Each of the seven combined build logs contains exactly one `LKJSCRIPT_STATS` row with `stopped_stage=done`. Separate per-build exit records were not captured. This audit preserves that distinction: the terminal records and the successful suite's declared fail-fast helper support completion; no individual exit code is manufactured. Individual query argv and exit files likewise are absent from this capture.
+The outer suite has exit status 0. Each of the seven combined build logs contains exactly one `VELVALIA_STATS` row with `stopped_stage=done`. Separate per-build exit records were not captured. This audit preserves that distinction: the terminal records and the successful suite's declared fail-fast helper support completion; no individual exit code is manufactured. Individual query argv and exit files likewise are absent from this capture.
 
 ## Frontend and image lifecycle
 

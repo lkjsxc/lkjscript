@@ -6,8 +6,8 @@ root=$PWD
 started_ns=$(date +%s%N)
 out=$root/target/lower-param/check
 lean=${LEAN:-lean}
-compiler=${LKJSCRIPT_COMPILER:-$root/target/lkjscript}
-export LKJSCRIPT_GATE_JOBS=4
+compiler=${VELVALIA_COMPILER:-$root/target/velvalia}
+export VELVALIA_GATE_JOBS=4
 case "$("$lean" --version)" in "Lean (version 4.19.0,"*) ;; *) exit 1;; esac
 lean=$(command -v "$lean")
 test -x "$compiler"
@@ -37,11 +37,11 @@ compile() {
         node formal/lower-param/replay.mjs "$compiler" "$lean" "$out/replay"
 } 2>&1 | tee "$out/lean.log"
 awk -f formal/check-axiom-log.awk "$out/lean.log" "$out/replay/lean.log"
-for theorem in Lkj.LowerParamDecode.decoded_trace_preserves_protected \
-    Lkj.LowerParamDecode.cutpoint_unique Lkj.LowerParamIR.every_cut_reachable \
-    Lkj.LowerParamValidate.every_cutpoint Lkj.LowerParamValidate.every_execution_at_cut \
-    Lkj.LowerParamValidate.normal_return Lkj.LowerParamValidate.every_terminal_execution \
-    Lkj.LowerParamValidate.ir_binding; do
+for theorem in Vva.LowerParamDecode.decoded_trace_preserves_protected \
+    Vva.LowerParamDecode.cutpoint_unique Vva.LowerParamIR.every_cut_reachable \
+    Vva.LowerParamValidate.every_cutpoint Vva.LowerParamValidate.every_execution_at_cut \
+    Vva.LowerParamValidate.normal_return Vva.LowerParamValidate.every_terminal_execution \
+    Vva.LowerParamValidate.ir_binding; do
     rg -F "'$theorem'" "$out/lean.log" >/dev/null
 done
 printf "'good' depends on axioms:\n[propext,\n Quot.sound]\n" > "$out/audit-good.log"

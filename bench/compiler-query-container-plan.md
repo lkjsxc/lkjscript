@@ -35,9 +35,9 @@ nonnegative `i64`. No wrapping cast may turn a disk value into a seek/allocation
 | --- | --- | --- |
 | Container | `semantic-container-v3-SLOT-SNAPSHOT` | namespace `semantic-container-v3`, raw producer, key SNAPSHOT |
 | Embedded node | no separate file; key NODE_DIGEST | namespace `semantic-node-v3`, raw producer |
-| Locator | `semantic-locator-v3-SNAPSHOT` | namespace `semantic-locator-v3`, protocol producer SHA256(`lkjscript-semantic-locator-3`) |
+| Locator | `semantic-locator-v3-SNAPSHOT` | namespace `semantic-locator-v3`, protocol producer SHA256(`velvalia-semantic-locator-3`) |
 | Latest | `semantic-latest-v3-SLOT-SELECTOR` | namespace `semantic-latest-v3`, raw producer, key SELECTOR |
-| Cursor | no file | namespace `semantic-cursor-3`, protocol producer SHA256(`lkjscript-semantic-cursor-3`) |
+| Cursor | no file | namespace `semantic-cursor-3`, protocol producer SHA256(`velvalia-semantic-cursor-3`) |
 
 SLOT remains the existing SHA256 of the raw executable digest. SNAPSHOT and
 NODE_DIGEST are lowercase 64-character hexadecimal SHA256 identities. Existing
@@ -93,12 +93,12 @@ The locator payload remains exactly 104 bytes: version 3, raw producer32,
 selector32 and root digest32. SNAPSHOT is bound by its envelope key. Latest
 contains the same 400-byte manifest, authenticated under the current producer.
 Cursor traversal payload and public query metadata become version 3. The cursor
-question-key domain becomes `lkjscript-semantic-cursor-question-3`, retaining the
+question-key domain becomes `velvalia-semantic-cursor-question-3`, retaining the
 existing raw-producer/question binding and snapshot/question/depth validation.
 
 ## Concrete source APIs and ownership
 
-Transport types and the fixed manifest codec live in `store.lkj`, which must
+Transport types and the fixed manifest codec live in `store.vva`, which must
 not import `semantic_store`. The names below are the implementation contract:
 
 ```text
@@ -167,10 +167,10 @@ require the container and locator, and final publication must check the containe
 again after all later `Memo.remember` writes. The existing before-Memo explicit
 pin dispatch remains, including zero current-executable hashing.
 
-Expected production ownership is `src/store.lkj`, `src/semantic_store.lkj`,
-`src/semantic_query.lkj` and coordinated small driver hooks. Fact generation,
+Expected production ownership is `src/store.vva`, `src/semantic_store.vva`,
+`src/semantic_query.vva` and coordinated small driver hooks. Fact generation,
 source/IR admission and native/runtime implementation are unchanged. Every
-retained .lkj change must be made through checked operations with request,
+retained .vva change must be made through checked operations with request,
 before/after manifests and complete apply output retained.
 
 ## Reader bounds, provenance and mutation
@@ -338,7 +338,7 @@ private test key so bounds/order checks are actually reached.
 | I/O evidence | One bounded front/EOF probe per retained container in reconciliation; only requested bounded node ranges read during query |
 
 Migrate existing tests rather than delete their protection:
-query_store_cases.lkj, semantic-query-test.sh, query-store-test.sh,
+query_store_cases.vva, semantic-query-test.sh, query-store-test.sh,
 cache-read-test.sh, semantic-index-page-test.sh and query-publication-test.sh.
 The final-Memo eviction witness must still reach that late boundary, not pass
 because an earlier new-format operation refused. The old eager/lazy oracle must
@@ -360,7 +360,7 @@ measurement. The candidate is likewise copied and pinned after implementation.
 No producer, threshold or source change is allowed within this experiment.
 This identity addendum is required before launch, not a result-dependent choice.
 
-Use bench/scale.lkj at this declared base, shape revision
+Use bench/scale.vva at this declared base, shape revision
 0b30ca8987bd4ba343ab45ab01751b6721c7151a, seed 20261116, and rungs 10,000 then
 100,000. Retain the shape output (expected prior shape digest
 0457f8f9424882d2e3160a568f280193d49b9b046a5fae2d6e2d0b6da047072c),
@@ -392,7 +392,7 @@ not a tracked production-source edit. Each step executes exactly once. A
 failure is recorded and stops dependent phases; no enlarged limit or silent
 rerun. Cold means empty disposable store, not flushed host filesystem caches.
 Record GNU wall/user/system/peak-RSS/exit, wrapper wall separately, all load
-averages before/after, complete stdout/stderr and LKJSCRIPT_STATS/STORE_IO.
+averages before/after, complete stdout/stderr and VELVALIA_STATS/STORE_IO.
 
 After each command record static namespace census: file counts and physical
 bytes, signed budget/index size, semantic container/page/locator/latest sizes,

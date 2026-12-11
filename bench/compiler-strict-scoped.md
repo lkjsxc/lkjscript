@@ -18,9 +18,9 @@ The new API condition was explicit `--against-source-dir`, introduced in `b41d37
 
 ```text
 cwd = CASE/after
-COPIED_PRODUCER edit src/main.lkj
+COPIED_PRODUCER edit src/main.vva
   --source-dir CASE/before
-  --against src/main.lkj --against-source-dir CASE/after
+  --against src/main.vva --against-source-dir CASE/after
   --library-dir CASE/before/library
   --against-library-dir CASE/after/library
   --inline-limit 0
@@ -53,20 +53,20 @@ These six subprocess wall values sum to **398.80 s**, with **387.26 s user + 3.2
 
 ## Proof and complete changed-language coverage
 
-The five successful commands reported applied transactions and equal desired and candidate hashes in domain `lkjscript-checked-meaning-1`. The full hashes and source-snapshot identities are in `compiler-strict-scoped.proofs.tsv`; each is tied to its original stdout/stderr SHA-256.
+The five successful commands reported applied transactions and equal desired and candidate hashes in domain `velvalia-checked-meaning-1`. The full hashes and source-snapshot identities are in `compiler-strict-scoped.proofs.tsv`; each is tied to its original stdout/stderr SHA-256.
 
 | Case | Every required changed-language path | Published file facts | Exact target text |
 | --- | --- | ---: | --- |
-| 1 | `src/semantic_facts.lkj` | 1 | 1 of 1 |
-| 2 | `src/structure_edit.lkj`, `src/structure_write.lkj` | 2 | 2 of 2 |
-| 3 | `src/ast.lkj`, `src/semantic.lkj`, `src/source.lkj`, `src/structure_edit.lkj`, `src/structure_replay.lkj` | 0; refused | no applied result |
-| 4 | `src/structure_write.lkj` | 1 | 0 of 1 |
-| 5 | `src/semantic_store.lkj` | 1 | 1 of 1 |
-| 6 | `src/driver.lkj`, `src/store.lkj` | 2 | 1 of 2 |
+| 1 | `src/semantic_facts.vva` | 1 | 1 of 1 |
+| 2 | `src/structure_edit.vva`, `src/structure_write.vva` | 2 | 2 of 2 |
+| 3 | `src/ast.vva`, `src/semantic.vva`, `src/source.vva`, `src/structure_edit.vva`, `src/structure_replay.vva` | 0; refused | no applied result |
+| 4 | `src/structure_write.vva` | 1 | 0 of 1 |
+| 5 | `src/semantic_store.vva` | 1 | 1 of 1 |
+| 6 | `src/driver.vva`, `src/store.vva` | 2 | 1 of 2 |
 
-The retained-record auditor compared the complete Git changed set under `src/` and `library/`, plus every changed `.lkj` or `.rs` path anywhere. All seven before hashes equal the exact first-parent blobs, and all seven after hashes equal actual published bytes. Five published files also match the historical target text exactly.
+The retained-record auditor compared the complete Git changed set under `src/` and `library/`, plus every changed `.vva` or `.rs` path anywhere. All seven before hashes equal the exact first-parent blobs, and all seven after hashes equal actual published bytes. Five published files also match the historical target text exactly.
 
-The two text differences are recorded separately in the per-case file tables and `compiler-strict-scoped.target-text.diff`. Case 4's published `structure_write.lkj` lacks five added leading documentation-comment lines; case 6's published `store.lkj` lacks two added leading comment lines. The frozen item-span projection does not attach those comments to their following declarations. Both cases still passed the required checked-meaning comparison. Exact target text was never an acceptance prerequisite.
+The two text differences are recorded separately in the per-case file tables and `compiler-strict-scoped.target-text.diff`. Case 4's published `structure_write.vva` lacks five added leading documentation-comment lines; case 6's published `store.vva` lacks two added leading comment lines. The frozen item-span projection does not attach those comments to their following declarations. Both cases still passed the required checked-meaning comparison. Exact target text was never an acceptance prerequisite.
 
 The separate archive-state auditor verified **22,202 file instances across twelve archives**, complete path sets and no pending intents. Every desired archive exactly matches its Git revision. Every before archive matches its first parent with only its explicitly proven published file changes. Case 3 has no overrides: all 1,847 before and 1,848 desired files remain exactly their archived Git bytes. The runtime table independently records all six unchanged input pairs.
 
@@ -82,22 +82,22 @@ The exact final diagnostic was:
 
 The following is a read-only trace of the pinned producer source and retained archives, not a second compiler observation or a new catalog dump.
 
-`src/syntax/default.lkj::derive_default` assigns the defining struct's whole declaration span to its generated `default` function, its generated body block, and its generated implementation. `semantic::catalog_mode` publishes these generated items alongside the struct without a separate source-origin or editability classification. `semantic::append` extends each span over the same visibility and derive-attribute prefix.
+`src/syntax/default.vva::derive_default` assigns the defining struct's whole declaration span to its generated `default` function, its generated body block, and its generated implementation. `semantic::catalog_mode` publishes these generated items alongside the struct without a separate source-origin or editability classification. `semantic::append` extends each span over the same visibility and derive-attribute prefix.
 
 `structure_replay::items` sorts by file, start, decreasing end and identity. These equal-span items therefore sort with `<ast::Program as std::prelude::Default>::default` first. The actual `ast::Program` struct and generated impl are subsequently skipped as contained. When the commit adds `loaded_modules: Vec<LoadedModule>`, the selected function's textual prefix and trailing frame are unchanged, so `same_frame` chooses `replace-body`. Its supposed body is the struct declaration.
 
-The exact retained source offsets, derived statically from the archived `src/ast.lkj` bytes, are:
+The exact retained source offsets, derived statically from the archived `src/ast.vva` bytes, are:
 
 | Side | Attribute-extended item start | Struct declaration / generated block start | Exclusive end | Whole-file SHA-256 |
 | --- | ---: | ---: | ---: | --- |
 | before | 8,939 | 8,969 | 9,684 | `242272272934546ee162f147b4cfe5551d5e0627190c3a9febd2bef42cbfc183` |
 | desired | 9,147 | 9,177 | 9,935 | `12cde633da8d5ac54bc71fe68b02017259a29ca3c44af23163565544464317bb` |
 
-Both prefixes are exactly `#[derive(Clone, Default)]` followed by newline and `pub `. The extracted desired body begins `struct Program {`. `structure_edit::one_item` prepends `fn __lkjscript_transaction_body() `; the ordinary body parser then correctly expects an opening brace and refuses the `struct` token. No publication occurs.
+Both prefixes are exactly `#[derive(Clone, Default)]` followed by newline and `pub `. The extracted desired body begins `struct Program {`. `structure_edit::one_item` prepends `fn __velvalia_transaction_body() `; the ordinary body parser then correctly expects an opening brace and refuses the `struct` token. No publication occurs.
 
 The smallest real contract mismatch is treating a generated semantic identity as an independently authored source declaration. A future repair should preserve its semantic identity and relation to the owning declaration while selecting the actual authored struct for source edits. Merely changing the lexicographic tie-break or special-casing this method name would not establish source-origin evidence or protect other operations on the generated identity.
 
-The same parser expansion creates the generated Default impl and generated block/field-call expressions with defining spans, for named, tuple and unit structs. These are known related provenance cases. The pinned parser's only additional AST function/impl insertion beyond ordinary declarations is this Default expansion. Other built-in derived helpers inspected in `src/elaborate/derive_methods.lkj` are emitted as IR `$builtin:*` functions; that is not evidence that Clone has the same source-catalog defect. No production repair or replay retry was made in this campaign.
+The same parser expansion creates the generated Default impl and generated block/field-call expressions with defining spans, for named, tuple and unit structs. These are known related provenance cases. The pinned parser's only additional AST function/impl insertion beyond ordinary declarations is this Default expansion. Other built-in derived helpers inspected in `src/elaborate/derive_methods.vva` are emitted as IR `$builtin:*` functions; that is not evidence that Clone has the same source-catalog defect. No production repair or replay retry was made in this campaign.
 
 ## Durable evidence and completed cleanup
 
@@ -106,7 +106,7 @@ The same parser expansion creates the generated Default impl and generated block
 All measured source archives, the copied producer, private key and store were retained at this owned fixture for root's independent review:
 
 ```text
-/home/coder/workspace/lkjscript-compiler-strict-recent-20261116/target/compiler-strict-scoped.8wKkOL
+/home/coder/workspace/velvalia-compiler-strict-recent-20261116/target/compiler-strict-scoped.8wKkOL
 ```
 
 Root accepted the evidence after independently rerunning both frozen auditors against the live fixture and comparing the proof/archive/runtime/refusal tables byte for byte. The accepted report SHA-256 was `7969415775e7531799de0214fec6cee726e94852793f0007d1ee1066b5f10704`; the accepted results-manifest SHA-256 was `fad8d739aea17d845abe02c3d5e1b20e7dd54df1131363df4d2c8612f857a21b`.

@@ -1,6 +1,6 @@
 import Init
 
-namespace Lkj
+namespace Vva
 
 abbrev Word := BitVec 64
 abbrev Slots (n : Nat) (α : Type) := Fin n → Option α
@@ -135,4 +135,4 @@ theorem initialization_safety (p : Body n) (h : admit p = true) :
     unfold denote at hv
     simp [hv] at h
 
-end Lkj
+end Vva

@@ -27,6 +27,6 @@ The surrounding borrows at i108/i110/i112 and i313/i315/i317 target self, compil
 
 ## Evidence and limits
 
-body.lkjir and the two callee signatures are exact retained input bytes. joined-span-rows.tsv is the exact header plus the two matching rows from the accepted all-row join. type-context.lkjir is an exact-record excerpt for the storage path and shape, **not** a closed standalone program; the complete 449-type context remains bound by its accepted input hash. control.json records structured region boundaries, and review.json gives the scoped decision and accounting.
+body.vvair and the two callee signatures are exact retained input bytes. joined-span-rows.tsv is the exact header plus the two matching rows from the accepted all-row join. type-context.vvair is an exact-record excerpt for the storage path and shape, **not** a closed standalone program; the complete 449-type context remains bound by its accepted input hash. control.json records structured region boundaries, and review.json gives the scoped decision and accounting.
 
 The accepted join emitted Perl portability warnings for its hexadecimal mask; those warnings remain with its owner. This review neither repairs nor reruns that result. No compiler, extractor, official reader, join, accounting helper, profile or transformation ran. The analysis does not recover serialized loan state, predict removed time, multiply samples by width, or claim a global zero of eligible families.

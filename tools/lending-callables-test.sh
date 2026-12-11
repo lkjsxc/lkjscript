@@ -25,9 +25,9 @@ expect_refusal() {
 for mode in off on; do
     source_args=(--library-dir library --debug-assertions "$mode")
     while IFS='|' read -r name expected; do
-        expect_refusal "$refused/$name.lkj" "$expected" "${source_args[@]}"
+        expect_refusal "$refused/$name.vva" "$expected" "${source_args[@]}"
         if [[ $name == local ]]; then
-            grep -Fqx "$refused/local.lkj:2:9: E_BORROW returned view differs from its declared source" "$work/error"
+            grep -Fqx "$refused/local.vva:2:9: E_BORROW returned view differs from its declared source" "$work/error"
         fi
     done <<'CASES'
 01-hrtb-associated|10:6: E_UNSUPPORTED regional trait arguments require independent trait parameters and no associated members or supertraits
@@ -55,15 +55,15 @@ two_binders|2:20: E_UNSUPPORTED unsupported construct: multiple higher-ranked li
 CASES
 
     while IFS='|' read -r name location; do
-        expect_refusal "$items/$name.lkj" "$location: E_TYPE type mismatch: expected i64, found u8; help: make the expression and its declared context use the same type" "${source_args[@]}"
+        expect_refusal "$items/$name.vva" "$location: E_TYPE type mismatch: expected i64, found u8; help: make the expression and its declared context use the same type" "${source_args[@]}"
     done <<'CASES'
 bound_argument|5:30
 bound_borrowed_argument|7:10
 bound_method_argument|8:39
 CASES
-    expect_refusal "$items/generic_loan_escape.lkj" '4:1: E_BORROW local conflicts with shared borrow held by the result of `lend` (created at 7:10)' "${source_args[@]}"
+    expect_refusal "$items/generic_loan_escape.vva" '4:1: E_BORROW local conflicts with shared borrow held by the result of `lend` (created at 7:10)' "${source_args[@]}"
 
-    for source in "$passing"/*.lkj tests/conformance/pass/function_items/generic_lending.lkj; do
+    for source in "$passing"/*.vva tests/conformance/pass/function_items/generic_lending.vva; do
         ir=$work/${source##*/}ir
         "$compiler" ir "$source" "${source_args[@]}" --entry probe --no-store > "$ir"
         "$compiler" check "$ir" --no-store
@@ -77,15 +77,15 @@ CASES
             fi
         done
     done
-    grep -Fqx 'return-leaf 0 exact 1' "$work/02-hrtb-return.lkjir"
-    grep -Fqx 'return-leaf 0 bound 1' "$work/27-hrtb-slice.lkjir"
-    grep -Fqx 'return-leaf 0 exact 2' "$work/alpha_equivalent.lkjir"
+    grep -Fqx 'return-leaf 0 exact 1' "$work/02-hrtb-return.vvair"
+    grep -Fqx 'return-leaf 0 bound 1' "$work/27-hrtb-slice.vvair"
+    grep -Fqx 'return-leaf 0 exact 2' "$work/alpha_equivalent.vvair"
 
     # Mutate only the concrete closure body contract, and pass each new file
     # straight to the checker. No source producer participates in admission.
-    original=$work/26-hrtb-exclusive.lkjir
+    original=$work/26-hrtb-exclusive.vvair
     for contract in 'exact 0' static; do
-        mutant=$work/contract-${contract%% *}.lkjir
+        mutant=$work/contract-${contract%% *}.vvair
         awk -v contract="$contract" '
             /^fn "\$closure:[^" ]+" / { closure = ($2 !~ /:FnMut"$/) }
             /^endfn$/ { closure = 0 }
@@ -98,7 +98,7 @@ CASES
         ' "$original" > "$mutant"
         expect_refusal "$mutant" '1:1: E_BORROW invalid returned-view source contract'
     done
-    mutant=$work/exclusive-overlap.lkjir
+    mutant=$work/exclusive-overlap.vvair
     awk '
         $0 == "@8:19 borrow 10 mut 4" { $0 = "@8:19 borrow 10 mut 2"; changes++ }
         { print }

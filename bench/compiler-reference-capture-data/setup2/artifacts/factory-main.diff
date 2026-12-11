@@ -1,7 +1,7 @@
---- src/main.lkj
-+++ src/main.lkj
+--- src/main.vva
++++ src/main.vva
 @@ -1,54 +1,426 @@
--//! The complete lkjscript toolchain, written in lkjscript.
+-//! The complete velvalia toolchain, written in velvalia.
 -pub mod ast;
 -pub mod authority;
 -pub mod child_image;
@@ -123,14 +123,14 @@
 +}
 +fn census(root: &mut Directory) -> Result<String, String> {
 +    let mut texts: BTreeMap<String, String> = BTreeMap::new();
-+    let parsed = source::load("src/main.lkj", Some("library/lib.lkj"), &mut |path: &str| {
++    let parsed = source::load("src/main.vva", Some("library/lib.vva"), &mut |path: &str| {
 +        let mut file = match root.open(path) {
 +            Ok(file) => file,
 +            Err(2) => return Ok(None),
 +            Err(errno) => return Err(format!("{path}: errno {errno}")),
 +        };
 +        let bytes = io(file.read_to_end(), path)?;
-+        if path.ends_with(".lkj") {
++        if path.ends_with(".vva") {
 +            let text = String::from_utf8(bytes.clone()).map_err(|_| -> String { format!("{path}: not UTF-8") })?;
 +            texts.insert(path.to_string(), text);
 +        }
@@ -174,7 +174,7 @@
 +            }
 +        }
 +    }
-+    let mut out = format!("lkjscript-scale-shape 1\nsource_lines {source_lines}\nsource_bytes {source_bytes}\nsource_files {source_files}\n");
++    let mut out = format!("velvalia-scale-shape 1\nsource_lines {source_lines}\nsource_bytes {source_bytes}\nsource_files {source_files}\n");
 +    let mut modules: BTreeMap<String, usize> = BTreeMap::new();
 +    let mut function_count = 0usize;
 +    let mut call_count = 0usize;
@@ -226,7 +226,7 @@
 +fn profile(text: &str) -> Result<Profile, String> {
 +    let mut result = Profile { functions: Vec::new(), types: Vec::new(), modules: Vec::new() };
 +    let mut records = text.split('\n');
-+    if records.next() != Some("lkjscript-scale-shape 1") { return Err("unknown shape format".to_string()); }
++    if records.next() != Some("velvalia-scale-shape 1") { return Err("unknown shape format".to_string()); }
 +    for record in records {
 +        let mut parts: Vec<String> = Vec::new();
 +        for part in record.split(' ') { parts.push(part.to_string()); }
@@ -367,7 +367,7 @@
 +    let initial = seed.wrapping_mul(0x9e3779b97f4a7c15u64);
 +    let mut random = Random { state: if initial == 0u64 { 1u64 } else { initial } };
 +    let edit = "pub fn target(value: u64) -> u64 {\nvalue ^ 1u64\n}\n";
-+    write(root, "edit.lkj", edit)?;
++    write(root, "edit.vva", edit)?;
 +    let mut emitted = lines(edit);
 +    let mut bytes = edit.len();
 +    let mut functions: Vec<Callable> = Vec::new();
@@ -433,7 +433,7 @@
 +        generated_variants += typ.variants;
 +        generated_fields += fields + 1usize;
 +        generated_edges += edges;
-+        write(root, &format!("m{module}.lkj"), &text)?;
++        write(root, &format!("m{module}.vva"), &text)?;
 +        modules.push(format!("{path}::run"));
 +    }
 +    let mut main = root_source(&modules);
@@ -445,7 +445,7 @@
 +    emitted += lines(&main);
 +    bytes += main.len();
 +    if emitted != wanted { return Err(format!("line accounting: wanted {wanted}, generated {emitted}")); }
-+    write(root, "main.lkj", &main)?;
++    write(root, "main.vva", &main)?;
 +    let dependents = if functions.len() < 8usize { functions.len() } else { 8usize };
 +    let report = format!("seed {seed}\nlines {emitted}\nsource_bytes {bytes}\nfiles {}\nfunctions {}\ngeneric_functions {generated_generics}\ncall_sites {generated_calls}\nnominal_types {generated_types}\nnominal_fields {generated_fields}\nnominal_variants {generated_variants}\nnominal_edges {generated_edges}\ntail_constants {filler}\nedit_identity edit::target\nsignature_direct_dependents {dependents}\n",
 +        modules.len() + 2usize, functions.len());

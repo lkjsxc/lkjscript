@@ -3,7 +3,7 @@ import InvariantEven
 /-! Decode the complete emitted Even fixture without assuming that its constructor
     checks the half, selects the argument, or uses the same field as the model.
     Unknown straight-line shapes decline. Production typing precedes this replay. -/
-namespace Lkj.Sealed.Invariant.EvenIR
+namespace Vva.Sealed.Invariant.EvenIR
 
 private abbrev Ops := List (List String)
 
@@ -85,4 +85,4 @@ def parse (rows : List String) : Option File := do
     Bundle.wordViewForwarder readExport "read" 3 && Bundle.wordViewForwarder modelExport "model" 4)
   return ⟨⟨← factory arity mk, ← view arity "read" rd, ← view arity "model" mdl⟩, ← probe app⟩
 
-end Lkj.Sealed.Invariant.EvenIR
+end Vva.Sealed.Invariant.EvenIR

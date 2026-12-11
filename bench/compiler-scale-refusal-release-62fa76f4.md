@@ -15,7 +15,7 @@ The dedicated worktree is based on accepted main
 
 ## Bound producer and prerequisites
 
-The [machine-readable release](https://github.com/lkjsxc/lkjscript/blob/589e11b5a5ede874d05917c2c8b9227c7af62fc5/bench/compiler-scale-refusal-release-62fa76f4.json)
+The [machine-readable release](https://github.com/lkjsxc/velvalia/blob/589e11b5a5ede874d05917c2c8b9227c7af62fc5/bench/compiler-scale-refusal-release-62fa76f4.json)
 pins every record below and the supporting raw manifests/logs by exact digest.
 
 | Prerequisite | Binding |
@@ -54,10 +54,10 @@ accepted 100k source manifest retain their original hashes.
 Run from the dedicated scale worktree:
 
 ```sh
-cd /home/coder/workspace/lkjscript-compiler-scale-refusal-20261116
+cd /home/coder/workspace/velvalia-compiler-scale-refusal-20261116
 bash bench/compiler-scale-refusal.sh run \
   bench/compiler-scale-refusal-release-62fa76f4.json \
-  /home/coder/workspace/lkjscript/target/compiler-origin-container-gate.uQZd6X/canonical \
+  /home/coder/workspace/velvalia/target/compiler-origin-container-gate.uQZd6X/canonical \
   target/compiler-scale-refusal-evidence.62fa76f4-1
 ```
 

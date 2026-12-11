@@ -10,11 +10,11 @@ for mode in off on; do
     "$compiler" test tests/conformance/f32 --library-dir library --debug-assertions "$mode" --jobs 1 --no-store
 done
 "$compiler" test tests/fixtures/f32/ir --jobs 1 --no-store
-for input in tests/fixtures/f32/ir/reject-*.lkjir; do
+for input in tests/fixtures/f32/ir/reject-*.vvair; do
     case "${input##*/}" in
-        reject-bit-width.lkjir) reason='floating bitcast signature differs' ;;
-        reject-nan.lkjir) reason='NaN literal must use the canonical representation' ;;
-        reject-width.lkjir) reason='float bit pattern exceeds f32 width' ;;
+        reject-bit-width.vvair) reason='floating bitcast signature differs' ;;
+        reject-nan.vvair) reason='NaN literal must use the canonical representation' ;;
+        reject-width.vvair) reason='float bit pattern exceeds f32 width' ;;
         *) exit 1 ;;
     esac
     status=0
@@ -25,11 +25,11 @@ for input in tests/fixtures/f32/ir/reject-*.lkjir; do
 done
 
 # The interpreter validates every store against the declared type. Scalar bits
-# take their own path there (src/interpreter.lkj valid_bits), so each scalar
+# take their own path there (src/interpreter.vva valid_bits), so each scalar
 # kind needs a refused out-of-range store and an accepted edge twin.
 while read -r name ty value; do
-    cat > "$work/$name.lkjir" <<IR
-lkjscript-ir 1
+    cat > "$work/$name.vvair" <<IR
+velvalia-ir 1
 type "()" unit
 type bool bool
 type u8 int 8 unsigned
@@ -47,12 +47,12 @@ local result 5 let
 endfn
 IR
     status=0
-    "$compiler" run "$work/$name.lkjir" --unchecked-ir --engine interpreter --no-store \
+    "$compiler" run "$work/$name.vvair" --unchecked-ir --engine interpreter --no-store \
         > "$work/store.out" 2> "$work/store.err" || status=$?
     case $name in
         reject-*)
             [[ $status == 1 && ! -s $work/store.out ]] &&
-                grep -Fxq "$work/$name.lkjir:12: M_INVALID_IR value does not inhabit its declared type" "$work/store.err" ||
+                grep -Fxq "$work/$name.vvair:12: M_INVALID_IR value does not inhabit its declared type" "$work/store.err" ||
                 { printf 'f32-test: scalar store %s was not refused as invalid\n' "$name" >&2; cat "$work/store.err" >&2; exit 1; } ;;
         *)
             [[ $status == 0 && $(< "$work/store.out") == 7 ]] ||
@@ -73,17 +73,17 @@ CASES
 
 mkdir "$work/src" "$work/store"
 head -c 32 /dev/urandom > "$work/key"
-cat > "$work/src/units.lkj" <<'SOURCE'
-const UNITS: &[&str] = &["base=base.lkj", "app=app.lkj"];
+cat > "$work/src/units.vva" <<'SOURCE'
+const UNITS: &[&str] = &["base=base.vva", "app=app.vva"];
 const DEPENDS: &[&str] = &["app=base"];
 const ENTRY: &str = "app::main";
 SOURCE
-cat > "$work/src/base.lkj" <<'SOURCE'
+cat > "$work/src/base.vva" <<'SOURCE'
 pub struct Packet { pub before: u8, pub value: f32, pub after: u8 }
 pub fn filter(input: Packet) -> Packet { input }
 pub fn replace(value: &mut f32, replacement: f32) { *value = replacement; }
 SOURCE
-cat > "$work/src/app.lkj" <<'SOURCE'
+cat > "$work/src/app.vva" <<'SOURCE'
 use crate::base::{Packet, filter, replace};
 pub fn main(mut out: Stdout) -> f32 {
     let mut packet = filter(Packet { before: 1, value: 1.0, after: 2 });
@@ -94,7 +94,7 @@ pub fn main(mut out: Stdout) -> f32 {
 SOURCE
 printf 'ffa04020 1 2\n' > "$work/expected"
 for phase in cold warm; do
-    "$compiler" build-units units.lkj --source-dir "$work/src" --library-dir library \
+    "$compiler" build-units units.vva --source-dir "$work/src" --library-dir library \
         --store "$work/store" --store-key "$work/key" --grant out -o "$work/$phase" > "$work/$phase.stats"
     "$work/$phase" > "$work/$phase.out"
     cmp "$work/expected" "$work/$phase.out"

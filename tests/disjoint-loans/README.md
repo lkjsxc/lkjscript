@@ -20,16 +20,16 @@ rule. Vec and array source methods lower through an exclusive slice loan.
 From the repository root:
 
 ```sh
-LKJSCRIPT_GATE_JOBS=4 sh tools/bootstrap.sh
-LKJSCRIPT_GATE_JOBS=4 bash tools/disjoint-loans-test.sh target/lkjscript
+VELVALIA_GATE_JOBS=4 sh tools/bootstrap.sh
+VELVALIA_GATE_JOBS=4 bash tools/disjoint-loans-test.sh target/velvalia
 sh tools/check-independence.sh
-LKJSCRIPT_GATE_JOBS=4 bash tools/handoff-check.sh target/lkjscript
+VELVALIA_GATE_JOBS=4 bash tools/handoff-check.sh target/velvalia
 ```
 
 The qualification script records commands, stdout, stderr and exit status for
 `check`, `build`, native `run`, interpreter `run`, and accepted built images.
-Set `LKJSCRIPT_DISJOINT_OUT` to retain results at a chosen fresh directory;
-`LKJSCRIPT_DISJOINT_TIMEOUT` controls the per-command timeout (default 120 seconds).
+Set `VELVALIA_DISJOINT_OUT` to retain results at a chosen fresh directory;
+`VELVALIA_DISJOINT_TIMEOUT` controls the per-command timeout (default 120 seconds).
 The ordinary conformance runner additionally checks IR round trips, optimization
 rechecking and residual trap identities. Cold/warm frontend checkpoints must
 produce identical IR and fresh checker admission, then pass both engines.
@@ -37,12 +37,12 @@ produce identical IR and fresh checker admission, then pass both engines.
 For the embedded library and ordinary collection regression surface:
 
 ```sh
-target/lkjscript check-library --library-dir library --no-store
-target/lkjscript test tests/conformance/std_collections --jobs 4 --no-store
-target/lkjscript test tests/conformance/document_library --jobs 4 --no-store
-bash tools/closed-semantics.sh target/lkjscript build target/disjoint-closed
-bash tools/closed-semantics.sh target/lkjscript run target/disjoint-closed
-LKJSCRIPT_GATE_JOBS=4 bash tools/closed-semantics.sh target/lkjscript structure target/disjoint-closed
+target/velvalia check-library --library-dir library --no-store
+target/velvalia test tests/conformance/std_collections --jobs 4 --no-store
+target/velvalia test tests/conformance/document_library --jobs 4 --no-store
+bash tools/closed-semantics.sh target/velvalia build target/disjoint-closed
+bash tools/closed-semantics.sh target/velvalia run target/disjoint-closed
+VELVALIA_GATE_JOBS=4 bash tools/closed-semantics.sh target/velvalia structure target/disjoint-closed
 ```
 
 ## Deciding controls
@@ -71,7 +71,7 @@ output, refusal or trap expectations, rather than a generic successful exit.
 
 ## Census boundary
 
-`corpus/05-lru-cache.lkj` and `corpus/23-borrowed-fields.lkj` retain the desired
+`corpus/05-lru-cache.vva` and `corpus/23-borrowed-fields.vva` retain the desired
 census programs, changing the array/Option-shaped unavailable API to the tuple
 `disjoint_mut(a, b)`. They have 36 and 20 lines, respectively, and each returns
 42. The historical census fixtures remain unchanged. On base `ea8303d99`, both

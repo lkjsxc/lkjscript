@@ -13,7 +13,7 @@
   "gate_proof": null,
   "ci_observation": null,
   "measurement_rows": 36,
-  "run_root": "/home/coder/workspace/lkjscript/target/compiler-fingerprint-index-measurement-1",
+  "run_root": "/home/coder/workspace/velvalia/target/compiler-fingerprint-index-measurement-1",
   "producer_B_bytes": 32593071,
   "gate_status": "ROOT_REPORTED_PASS_INDEPENDENT_ACCEPTANCE_PENDING",
   "seed_recovery": null

@@ -10,12 +10,12 @@ trap 'exit 143' HUP TERM
 mkdir -p "$work/tools" "$work/src/check" "$work/src/leaf" "$work/fixtures" "$work/copied" "$work/library" "$work/src/backend"
 cp tools/harness-closure.sh tools/harness-closure.awk "$work/tools/"
 cd "$work"
-cat >src/main.lkj <<'SOURCE'
+cat >src/main.vva <<'SOURCE'
 pub mod check; pub mod interpreter; pub mod dependency; pub mod leaf;
 pub mod absolute; pub mod backend;
 pub mod decoy;
 SOURCE
-cat >src/check.lkj <<'SOURCE'
+cat >src/check.vva <<'SOURCE'
 mod nested;
 use crate /* comment /* nested */ */ ::
     {dependency as d};
@@ -26,53 +26,53 @@ mod decoy;
 crate::decoy
 "##;
 SOURCE
-cat >src/check/nested.lkj <<'SOURCE'
+cat >src/check/nested.vva <<'SOURCE'
 use super::super::{leaf};
 SOURCE
-printf '%s\n' 'use crate::leaf;' >src/dependency.lkj
-printf '%s\n' 'pub const VALUE: usize = 42usize;' >library/absolute.lkj
-ln -s ../library/absolute.lkj src/absolute.lkj
-printf '%s\n' 'mod value;' >src/leaf/mod.lkj
-printf '%s\n' 'pub fn answer() -> usize { 42usize }' >src/leaf/value.lkj
-printf '%s\n' 'pub fn answer() -> usize { 0usize }' >src/decoy.lkj
-printf '%s\n' 'pub fn run() {}' >src/interpreter.lkj
-printf '%s\n' 'mod check; fn main() {}' >src/checker_first.lkj
-printf '%s\n' 'mod check; mod interpreter; fn main() {}' >src/checker_second.lkj
-printf '%s\n' 'mod interpreter; fn main() {}' >src/model_only.lkj
-printf '%s\n' 'mod check; mod local; fn main() {}' >fixtures/main.lkj
-printf '%s\n' 'pub fn local() {}' >fixtures/local.lkj
+printf '%s\n' 'use crate::leaf;' >src/dependency.vva
+printf '%s\n' 'pub const VALUE: usize = 42usize;' >library/absolute.vva
+ln -s ../library/absolute.vva src/absolute.vva
+printf '%s\n' 'mod value;' >src/leaf/mod.vva
+printf '%s\n' 'pub fn answer() -> usize { 42usize }' >src/leaf/value.vva
+printf '%s\n' 'pub fn answer() -> usize { 0usize }' >src/decoy.vva
+printf '%s\n' 'pub fn run() {}' >src/interpreter.vva
+printf '%s\n' 'mod check; fn main() {}' >src/checker_first.vva
+printf '%s\n' 'mod check; mod interpreter; fn main() {}' >src/checker_second.vva
+printf '%s\n' 'mod interpreter; fn main() {}' >src/model_only.vva
+printf '%s\n' 'mod check; mod local; fn main() {}' >fixtures/main.vva
+printf '%s\n' 'pub fn local() {}' >fixtures/local.vva
 
 status=0
 sh tools/harness-closure.sh >out 2>error || status=$?
 [ "$status" -eq 1 ]
 for root in checker_first checker_second; do
-    grep -Fq "src/$root.lkj: missing compiler module dependency" error
-    grep -Fq "src/$root.lkj: missing compiler module leaf" error
-    grep -Fq "src/$root.lkj: missing compiler module absolute" error
+    grep -Fq "src/$root.vva: missing compiler module dependency" error
+    grep -Fq "src/$root.vva: missing compiler module leaf" error
+    grep -Fq "src/$root.vva: missing compiler module absolute" error
 done
 if grep -Eq 'model_only|decoy' error; then cat error >&2; exit 1; fi
-sh tools/harness-closure.sh fixtures/main.lkj copied
-for module in dependency leaf absolute; do grep -Fxq "mod $module;" copied/main.lkj; done
-for module in check.lkj check/nested.lkj dependency.lkj leaf/mod.lkj leaf/value.lkj absolute.lkj; do
+sh tools/harness-closure.sh fixtures/main.vva copied
+for module in dependency leaf absolute; do grep -Fxq "mod $module;" copied/main.vva; done
+for module in check.vva check/nested.vva dependency.vva leaf/mod.vva leaf/value.vva absolute.vva; do
     cmp "src/$module" "copied/$module"
 done
-cmp fixtures/local.lkj copied/local.lkj
-[ ! -L copied/absolute.lkj ]
-[ ! -e copied/decoy.lkj ]
-[ ! -e copied/interpreter.lkj ]
+cmp fixtures/local.vva copied/local.vva
+[ ! -L copied/absolute.vva ]
+[ ! -e copied/decoy.vva ]
+[ ! -e copied/interpreter.vva ]
 for root in checker_first checker_second; do
-    printf '%s\n' 'mod dependency; mod leaf; mod absolute;' >>"src/$root.lkj"
+    printf '%s\n' 'mod dependency; mod leaf; mod absolute;' >>"src/$root.vva"
 done
 sh tools/harness-closure.sh
-printf '%s\n' 'mod layout;' >src/backend.lkj
-printf '%s\n' 'use super::*;' >src/backend/layout.lkj
-printf '%s\n' 'mod relocated; fn main() {}' >fixtures/mounted.lkj
-printf '%s\n' 'mod layout;' >fixtures/relocated.lkj
+printf '%s\n' 'mod layout;' >src/backend.vva
+printf '%s\n' 'use super::*;' >src/backend/layout.vva
+printf '%s\n' 'mod relocated; fn main() {}' >fixtures/mounted.vva
+printf '%s\n' 'mod layout;' >fixtures/relocated.vva
 mkdir flat nested
 status=0
-sh tools/harness-closure.sh fixtures/mounted.lkj flat main.lkj relocated=backend/layout >out 2>error || status=$?
+sh tools/harness-closure.sh fixtures/mounted.vva flat main.vva relocated=backend/layout >out 2>error || status=$?
 [ "$status" -eq 1 ]
-grep -Fq "root glob in src/backend/layout.lkj" error
-sh tools/harness-closure.sh fixtures/mounted.lkj nested main.lkj relocated/layout=backend/layout
-cmp src/backend/layout.lkj nested/relocated/layout.lkj
+grep -Fq "root glob in src/backend/layout.vva" error
+sh tools/harness-closure.sh fixtures/mounted.vva nested main.vva relocated/layout=backend/layout
+cmp src/backend/layout.vva nested/relocated/layout.vva
 printf '%s\n' 'ok harness closure: direct roots, grouped/relative imports, transitive copies, literal/comment exclusion'

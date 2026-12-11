@@ -13,7 +13,7 @@ saves. Public v0.1.46 now supplies the required operations; the
 
 ## A library, not a form-specific runtime primitive
 
-The [literal library](examples/form-codec.lkjc) exports ordinary nominal data:
+The [literal library](examples/form-codec.vvac) exports ordinary nominal data:
 
 ```text
 field { name: Text, value: Text }
@@ -26,11 +26,11 @@ lookup(fields: List<field>, name: Text) -> selection
 ```
 
 Its state machine, percent decoding/encoding, limits and error policy are ordinary
-pure lkjscript. The kernel contributes only general byte construction and checked
+pure velvalia. The kernel contributes only general byte construction and checked
 UTF-8 conversion. There is no form-specific opcode, HTTP adapter parser, JSON/base64
 round trip, external executable or language-to-language source generator.
 
-The [consumer](examples/form-consumer.lkjc) imports the exact library, projects its
+The [consumer](examples/form-consumer.vvac) imports the exact library, projects its
 nominal fields into an application-owned structural report and exposes individual
 and batch command targets. It does not inherit filesystem/network authority.
 
@@ -156,7 +156,7 @@ The public library itself returns the typed `selection` variant above.
 For example, run the consumer with these direct argument records:
 
 ```sh
-lkjscript --project consumer run lookup \
+velvalia --project consumer run lookup \
   --arguments '[[{"name":"title","value":""}],"title"]'
 ```
 
@@ -172,23 +172,23 @@ In a fresh owned directory, create a command library, obtain its revision and re
 only `LIBRARY_BASE` in the literal library proposal with that exact revision:
 
 ```sh
-lkjscript new forms --template command --name forms
-lkjscript --project forms status
-lkjscript --project forms change plan --input-file forms.lkjc --output forms.plan
+velvalia new forms --template command --name forms
+velvalia --project forms status
+velvalia --project forms change plan --input-file forms.vvac --output forms.plan
 ```
 
 Review the original declarations and complete exported plan before applying its
 returned token to the identical input. Then check and export the accepted package:
 
 ```sh
-lkjscript --project forms change apply --input-file forms.lkjc --plan PLAN_TOKEN
-lkjscript --project forms check
-lkjscript --project forms package current export --kind transport --output forms.lkjp
-lkjscript --project forms build --output forms.lkja
-lkjscript new consumer --template command --name form-consumer
-lkjscript --project consumer status
-lkjscript --project consumer package dependency stage \
-  --transport LIBRARY_TRANSPORT --input-file forms.lkjp
+velvalia --project forms change apply --input-file forms.vvac --plan PLAN_TOKEN
+velvalia --project forms check
+velvalia --project forms package current export --kind transport --output forms.vvap
+velvalia --project forms build --output forms.vvaa
+velvalia new consumer --template command --name form-consumer
+velvalia --project consumer status
+velvalia --project consumer package dependency stage \
+  --transport LIBRARY_TRANSPORT --input-file forms.vvap
 ```
 
 The export supplies exact package, semantic revision, package revision and transport
@@ -212,7 +212,7 @@ After accepting the consumer, save this literal command argument array as
 ```
 
 ```sh
-lkjscript --project consumer run encode \
+velvalia --project consumer run encode \
   --arguments-file encode-arguments.json --result-file encoded.json
 ```
 
@@ -253,17 +253,17 @@ than putting those policies inside this codec.
 
 ## Compose a stateless POST receiver
 
-The [HTTP receiver literal](examples/form-http.lkjc) imports the accepted consumer's
-public `report` function. It is ordinary lkjscript and uses only the existing HTTP
+The [HTTP receiver literal](examples/form-http.vvac) imports the accepted consumer's
+public `report` function. It is ordinary velvalia and uses only the existing HTTP
 runner and bounded byte-stream capability. Export the accepted consumer transport:
 
 ```sh
-lkjscript --project consumer package current export \
-  --kind transport --output consumer.lkjp
-lkjscript new receiver --template http --name form-receiver
-lkjscript --project receiver status
-lkjscript --project receiver package dependency stage \
-  --transport CONSUMER_TRANSPORT --input-file consumer.lkjp
+velvalia --project consumer package current export \
+  --kind transport --output consumer.vvap
+velvalia new receiver --template http --name form-receiver
+velvalia --project receiver status
+velvalia --project receiver package dependency stage \
+  --transport CONSUMER_TRANSPORT --input-file consumer.vvap
 ```
 
 Bind the literal's `SITE_BASE`, `CONSUMER_PACKAGE_REVISION`, `CONSUMER_PACKAGE` and
@@ -271,20 +271,20 @@ Bind the literal's `SITE_BASE`, `CONSUMER_PACKAGE_REVISION`, `CONSUMER_PACKAGE` 
 Plan/review/apply the unchanged bound proposal, then check and build:
 
 ```sh
-lkjscript --project receiver change plan \
-  --input-file form-http-bound.lkjc --output form-http.plan
+velvalia --project receiver change plan \
+  --input-file form-http-bound.vvac --output form-http.plan
 # Review the complete proposal and plan, then use the returned plan token.
-lkjscript --project receiver change apply \
-  --input-file form-http-bound.lkjc --plan PLAN_TOKEN
-lkjscript --project receiver check
-lkjscript --project receiver build --output application.lkja
+velvalia --project receiver change apply \
+  --input-file form-http-bound.vvac --plan PLAN_TOKEN
+velvalia --project receiver check
+velvalia --project receiver build --output application.vvaa
 ```
 
 Copy the generated service descriptor beside the executable and bundle. Set its
-artifact to `application.lkja`, target to `form-http`, and
+artifact to `application.vvaa`, target to `form-http`, and
 `http.maximum_request_body_bytes` to 8192. Keep the generated `127.0.0.1:0`
 listener, stream grant and independent runtime policies. Invoke
-`lkjscript serve --deployment service.deployment.json` and use the reported local
+`velvalia serve --deployment service.deployment.json` and use the reported local
 address. No public listener or external service configuration is required.
 
 POST `/decode` returns a JSON report, HTTP 200 for valid input and 400 for malformed

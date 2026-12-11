@@ -1,6 +1,6 @@
 {
   "schema": "compiler-reference-capture-final-cleanup-scope-1",
-  "source_base": "/home/coder/workspace/lkjscript/target",
+  "source_base": "/home/coder/workspace/velvalia/target",
   "retention_commit": "9326dbaab1bf6832b9f35dc156e12d0d62eccd9e",
   "directory_roots": [
     "compiler-reference-capture-comparison-2",
@@ -430,10 +430,10 @@
       "bytes": 22174
     }
   ],
-  "capture_root": "/home/coder/workspace/lkjscript/bench/compiler-reference-capture-data/final-cleanup-1/execution-1",
+  "capture_root": "/home/coder/workspace/velvalia/bench/compiler-reference-capture-data/final-cleanup-1/execution-1",
   "deletion_contract": "Only these ten directory roots and nine literal top-level files. Complete independent byte/recovery/population preflight precedes any unlink. Original Python proposals/verdicts are inert retained data, not validators. No prefix deletion or automatic retry.",
   "excluded": [
-    "target/lkjscript",
+    "target/velvalia",
     "all unlisted target entries",
     "credentials and stores outside the literal scopes",
     "all worktrees and other projects"

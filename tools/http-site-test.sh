@@ -2,7 +2,7 @@
 # Live-origin parity by default; the regular gate uses frozen offline observations.
 set -eu
 cd "$(dirname "$0")/.."
-compiler=target/lkjscript
+compiler=target/velvalia
 offline=no
 systemd=no
 campaign=no
@@ -86,16 +86,16 @@ site_load_before=$(cat /proc/loadavg)
 site_started_ns=$(date +%s%N)
 if [ "$offline" = yes ]; then
     sh tools/http-site-switch-test.sh
-    "$compiler" build tools/http-site-query-cases.lkj --library-dir library -o "$site_work/query-check"
+    "$compiler" build tools/http-site-query-cases.vva --library-dir library -o "$site_work/query-check"
     timeout --kill-after=2s 30s "$site_work/query-check"
     printf 'ok site query guard: complete list accepted; missing, duplicate and non-search lists refused\n'
     if [ "$campaign" = yes ]; then
         # The directory CASES file selects routing; retain all archive/source tests here.
-        "$compiler" test examples/site/main.lkj --library-dir library --jobs 1
-        "$compiler" test tools/http-site-parity.lkj --library-dir library --jobs 1
+        "$compiler" test examples/site/main.vva --library-dir library --jobs 1
+        "$compiler" test tools/http-site-parity.vva --library-dir library --jobs 1
     fi
 fi
-"$compiler" build examples/site/main.lkj --library-dir library \
+"$compiler" build examples/site/main.vva --library-dir library \
     --grant output --grant listener=127.0.0.1:0 \
     --grant clock --grant ready --grant stop -o "$site_work/server"
 : >"$site_work/server.out"
@@ -120,12 +120,12 @@ port=$bound_port
 test "$stop_target" = "$server_pid"
 
 if [ "$offline" = yes ]; then
-    "$compiler" build tools/http-site-cases.lkj --library-dir library \
+    "$compiler" build tools/http-site-cases.vva --library-dir library \
         --grant output --grant root=. --grant target=127.0.0.1:"$port" \
         -o "$site_work/client"
     mode=offline
 else
-    "$compiler" build tools/http-site-parity.lkj --library-dir library \
+    "$compiler" build tools/http-site-parity.vva --library-dir library \
         --grant output --grant root=examples/site/content --grant origin=127.0.0.1:8798 \
         --grant candidate=127.0.0.1:"$port" -o "$site_work/client"
     mode=live
@@ -139,18 +139,18 @@ cat "$site_work/client.out"
 
 # The startup diagnostic must identify a refused Listener, and the same address
 # must remain usable after this service actively closes its accepted streams.
-"$compiler" build tests/diagnostics/entry_listener_grant.lkj --library-dir library \
+"$compiler" build tests/diagnostics/entry_listener_grant.vva --library-dir library \
     --grant "incoming=127.0.0.1:$port" --grant _errors -o "$site_work/rebind"
 for route in native interpreter; do
     refused=0
     if [ "$route" = native ]; then
         timeout --kill-after=2s 30s "$site_work/rebind" >"$site_work/refused.out" 2>"$site_work/refused.err" || refused=$?
     else
-        timeout --kill-after=2s 30s "$compiler" run tests/diagnostics/entry_listener_grant.lkj --library-dir library \
+        timeout --kill-after=2s 30s "$compiler" run tests/diagnostics/entry_listener_grant.vva --library-dir library \
             --engine interpreter --grant "incoming=127.0.0.1:$port" --grant _errors >"$site_work/refused.out" 2>"$site_work/refused.err" || refused=$?
     fi
     [ "$refused" -eq 1 ]
-    grep -Fxq "tests/diagnostics/entry_listener_grant.lkj:4: R0007 Listener 127.0.0.1:$port bind: EADDRINUSE (98)" "$site_work/refused.err"
+    grep -Fxq "tests/diagnostics/entry_listener_grant.vva:4: R0007 Listener 127.0.0.1:$port bind: EADDRINUSE (98)" "$site_work/refused.err"
     [ "$(wc -l < "$site_work/refused.err")" -eq 1 ]
 done
 kill -TERM "$stop_target"
@@ -167,7 +167,7 @@ hex=$(printf '%04X' "$port")
 awk -v wanted="$hex" '$4 == "06" {split($2, address, ":"); if(address[2] == wanted) found++}
     END {exit found ? 0 : 1}' /proc/net/tcp
 timeout --kill-after=2s 30s "$site_work/rebind"
-timeout --kill-after=2s 30s "$compiler" run tests/diagnostics/entry_listener_grant.lkj --library-dir library \
+timeout --kill-after=2s 30s "$compiler" run tests/diagnostics/entry_listener_grant.vva --library-dir library \
     --engine interpreter --grant "incoming=127.0.0.1:$port" --grant _errors
 printf 'ok Listener: occupied address refused with errno; TIME_WAIT rebind passed in native and interpreter\n'
 site_elapsed_ms=$((($(date +%s%N) - site_started_ns) / 1000000))

@@ -36,10 +36,10 @@ sub identities {
     require_same($id->{revision},$id->{gate_revision},'source is not gated revision');
     require_same($id->{producer_sha256},$id->{gate_producer_sha256},'producer is not gated executable');
     require_same($id->{questions_sha256},$question_hash,'question population differs');
-    require_same($id->{source_entry},'src/main.lkj','entry differs');
+    require_same($id->{source_entry},'src/main.vva','entry differs');
     die "source-directory must be absent to preserve canonical diagnostic names\n" if !exists($id->{source_directory}) || defined($id->{source_directory});
     require_same($id->{library_dir},'library','library naming differs');
-    require_same($id->{runtime_source},'library/runtime.lkj','runtime naming differs');
+    require_same($id->{runtime_source},'library/runtime.vva','runtime naming differs');
     require_same($id->{inline_limit},64,'output inline policy differs');
     require_same($id->{source_grant},'.','source grant differs');
     die "canonical factory argv missing\n" unless ref($id->{factory_argv}) eq 'ARRAY' && @{$id->{factory_argv}}>0
@@ -48,18 +48,18 @@ sub identities {
         && $id->{factory_cwd}=~m{\A/[^\x00]+\z} && $id->{factory_cwd} ne '/';
     my @argv=@{$id->{factory_argv}};
     die "canonical factory source-directory prefix differs\n" if grep { $_ eq '--source-dir' || /^--source-dir=/ } @argv;
-    for my $pair(['--library-dir','library'],['--runtime-source','library/runtime.lkj'],['--inline-limit','64']){
+    for my $pair(['--library-dir','library'],['--runtime-source','library/runtime.vva'],['--inline-limit','64']){
         my $matches=0;for my $i(0..$#argv-1){$matches++ if $argv[$i] eq $pair->[0] && $argv[$i+1] eq $pair->[1];}
         die "canonical factory selector $pair->[0]\n" unless $matches==1;
     }
-    my $entries=0;for my $i(0..$#argv-1){$entries++ if $argv[$i] eq 'build' && $argv[$i+1] eq 'src/main.lkj';}
+    my $entries=0;for my $i(0..$#argv-1){$entries++ if $argv[$i] eq 'build' && $argv[$i+1] eq 'src/main.vva';}
     die "canonical factory entry differs\n" unless $entries==1;
     die "gate evidence missing\n" unless ref($id->{gate_evidence}) eq 'ARRAY' && @{$id->{gate_evidence}}>0
         && !grep { ref($_)||!defined($_)||!length($_) } @{$id->{gate_evidence}};
     require_same(git($repo,'rev-parse','--verify',"$id->{revision}^{commit}"),$id->{revision},'revision lookup differs');
     require_same(git($repo,'rev-parse',"$id->{revision}:src"),$id->{src_tree},'source tree differs');
     require_same(git($repo,'rev-parse',"$id->{revision}:library"),$id->{library_tree},'library tree differs');
-    require_same(git($repo,'rev-parse',"$id->{revision}:library/runtime.lkj"),$id->{runtime_blob},'runtime blob differs');
+    require_same(git($repo,'rev-parse',"$id->{revision}:library/runtime.vva"),$id->{runtime_blob},'runtime blob differs');
     require_same(digest($compiler),$id->{producer_sha256},'compiler bytes differ');
     require_same(-s $compiler,$id->{producer_bytes},'compiler length differs');
     return $id;
@@ -78,8 +78,8 @@ sub capture {
 sub stats {
     my($path,$expected)=@_;my($stats,$summary,%categories);my @extra;
     for my $line(split /\n/,raw($path)) {
-        if($line=~s/^LKJSCRIPT_STATS //){die "duplicate stats\n" if $stats;$stats=decode_json($line);}
-        elsif($line=~s/^LKJSCRIPT_STORE_IO //){my $row=decode_json($line);my $cat=$row->{category}//die "I/O category missing\n";
+        if($line=~s/^VELVALIA_STATS //){die "duplicate stats\n" if $stats;$stats=decode_json($line);}
+        elsif($line=~s/^VELVALIA_STORE_IO //){my $row=decode_json($line);my $cat=$row->{category}//die "I/O category missing\n";
             if($cat eq 'summary'){die "duplicate I/O summary\n" if $summary;$summary=$row;}
             else{die "duplicate I/O category\n" if exists $categories{$cat};$categories{$cat}=$row;}}
         elsif(length $line){push @extra,$line;}
@@ -116,7 +116,7 @@ sub builds {
         else {
             eval{my $cap=capture($dir,$tag);%row=(%row,%$cap);push @errors,"exit=$cap->{status}" if $cap->{status};
                 my $valid=stats("$dir/raw/$tag.stderr",'build');$row{stats}=$valid->{stats};$row{io}=$valid;
-                my $out=raw("$dir/raw/$tag.stdout");my @found=($out=~/^LKJSCRIPT_SNAPSHOT ([0-9a-f]{64}) source=([0-9a-f]{64}) checked-ir=([0-9a-f]{64})\n/gm);
+                my $out=raw("$dir/raw/$tag.stdout");my @found=($out=~/^VELVALIA_SNAPSHOT ([0-9a-f]{64}) source=([0-9a-f]{64}) checked-ir=([0-9a-f]{64})\n/gm);
                 die "snapshot record count\n" unless @found==3;
                 @row{qw(snapshot source checked_ir)}=@found;push @pins,\%row;
                 my $image="$fixture/output/$tag.image";$row{image_sha256}=digest($image);$row{image_bytes}=-s $image;

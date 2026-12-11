@@ -8,7 +8,7 @@ index 6e426d7d3..3869d7bcc 100644
          run: |
 -          git rev-parse HEAD
 +          printf '%s\n' "$GITHUB_SHA"
-           sha256sum target/lkjscript seed/lkjscript.gz
+           sha256sum target/velvalia seed/velvalia.gz
    witness:
      runs-on: ubuntu-latest
 @@ -35,5 +35,5 @@ jobs:
@@ -17,4 +17,4 @@ index 6e426d7d3..3869d7bcc 100644
          run: |
 -          git rev-parse HEAD
 +          printf '%s\n' "$GITHUB_SHA"
-           sha256sum target/lkjscript seed/lkjscript.gz
+           sha256sum target/velvalia seed/velvalia.gz

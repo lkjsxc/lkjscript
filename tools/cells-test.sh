@@ -14,7 +14,7 @@ trap 'rm -rf -- "$work"' EXIT
 
 # The installed binary must carry the same library as an explicit source root.
 for engine in native interpreter; do
-    [[ $("$compiler" run "$cases/cell_shared_alias.lkj" --engine "$engine" --no-store) == 42 ]]
+    [[ $("$compiler" run "$cases/cell_shared_alias.vva" --engine "$engine" --no-store) == 42 ]]
 done
 
 for mode in off on; do
@@ -29,7 +29,7 @@ done
 # refuse the same operation when it executes that raw IR.
 forged=0
 while IFS='|' read -r name diagnostic refusal; do
-    input="$cases/forged_$name.lkjir"
+    input="$cases/forged_$name.vvair"
     if "$compiler" check "$input" --no-store > "$work/output" 2> "$work/error"; then
         printf 'FAIL %s: the checker admitted forged IR\n' "$name" >&2
         exit 1
@@ -73,21 +73,21 @@ copy_cell_struct|E_TYPE Copy type contains an affine field|admitted-types
 guard_origin|E_BORROW returned view differs from its declared source|M_CONFLICTING_ACCESS access to location
 callable_guard|E_TYPE borrowed callable requires sized parameters and an owned result|M_INVALID_IR callable result must be owned and sized
 CASES
-[[ $forged == $(find "$cases" -name 'forged_*.lkjir' | wc -l) ]]
+[[ $forged == $(find "$cases" -name 'forged_*.vvair' | wc -l) ]]
 for twin in ir_transitions ir_guard_view ir_view_release ir_guard_contract ir_callable_cell ir_callable_refcell; do
-    [[ $("$compiler" run "$cases/$twin.lkjir" --unchecked-ir --engine interpreter --no-store) == 42 ]]
+    [[ $("$compiler" run "$cases/$twin.vvair" --unchecked-ir --engine interpreter --no-store) == 42 ]]
 done
 printf 'ok cells forged IR: %s checker refusals with independent interpreter verdicts\n' "$forged"
 
 # Cells and guards cross authenticated unit boundaries with their layouts.
 mkdir "$work/src" "$work/store"
 head -c 32 /dev/urandom > "$work/key"
-cat > "$work/src/units.lkj" <<'SOURCE'
-const UNITS: &[&str] = &["base=base.lkj", "app=app.lkj"];
+cat > "$work/src/units.vva" <<'SOURCE'
+const UNITS: &[&str] = &["base=base.vva", "app=app.vva"];
 const DEPENDS: &[&str] = &["app=base"];
 const ENTRY: &str = "app::main";
 SOURCE
-cat > "$work/src/base.lkj" <<'SOURCE'
+cat > "$work/src/base.vva" <<'SOURCE'
 use std::cell::{Cell, Ref, RefCell, RefMut};
 pub struct Meter { pub before: u8, pub ticks: Cell<u32>, pub log: RefCell<Vec<u8>>, pub after: u8 }
 pub fn meter() -> Meter { Meter { before: 1, ticks: Cell::new(0), log: RefCell::new(Vec::new()), after: 2 } }
@@ -103,7 +103,7 @@ pub fn finish(guard: RefMut<'_, Vec<u8>>, value: u8) -> usize {
     guard.len()
 }
 SOURCE
-cat > "$work/src/app.lkj" <<'SOURCE'
+cat > "$work/src/app.vva" <<'SOURCE'
 use crate::base::{edit, finish, meter, record, view};
 pub fn main(mut out: Stdout) -> u32 {
     let meter = meter();
@@ -118,7 +118,7 @@ pub fn main(mut out: Stdout) -> u32 {
 SOURCE
 printf '7 true 3 2 1 2\n' > "$work/expected"
 for phase in cold warm; do
-    "$compiler" build-units units.lkj --source-dir "$work/src" --library-dir library \
+    "$compiler" build-units units.vva --source-dir "$work/src" --library-dir library \
         --store "$work/store" --store-key "$work/key" --grant out -o "$work/$phase" > "$work/$phase.stats"
     "$work/$phase" > "$work/$phase.out"
     cmp "$work/expected" "$work/$phase.out"
@@ -148,7 +148,7 @@ HOST
         mode=$([[ $debug == yes ]] && printf on || printf off)
         for opt in 0 3; do
             values=0 outputs=0 traps=0 refusals=0 accepted=0
-            for source in "$cases"/*.lkj; do
+            for source in "$cases"/*.vva; do
                 name=${source##*/}
                 if grep -Fq 'world: World' "$source"; then
                     { cat "$work/host.rs" "$source"; printf '\nfn main() { main_entry(); }\n'; } \
@@ -177,7 +177,7 @@ HOST
                         ;;
                     trap\ *)
                         # Same verdict class and the same conflict: Rust panics
-                        # where lkjscript traps, after the same output.
+                        # where velvalia traps, after the same output.
                         [[ $compiled == 0 ]] || { cat "$work/error" >&2; exit 1; }
                         status=0
                         "$work/probe" > "$work/rust.out" 2> "$work/rust.err" || status=$?
@@ -185,11 +185,11 @@ HOST
                         rust=$(grep -o 'already [a-z ]*borrowed' "$work/rust.err" | head -n 1)
                         status=0
                         "$compiler" run "$source" --library-dir library --no-store \
-                            --debug-assertions "$mode" > "$work/lkj.out" 2> "$work/lkj.err" || status=$?
-                        lkj=$(grep -o 'already [a-z ]*borrowed' "$work/lkj.err" | head -n 1)
-                        [[ $status != 0 && -n $rust && $rust == "$lkj" ]] || {
-                            printf 'FAIL Rust %s: panic %s, trap %s\n' "$name" "$rust" "$lkj" >&2; exit 1; }
-                        cmp "$work/rust.out" "$work/lkj.out"
+                            --debug-assertions "$mode" > "$work/vva.out" 2> "$work/vva.err" || status=$?
+                        vva=$(grep -o 'already [a-z ]*borrowed' "$work/vva.err" | head -n 1)
+                        [[ $status != 0 && -n $rust && $rust == "$vva" ]] || {
+                            printf 'FAIL Rust %s: panic %s, trap %s\n' "$name" "$rust" "$vva" >&2; exit 1; }
+                        cmp "$work/rust.out" "$work/vva.out"
                         traps=$((traps + 1))
                         ;;
                     reject\ *)

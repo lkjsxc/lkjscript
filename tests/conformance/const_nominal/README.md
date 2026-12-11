@@ -1,8 +1,8 @@
 # Const nominals and checked dimensions
 
-Run `target/lkjscript test tests/conformance/const_nominal --jobs 4`.
+Run `target/velvalia test tests/conformance/const_nominal --jobs 4`.
 The normal full gate discovers this directory. The unchanged census inputs
-`tests/gap-census/desired/15-matrix.lkj` and `31-matrix-flat.lkj` are the complete
+`tests/gap-census/desired/15-matrix.vva` and `31-matrix-flat.vva` are the complete
 workload controls; both expect 42 in check/build/native/interpreter reproduction.
 
 The source cases cover inferred and explicit nominal const arguments, mixed

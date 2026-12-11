@@ -95,24 +95,24 @@ refusal() {
 }
 main() {
     cd "$(dirname "$0")/../.."
-    local compiler=${1:-target/lkjscript} entry=${2:-tools/real-programs/census.lkj}
+    local compiler=${1:-target/velvalia} entry=${2:-tools/real-programs/census.vva}
     case "$compiler" in /*) ;; *) compiler="$PWD/$compiler" ;; esac
     mkdir -p target
     work=$(mktemp -d "$PWD/target/census-test.XXXXXX")
     trap 'rm -rf -- "$work"' EXIT
     export LC_ALL=C.UTF-8
     "$compiler" build "$entry" --library-dir library --no-store \
-        --grant arguments --grant root=env:LKJSCRIPT_CENSUS_ROOT --grant package=LKJSCRIPT_CENSUS_ROOT \
-        --grant defaults=LKJSCRIPT_CENSUS_DEFAULTS --grant output --grant errors --grant status \
+        --grant arguments --grant root=env:VELVALIA_CENSUS_ROOT --grant package=VELVALIA_CENSUS_ROOT \
+        --grant defaults=VELVALIA_CENSUS_DEFAULTS --grant output --grant errors --grant status \
         -o "$work/census"
-    export LKJSCRIPT_CENSUS_BINARY="$work/census"
+    export VELVALIA_CENSUS_BINARY="$work/census"
     runner="$PWD/tools/real-programs/census.sh"
     make_fixtures "$work"
     success self b52d7670c99756ab5d32c9a591f1490119b4856fd3a5c2b66b15b0f8863bc1c1 --self-test
     # Independently exercise the standalone wrapper build and grant manifest.
     (
-        unset LKJSCRIPT_CENSUS_BINARY
-        export LKJSCRIPT_COMPILER="$compiler"
+        unset VELVALIA_CENSUS_BINARY
+        export VELVALIA_COMPILER="$compiler"
         success uncached-self b52d7670c99756ab5d32c9a591f1490119b4856fd3a5c2b66b15b0f8863bc1c1 --self-test
     )
     success defaults 9ccd14b2245d0514bcbec8c65dc9dcabb704a9e63b1fcb6bc0cc2f6d7fb328e1 "$work/package"

@@ -71,7 +71,7 @@
          "flat_shape_types" : [],
          "function" : "7492",
          "instructions" : "136",
-         "name" : "$std::sequence::__lkjscript_slice_order<T=t5;>",
+         "name" : "$std::sequence::__velvalia_slice_order<T=t5;>",
          "ordinal" : "5"
       },
       {
@@ -149,7 +149,7 @@
          "flat_shape_types" : [],
          "function" : "2234",
          "instructions" : "72",
-         "name" : "$std::sequence::__lkjscript_vec_clone<T=t61;>",
+         "name" : "$std::sequence::__velvalia_vec_clone<T=t61;>",
          "ordinal" : "11"
       },
       {
@@ -203,7 +203,7 @@
          "flat_shape_types" : [],
          "function" : "7372",
          "instructions" : "76",
-         "name" : "$std::sequence::__lkjscript_vec_clone<T=t508;>",
+         "name" : "$std::sequence::__velvalia_vec_clone<T=t508;>",
          "ordinal" : "16"
       },
       {
@@ -223,7 +223,7 @@
          "flat_shape_types" : [],
          "function" : "1417",
          "instructions" : "93",
-         "name" : "$std::str::__lkjscript_find<P=t985;>",
+         "name" : "$std::str::__velvalia_find<P=t985;>",
          "ordinal" : "18"
       },
       {
@@ -233,7 +233,7 @@
          "flat_shape_types" : [],
          "function" : "9782",
          "instructions" : "75",
-         "name" : "$std::sequence::__lkjscript_vec_clone<T=t514;>",
+         "name" : "$std::sequence::__velvalia_vec_clone<T=t514;>",
          "ordinal" : "19"
       }
    ],

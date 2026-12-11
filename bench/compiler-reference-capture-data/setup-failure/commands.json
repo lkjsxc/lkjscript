@@ -3,7 +3,7 @@
       "argv" : [
          "/usr/bin/git",
          "-C",
-         "/home/coder/workspace/lkjscript",
+         "/home/coder/workspace/velvalia",
          "show",
          "a276bf3748810dbe7b4dc461ecee4ad17e6ec51b:bench/compiler-reference-capture-data/setup-preparation/README.md"
       ],
@@ -15,7 +15,7 @@
       "argv" : [
          "/usr/bin/git",
          "-C",
-         "/home/coder/workspace/lkjscript",
+         "/home/coder/workspace/velvalia",
          "show",
          "a276bf3748810dbe7b4dc461ecee4ad17e6ec51b:bench/compiler-reference-capture-data/setup-preparation/controls.json"
       ],
@@ -27,7 +27,7 @@
       "argv" : [
          "/usr/bin/git",
          "-C",
-         "/home/coder/workspace/lkjscript",
+         "/home/coder/workspace/velvalia",
          "show",
          "a276bf3748810dbe7b4dc461ecee4ad17e6ec51b:bench/compiler-reference-capture-data/setup-preparation/controls.manifest.sha256"
       ],
@@ -39,7 +39,7 @@
       "argv" : [
          "/usr/bin/git",
          "-C",
-         "/home/coder/workspace/lkjscript",
+         "/home/coder/workspace/velvalia",
          "show",
          "a276bf3748810dbe7b4dc461ecee4ad17e6ec51b:bench/compiler-reference-capture-data/setup-preparation/setup.pl"
       ],
@@ -51,7 +51,7 @@
       "argv" : [
          "/usr/bin/git",
          "-C",
-         "/home/coder/workspace/lkjscript",
+         "/home/coder/workspace/velvalia",
          "show",
          "a276bf3748810dbe7b4dc461ecee4ad17e6ec51b:bench/compiler-reference-capture-data/setup-preparation/setup.sh"
       ],
@@ -63,9 +63,9 @@
       "argv" : [
          "/usr/bin/git",
          "-C",
-         "/home/coder/workspace/lkjscript",
+         "/home/coder/workspace/velvalia",
          "show",
-         "7d0731e99aeaf241c4334fc5ff065a341fb388c8:seed/lkjscript.gz"
+         "7d0731e99aeaf241c4334fc5ff065a341fb388c8:seed/velvalia.gz"
       ],
       "bytes" : 6547345,
       "exit" : 0,
@@ -75,9 +75,9 @@
       "argv" : [
          "/usr/bin/git",
          "-C",
-         "/home/coder/workspace/lkjscript",
+         "/home/coder/workspace/velvalia",
          "show",
-         "0b0b27803d27b932a5b91cde2d766bd3c8bb82b9:bench/scale.lkj"
+         "0b0b27803d27b932a5b91cde2d766bd3c8bb82b9:bench/scale.vva"
       ],
       "bytes" : 20625,
       "exit" : 0,
@@ -87,7 +87,7 @@
       "argv" : [
          "/usr/bin/git",
          "-C",
-         "/home/coder/workspace/lkjscript",
+         "/home/coder/workspace/velvalia",
          "show",
          "0b0b27803d27b932a5b91cde2d766bd3c8bb82b9:bench/compiler-query-container-data/measurement-1/shape"
       ],
@@ -99,7 +99,7 @@
       "argv" : [
          "/usr/bin/git",
          "-C",
-         "/home/coder/workspace/lkjscript",
+         "/home/coder/workspace/velvalia",
          "show",
          "a276bf3748810dbe7b4dc461ecee4ad17e6ec51b:bench/compiler-reference-capture-data/preliminary/verification.json"
       ],
@@ -111,7 +111,7 @@
       "argv" : [
          "/usr/bin/git",
          "-C",
-         "/home/coder/workspace/lkjscript",
+         "/home/coder/workspace/velvalia",
          "show",
          "a276bf3748810dbe7b4dc461ecee4ad17e6ec51b:bench/compiler-reference-capture-data/preliminary/preliminary-roots.tar.gz"
       ],

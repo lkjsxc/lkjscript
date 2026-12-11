@@ -1,6 +1,6 @@
 import Native
 
-namespace Lkj.Input
+namespace Vva.Input
 
 /-- Structural tokenization and decimal conversion reduce inside the kernel. -/
 def splitChar (sep : Char) (input : String) : List String :=
@@ -102,4 +102,4 @@ theorem checked_text_refines (text : String) (bytes : List X86.Byte)
     obtain ⟨ops, w, hd, ha, hw, hm⟩ := X86.return_refinement _ _ h
     exact ⟨n, p, ops, w, rfl, hd, ha, hw, hm⟩
 
-end Lkj.Input
+end Vva.Input

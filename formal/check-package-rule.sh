@@ -21,8 +21,8 @@ compile PackageRule formal/PackageRule.lean
 compile PackageRows formal/PackageRows.lean
 modules=()
 entries=()
-for path in tests/fixtures/package-rule/*.lkjir; do
-  stem=${path##*/}; stem=${stem%.lkjir}
+for path in tests/fixtures/package-rule/*.vvair; do
+  stem=${path##*/}; stem=${stem%.vvair}
   name=PackageFile_${stem//-/_}
   "$lean" --run formal/QuoteIR.lean "$path" "$tmp/$name.lean" PackageRows "$name"
   compile "$name" "$tmp/$name.lean"

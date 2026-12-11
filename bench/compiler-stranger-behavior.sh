@@ -35,24 +35,24 @@ esac
 git archive "$source_rev" src library | tar -xf - -C "$tree"
 case "$input" in parent|target) ;; near-miss)
     case "$id" in
-    1) sed -i 's/crate::resolve::intrinsic_name(name)/crate::resolve::intrinsic_name(name) \&\& name != "ForeignSession"/' "$tree/src/structure_refactor.lkj";;
-    7) sed -i '/^pub(super) fn path_qualifications(/,/let mut at = path_start(file, span);/s/let mut at = path_start(file, span);/let mut at = token_at(\&file.tokens, span.start);/' "$tree/src/semantic/references.lkj";;
-    12) sed -i 's/crate::resolve::intrinsic_type_name(name)/crate::resolve::intrinsic_name(name)/' "$tree/src/structure_refactor.lkj";;
-    4) sed -i 's/Ok(page) => { self.fact_pages.insert(key, page.clone()); }/Ok(page) => { if page.is_some() { self.fact_pages.insert(key, page.clone()); } }/' "$tree/src/semantic_store.lkj";;
-    3) sed -i 's/if before.embedded_sources.contains(\&normal(\&change.file))/if false \&\& before.embedded_sources.contains(\&normal(\&change.file))/' "$tree/src/driver/structure.lkj";;
-    5) sed -i 's/if scan < file.tokens.len() \&\& file.tokens\[scan\].text == "ref" { scan += 1usize; }/if false \&\& scan < file.tokens.len() \&\& file.tokens[scan].text == "ref" { scan += 1usize; }/' "$tree/src/semantic/references.lkj";;
-    8) sed -i 's/\.or_else(|| self_claim.as_ref().map(|claim| claim.1.clone()))/ /' "$tree/src/semantic.lkj";;
-    9) sed -i 's/if count != 1usize || parameter.is_some() { return None; }/if count != 1usize { return None; }/' "$tree/src/semantic/references.lkj";;
-    10) sed -i 's/if store.query_locator_retained(\&snapshot.identity, \&selector, \&snapshot.root) {/if true {/' "$tree/src/driver.lkj";;
-    11) sed -i 's/if generic_check::BuiltinMethod::named(name).is_some() { return true; }/if false \&\& generic_check::BuiltinMethod::named(name).is_some() { return true; }/' "$tree/src/elaborate/semantic.lkj";;
-    13) sed -i 's/store::push_bytes(\&mut bytes, producer.as_bytes());/store::push_bytes(\&mut bytes, source.as_bytes());/' "$tree/src/semantic_store.lkj";;
-    14) sed -i 's/if changes_library(\&active_options, \&before, \&draft) {/if false \&\& changes_library(\&active_options, \&before, \&draft) {/' "$tree/src/driver/structure.lkj";;
-    15) sed -i 's/let (file, at) = add_location(catalog, inputs, operation)?;/let (file, at) = insertion(catalog, inputs, \&operation.identity)?;/' "$tree/src/structure_edit.lkj";;
-    16) sed -i 's/\&\& !self_values.contains(\&(file_id, token.span.start))/ /' "$tree/src/semantic/references.lkj";;
-    18) sed -i 's/while emitted < limit \&\& emitted < changed {/while emitted <= limit \&\& emitted < changed {/' "$tree/src/meaning.lkj";;
-    19) git show "$parent:src/semantic/references.lkj" > "$tree/src/semantic/references.lkj";;
-    20) sed -i 's/catalog_mode(program, inputs, checked, \&None, false)/catalog_mode(program, inputs, checked, \&None, true)/' "$tree/src/semantic.lkj";;
-    17) sed -i 's/if bits == 32u8 || bits == 64u8/if bits == 32u8/' "$tree/src/native/scalar.lkj";;
+    1) sed -i 's/crate::resolve::intrinsic_name(name)/crate::resolve::intrinsic_name(name) \&\& name != "ForeignSession"/' "$tree/src/structure_refactor.vva";;
+    7) sed -i '/^pub(super) fn path_qualifications(/,/let mut at = path_start(file, span);/s/let mut at = path_start(file, span);/let mut at = token_at(\&file.tokens, span.start);/' "$tree/src/semantic/references.vva";;
+    12) sed -i 's/crate::resolve::intrinsic_type_name(name)/crate::resolve::intrinsic_name(name)/' "$tree/src/structure_refactor.vva";;
+    4) sed -i 's/Ok(page) => { self.fact_pages.insert(key, page.clone()); }/Ok(page) => { if page.is_some() { self.fact_pages.insert(key, page.clone()); } }/' "$tree/src/semantic_store.vva";;
+    3) sed -i 's/if before.embedded_sources.contains(\&normal(\&change.file))/if false \&\& before.embedded_sources.contains(\&normal(\&change.file))/' "$tree/src/driver/structure.vva";;
+    5) sed -i 's/if scan < file.tokens.len() \&\& file.tokens\[scan\].text == "ref" { scan += 1usize; }/if false \&\& scan < file.tokens.len() \&\& file.tokens[scan].text == "ref" { scan += 1usize; }/' "$tree/src/semantic/references.vva";;
+    8) sed -i 's/\.or_else(|| self_claim.as_ref().map(|claim| claim.1.clone()))/ /' "$tree/src/semantic.vva";;
+    9) sed -i 's/if count != 1usize || parameter.is_some() { return None; }/if count != 1usize { return None; }/' "$tree/src/semantic/references.vva";;
+    10) sed -i 's/if store.query_locator_retained(\&snapshot.identity, \&selector, \&snapshot.root) {/if true {/' "$tree/src/driver.vva";;
+    11) sed -i 's/if generic_check::BuiltinMethod::named(name).is_some() { return true; }/if false \&\& generic_check::BuiltinMethod::named(name).is_some() { return true; }/' "$tree/src/elaborate/semantic.vva";;
+    13) sed -i 's/store::push_bytes(\&mut bytes, producer.as_bytes());/store::push_bytes(\&mut bytes, source.as_bytes());/' "$tree/src/semantic_store.vva";;
+    14) sed -i 's/if changes_library(\&active_options, \&before, \&draft) {/if false \&\& changes_library(\&active_options, \&before, \&draft) {/' "$tree/src/driver/structure.vva";;
+    15) sed -i 's/let (file, at) = add_location(catalog, inputs, operation)?;/let (file, at) = insertion(catalog, inputs, \&operation.identity)?;/' "$tree/src/structure_edit.vva";;
+    16) sed -i 's/\&\& !self_values.contains(\&(file_id, token.span.start))/ /' "$tree/src/semantic/references.vva";;
+    18) sed -i 's/while emitted < limit \&\& emitted < changed {/while emitted <= limit \&\& emitted < changed {/' "$tree/src/meaning.vva";;
+    19) git show "$parent:src/semantic/references.vva" > "$tree/src/semantic/references.vva";;
+    20) sed -i 's/catalog_mode(program, inputs, checked, \&None, false)/catalog_mode(program, inputs, checked, \&None, true)/' "$tree/src/semantic.vva";;
+    17) sed -i 's/if bits == 32u8 || bits == 64u8/if bits == 32u8/' "$tree/src/native/scalar.vva";;
     *) stage=near-miss-not-defined; exit 0;;
     esac
     ;;
@@ -70,15 +70,15 @@ esac
 # Case 4 uses a test-only work counter in place of the existing raw-read count.
 if [[ $id == 4 ]]; then
     stage=instrumentation
-    path="$tree/src/semantic_store.lkj"
+    path="$tree/src/semantic_store.vva"
     [[ $(grep -cxF "        self.reads += 1usize;" "$path") == 1 ]] || exit 0
     [[ $(grep -cE "^    fn page_checked.*\{$" "$path") == 1 ]] || exit 0
     sed -i '/^        self.reads += 1usize;$/d; /^    fn page_checked.*{$/a\        self.reads += 1usize;' "$path"
 fi
 stage=build
-git show "$rev:seed/lkjscript.gz" | gzip -dc > "$out/seed"
+git show "$rev:seed/velvalia.gz" | gzip -dc > "$out/seed"
 chmod +x "$out/seed"
-if ! (cd "$tree"; timeout --kill-after=5s 300s "$out/seed" build src/main.lkj --library-dir library --runtime-source library/runtime.lkj -o "$out/compiler" --no-store) > "$out/build.log" 2>&1; then exit 0; fi
+if ! (cd "$tree"; timeout --kill-after=5s 300s "$out/seed" build src/main.vva --library-dir library --runtime-source library/runtime.vva -o "$out/compiler" --no-store) > "$out/build.log" 2>&1; then exit 0; fi
 sha256sum "$out/compiler" > "$out/compiler.sha256"
 stage=behavior
 set +e

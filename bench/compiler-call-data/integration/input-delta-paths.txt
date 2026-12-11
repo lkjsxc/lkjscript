@@ -77,7 +77,7 @@ A	bench/compiler-call-data/landing/witness.log
 A	bench/compiler-call-data/landing/witness.time
 A	bench/compiler-call-data/namespace-collision.check.err
 A	bench/compiler-call-data/namespace-collision.edit.err
-A	bench/compiler-call-data/namespace-collision.lkj
+A	bench/compiler-call-data/namespace-collision.vva
 A	bench/compiler-call-data/namespace-collision.request.json
 A	bench/compiler-call-data/raw-parser-first-bootstrap.log
 A	bench/compiler-call-data/raw-parser-first-bootstrap.time
@@ -116,9 +116,9 @@ A	bench/compiler-call-replay.pl
 A	bench/compiler-call.md
 M	docs/status.md
 M	docs/structure.md
-M	seed/lkjscript.gz
-M	src/driver/help.lkj
-M	src/structure_edit.lkj
-M	src/syntax.lkj
+M	seed/velvalia.gz
+M	src/driver/help.vva
+M	src/structure_edit.vva
+M	src/syntax.vva
 M	tools/check.sh
 A	tools/structure-call-test.sh

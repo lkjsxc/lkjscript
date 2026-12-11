@@ -6,7 +6,7 @@ ranks. The single admitted vector owns an ordered backing and retains its
 address across nonallocating appends. Stamps are ghost provenance, not
 runtime bounds guards. A fault records the pre-instruction observation:
 there is no continuation or unwinding from that cut. -/
-namespace Lkj.IRStepConcrete
+namespace Vva.IRStepConcrete
 open IRStep
 
 structure Slice where
@@ -302,4 +302,4 @@ def erase (mode : Mode) (cut : Nat) (s : Concrete) : IRStep.State :=
 def Refines (p : Program) (cut : Nat) (s : Concrete) (a : IRStep.State) : Prop :=
   a = erase p.mode cut s
 
-end Lkj.IRStepConcrete
+end Vva.IRStepConcrete

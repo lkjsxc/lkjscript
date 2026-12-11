@@ -4,7 +4,7 @@ import VectorFlow
     No authored body patterns, local-number tables, or specimen-specific
     CFGs. All reachable predecessors at the actual push must agree on the
     receiver's owner and the pending item. -/
-namespace Lkj.VectorBinding
+namespace Vva.VectorBinding
 open VectorPoint AllocatorRefinement MovingVec PointFacts
 
 structure PushSite where
@@ -132,4 +132,4 @@ theorem program_verified {cert rows site runtime text p}
 #print axioms actual_site
 #print axioms bound_point
 #print axioms bound_full
-end Lkj.VectorBinding
+end Vva.VectorBinding

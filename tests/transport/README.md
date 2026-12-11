@@ -21,10 +21,10 @@ or reversed pairs and independently proved early returns use the same rule.
 ## Reproduction
 
 ```sh
-LKJSCRIPT_GATE_JOBS=4 sh tools/bootstrap.sh
-bash tools/transport-test.sh target/lkjscript
-LKJSCRIPT_GATE_JOBS=4 bash tools/disjoint-loans-test.sh target/lkjscript
-LKJSCRIPT_CENSUS_COMPILER=target/lkjscript bash tests/gap-census/reproduce.sh
+VELVALIA_GATE_JOBS=4 sh tools/bootstrap.sh
+bash tools/transport-test.sh target/velvalia
+VELVALIA_GATE_JOBS=4 bash tools/disjoint-loans-test.sh target/velvalia
+VELVALIA_CENSUS_COMPILER=target/velvalia bash tests/gap-census/reproduce.sh
 ```
 
 `transport-test.sh` is part of the hosted native gate. It first verifies every
@@ -32,8 +32,8 @@ static refusal without executing any refused fixture, then exercises check,
 build, native run and independent-interpreter run, then checks both engines with
 inline limit 64 in both debug modes. It also builds a fixture
 against the real checker and runs authenticated source-unit changes.
-`LKJSCRIPT_TRANSPORT_OUT` selects the retained log directory;
-`LKJSCRIPT_TRANSPORT_TIMEOUT` selects the public-route watchdog in seconds.
+`VELVALIA_TRANSPORT_OUT` selects the retained log directory;
+`VELVALIA_TRANSPORT_TIMEOUT` selects the public-route watchdog in seconds.
 
 | Obligation | Deciding control |
 | --- | --- |
@@ -41,7 +41,7 @@ against the real checker and runs authenticated source-unit changes.
 | Owner/lifetime binding | `wrong_owner`, `wrong_lifetime`, `escape_local`, and one-leaf-live owner accesses refuse. |
 | Branches and recurrence | Independently checked return branches pass. Overlapping branch selection, recursive owner refresh and retained fixed-region refresh refuse. Completed-loan iterations pass. |
 | Untrusted summaries | Raw malformed/mixed/duplicate pair declarations refuse `E_SEPARATION`. `raw_forged_summary` cannot use a return declaration to license ordinary overlapping dynamic borrows. |
-| Serialization | `transport_core.lkj` round-trips valid text, program/function binary, and malformed flag combinations through the real decoder and checker. |
+| Serialization | `transport_core.vva` round-trips valid text, program/function binary, and malformed flag combinations through the real decoder and checker. |
 | Authenticated imports | The core fixture rejects forged and stale imported signatures with `E_UNIT`. Source units reuse a caller after an in-contract body edit; widening its selected lifetime or changing the body to overlap refuses before replacing the previous image. |
 | Execution/ownership | Both engines preserve 42 through direct, generic, recursive and forwarded calls. `drop_order` expects `BACD`, showing exact old/replacement owner cleanup across a helper return. |
 | Dynamic guards | Equal indices still trap R0003; transported contracts do not discharge runtime bounds or inequality checks. |
@@ -52,7 +52,7 @@ changes are recorded in the [current census replay](../gap-census/README.md).
 
 ## Trust boundary and limits
 
-The new trusted rule is in `src/check/kernel/separation.lkj`. It uses only IR
+The new trusted rule is in `src/check/kernel/separation.vva`. It uses only IR
 data and existing independent checker provenance. Ordinary syntax and resolution
 remain unchanged. Elaboration proposes the relation from lifetime-selected
 leaves; independent body checking establishes it. The existing interpreter and

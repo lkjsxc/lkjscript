@@ -5,7 +5,7 @@ No removal is authorized or performed. The eight literal scopes below contain
 files have one link; there are no symlinks or special entries.
 
 Base path:
-`/home/coder/workspace/lkjscript-compiler-query-container-20261116/target/`
+`/home/coder/workspace/velvalia-compiler-query-container-20261116/target/`
 
 | Literal directory beneath that base | Files | Directories | Logical bytes |
 | --- | ---: | ---: | ---: |

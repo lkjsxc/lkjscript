@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")/.."
-compiler=${LKJSCRIPT_COMPILER:-target/lkjscript}
+compiler=${VELVALIA_COMPILER:-target/velvalia}
 lean=$(command -v "${LEAN:-lean}")
 env_tool=$(command -v env)
 fixtures=$PWD/formal/examples/import-law
@@ -16,13 +16,13 @@ key=$(XDG_STATE_HOME="$tmp/state" sh tools/store-key.sh)
 
 manifest() {
     printf '%s\n' \
-        "const UNITS: &[&str] = &[\"$1=$1.lkj\", \"client=client.lkj\"];" \
+        "const UNITS: &[&str] = &[\"$1=$1.vva\", \"client=client.vva\"];" \
         "const DEPENDS: &[&str] = &[\"client=$1\"];" \
-        'const ENTRY: &str = "client::main";' > "$case_dir/src/units.lkj"
+        'const ENTRY: &str = "client::main";' > "$case_dir/src/units.vva"
 }
 
 build() {
-    "$compiler" build-units units.lkj --source-dir "$case_dir/src" \
+    "$compiler" build-units units.vva --source-dir "$case_dir/src" \
         --store "$case_dir/store" --store-key "$key" --grant output \
         --require-unit-law "$case_dir/required" --unit-law-tool "$env_tool" \
         --unit-law-arg "LEAN_PATH=$LEAN_PATH" --unit-law-arg "$lean" --unit-law-arg --stdin \
@@ -44,24 +44,24 @@ fixture() {
     case_dir=$tmp/$case_name
     mkdir -p "$case_dir/src" "$case_dir/store"
     manifest "$provider"
-    cp "$fixtures/$case_name/client.lkj" "$case_dir/src/client.lkj"
+    cp "$fixtures/$case_name/client.vva" "$case_dir/src/client.vva"
     cp "$fixtures/$case_name/required" "$case_dir/required"
     printf '%s\n' "$5" > "$case_dir/expected"
     for variant in original "$3"; do
-        cp "$fixtures/$case_name/$variant.lkj" "$case_dir/src/$provider.lkj"
+        cp "$fixtures/$case_name/$variant.vva" "$case_dir/src/$provider.vva"
         build > "$case_dir/$variant.checked" 2>&1 || { cat "$case_dir/$variant.checked"; exit 1; }
         "$case_dir/image" > "$case_dir/stdout"
         cmp "$case_dir/stdout" "$case_dir/expected"
         cp "$case_dir/image" "$case_dir/previous"
         build > "$case_dir/$variant.reused" 2>&1 || { cat "$case_dir/$variant.reused"; exit 1; }
-        grep -F 'LKJSCRIPT_UNITS checked=0 reused=2 emitted=0 total=2' "$case_dir/$variant.reused"
+        grep -F 'VELVALIA_UNITS checked=0 reused=2 emitted=0 total=2' "$case_dir/$variant.reused"
         cmp "$case_dir/image" "$case_dir/previous"
         printf 'ok %s %s: checked and reused units publish identical images\n' "$case_name" "$variant"
     done
-    cp "$fixtures/$case_name/$4.lkj" "$case_dir/src/$provider.lkj"
+    cp "$fixtures/$case_name/$4.vva" "$case_dir/src/$provider.vva"
     refuse "$4.checked" 'E_UNIT_LAW scalar return proposition refused'
     refuse "$4.reused" 'E_UNIT_LAW scalar return proposition refused'
-    grep -F "LKJSCRIPT_UNIT_DETAIL name=$provider disposition=reused" "$case_dir/$4.reused" >/dev/null
+    grep -F "VELVALIA_UNIT_DETAIL name=$provider disposition=reused" "$case_dir/$4.reused" >/dev/null
 }
 
 fixture pick sel rewrite wrong 'smoke 21 first 20'
@@ -70,19 +70,19 @@ fixture audit device good split '50 50 0'
 # The provider has no dependencies. Reconstruct its store key from the selected
 # input identity to move a genuine good record into the wrong provider's slot.
 provider_record() {
-    input=$(sed -n 's/^LKJSCRIPT_UNIT_DETAIL name=sel .* input=\([a-f0-9]*\) .*$/\1/p' "$case_dir/$1.checked")
+    input=$(sed -n 's/^VELVALIA_UNIT_DETAIL name=sel .* input=\([a-f0-9]*\) .*$/\1/p' "$case_dir/$1.checked")
     [ "${#input}" = 64 ]
     digest=$(
         {
-            printf 'lkjscript-unit-input-1\000'
-            for value in linux-x86_64-lkjscript-layout-1 sel "$input"; do
+            printf 'velvalia-unit-input-1\000'
+            for value in linux-x86_64-velvalia-layout-1 sel "$input"; do
                 printf '%b' "\\$(printf '%03o' "${#value}")\000\000\000\000\000\000\000"
                 printf '%s' "$value"
             done
             printf '\000\000\000\000\000\000\000\000'
         } | sha256sum | cut -d ' ' -f 1
     )
-    find "$case_dir/store" -maxdepth 1 -name "lkjscript-unit-law-body-1-*-$digest"
+    find "$case_dir/store" -maxdepth 1 -name "velvalia-unit-law-body-1-*-$digest"
 }
 
 case_dir=$tmp/pick
@@ -102,8 +102,8 @@ sed 's/proposition first-argument/proposition one-of-arguments/' "$fixtures/pick
 refuse weaker-proposition 'E_UNIT_LAW unknown scalar return proposition'
 cp "$fixtures/pick/required" "$case_dir/required"
 
-cp "$fixtures/pick/original.lkj" "$case_dir/src/other.lkj"
-sed 's/crate::sel::/crate::other::/' "$fixtures/pick/client.lkj" > "$case_dir/src/client.lkj"
+cp "$fixtures/pick/original.vva" "$case_dir/src/other.vva"
+sed 's/crate::sel::/crate::other::/' "$fixtures/pick/client.vva" > "$case_dir/src/client.vva"
 manifest other
 refuse same-named-other-owner 'E_UNIT_LAW missing selected function sel::pick'
 printf 'ok exact scalar import laws: four publications and five publication refusals\n'

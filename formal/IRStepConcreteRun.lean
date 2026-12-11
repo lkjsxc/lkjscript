@@ -4,7 +4,7 @@ import IRStepConcrete
     It chooses one allocation outcome/address; every selected edge comes
     with its operational derivation. Universal safety quantifies over the
     relation, not the driver's choices or fuel. -/
-namespace Lkj.IRStepConcrete
+namespace Vva.IRStepConcrete
 open IRStep
 
 def inspect (x : Option α) : Option {v : α // x = some v} :=
@@ -246,4 +246,4 @@ theorem advance_reachable {p cut pc s} (ch : Choices) (fuel : Nat)
   (advance p ch fuel pc s).property _ path
 
 #print axioms advance_reachable
-end Lkj.IRStepConcrete
+end Vva.IRStepConcrete

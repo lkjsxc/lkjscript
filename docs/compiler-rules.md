@@ -90,7 +90,7 @@ records project decisions.
 - Classify standard values by effect. Preserve ambient-operation refusals through real aliases
  and keep representation limits explicit.
 - Scope library mutations to intended definitions and preserve other exports. See the
- [measured mutation fixtures](../src/semantic_tests/source_cases.lkj).
+ [measured mutation fixtures](../src/semantic_tests/source_cases.vva).
 - Keep collection algorithms in checked source. Preserve primitive index inference and source
  method precedence when adding trait indexing. Collection tests need separate content and drop
  oracles on inputs that actually rearrange elements: exactly-once destruction alone does not
@@ -378,7 +378,7 @@ admission and execution, and retain refusal controls for diagnostic changes.
 ## Bootstrap and gates
 
 - Keep frontend, checker, backend, interpreter, CLI, library and runtime in one static
- executable. Stages pass checked IR in memory. Text IR remains for exports, .lkjir inputs,
+ executable. Stages pass checked IR in memory. Text IR remains for exports, .vvair inputs,
  tests and mutation.
 - Check every user body and demanded library body. `check-library` checks every library body.
 - Bootstrap without Rust or Node. Preserve two consecutive byte-identical current-emitter
@@ -395,7 +395,7 @@ admission and execution, and retain refusal controls for diagnostic changes.
  schemas change.
 - Use value/output/diagnostic/trap expectations in case files. Run both engines in separate
  test processes and show details on failure.
-- Keep seeded generators, IR mutation and disagreement reduction in lkjscript. Run a fixed
+- Keep seeded generators, IR mutation and disagreement reduction in velvalia. Run a fixed
  mutation slice at each gate, a long campaign after each milestone, and record count and
  throughput. Turn every finding into a permanent case.
 - Keep reference examples executable. Cover forms, meaning, lowering, refusal and rewrite in
@@ -414,7 +414,7 @@ admission and execution, and retain refusal controls for diagnostic changes.
  real-program witness.
 - Keep the optional Rust witness advisory. Remove it when it impedes needed forms or stops
  finding useful differences. Reserve .rs for actual Rust witness code.
-- Use the exact source names child.lkj, child/mod.lkj and program.lkj. These forms have no .rs
+- Use the exact source names child.vva, child/mod.vva and program.vva. These forms have no .rs
  fallback.
 
 ## Authenticated reuse and units
@@ -489,7 +489,7 @@ admission and execution, and retain refusal controls for diagnostic changes.
 - Keep valid reads lock-free. Use nonblocking writer locks for cap enforcement and commit
  accounting at invocation end. Release miss cleanup locks before execution and reopen only on
  success. Corruption, refusal, concurrent misses and orphans are misses.
-- Program directory manifests use literal SOURCE/ENTRY/GRANTS/CASES in program.lkj. Keep
+- Program directory manifests use literal SOURCE/ENTRY/GRANTS/CASES in program.vva. Keep
  signature authority and reject missing/extra grants.
 - Commit no store entries. Deleting the store or rotating its key is safe.
 

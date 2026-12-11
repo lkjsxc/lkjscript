@@ -1,6 +1,6 @@
 # Conditional reference-capture adoption audit
 
-Result: the two successful semantic publications account for **585 / 585 retained .lkj added+deleted lines** from language baseline 0b0b27803d27b932a5b91cde2d766bd3c8bb82b9. No uncovered source delta was found. This is source-publication attribution, not a new compiler/test execution or performance result.
+Result: the two successful semantic publications account for **585 / 585 retained .vva added+deleted lines** from language baseline 0b0b27803d27b932a5b91cde2d766bd3c8bb82b9. No uncovered source delta was found. This is source-publication attribution, not a new compiler/test execution or performance result.
 
 ## Exact source population
 
@@ -29,15 +29,15 @@ Every reported file-before/file-after hash agrees with the captured inventories 
 
 Core replay reports desired=candidate checked meaning 59681227ba0d1ace14608e4363d8901ccf2466c2d6e7e49e19102efe8bb31c16, verified=true, and 12,924 fresh checks. The explicit test transaction reports 10,532 fresh checks and final checked meaning 0b770ac6868af0bd5a3647b4bb003af31ba1bafdb45a0934a98d8b402854dc4d. It used no replay target; no invented desired-equality marker is attributed to it. Both report mode=apply, proof-reused=0 and frontend-resumed=0.
 
-The source/library and all-retained-.lkj denominators are both 585 for this delta. The two host shell-tool edits are separate and add no .lkj lines. No refused/transient desired edits, whole-item source lengths, JSON/report/Rust/archive bytes or repeated validation copies are counted.
+The source/library and all-retained-.vva denominators are both 585 for this delta. The two host shell-tool edits are separate and add no .vva lines. No refused/transient desired edits, whole-item source lengths, JSON/report/Rust/archive bytes or repeated validation copies are counted.
 
 ## Desired projection discrepancies: complete bounded review
 
 **1,740 files match desired exactly.** All hunks of the remaining three patches were read:
 
-- src/elaborate.lkj: replay omitted two detached documentation-comment lines before infer_resolved_report_with_capture and one detached assertion-probe comment. Its other differences are blank-line placement.
-- src/elaborate/definition_types.lkj: replay omitted one detached recording-probe comment and the two detached deferred-subject comments.
-- src/semantic_tests.lkj: one added blank line before mod reference_capture.
+- src/elaborate.vva: replay omitted two detached documentation-comment lines before infer_resolved_report_with_capture and one detached assertion-probe comment. Its other differences are blank-line placement.
+- src/elaborate/definition_types.vva: replay omitted one detached recording-probe comment and the two detached deferred-subject comments.
+- src/semantic_tests.vva: one added blank line before mod reference_capture.
 
 No code token or item-order difference occurs in these exact hunks. The six desired comment lines were not published and are not credited as retained lines. The three complete raw patches and their hashes are retained; no general whitespace/comment normalization rule is used as a semantic proof. The new module bytes and closed_core count192 match desired exactly.
 

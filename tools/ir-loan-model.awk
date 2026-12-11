@@ -1,10 +1,10 @@
 # Model loan footprints and array slots in straight-line checked IR. Probe the
 # production checker with the same places and compare its first diagnostics.
 BEGIN {
-    table = ENVIRON["LKJSCRIPT_LOAN_TABLE"]
-    work = ENVIRON["LKJSCRIPT_LOAN_WORK"]
-    probe_file = work "/probe.lkjir"
-    check = "\"$LKJSCRIPT_LOAN_COMPILER\" check \"$LKJSCRIPT_LOAN_WORK/probe.lkjir\" --no-store 2>&1"
+    table = ENVIRON["VELVALIA_LOAN_TABLE"]
+    work = ENVIRON["VELVALIA_LOAN_WORK"]
+    probe_file = work "/probe.vvair"
+    check = "\"$VELVALIA_LOAN_COMPILER\" check \"$VELVALIA_LOAN_WORK/probe.vvair\" --no-store 2>&1"
     while ((status = getline row < table) > 0) {
         size = split(row, words)
         if (words[1] != "op") continue

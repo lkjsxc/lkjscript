@@ -278,7 +278,7 @@ private def pendingName (name origin : String) (source : Nat) : String :=
   s!"{name}$origin_{origin}$f{source}<$family::implementation:1$origin_50656e64696e67=t24;Self=t24;>"
 
 private def bodies (rows : List String) : Result (Body × Body × Option Body × Body) := do
-  let "lkjscript-ir 1" :: tail := rows | throw .format
+  let "velvalia-ir 1" :: tail := rows | throw .format
   let (sources, rest) := tail.span (fun s => begins s "source ")
   require (!sources.isEmpty)
   let (types, fns) := rest.span (fun s => !begins s "fn ")
@@ -383,7 +383,7 @@ end DeliveryRows
 Only one final newline is stripped. No instruction decoding is delegated to
 this I/O bridge. -/
 def main (args : List String) : IO Unit := do
-  let [path,output] := args | throw (IO.userError "expected input.lkjir and quoted.lean")
+  let [path,output] := args | throw (IO.userError "expected input.vvair and quoted.lean")
   let raw ← IO.FS.readFile path
   let "" :: rev := (raw.splitOn "\n").reverse | throw (IO.userError "unterminated IR")
   let quote := String.intercalate ",\n" (rev.reverse.map reprStr)

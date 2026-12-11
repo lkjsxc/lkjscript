@@ -1,22 +1,22 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")/.."
-compiler=${1:-target/lkjscript}
+compiler=${1:-target/velvalia}
 profile_test=$(mktemp -d target/profile-test.XXXXXX)
 profile_key_directory=
 trap 'chmod u+w "$profile_test/publish-stage/blocked" 2>/dev/null || :; rm -rf "$profile_test"; if [ -n "$profile_key_directory" ]; then rm -rf "$profile_key_directory"; fi' EXIT HUP INT TERM
-"$compiler" build tests/fixtures/profile.lkj -o "$profile_test/plain"
-"$compiler" build tests/fixtures/profile.lkj --profile -o "$profile_test/sampled"
+"$compiler" build tests/fixtures/profile.vva -o "$profile_test/plain"
+"$compiler" build tests/fixtures/profile.vva --profile -o "$profile_test/sampled"
 "$profile_test/plain" > "$profile_test/plain.out"
 "$profile_test/sampled" > "$profile_test/sampled.out"
 cmp "$profile_test/plain.out" "$profile_test/sampled.out"
 # The explicit sampling prefix is a grant. If its directory disappears, the
 # authorized entry's one diagnostic names that prefix and the refused syscall.
-cat > "$profile_test/refusal.lkj" <<'SOURCE'
+cat > "$profile_test/refusal.vva" <<'SOURCE'
 pub fn main(mut world: World) { world.stdout().write(b"unreached\n"); }
 SOURCE
 mkdir "$profile_test/removed"
-"$compiler" build "$profile_test/refusal.lkj" --profile -o "$profile_test/removed/sampled"
+"$compiler" build "$profile_test/refusal.vva" --profile -o "$profile_test/removed/sampled"
 mv "$profile_test/removed/sampled" "$profile_test/refused"
 rmdir "$profile_test/removed"
 profile_refusal_status=0
@@ -24,7 +24,7 @@ profile_refusal_status=0
 test "$profile_refusal_status" -eq 1
 test ! -s "$profile_test/refused.out"
 test "$(wc -l < "$profile_test/refused.err")" -eq 1
-grep -qxF "$profile_test/refusal.lkj:1: R0007 Profile $profile_test/removed/sampled.samples openat: ENOENT (2)" "$profile_test/refused.err"
+grep -qxF "$profile_test/refusal.vva:1: R0007 Profile $profile_test/removed/sampled.samples openat: ENOENT (2)" "$profile_test/refused.err"
 "$compiler" profile "$profile_test"/sampled.samples.* > "$profile_test/report"
 awk '
   /^CPU samples:/ { total=$3+0; if (total < 10) exit 1 }
@@ -42,9 +42,9 @@ awk '
   }
   END { if (NR > 37 || !hot || !recursive || !root || kinds != 16 || kind_samples != total || !arithmetic) exit 1 }
 ' "$profile_test/report"
-"$compiler" ir tests/fixtures/profile.lkj -o "$profile_test/plain.lkjir"
-sed 's/^fn "work" /fn "work\\ncontrol" /' "$profile_test/plain.lkjir" > "$profile_test/named.lkjir"
-"$compiler" build "$profile_test/named.lkjir" --profile -o "$profile_test/named"
+"$compiler" ir tests/fixtures/profile.vva -o "$profile_test/plain.vvair"
+sed 's/^fn "work" /fn "work\\ncontrol" /' "$profile_test/plain.vvair" > "$profile_test/named.vvair"
+"$compiler" build "$profile_test/named.vvair" --profile -o "$profile_test/named"
 "$profile_test/named" > "$profile_test/named.out"
 cmp "$profile_test/plain.out" "$profile_test/named.out"
 "$compiler" profile "$profile_test"/named.samples.* > "$profile_test/named.report"
@@ -127,7 +127,7 @@ sub put {
 }
 sub metadata {
     my ($data)=@_;
-    die "not v4\n" unless length($data)>=160 && substr($data,0,8) eq 'LKJPROF4';
+    die "not v4\n" unless length($data)>=160 && substr($data,0,8) eq 'VVAPROF4';
     my ($offset,$count,$map,$functions)=map { word($data,$_) } (112,120,128,136);
     die "bad fixture extent\n" unless $count>1 && $offset+$count*72==$map
         && $map+$functions*16==length($data);
@@ -135,7 +135,7 @@ sub metadata {
 }
 sub stats {
     my ($path)=@_;
-    my @lines=read_bytes($path)=~/^LKJSCRIPT_STATS (.+)$/mg;
+    my @lines=read_bytes($path)=~/^VELVALIA_STATS (.+)$/mg;
     die "one stats record required\n" unless @lines==1;
     return JSON::PP->new->decode($lines[0]);
 }
@@ -155,7 +155,7 @@ if ($mode eq 'selection') {
     die "original call missing\n" unless $original=~/^\@\S+ call \d+ $target(?:\s|$)/m;
     die "inline selection not exposed\n" if $selected=~/^\@\S+ call \d+ $target(?:\s|$)/m;
     die "companion unexpectedly original\n" if $selected eq $original;
-    my @records=$log=~/^LKJSCRIPT_STATS (.+)$/mg;
+    my @records=$log=~/^VELVALIA_STATS (.+)$/mg;
     die "cold stats\n" unless @records==1;
     my $s=JSON::PP->new->decode($records[0]);
     die "inlining was not accepted\n" unless $s->{inline_calls}>0 && $s->{inline_accepted}>0;
@@ -222,11 +222,11 @@ if ($mode eq 'selection') {
         my $copy=$sample; $mutation->[1]->(\$copy);
         write_bytes("$dir/bad-$mutation->[0]",$copy);
     }
-    write_bytes("$dir/wrong.lkjir",$ir."\n");
+    write_bytes("$dir/wrong.vvair",$ir."\n");
     my $invalid=$ir;
     $invalid=~s/^(local "(?:[^"\\]|\\.)*" )\d+( (?:let|mut))$/$1.'999999999'.$2/me
         or die "invalid checked companion fixture\n";
-    write_bytes("$dir/unchecked.lkjir",$invalid);
+    write_bytes("$dir/unchecked.vvair",$invalid);
     my $bound=$sample; substr($bound,80,32)=sha256($invalid);
     write_bytes("$dir/unchecked.samples",$bound);
     my $zero=$sample;
@@ -335,83 +335,83 @@ if ($mode eq 'selection') {
     die "in-flight report\n" unless $text=~/^copy-sites .* in-flight=$wanted sites=/m;
 } else { die "unknown helper mode $mode\n"; }
 PERL
-"$compiler" run tests/fixtures/profile.lkj --entry copy_once --engine interpreter --no-store \
+"$compiler" run tests/fixtures/profile.vva --entry copy_once --engine interpreter --no-store \
     > "$profile_test/copy-once.interpreter"
-"$compiler" run tests/fixtures/profile.lkj --entry copy_once --engine native --inline-limit 64 --no-store \
+"$compiler" run tests/fixtures/profile.vva --entry copy_once --engine native --inline-limit 64 --no-store \
     > "$profile_test/copy-once.native"
 cmp "$profile_test/copy-once.interpreter" "$profile_test/copy-once.native"
-"$compiler" run tests/fixtures/profile.lkj --entry copy_roles --engine interpreter --inline-limit 0 --no-store \
+"$compiler" run tests/fixtures/profile.vva --entry copy_roles --engine interpreter --inline-limit 0 --no-store \
     > "$profile_test/copy-roles.interpreter"
-"$compiler" run tests/fixtures/profile.lkj --entry copy_roles --engine native --inline-limit 0 --no-store \
+"$compiler" run tests/fixtures/profile.vva --entry copy_roles --engine native --inline-limit 0 --no-store \
     > "$profile_test/copy-roles.native"
 printf '297\n' > "$profile_test/copy-roles.expected"
 cmp "$profile_test/copy-roles.expected" "$profile_test/copy-roles.interpreter"
 cmp "$profile_test/copy-roles.interpreter" "$profile_test/copy-roles.native"
-"$compiler" build tests/fixtures/profile.lkj --entry copy_roles --inline-limit 0 --no-store \
-    --profile --profile-ir "$profile_test/copy-roles.lkjir" -o "$profile_test/copy-roles"
+"$compiler" build tests/fixtures/profile.vva --entry copy_roles --inline-limit 0 --no-store \
+    --profile --profile-ir "$profile_test/copy-roles.vvair" -o "$profile_test/copy-roles"
 "$profile_test/copy-roles" > "$profile_test/copy-roles.out"
 # Standalone scalar images discard their result; run above owns the value ABI.
 test ! -s "$profile_test/copy-roles.out"
 set -- "$profile_test"/copy-roles.samples.*
 test "$#" -eq 1
-"$compiler" profile "$1" --copy-sites --profile-ir "$profile_test/copy-roles.lkjir" \
+"$compiler" profile "$1" --copy-sites --profile-ir "$profile_test/copy-roles.vvair" \
     --limit 100000 --bytes 16777216 > "$profile_test/copy-roles.report"
 grep -q '^continuation cursor=none ' "$profile_test/copy-roles.report"
-perl "$profile_test/copy-data.pl" roles "$1" "$profile_test/copy-roles.lkjir"
-"$compiler" build tests/fixtures/profile.lkj --entry copy_samples --inline-limit 64 --no-store \
+perl "$profile_test/copy-data.pl" roles "$1" "$profile_test/copy-roles.vvair"
+"$compiler" build tests/fixtures/profile.vva --entry copy_samples --inline-limit 64 --no-store \
     -o "$profile_test/copy-plain"
 "$profile_test/copy-plain" > "$profile_test/copy-plain.out"
-"$compiler" ir tests/fixtures/profile.lkj --entry copy_samples --inline-limit 64 --no-store \
-    -o "$profile_test/original-inline.lkjir"
-"$compiler" ir tests/fixtures/profile.lkj --entry copy_samples --no-opt --no-store \
-    -o "$profile_test/original-no-opt.lkjir"
-cmp "$profile_test/original-inline.lkjir" "$profile_test/original-no-opt.lkjir"
+"$compiler" ir tests/fixtures/profile.vva --entry copy_samples --inline-limit 64 --no-store \
+    -o "$profile_test/original-inline.vvair"
+"$compiler" ir tests/fixtures/profile.vva --entry copy_samples --no-opt --no-store \
+    -o "$profile_test/original-no-opt.vvair"
+cmp "$profile_test/original-inline.vvair" "$profile_test/original-no-opt.vvair"
 # The key is outside the default '.' source grant and every repository library
 # or runtime path. This fixture owns the store and the temporary key directory.
 profile_key_directory=$(mktemp -d /tmp/compiler-profile-key.XXXXXX)
 chmod 700 "$profile_key_directory"
 (umask 077; head -c 32 /dev/urandom > "$profile_key_directory/key")
 mkdir "$profile_test/copy-store"
-"$compiler" build tests/fixtures/profile.lkj --entry copy_samples --inline-limit 64 --profile \
-    --profile-ir "$profile_test/copy.lkjir" --store "$profile_test/copy-store" \
+"$compiler" build tests/fixtures/profile.vva --entry copy_samples --inline-limit 64 --profile \
+    --profile-ir "$profile_test/copy.vvair" --store "$profile_test/copy-store" \
     --store-key "$profile_key_directory/key" --stats -o "$profile_test/copy" \
     > "$profile_test/copy-cold.out" 2> "$profile_test/copy-cold.log"
-perl "$profile_test/copy-data.pl" selection "$profile_test/original-inline.lkjir" \
-    "$profile_test/copy.lkjir" "$profile_test/copy-cold.log"
+perl "$profile_test/copy-data.pl" selection "$profile_test/original-inline.vvair" \
+    "$profile_test/copy.vvair" "$profile_test/copy-cold.log"
 cp "$profile_test/copy" "$profile_test/copy-cold"
-cp "$profile_test/copy.lkjir" "$profile_test/copy-cold.lkjir"
-rm "$profile_test/copy.lkjir"
-"$compiler" build tests/fixtures/profile.lkj --entry copy_samples --inline-limit 64 --profile \
-    --profile-ir "$profile_test/copy.lkjir" --store "$profile_test/copy-store" \
+cp "$profile_test/copy.vvair" "$profile_test/copy-cold.vvair"
+rm "$profile_test/copy.vvair"
+"$compiler" build tests/fixtures/profile.vva --entry copy_samples --inline-limit 64 --profile \
+    --profile-ir "$profile_test/copy.vvair" --store "$profile_test/copy-store" \
     --store-key "$profile_key_directory/key" --stats -o "$profile_test/copy" \
     > "$profile_test/copy-warm.out" 2> "$profile_test/copy-warm.log"
 cmp "$profile_test/copy-cold" "$profile_test/copy"
-cmp "$profile_test/copy-cold.lkjir" "$profile_test/copy.lkjir"
+cmp "$profile_test/copy-cold.vvair" "$profile_test/copy.vvair"
 perl "$profile_test/copy-data.pl" warm "$profile_test/copy-cold.log" \
-    "$profile_test/copy-warm.log" "$profile_test/copy.lkjir"
+    "$profile_test/copy-warm.log" "$profile_test/copy.vvair"
 "$profile_test/copy" > "$profile_test/copy.out"
 cmp "$profile_test/copy-plain.out" "$profile_test/copy.out"
 set -- "$profile_test"/copy.samples.*
 test "$#" -eq 1
 copy_samples=$1
-copy_count=$(perl "$profile_test/copy-data.pl" binding "$copy_samples" "$profile_test/copy.lkjir")
+copy_count=$(perl "$profile_test/copy-data.pl" binding "$copy_samples" "$profile_test/copy.vvair")
 "$compiler" profile "$copy_samples" > "$profile_test/copy-default.report"
 test "$(wc -l < "$profile_test/copy-default.report")" -le 37
-"$compiler" profile "$copy_samples" --copy-sites --profile-ir "$profile_test/copy.lkjir" \
+"$compiler" profile "$copy_samples" --copy-sites --profile-ir "$profile_test/copy.vvair" \
     --limit 100000 --bytes 16777216 > "$profile_test/copy-all.report"
 : > "$profile_test/copy-all.rows"
 set -- $(perl "$profile_test/copy-data.pl" page "$profile_test/copy-all.report" \
-    "$copy_samples" "$profile_test/copy.lkjir" 0 100000 16777216 "$profile_test/copy-all.rows")
+    "$copy_samples" "$profile_test/copy.vvair" 0 100000 16777216 "$profile_test/copy-all.rows")
 test "$1" = none
 test "$2" -eq "$copy_count"
 
 # First page forces a continuation. Later requests widen only the output bound;
 # concatenated rows must equal the same fixed full ordering.
-"$compiler" profile "$copy_samples" --copy-sites --profile-ir "$profile_test/copy.lkjir" \
+"$compiler" profile "$copy_samples" --copy-sites --profile-ir "$profile_test/copy.vvair" \
     --limit 1 --bytes 4096 > "$profile_test/copy-first.report"
 : > "$profile_test/copy-pages.rows"
 set -- $(perl "$profile_test/copy-data.pl" page "$profile_test/copy-first.report" \
-    "$copy_samples" "$profile_test/copy.lkjir" 0 1 4096 "$profile_test/copy-pages.rows")
+    "$copy_samples" "$profile_test/copy.vvair" 0 1 4096 "$profile_test/copy-pages.rows")
 copy_cursor=$1
 copy_next=$2
 test "$copy_cursor" != none
@@ -419,17 +419,17 @@ copy_first_cursor=$copy_cursor
 copy_page=1
 while [ "$copy_cursor" != none ]; do
     test "$copy_page" -le 64
-    "$compiler" profile "$copy_samples" --copy-sites --profile-ir "$profile_test/copy.lkjir" \
+    "$compiler" profile "$copy_samples" --copy-sites --profile-ir "$profile_test/copy.vvair" \
         --limit 64 --bytes 65536 --cursor "$copy_cursor" > "$profile_test/copy-page-$copy_page.report"
     set -- $(perl "$profile_test/copy-data.pl" page "$profile_test/copy-page-$copy_page.report" \
-        "$copy_samples" "$profile_test/copy.lkjir" "$copy_next" 64 65536 "$profile_test/copy-pages.rows")
+        "$copy_samples" "$profile_test/copy.vvair" "$copy_next" 64 65536 "$profile_test/copy-pages.rows")
     copy_cursor=$1
     copy_next=$2
     copy_page=$((copy_page + 1))
 done
 cmp "$profile_test/copy-all.rows" "$profile_test/copy-pages.rows"
 copy_first_bytes=$(wc -c < "$profile_test/copy-first.report")
-"$compiler" profile "$copy_samples" --copy-sites --profile-ir "$profile_test/copy.lkjir" \
+"$compiler" profile "$copy_samples" --copy-sites --profile-ir "$profile_test/copy.vvair" \
     --limit 1 --bytes "$copy_first_bytes" > "$profile_test/copy-exact.report"
 cmp "$profile_test/copy-first.report" "$profile_test/copy-exact.report"
 copy_refuse() {
@@ -444,34 +444,34 @@ copy_refuse() {
     grep -qF "$case_message" "$profile_test/$case_name.err"
 }
 copy_refuse bound-first E_PROFILE_BOUND "$compiler" profile "$copy_samples" --copy-sites \
-    --profile-ir "$profile_test/copy.lkjir" --limit 1 --bytes "$((copy_first_bytes - 1))"
+    --profile-ir "$profile_test/copy.vvair" --limit 1 --bytes "$((copy_first_bytes - 1))"
 copy_refuse bound-header E_PROFILE_BOUND "$compiler" profile "$copy_samples" --copy-sites \
-    --profile-ir "$profile_test/copy.lkjir" --limit 1 --bytes 1
+    --profile-ir "$profile_test/copy.vvair" --limit 1 --bytes 1
 copy_profile_id=$(sha256sum "$copy_samples" | cut -d ' ' -f 1)
-copy_ir_id=$(sha256sum "$profile_test/copy.lkjir" | cut -d ' ' -f 1)
+copy_ir_id=$(sha256sum "$profile_test/copy.vvair" | cut -d ' ' -f 1)
 copy_end_cursor="4:$copy_profile_id:$copy_ir_id:$copy_count"
 copy_refuse bound-empty E_PROFILE_BOUND "$compiler" profile "$copy_samples" --copy-sites \
-    --profile-ir "$profile_test/copy.lkjir" --limit 1 --bytes 1 --cursor "$copy_end_cursor"
-"$compiler" profile "$copy_samples" --copy-sites --profile-ir "$profile_test/copy.lkjir" \
+    --profile-ir "$profile_test/copy.vvair" --limit 1 --bytes 1 --cursor "$copy_end_cursor"
+"$compiler" profile "$copy_samples" --copy-sites --profile-ir "$profile_test/copy.vvair" \
     --limit 1 --bytes 4096 --cursor "$copy_end_cursor" > "$profile_test/copy-empty.report"
 : > "$profile_test/copy-empty.rows"
 perl "$profile_test/copy-data.pl" page "$profile_test/copy-empty.report" "$copy_samples" \
-    "$profile_test/copy.lkjir" "$copy_count" 1 4096 "$profile_test/copy-empty.rows" > "$profile_test/copy-empty.meta"
+    "$profile_test/copy.vvair" "$copy_count" 1 4096 "$profile_test/copy-empty.rows" > "$profile_test/copy-empty.meta"
 test ! -s "$profile_test/copy-empty.rows"
 copy_refuse cursor-noncanonical E_PROFILE_CURSOR "$compiler" profile "$copy_samples" --copy-sites \
-    --profile-ir "$profile_test/copy.lkjir" --limit 1 --bytes 4096 --cursor "4:$copy_profile_id:$copy_ir_id:00"
+    --profile-ir "$profile_test/copy.vvair" --limit 1 --bytes 4096 --cursor "4:$copy_profile_id:$copy_ir_id:00"
 copy_refuse cursor-range E_PROFILE_CURSOR "$compiler" profile "$copy_samples" --copy-sites \
-    --profile-ir "$profile_test/copy.lkjir" --limit 1 --bytes 4096 \
+    --profile-ir "$profile_test/copy.vvair" --limit 1 --bytes 4096 \
     --cursor "4:$copy_profile_id:$copy_ir_id:$((copy_count + 1))"
 copy_refuse cursor-companion E_PROFILE_CURSOR "$compiler" profile "$copy_samples" --copy-sites \
-    --profile-ir "$profile_test/copy.lkjir" --limit 1 --bytes 4096 \
+    --profile-ir "$profile_test/copy.vvair" --limit 1 --bytes 4096 \
     --cursor "4:$copy_profile_id:$copy_profile_id:1"
 copy_refuse usage-bounds E_USAGE "$compiler" profile "$copy_samples" --copy-sites \
-    --profile-ir "$profile_test/copy.lkjir"
+    --profile-ir "$profile_test/copy.vvair"
 copy_refuse usage-zero E_USAGE "$compiler" profile "$copy_samples" --copy-sites \
-    --profile-ir "$profile_test/copy.lkjir" --limit 0 --bytes 4096
+    --profile-ir "$profile_test/copy.vvair" --limit 0 --bytes 4096
 mkdir "$profile_test/copy-mutations"
-perl "$profile_test/copy-data.pl" mutate "$copy_samples" "$profile_test/copy.lkjir" "$profile_test/copy-mutations"
+perl "$profile_test/copy-data.pl" mutate "$copy_samples" "$profile_test/copy.vvair" "$profile_test/copy-mutations"
 for mutation in range owner sentinel tag map tail short; do
     copy_refuse "invalid-$mutation" E_PROFILE "$compiler" profile \
         "$profile_test/copy-mutations/bad-$mutation"
@@ -479,17 +479,17 @@ done
 for mutation in instruction subsite type width; do
     copy_refuse "invalid-$mutation" E_PROFILE_IR "$compiler" profile \
         "$profile_test/copy-mutations/bad-$mutation" --copy-sites \
-        --profile-ir "$profile_test/copy.lkjir" --limit 1 --bytes 4096
+        --profile-ir "$profile_test/copy.vvair" --limit 1 --bytes 4096
 done
 copy_refuse wrong-companion 'companion bytes differ' "$compiler" profile "$copy_samples" \
-    --copy-sites --profile-ir "$profile_test/copy-mutations/wrong.lkjir" --limit 1 --bytes 4096
+    --copy-sites --profile-ir "$profile_test/copy-mutations/wrong.vvair" --limit 1 --bytes 4096
 copy_refuse unchecked-companion 'companion failed independent IR checking' "$compiler" profile \
     "$profile_test/copy-mutations/unchecked.samples" --copy-sites \
-    --profile-ir "$profile_test/copy-mutations/unchecked.lkjir" --limit 1 --bytes 4096
+    --profile-ir "$profile_test/copy-mutations/unchecked.vvair" --limit 1 --bytes 4096
 for state in complete serial-leading site-leading unmapped-leading; do
     "$compiler" profile "$profile_test/copy-mutations/count-$state" > "$profile_test/count-$state.default"
     "$compiler" profile "$profile_test/copy-mutations/count-$state" --copy-sites \
-        --profile-ir "$profile_test/copy.lkjir" --limit 1 --bytes 4096 > "$profile_test/count-$state.detail"
+        --profile-ir "$profile_test/copy.vvair" --limit 1 --bytes 4096 > "$profile_test/count-$state.detail"
     case "$state" in complete|serial-leading) flight=0;; *) flight=1;; esac
     perl "$profile_test/copy-data.pl" in-flight "$profile_test/count-$state.detail" "$flight"
 done
@@ -499,7 +499,7 @@ for state in detail-early detail-two detail-missing serial-behind serial-two ove
 done
 copy_refuse cursor-profile E_PROFILE_CURSOR "$compiler" profile \
     "$profile_test/copy-mutations/count-complete" --copy-sites \
-    --profile-ir "$profile_test/copy.lkjir" --limit 1 --bytes 4096 --cursor "$copy_first_cursor"
+    --profile-ir "$profile_test/copy.vvair" --limit 1 --bytes 4096 --cursor "$copy_first_cursor"
 # Publication errors are deterministic owned-file fixtures. Permission denial
 # must still be real under a root-run gate; only that child's DAC bypass is
 # dropped. No observer, race, signal injection or global filesystem change.
@@ -513,18 +513,18 @@ copy_without_dac_override() {
 }
 copy_no_publication() {
     test -z "$(find "$1" -maxdepth 1 -type f \( -name 'image-*' -o -name 'inputs-image-*' \) -print)"
-    test -z "$(find "$2" -name '.lkjscript-*.tmp' -print)"
+    test -z "$(find "$2" -name '.velvalia-*.tmp' -print)"
 }
 mkdir "$profile_test/publish-same" "$profile_test/publish-same/store"
 printf 'old same output\n' > "$profile_test/publish-same/image"
 cp "$profile_test/publish-same/image" "$profile_test/publish-same/expected"
-copy_refuse publish-same E_PROFILE_OUTPUT "$compiler" build tests/fixtures/profile.lkj \
+copy_refuse publish-same E_PROFILE_OUTPUT "$compiler" build tests/fixtures/profile.vva \
     --entry copy_samples --inline-limit 64 --profile \
     --profile-ir "$profile_test/publish-same/image" -o "$profile_test/publish-same/image" \
     --store "$profile_test/publish-same/store" --store-key "$profile_key_directory/key"
 cmp "$profile_test/publish-same/image" "$profile_test/publish-same/expected"
 copy_no_publication "$profile_test/publish-same/store" "$profile_test/publish-same"
-copy_refuse publish-parent-alias E_PROFILE_OUTPUT "$compiler" build tests/fixtures/profile.lkj \
+copy_refuse publish-parent-alias E_PROFILE_OUTPUT "$compiler" build tests/fixtures/profile.vva \
     --entry copy_samples --inline-limit 64 --profile \
     --profile-ir "$profile_test/publish-same/./image" -o "$profile_test/publish-same/image" \
     --store "$profile_test/publish-same/store" --store-key "$profile_key_directory/key"
@@ -538,7 +538,7 @@ cp "$profile_test/publish-stage/image" "$profile_test/publish-stage/expected-ima
 cp "$profile_test/publish-stage/blocked/companion" "$profile_test/publish-stage/expected-companion"
 chmod 0555 "$profile_test/publish-stage/blocked"
 copy_refuse publish-stage "$profile_test/publish-stage/blocked/companion:1:1: E_IO create temporary failed (errno 13)" \
-    copy_without_dac_override "$compiler" build tests/fixtures/profile.lkj \
+    copy_without_dac_override "$compiler" build tests/fixtures/profile.vva \
     --entry copy_samples --inline-limit 64 --profile \
     --profile-ir "$profile_test/publish-stage/blocked/companion" -o "$profile_test/publish-stage/image" \
     --store "$profile_test/publish-stage/store" --store-key "$profile_key_directory/key"
@@ -552,13 +552,13 @@ printf 'old directory image\n' > "$profile_test/publish-image/image/marker"
 cp "$profile_test/publish-image/image/marker" "$profile_test/publish-image/expected-marker"
 printf 'old companion\n' > "$profile_test/publish-image/companion"
 copy_refuse publish-image "$profile_test/publish-image/image:1:1: E_IO rename failed (errno 21)" \
-    "$compiler" build tests/fixtures/profile.lkj --entry copy_samples --inline-limit 64 --profile \
+    "$compiler" build tests/fixtures/profile.vva --entry copy_samples --inline-limit 64 --profile \
     --profile-ir "$profile_test/publish-image/companion" -o "$profile_test/publish-image/image" \
     --store "$profile_test/publish-image/store" --store-key "$profile_key_directory/key"
 test -d "$profile_test/publish-image/image"
 cmp "$profile_test/publish-image/image/marker" "$profile_test/publish-image/expected-marker"
 # The companion rename completed before the image rename failed. Its exact
 # checked bytes are valid, but the pair did not publish successfully.
-cmp "$profile_test/publish-image/companion" "$profile_test/copy.lkjir"
+cmp "$profile_test/publish-image/companion" "$profile_test/copy.vvair"
 copy_no_publication "$profile_test/publish-image/store" "$profile_test/publish-image"
 printf 'ok profiler (ordinary report, selected IR, copy roles/value, fragment reuse, pagination/bounds, malformed coordinates, independent checking, interrupted accounting, publication refusals)\n'

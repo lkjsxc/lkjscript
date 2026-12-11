@@ -45,7 +45,7 @@ The packet is little-endian:
 
 | Offset | Size | Meaning |
 | --- | ---: | --- |
-| 0 | 8 | ASCII `LKJCHD1\0` |
+| 0 | 8 | ASCII `VVACHD1\0` |
 | 8 | 32 | SHA-256 of canonical entry manifest |
 | 40 | 8 | Parameter count |
 | 48 | 24 per parameter | Kind code, payload offset, payload byte length |
@@ -147,4 +147,4 @@ sentinels remain untouched.
 to attack nonzero packet framing and descriptor kinds, sealed aliases, pathname
 substitution, ambient descriptor cleanup, and denied signal/mapping setup.
 C is never a production host. Affine transfer and process lifecycle remain the
-Programs stream's pending contract in `external_child_authority.lkj`.
+Programs stream's pending contract in `external_child_authority.vva`.

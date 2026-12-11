@@ -204,14 +204,14 @@ my $result={version=>'1',purpose=>'complete-bounded-family-evidence',whole_progr
  nominal_origin=>'unestablished-by-ir-shape',compiler_executed=>'no',profile_executed=>'no',join_or_extractor_rerun=>'no',extra_page=>'no',pins=>\%PIN};
 my $ok=eval{
  my $x=verified_inputs($args{extraction},$PIN{extraction});my $j=verified_inputs($args{join},$PIN{join});
- die "companion pin\n" unless sha256_hex($x->{'inputs/companion.lkjir'}) eq $PIN{companion};
+ die "companion pin\n" unless sha256_hex($x->{'inputs/companion.vvair'}) eq $PIN{companion};
  my $top=$J->decode($x->{'extraction.json'});die "incomplete extraction\n" unless $top->{status} eq 'complete'&&@{$top->{functions}}==20;
  my @joined=split /\n/,$j->{'selected-copy-rows.tsv'};my @keys=split /\t/,shift(@joined),-1;my(%rows_by_function,%row_by_id);
  for my $line(@joined){my @v=split /\t/,$line,-1;die "joined row width\n" unless @v==@keys;my %r;@r{@keys}=@v;
   die "duplicate joined raw row\n" if exists $row_by_id{$r{raw_row}};$row_by_id{$r{raw_row}}=\%r;push @{$rows_by_function{$r{function}}},\%r;}
  my(%F,%local_types);
  for my $ordinal(0..$#ORDER){my $id=$ORDER[$ordinal];my $meta=$top->{functions}[$ordinal];die "population change\n" unless $meta->{function} eq dec($id)&&$meta->{ordinal} eq dec($ordinal)&&$meta->{status} eq 'complete';
-  my $dir=sprintf('functions/%02u-function-%u',$ordinal,$id);my $raw=$x->{"$dir/body.lkjir"}//die "body absent\n";
+  my $dir=sprintf('functions/%02u-function-%u',$ordinal,$id);my $raw=$x->{"$dir/body.vvair"}//die "body absent\n";
   die "body hash\n" unless sha256_hex($raw) eq $meta->{body_sha256};my @lines=split /(?<=\n)/,$raw;my $h=words(shift(@lines),1);
   my $f={id=>$id,ordinal=>$ordinal,name=>$h->[1],params=>uint($h->[2],'params'),result=>uint($h->[3],'result'),meta=>$meta,locals=>[],body=>[],events=>[],roots=>[],edges=>[],edges_from=>{},by_local=>{},definitions=>{}};
   die "body framing\n" unless $h->[0] eq 'fn';my $ended=0;
@@ -223,11 +223,11 @@ my $ok=eval{
   die "body counts\n" unless $ended&&@{$f->{locals}}==$meta->{local_count}&&@{$f->{body}}==$meta->{instructions};
   my @types=split /\n/,$x->{"$dir/types.tsv"};shift @types;
   for my $line(@types){my($ty,$at,$len,$sha,$kind,$name)=split /\t/,$line,-1;($ty,$at,$len)=map{uint($_,'type index')}($ty,$at,$len);
-   my $tr=substr($x->{'inputs/companion.lkjir'},$at,$len);die "type hash\n" unless sha256_hex($tr) eq $sha;
+   my $tr=substr($x->{'inputs/companion.vvair'},$at,$len);die "type hash\n" unless sha256_hex($tr) eq $sha;
    if(exists $TYPE{$ty}){die "type conflict\n" unless $TYPE{$ty}{raw} eq $tr;}else{$TYPE{$ty}=parse_type($ty,$tr,{sha256=>$sha,offset=>$at,length=>$len});}}
   $F{$id}=$f;
  }
- for my $line(split /\n/,$x->{'shared/destructors.lkjir'}){my $w=words($line,1);next unless @$w;die "destructor record\n" unless @$w==3&&$w->[0] eq 'destructor';push @{$DTOR{$w->[1]}},uint($w->[2],'destructor');}
+ for my $line(split /\n/,$x->{'shared/destructors.vvair'}){my $w=words($line,1);next unless @$w;die "destructor record\n" unless @$w==3&&$w->[0] eq 'destructor';push @{$DTOR{$w->[1]}},uint($w->[2],'destructor');}
  my $locals_tsv="function\tlocal\ttype\tlocal_name_json\tparameter\twhole_definition_count\tuse_count\tshape_json\n";
  my $events_tsv="function\tlocal\ttype\tinstruction\tkind\trole\tconsumption\tprojections_json\tscope_json\trecord_json\n";
  my $edges_tsv="function\tinstruction\tsource\tdestination\ttype\tmode\n";

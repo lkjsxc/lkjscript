@@ -6,7 +6,7 @@ import AllocatorNativeSource
     The initial null allocation is modeled separately from formal6's non-null
     push. Host placement and the projection from real execution are explicit
     boundaries; no invariant is supplied by a caller at a push site. -/
-namespace Lkj.VectorPoint
+namespace Vva.VectorPoint
 open MovingVec AllocatorRefinement PointFacts
 
 structure Frame where
@@ -380,4 +380,4 @@ theorem p7_refuses {s : Frame} (h : Live s s.counter)
 #print axioms retired_no_fact
 #print axioms retired_no_loan
 #print axioms p7_refuses
-end Lkj.VectorPoint
+end Vva.VectorPoint

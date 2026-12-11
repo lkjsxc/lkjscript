@@ -6,9 +6,9 @@ The original capture is target/compiler-fingerprint-index-golden-1, launched by 
 
 ## Source and image correspondence
 
-All 45 preparation records match their exact committed Git blobs and the preparation manifest. The source population contains 1,743 original tracked files from source commit 9326dbaab1bf6832b9f35dc156e12d0d62eccd9e, with exactly two declared overlays: src/main.lkj is replaced, and src/fingerprint_fixture.lkj is added. Every one of the resulting 1,744 regular files, totaling 9,390,696 bytes, was compared in full with its Git blob or committed overlay, including modes and the complete path set. The file-by-file proof is results-v2/source-audit.tsv.
+All 45 preparation records match their exact committed Git blobs and the preparation manifest. The source population contains 1,743 original tracked files from source commit 9326dbaab1bf6832b9f35dc156e12d0d62eccd9e, with exactly two declared overlays: src/main.vva is replaced, and src/fingerprint_fixture.vva is added. Every one of the resulting 1,744 regular files, totaling 9,390,696 bytes, was compared in full with its Git blob or committed overlay, including modes and the complete path set. The file-by-file proof is results-v2/source-audit.tsv.
 
-The fixture directly calls elaborate::incremental::fingerprint. Its expected() remains the pending-capture panic. The original src/elaborate/incremental.lkj is byte-identical to Git at SHA-256 760485a5a12d97ce320ba9113797370df584c154084ee4a1f9689da28c7d1127. The explicit runtime source remains eeeb173d23c597d7b666aca949a32ba171fa5407be4173ad4626abe1ad295d14.
+The fixture directly calls elaborate::incremental::fingerprint. Its expected() remains the pending-capture panic. The original src/elaborate/incremental.vva is byte-identical to Git at SHA-256 760485a5a12d97ce320ba9113797370df584c154084ee4a1f9689da28c7d1127. The explicit runtime source remains eeeb173d23c597d7b666aca949a32ba171fa5407be4173ad4626abe1ad295d14.
 
 All four before/after source manifests match that independently checked live population. All four producer records match the actual retained compiler bytes; both dump-side image records match the actual image and the successful build record.
 
@@ -22,7 +22,7 @@ The image has the temporary main/fixture overlay and an explicit runtime selecto
 
 ## Captured command and timing checks
 
-The build uses the owned baseline compiler, source entry src/main.lkj, the exact source grant, cwd-relative physical library and runtime, --inline-limit 0, --no-store and --stats. The dump executes only the resulting owned image. Exact argv, wrapper argv, cwd, environment, stdin, raw wait/exit/signal fields, GNU time, UTC, integer nanoseconds and load are retained in results-v2/raw and summarized in phase-audit.json. Each command has a 4 GiB address-space limit, 900-second timeout and 10-second TERM grace; their intervals do not overlap.
+The build uses the owned baseline compiler, source entry src/main.vva, the exact source grant, cwd-relative physical library and runtime, --inline-limit 0, --no-store and --stats. The dump executes only the resulting owned image. Exact argv, wrapper argv, cwd, environment, stdin, raw wait/exit/signal fields, GNU time, UTC, integer nanoseconds and load are retained in results-v2/raw and summarized in phase-audit.json. Each command has a 4 GiB address-space limit, 900-second timeout and 10-second TERM grace; their intervals do not overlap.
 
 | Phase | Exit | GNU wall / user / system (s) | GNU peak RSS (KiB) | Launch-inclusive wrapper | Load before → after (1/5/15 min) |
 | --- | ---: | --- | ---: | ---: | --- |

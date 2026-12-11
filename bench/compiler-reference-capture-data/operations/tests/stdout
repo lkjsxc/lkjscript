@@ -2,10 +2,10 @@
 "semantic_tests" level=source-claim operation-target
 "semantic_tests::core" level=source-claim operation-target
 "semantic_tests::reference_capture" level=source-claim operation-target
-"semantic_tests::reference_capture" level=source-claim projection parent="semantic_tests" path="src/semantic_tests/reference_capture.lkj" bytes=11516 source=694b8163ad7a1216b22941187b0f740b5f46d46c37500f84017b6cb9742091c5
-"/home/coder/workspace/lkjscript/src/semantic_main.lkj" level=source-claim file before=547f53773affbd62e0c84902fcb135a4d992a1a17b5d004c1970571a37413de8 after=6e6fe4120f041247ccdff5679bff6aabb342dee9e537fbad4fb65e403de68ad6
-"/home/coder/workspace/lkjscript/src/semantic_tests.lkj" level=source-claim file before=f3efce27264edf5ff2897c2c161ea0e064c3eb8e256ad9b37d407514d1408a81 after=4d174b8311b10c29d417c0b7907a0d0d8a7de2797af5a915fb80fb932fd4c94f
-"/home/coder/workspace/lkjscript/src/semantic_tests/reference_capture.lkj" level=source-claim file before=absent after=694b8163ad7a1216b22941187b0f740b5f46d46c37500f84017b6cb9742091c5
+"semantic_tests::reference_capture" level=source-claim projection parent="semantic_tests" path="src/semantic_tests/reference_capture.vva" bytes=11516 source=694b8163ad7a1216b22941187b0f740b5f46d46c37500f84017b6cb9742091c5
+"/home/coder/workspace/velvalia/src/semantic_main.vva" level=source-claim file before=547f53773affbd62e0c84902fcb135a4d992a1a17b5d004c1970571a37413de8 after=6e6fe4120f041247ccdff5679bff6aabb342dee9e537fbad4fb65e403de68ad6
+"/home/coder/workspace/velvalia/src/semantic_tests.vva" level=source-claim file before=f3efce27264edf5ff2897c2c161ea0e064c3eb8e256ad9b37d407514d1408a81 after=4d174b8311b10c29d417c0b7907a0d0d8a7de2797af5a915fb80fb932fd4c94f
+"/home/coder/workspace/velvalia/src/semantic_tests/reference_capture.vva" level=source-claim file before=absent after=694b8163ad7a1216b22941187b0f740b5f46d46c37500f84017b6cb9742091c5
 transaction sites=3 files=3 identities=4
 "closed_core" level=source-claim changed=body
 "semantic_tests::core" level=source-claim changed=body

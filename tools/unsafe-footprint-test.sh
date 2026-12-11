@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 [[ $# -le 3 ]] || { printf 'usage: %s [compiler [rustc [baseline-compiler]]]\n' "$0" >&2; exit 2; }
-compiler=$(realpath "${1:-target/lkjscript}")
+compiler=$(realpath "${1:-target/velvalia}")
 witness=${2:-}
 baseline=${3:-}
 [[ -z $witness ]] || witness=$(command -v "$witness")
@@ -20,7 +20,7 @@ cleanup() {
         done
     fi
     rm -f -- "$work/edit-key"
-    if [[ ${LKJSCRIPT_UNSAFE_KEEP:-0} == 1 ]]; then printf 'retained_fixture=%s\n' "$work" >&2
+    if [[ ${VELVALIA_UNSAFE_KEEP:-0} == 1 ]]; then printf 'retained_fixture=%s\n' "$work" >&2
     else rm -rf -- "$work"; fi
     exit "$status"
 }
@@ -29,9 +29,9 @@ trap 'exit 130' INT
 trap 'exit 143' HUP TERM
 fail() { printf 'unsafe-footprint: %s\n' "$*" >&2; exit 1; }
 mkdir "$work/cases" "$work/edit"
-cp tests/fixtures/unsafe_footprint/*.lkj "$work/cases/"
+cp tests/fixtures/unsafe_footprint/*.vva "$work/cases/"
 verifier_compiler=${baseline:-$compiler}
-"$verifier_compiler" build tests/fixtures/unsafe_footprint_verify.lkj --library-dir "$library" --no-store -o "$work/verify" > "$work/output" 2> "$work/verifier-error" || fail 'independent verifier build'
+"$verifier_compiler" build tests/fixtures/unsafe_footprint_verify.vva --library-dir "$library" --no-store -o "$work/verify" > "$work/output" 2> "$work/verifier-error" || fail 'independent verifier build'
 head -c 32 /dev/urandom > "$work/edit-key"
 printf '%s\n' '{"version":1,"operations":[{"op":"replace-body","id":"probe","source":"{ 0i64 }"}]}' > "$work/edit-request"
 cases=(simple mut_binding raw_name method borrow nested_block match_value dereference strings standalone
@@ -40,14 +40,14 @@ valid=(valid_call valid_shadow)
 inventories=0 refusals=0 values=0 oracle_mutants=0
 rust_values=0 rust_boundaries=0 rust_refusals=0
 refuse_routes() {
-    local source=$1 cause=$2 mode=$3 edit_path=${4:-main.lkj} status engine command apply
+    local source=$1 cause=$2 mode=$3 edit_path=${4:-main.vva} status engine command apply
     for engine in native interpreter; do
         status=0
         "$compiler" run "$source" --entry probe --library-dir "$library" --debug-assertions "$mode" \
             --no-store --engine "$engine" > "$work/output" 2> "$work/error" || status=$?
         [[ $status == 1 && ! -s $work/output ]] || fail "$(basename "$source")/$mode/$engine executed refused source"
         grep -Fqx -- "$source:$cause" "$work/error" || fail 'execution lost original exact cause'
-        ! grep -q '^LKJSCRIPT_ITEMS ' "$work/error" || fail 'partial reporting authorized execution'
+        ! grep -q '^VELVALIA_ITEMS ' "$work/error" || fail 'partial reporting authorized execution'
         refusals=$((refusals + 1))
     done
     for command in build ir; do
@@ -61,25 +61,25 @@ refuse_routes() {
         cmp "$work/destination-before" "$work/destination" || fail 'refusal replaced publication target'
         refusals=$((refusals + 1))
     done
-    cp "$source" "$work/edit/main.lkj"
+    cp "$source" "$work/edit/main.vva"
     cp "$source" "$work/edit-before"
     for apply in dry-run apply; do
         flags=()
         [[ $apply != dry-run ]] || flags=(--dry-run)
         status=0
-        "$compiler" edit main.lkj --source-dir "$work/edit" --library-dir "$library" --debug-assertions "$mode" \
+        "$compiler" edit main.vva --source-dir "$work/edit" --library-dir "$library" --debug-assertions "$mode" \
             --no-store --store-key "$work/edit-key" --request "$work/edit-request" "${flags[@]}" \
             > "$work/output" 2> "$work/error" || status=$?
         [[ $status == 1 && ! -s $work/output ]] || fail "$(basename "$source")/$mode/$apply edited refused source"
         grep -Fqx -- "$edit_path:$cause" "$work/error" || fail 'edit lost original exact cause'
-        cmp "$work/edit-before" "$work/edit/main.lkj" || fail 'refused edit changed source'
-        [[ ! -e $work/edit/.lkjscript-edit.pending ]] || fail 'refused edit left pending publication'
+        cmp "$work/edit-before" "$work/edit/main.vva" || fail 'refused edit changed source'
+        [[ ! -e $work/edit/.velvalia-edit.pending ]] || fail 'refused edit left pending publication'
         refusals=$((refusals + 1))
     done
 }
 for mode in off on; do
     for name in "${cases[@]}"; do
-        source="$work/cases/$name.lkj"
+        source="$work/cases/$name.vva"
         status=0
         "$compiler" check "$source" --library-dir "$library" --debug-assertions "$mode" --no-store > "$work/output" 2> "$work/error" || status=$?
         [[ $status == 1 && ! -s $work/output ]] || fail "$name/$mode source refusal"
@@ -96,19 +96,19 @@ for mode in off on; do
             cmp "$work/catalog-before" "$work/catalog" || fail 'ordinary diagnostics or authored identities/owners changed'
         fi
         refuse_routes "$source" "$cause" "$mode"
-        cmp "tests/fixtures/unsafe_footprint/$name.lkj" "$source" || fail 'specimen changed'
+        cmp "tests/fixtures/unsafe_footprint/$name.vva" "$source" || fail 'specimen changed'
     done
     for name in "${valid[@]}"; do
-        source="$work/cases/$name.lkj"
-        "$compiler" ir "$source" --library-dir "$library" --debug-assertions "$mode" --no-store -o "$work/valid.lkjir" > "$work/output" 2> "$work/error" || fail "$name/$mode existing safe IR"
+        source="$work/cases/$name.vva"
+        "$compiler" ir "$source" --library-dir "$library" --debug-assertions "$mode" --no-store -o "$work/valid.vvair" > "$work/output" 2> "$work/error" || fail "$name/$mode existing safe IR"
         if [[ -n $baseline ]]; then
-            "$baseline" ir "$source" --library-dir "$library" --debug-assertions "$mode" --no-store -o "$work/baseline.lkjir" > "$work/output" 2> "$work/error" || fail "$name baseline IR"
-            cmp "$work/baseline.lkjir" "$work/valid.lkjir" || fail 'existing safe IR changed'
+            "$baseline" ir "$source" --library-dir "$library" --debug-assertions "$mode" --no-store -o "$work/baseline.vvair" > "$work/output" 2> "$work/error" || fail "$name baseline IR"
+            cmp "$work/baseline.vvair" "$work/valid.vvair" || fail 'existing safe IR changed'
         fi
         for engine in native interpreter; do
-            for input in "$source" "$work/valid.lkjir"; do
+            for input in "$source" "$work/valid.vvair"; do
                 input_flags=()
-                [[ $input != *.lkj ]] || input_flags=(--library-dir "$library" --debug-assertions "$mode")
+                [[ $input != *.vva ]] || input_flags=(--library-dir "$library" --debug-assertions "$mode")
                 actual=$("$compiler" run "$input" --entry probe "${input_flags[@]}" --no-store --engine "$engine" 2> "$work/error") || fail "$name/$mode/$engine value route"
                 [[ $actual == 42 ]] || fail "$name existing value changed"
                 values=$((values + 1))
@@ -126,25 +126,25 @@ for mutation in namespace coherence names owner cause; do
     esac
     sed "$expression" "$work/simple-on.check" > "$work/mutant"
     ! cmp -s "$work/simple-on.check" "$work/mutant" || fail "$mutation mutant did not change input"
-    if "$work/verify" "$work/cases/simple.lkj" simple after "$(<"$work/cases/simple.lkj")" < "$work/mutant" > "$work/output" 2> "$work/verifier-error"; then fail "$mutation oracle mutant accepted"; fi
+    if "$work/verify" "$work/cases/simple.vva" simple after "$(<"$work/cases/simple.vva")" < "$work/mutant" > "$work/output" 2> "$work/verifier-error"; then fail "$mutation oracle mutant accepted"; fi
     [[ ! -s $work/output ]] || fail 'failed oracle published verification'
     oracle_mutants=$((oracle_mutants + 1))
 done
 sed 's/"coherence":true/"coherence":false/g' "$work/opaque_macro-on.check" > "$work/mutant"
-if "$work/verify" "$work/cases/opaque_macro.lkj" opaque_macro after "$(<"$work/cases/opaque_macro.lkj")" < "$work/mutant" > "$work/output" 2> "$work/verifier-error"; then fail 'opaque producer coherence mutant accepted'; fi
+if "$work/verify" "$work/cases/opaque_macro.vva" opaque_macro after "$(<"$work/cases/opaque_macro.vva")" < "$work/mutant" > "$work/output" 2> "$work/verifier-error"; then fail 'opaque producer coherence mutant accepted'; fi
 oracle_mutants=$((oracle_mutants + 1))
 : > "$work/verifier-error"
 [[ $inventories == 38 && $refusals == 228 && $values == 16 && $oracle_mutants == 6 ]] || fail 'fixture inventory changed'
 mkdir "$work/tree"
 cp -a src library "$work/tree/"
-cat tests/fixtures/unsafe_footprint_predicate.lkj >> "$work/tree/src/syntax.lkj"
-sed '/^pub fn main(world: World)/,$d' src/main.lkj > "$work/tree/src/unsafe_footprint_main.lkj"
-cat tests/fixtures/unsafe_footprint_internal.lkj >> "$work/tree/src/unsafe_footprint_main.lkj"
+cat tests/fixtures/unsafe_footprint_predicate.vva >> "$work/tree/src/syntax.vva"
+sed '/^pub fn main(world: World)/,$d' src/main.vva > "$work/tree/src/unsafe_footprint_main.vva"
+cat tests/fixtures/unsafe_footprint_internal.vva >> "$work/tree/src/unsafe_footprint_main.vva"
 engines=(native)
 # Compiler-in-interpreter and the independent Rust matrix stay outside check.sh.
 [[ -z $witness ]] || engines+=(interpreter)
 for engine in "${engines[@]}"; do
-    "$compiler" run src/unsafe_footprint_main.lkj --source-dir "$work/tree" --library-dir "$work/tree/library" --no-store --engine "$engine" > "$work/internal-output" 2> "$work/internal-error" || fail "internal token/state/coherence controls $engine"
+    "$compiler" run src/unsafe_footprint_main.vva --source-dir "$work/tree" --library-dir "$work/tree/library" --no-store --engine "$engine" > "$work/internal-output" 2> "$work/internal-error" || fail "internal token/state/coherence controls $engine"
     [[ $(<"$work/internal-output") == 304 ]] || fail "internal control count $engine: $(<"$work/internal-output")"
     printf 'ok unsafe footprint internal: 304 token, rollback and causal-coherence controls (%s)\n' "$engine"
 done
@@ -154,7 +154,7 @@ if [[ -n $witness ]]; then
     for mode in off on; do
         for opt in 0 3; do
             for name in "${cases[@]}" "${valid[@]}"; do
-                source="$work/cases/$name.lkj"
+                source="$work/cases/$name.vva"
                 cp "$source" "$work/rust.rs"
                 printf '\nfn main() { println!("{}", probe()); }\n' >> "$work/rust.rs"
                 status=0

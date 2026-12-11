@@ -53,9 +53,9 @@
       },
       {
          "bytes" : 1039,
-         "path" : "artifacts/factory-main.original.lkj.txt",
+         "path" : "artifacts/factory-main.original.vva.txt",
          "sha256" : "7f7d43c94196d6ef9641bebf3f764fc5f3691f84c3bc8dcd137c7deb4eedd07a",
-         "source" : "target/compiler-reference-capture-measurement-2/artifacts/factory-main.original.lkj"
+         "source" : "target/compiler-reference-capture-measurement-2/artifacts/factory-main.original.vva"
       },
       {
          "bytes" : 405428,
@@ -95,9 +95,9 @@
       },
       {
          "bytes" : 20625,
-         "path" : "artifacts/scale-generator-source.lkj.txt",
+         "path" : "artifacts/scale-generator-source.vva.txt",
          "sha256" : "557d6b124fe739f17c678c77b92e5f6259d87ebca69c2a56aca411071c5ff1e9",
-         "source" : "target/compiler-reference-capture-measurement-2/artifacts/scale-generator-source.lkj"
+         "source" : "target/compiler-reference-capture-measurement-2/artifacts/scale-generator-source.vva"
       },
       {
          "bytes" : 68884,
@@ -968,9 +968,9 @@
          "after" : "artifacts/factory-after.json",
          "base" : "compiler_input",
          "before" : "artifacts/factory-before.json",
-         "original" : "artifacts/factory-main.original.lkj.txt",
-         "replace_path" : "src/main.lkj",
-         "with" : "artifacts/scale-generator-source.lkj.txt"
+         "original" : "artifacts/factory-main.original.vva.txt",
+         "replace_path" : "src/main.vva",
+         "with" : "artifacts/scale-generator-source.vva.txt"
       },
       "generated_tree" : {
          "archive" : "artifacts/generated-100k.tar.gz",
@@ -989,7 +989,7 @@
          "expanded_sha256" : "6cd52308aba91d6f84396e6f999ffba6d97eb7ccbacbb6bec654c31fee7bdacc",
          "git_revision" : "7d0731e99aeaf241c4334fc5ff065a341fb388c8",
          "gzip_sha256" : "505be947525d53b4db1bff6c85cb77622cb2f5dc7e7d7fe92b772ee3b8ffc3e2",
-         "path" : "seed/lkjscript.gz"
+         "path" : "seed/velvalia.gz"
       }
    },
    "source" : "target/compiler-reference-capture-measurement-2"

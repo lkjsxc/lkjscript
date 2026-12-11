@@ -10,9 +10,9 @@ work=$(mktemp -d "$PWD/target/f32-witness.XXXXXX")
 trap 'rm -rf -- "$work"' EXIT
 cp -- "$compiler" "$work/compiler"
 compiler=$work/compiler
-cp tests/fixtures/f32/witness.lkj "$work/matrix.lkj"
-cp tests/fixtures/f32/witness.lkj "$work/matrix.rs"
-cat >> "$work/matrix.lkj" <<'SOURCE'
+cp tests/fixtures/f32/witness.vva "$work/matrix.vva"
+cp tests/fixtures/f32/witness.vva "$work/matrix.rs"
+cat >> "$work/matrix.vva" <<'SOURCE'
 fn main(mut out: Stdout) {
     for (raw, other, double, wide) in inputs() {
         out.write(sample(raw, other, double, wide).as_bytes());
@@ -36,16 +36,16 @@ for mode in off on; do
         "$work/rust" > "$work/rust-$optimization.out"
     done
     cmp "$work/rust-0.out" "$work/rust-3.out"
-    "$compiler" ir "$work/matrix.lkj" --library-dir library --no-store \
-        --debug-assertions "$mode" -o "$work/matrix.lkjir"
+    "$compiler" ir "$work/matrix.vva" --library-dir library --no-store \
+        --debug-assertions "$mode" -o "$work/matrix.vvair"
     for engine in native interpreter; do
-        for input in "$work/matrix.lkj" "$work/matrix.lkjir"; do
+        for input in "$work/matrix.vva" "$work/matrix.vvair"; do
             flags=()
-            [[ $input == *.lkjir ]] || flags=(--debug-assertions "$mode")
+            [[ $input == *.vvair ]] || flags=(--debug-assertions "$mode")
             "$compiler" run "$input" --library-dir library --no-store --engine "$engine" \
-                --grant out "${flags[@]}" > "$work/lkjscript.out"
-            if ! cmp "$work/rust-0.out" "$work/lkjscript.out"; then
-                diff -u "$work/rust-0.out" "$work/lkjscript.out" | head -n 35 || true
+                --grant out "${flags[@]}" > "$work/velvalia.out"
+            if ! cmp "$work/rust-0.out" "$work/velvalia.out"; then
+                diff -u "$work/rust-0.out" "$work/velvalia.out" | head -n 35 || true
                 exit 1
             fi
         done

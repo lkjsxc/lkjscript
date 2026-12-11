@@ -8,7 +8,7 @@ use File::Find;
 use Fcntl qw(:DEFAULT :mode);
 use Cwd qw(realpath);
 
-my $root='/home/coder/workspace/lkjscript/target/compiler-fingerprint-index-golden-1';
+my $root='/home/coder/workspace/velvalia/target/compiler-fingerprint-index-golden-1';
 my $control="$root/control";
 my $json=JSON::PP->new->canonical->pretty;
 sub raw {
@@ -83,7 +83,7 @@ sub phase {
  my @wrapped=('/usr/bin/time','-o',"$dir/time.tsv",'-f',$format,
   '/usr/bin/timeout','--signal=TERM','--kill-after=10s','900s',
   '/usr/bin/prlimit','--as=4294967296','--',@{$spec->{argv}});
- save("$dir/argv.json",{argv=>$spec->{argv},wrapper_argv=>\@wrapped,cwd=>$spec->{cwd},environment=>{LC_ALL=>'C',TZ=>'UTC'},unset_environment=>['LKJSCRIPT_STORE_IO'],stdin=>'/dev/null'});
+ save("$dir/argv.json",{argv=>$spec->{argv},wrapper_argv=>\@wrapped,cwd=>$spec->{cwd},environment=>{LC_ALL=>'C',TZ=>'UTC'},unset_environment=>['VELVALIA_STORE_IO'],stdin=>'/dev/null'});
  my $before_utc=utc(); my $before_load=load3(); my $before_ns=ns();
  my $pid=fork(); die "fork: $!\n" unless defined($pid);
  if($pid==0) {
@@ -116,7 +116,7 @@ sub phase {
 }
 sub validate_build {
  my($dir,$output)=@_; my $err=raw("$dir/stderr",64*1024*1024);
- my @rows=$err=~/^LKJSCRIPT_STATS (.*)$/mg; die "one build stats row required\n" unless @rows==1;
+ my @rows=$err=~/^VELVALIA_STATS (.*)$/mg; die "one build stats row required\n" unless @rows==1;
  my $s=JSON::PP->new->decode($rows[0]);
  die "build stats not done\n" unless ($s->{route}//'') eq 'compiler' && ($s->{stopped_stage}//'') eq 'done';
  for my $k(qw(build_reused checked_reused emitted_reused inline_calls inline_accepted)) {
@@ -132,7 +132,7 @@ sub validate_build {
 sub validate_dump {
  my($dir,$pins)=@_; my $b=raw("$dir/stdout",16*1024*1024);
  my @line=split /\n/,$b,-1; die "dump missing terminal newline\n" unless pop(@line) eq '';
- my $at=0; die "dump header\n" unless $line[$at++] eq 'lkjscript-fingerprint-goldens 1';
+ my $at=0; die "dump header\n" unless $line[$at++] eq 'velvalia-fingerprint-goldens 1';
  my %none=map{$_=>1}@{$pins->{none_ordinals}}; my @cases; my $none_count=0;
  for my $index(0..16) {
   my $start=$at; my $id=$pins->{cases}->[$index];
@@ -183,7 +183,7 @@ die "phase population mismatch\n" unless @{$plan->{phases}}==2 && $plan->{phases
 checked_source($pins); checked_producer($pins);
 die "native output already exists\n" if lstat("$root/bin/fingerprint-golden");
 mkdir "$root/records/execution",0700 or die "execution already attempted or mkdir failed: $!\n";
-$ENV{LC_ALL}='C'; $ENV{TZ}='UTC'; delete $ENV{LKJSCRIPT_STORE_IO};
+$ENV{LC_ALL}='C'; $ENV{TZ}='UTC'; delete $ENV{VELVALIA_STORE_IO};
 save("$root/records/execution/release.json",$release);
 save("$root/records/execution/controls.json",{manifest_sha256=>sha256_hex($manifest),pins_sha256=>sha256_hex(raw("$control/pins.json")),plan_sha256=>sha256_hex(raw("$control/plan.json"))});
 my @state=({phase=>'build',status=>'not-run'},{phase=>'dump',status=>'not-run'});

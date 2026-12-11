@@ -3,7 +3,7 @@ import VecFieldLoan
 
 namespace VecFieldBinding
 
-open Lkj VecFieldLoan
+open Vva VecFieldLoan
 
 private def number (word : String) : Option Nat := Input.decimal word.toList
 

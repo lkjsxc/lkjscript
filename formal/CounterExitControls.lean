@@ -2,7 +2,7 @@ import CounterNoop
 import CounterTouch
 import CounterControls
 
-namespace Lkj.CounterIR.Replay
+namespace Vva.CounterIR.Replay
 open Sealed.Mutation.Counter
 
 /-- A fully decoded no-op misses the required delta at its own return. -/
@@ -24,4 +24,4 @@ theorem sameByteState :
 #print axioms noWriteRefused
 #print axioms sameByteRefused
 #print axioms sameByteState
-end Lkj.CounterIR.Replay
+end Vva.CounterIR.Replay

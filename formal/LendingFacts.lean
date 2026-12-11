@@ -3,7 +3,7 @@ import PointFacts
 /-! D3a/D3b optional replay for a one-parameter, one-branch function.
 The hot instruction is an observation of the pre-state. All normal paths to
 it must discharge its predicate. The other arm may end at a return. -/
-namespace Lkj.LendingFacts
+namespace Vva.LendingFacts
 open Input
 
 inductive Kind where | word | slice deriving DecidableEq, Repr
@@ -564,4 +564,4 @@ theorem file_counterpath (rows : List String) (name : String) (pc arg : Nat)
 #print axioms file_refuted
 #print axioms file_holds
 #print axioms file_counterpath
-end Lkj.LendingFacts
+end Vva.LendingFacts

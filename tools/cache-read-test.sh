@@ -9,12 +9,12 @@ fixture=$(realpath "$fixture")
 finish() {
     local status=$?
     trap - EXIT HUP INT TERM
-    if [[ -n ${LKJSCRIPT_CACHE_READ_EVIDENCE:-} ]]; then
-        mkdir -p "$LKJSCRIPT_CACHE_READ_EVIDENCE"
+    if [[ -n ${VELVALIA_CACHE_READ_EVIDENCE:-} ]]; then
+        mkdir -p "$VELVALIA_CACHE_READ_EVIDENCE"
         while IFS= read -r -d '' record; do
             case $(basename "$record") in key|probe|historical-probe) continue ;; esac
             if [[ ! -s $record ]] || LC_ALL=C grep -Iq '' "$record"; then
-                cp "$record" "$LKJSCRIPT_CACHE_READ_EVIDENCE/"
+                cp "$record" "$VELVALIA_CACHE_READ_EVIDENCE/"
             fi
         done < <(find "$fixture" -maxdepth 1 -type f -print0)
     fi
@@ -32,7 +32,7 @@ trap 'exit 130' HUP INT TERM
 umask 077
 mkdir "$fixture/source" "$fixture/seed" "$fixture/empty-ordinary" "$fixture/empty-locator"
 head -c 32 /dev/urandom > "$fixture/key"
-cat > "$fixture/source/main.lkj" <<'SOURCE'
+cat > "$fixture/source/main.vva" <<'SOURCE'
 mod diagnostic;
 mod ir;
 mod ir_binary;
@@ -93,11 +93,11 @@ fn main(mut world: World) {
     }
 }
 SOURCE
-sh tools/harness-closure.sh "$fixture/source/main.lkj" "$fixture/source"
+sh tools/harness-closure.sh "$fixture/source/main.vva" "$fixture/source"
 # An explicit saved source is used only for the retained pre-fix refusal control.
-if [[ -n ${LKJSCRIPT_CACHE_READ_SOURCE:-} ]]; then cp "$LKJSCRIPT_CACHE_READ_SOURCE" "$fixture/source/store.lkj"; fi
-cp "$fixture/source/main.lkj" "$fixture/probe-source.lkj"
-sha256sum "$fixture/source/store.lkj" > "$fixture/store-source.sha256"
+if [[ -n ${VELVALIA_CACHE_READ_SOURCE:-} ]]; then cp "$VELVALIA_CACHE_READ_SOURCE" "$fixture/source/store.vva"; fi
+cp "$fixture/source/main.vva" "$fixture/probe-source.vva"
+sha256sum "$fixture/source/store.vva" > "$fixture/store-source.sha256"
 run() {
     local label=$1; shift
     timeout --kill-after=2s 30s "$@" > "$fixture/$label.stdout" 2> "$fixture/$label.stderr"
@@ -116,7 +116,7 @@ unchanged() {
     printf '%s\tunchanged\n' "$label" >> "$fixture/contracts.tsv"
 }
 # Probe construction is not subject to the short hostile-leaf watchdog.
-"$compiler" build main.lkj --source-dir "$fixture/source" --no-store --inline-limit 0 -o "$fixture/probe" \
+"$compiler" build main.vva --source-dir "$fixture/source" --no-store --inline-limit 0 -o "$fixture/probe" \
     > "$fixture/build.stdout" 2> "$fixture/build.stderr"
 sha256sum "$fixture/probe" > "$fixture/probe.sha256"
 identity=$(printf "absent snapshot" | sha256sum | cut -d" " -f1)

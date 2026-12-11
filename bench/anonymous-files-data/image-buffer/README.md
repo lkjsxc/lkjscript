@@ -10,7 +10,7 @@ This does not provide anonymous **read/write** frame storage.
 The executing native SHA-256 is
 `3d2fc84dfc880cdd52aee6ca9a16dbef6025500e8453cd7ab75f45f336fda353`.
 `observed/provenance.txt` retains the exact source commit and compressed-seed
-hash. `main.lkj` and `child.lkj` are the complete source additions. The protocol
+hash. `main.vva` and `child.vva` are the complete source additions. The protocol
 helper is the unchanged Unix proof, with a checked hash in `reproduce.sh`.
 
 `observed/` contains the raw client, authority, and actual compositor protocol

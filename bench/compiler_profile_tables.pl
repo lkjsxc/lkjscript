@@ -1,5 +1,5 @@
 #!/usr/bin/env perl
-# Bench-only extraction of counters from LKJPROF3, after the existing profiler validates it.
+# Bench-only extraction of counters from VVAPROF3, after the existing profiler validates it.
 use strict;
 use warnings;
 use Digest::SHA qw(sha256_hex);
@@ -27,7 +27,7 @@ for my $index (0..1) {
     local $/;
     my $bytes = <$input>;
     close $input;
-    length($bytes) >= 80 && substr($bytes, 0, 8) eq 'LKJPROF3' or die "profile format differs\n";
+    length($bytes) >= 80 && substr($bytes, 0, 8) eq 'VVAPROF3' or die "profile format differs\n";
     my $digest = sha256_hex($bytes);
     my $symbol_count = word(\$bytes, 8);
     $symbol_count <= int((length($bytes) - 80) / 64) or die "invalid symbol count\n";

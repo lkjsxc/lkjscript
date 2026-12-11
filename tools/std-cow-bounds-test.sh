@@ -16,8 +16,8 @@ for mode in off on; do
     "$compiler" test "$suite" --library-dir "$library" --debug-assertions "$mode" \
         --inline-limit 0 --jobs 1 --no-store
     for name in inherited-lifetime-unbounded constructor-explicit-borrow; do
-        ir=$work/$name.$mode.lkjir
-        "$compiler" ir "$suite/$name.lkj" --library-dir "$library" --debug-assertions "$mode" \
+        ir=$work/$name.$mode.vvair
+        "$compiler" ir "$suite/$name.vva" --library-dir "$library" --debug-assertions "$mode" \
             --inline-limit 0 --no-store --entry probe -o "$ir"
         for engine in native interpreter; do
             "$compiler" run "$ir" --engine "$engine" --no-store --entry probe > "$work/output"
@@ -26,7 +26,7 @@ for mode in off on; do
     done
     while IFS='|' read -r name expected; do
         [[ -n $name ]] || continue
-        source=$suite/$name.lkj
+        source=$suite/$name.vva
         log=$work/$name.$mode.log
         if "$compiler" check "$source" --library-dir "$library" --debug-assertions "$mode" --no-store > "$log" 2>&1; then
             printf 'unexpected admission: %s (%s)\n' "$source" "$mode" >&2
@@ -57,9 +57,9 @@ inherited-trait-premise|7:5: E_TRAIT implementation method type differs from tra
 inherited-where-premise|7:5: E_TRAIT implementation method type differs from trait signature
 inherited-equality-premise|8:5: E_TRAIT implementation method type differs from trait signature
 inherited-lifetime-premise|7:39: E_TRAIT implementation method type differs from trait signature
-overlap-relaxed|5:1: E_TRAIT overlapping trait implementations; previous implementation at tests/conformance/std_cow_bounds/overlap-relaxed.lkj:4:1
-overlap-shadow-str|6:1: E_TRAIT overlapping trait implementations; previous implementation at tests/conformance/std_cow_bounds/overlap-shadow-str.lkj:5:1
-overlap-sized|5:1: E_TRAIT overlapping trait implementations; previous implementation at tests/conformance/std_cow_bounds/overlap-sized.lkj:4:1
+overlap-relaxed|5:1: E_TRAIT overlapping trait implementations; previous implementation at tests/conformance/std_cow_bounds/overlap-relaxed.vva:4:1
+overlap-shadow-str|6:1: E_TRAIT overlapping trait implementations; previous implementation at tests/conformance/std_cow_bounds/overlap-shadow-str.vva:5:1
+overlap-sized|5:1: E_TRAIT overlapping trait implementations; previous implementation at tests/conformance/std_cow_bounds/overlap-sized.vva:4:1
 CASES
 done
 [[ $count == 40 ]]

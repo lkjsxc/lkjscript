@@ -9,7 +9,7 @@ use File::Copy qw(copy);
 use IPC::Open2;
 use Fcntl qw(:DEFAULT :mode);
 
-my $repo='/home/coder/workspace/lkjscript';
+my $repo='/home/coder/workspace/velvalia';
 my $root="$repo/target/compiler-fingerprint-index-golden-1";
 my $source="$root/source";
 my $commit='9326dbaab1bf6832b9f35dc156e12d0d62eccd9e';
@@ -65,7 +65,7 @@ my @tree=split /\n/,command('git','-C',$repo,'rev-parse',"$commit:src","$commit:
 die "source tree mismatch\n" unless $tree[0] eq '626c9c1f234f4d003a08820d9b69840535eff8b8';
 die "library tree mismatch\n" unless $tree[1] eq '25bdb8ff8567b941790d3951c78e896b23e26e8e';
 die "tests tree mismatch\n" unless $tree[2] eq 'e2b30ac0f2fa8f897f366293189d6af552a41980';
-my $canonical_before=raw("$repo/target/lkjscript");
+my $canonical_before=raw("$repo/target/velvalia");
 die "wrong canonical bytes\n" unless length($canonical_before)==32588975 && sha256_hex($canonical_before) eq $producer;
 mkdir $source,0700 or die "mkdir source: $!\n";
 my($git_out,$git_in);
@@ -86,14 +86,14 @@ for my $e(@entries) {
 }
 close $git_in or die "Git stdin close\n"; close $git_out or die "Git stdout close\n";
 waitpid($pid,0)==$pid && $?==0 or die "Git batch failed\n";
-die "wrong original fingerprint\n" unless $by_path{'src/elaborate/incremental.lkj'}->{git_sha256} eq $incremental;
+die "wrong original fingerprint\n" unless $by_path{'src/elaborate/incremental.vva'}->{git_sha256} eq $incremental;
 put("$root/control/source.git.sha256",join('',map{"$_->{git_sha256}  $_->{path}\n"} sort{$a->{path}cmp$b->{path}}@entries));
 for my $overlay(
- ['src/main.lkj','golden-main.txt'],
- ['src/fingerprint_fixture.lkj','incremental-fingerprint-module.txt']
+ ['src/main.vva','golden-main.txt'],
+ ['src/fingerprint_fixture.vva','incremental-fingerprint-module.txt']
 ) {
  my($path,$control)=@$overlay; my $p="$source/$path";
- if($path eq 'src/main.lkj') {
+ if($path eq 'src/main.vva') {
   die "main copy drift\n" unless sha256_hex(raw($p)) eq $by_path{$path}->{git_sha256};
   open my $f,'>:raw',$p or die "overlay main: $!\n"; print {$f} $frozen_bytes{$control} or die "overlay main write\n"; close $f or die "overlay close\n";
  } else { put($p,$frozen_bytes{$control}); chmod 0644,$p or die "overlay chmod\n"; }
@@ -105,7 +105,7 @@ find({no_chdir=>1,wanted=>sub {
  die "source special: $p\n" unless S_ISREG($s[2]) && $s[3]==1;
  (my $rel=$p)=~s/^\Q$source\E\///;
  my $b=raw($p); my $sha=sha256_hex($b);
- my $overlay=$rel eq 'src/main.lkj' ? 'golden-main.txt' : $rel eq 'src/fingerprint_fixture.lkj' ? 'incremental-fingerprint-module.txt' : undef;
+ my $overlay=$rel eq 'src/main.vva' ? 'golden-main.txt' : $rel eq 'src/fingerprint_fixture.vva' ? 'incremental-fingerprint-module.txt' : undef;
  die "unrepresented source: $rel\n" unless defined($overlay)||exists($by_path{$rel});
  die "non-overlay drift: $rel\n" if !defined($overlay) && $sha ne $by_path{$rel}->{git_sha256};
  die "overlay drift: $rel\n" if defined($overlay) && $b ne $frozen_bytes{$overlay};
@@ -118,9 +118,9 @@ put("$root/control/source.overlay.sha256",join('',map{"$_->{sha256}  $_->{path}\
 json("$root/control/source-correspondence.json",{schema=>'fingerprint-golden-source-correspondence-1',commit=>$commit,trees=>{src=>$tree[0],library=>$tree[1],tests=>$tree[2]},copied_git_files=>scalar(@entries),final_files=>scalar(@final),files=>\@final});
 for my $c(@controls) { put("$root/control/$c->[1]",$frozen_bytes{$c->[1]}); }
 put("$root/bin/compiler-baseline",$canonical_before);
-my @cs=lstat("$repo/target/lkjscript"); chmod($cs[2]&0777,"$root/bin/compiler-baseline") or die "producer chmod\n";
+my @cs=lstat("$repo/target/velvalia"); chmod($cs[2]&0777,"$root/bin/compiler-baseline") or die "producer chmod\n";
 die "owned producer mismatch\n" unless raw("$root/bin/compiler-baseline") eq $canonical_before;
-die "canonical changed during copy\n" unless raw("$repo/target/lkjscript") eq $canonical_before;
+die "canonical changed during copy\n" unless raw("$repo/target/velvalia") eq $canonical_before;
 my $bytes=0; $bytes+=$_->{bytes} for @final;
 my %pin=map{$_->{path}=>$_->{sha256}}@final;
 json("$root/control/pins.json",{
@@ -129,9 +129,9 @@ json("$root/control/pins.json",{
  source_manifest_sha256=>sha256_hex(raw("$root/control/source.overlay.sha256")),
  original_manifest_sha256=>sha256_hex(raw("$root/control/source.git.sha256")),
  correspondence_sha256=>sha256_hex(raw("$root/control/source-correspondence.json")),
- producer=>{original=>"$repo/target/lkjscript",owned=>"$root/bin/compiler-baseline",sha256=>$producer,bytes=>32588975},
- incremental_module_sha256=>$pin{'src/elaborate/incremental.lkj'},runtime=>{mode=>'explicit pinned source',path=>'library/runtime.lkj',sha256=>$pin{'library/runtime.lkj'}},
- overlays=>{'src/main.lkj'=>$pin{'src/main.lkj'},'src/fingerprint_fixture.lkj'=>$pin{'src/fingerprint_fixture.lkj'}},
+ producer=>{original=>"$repo/target/velvalia",owned=>"$root/bin/compiler-baseline",sha256=>$producer,bytes=>32588975},
+ incremental_module_sha256=>$pin{'src/elaborate/incremental.vva'},runtime=>{mode=>'explicit pinned source',path=>'library/runtime.vva',sha256=>$pin{'library/runtime.vva'}},
+ overlays=>{'src/main.vva'=>$pin{'src/main.vva'},'src/fingerprint_fixture.vva'=>$pin{'src/fingerprint_fixture.vva'}},
  cases=>[map{$_->{id}}@{$fixture->{cases}}],none_ordinals=>[4,5,7,8,9,10],
  source_boundary=>'Only tracked src/library/tests from the fixed Git tree plus the two named overlays; no bench, seed, tools, .git, key or store is copied.'
 });

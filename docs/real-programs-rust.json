@@ -1,7 +1,7 @@
 {
- "schema": "lkjscript.real-programs-rust.v1",
+ "schema": "velvalia.real-programs-rust.v1",
  "measured_at": "2026-11-17",
- "purpose": "Replayable upstream own-test baseline; no admitted large lkjscript port or runtime ratio is claimed.",
+ "purpose": "Replayable upstream own-test baseline; no admitted large velvalia port or runtime ratio is claimed.",
  "unit_build_profile": {
   "cargo_jobs": 2,
   "codegen_units": 1,
@@ -27,7 +27,7 @@
    "commit": "2cec1b3e4c9ccac62c902d60c00de6d1549ccbe1",
    "tree": "daf62e3ab366a426373e6731ab1222826ae52d45",
    "scope": "Original upstream cargo test -p nom with locked dependencies and default features; workspace benchmark packages excluded by package selection, no source/test/feature edits",
-   "source": "/home/coder/workspace/lkjscript-specimens/nom-8.0.0",
+   "source": "/home/coder/workspace/velvalia-specimens/nom-8.0.0",
    "tracked_source_pristine": true,
    "rustc_version": "rustc 1.98.1 (48a229cea 2026-09-01)\nbinary: rustc\ncommit-hash: 48a229ceaefd4985c50990b14116b6d856af0985\ncommit-date: 2026-09-01\nhost: x86_64-unknown-linux-gnu\nrelease: 1.98.1\nLLVM version: 22.1.8",
    "cargo_version": "cargo 1.98.1 (797e8a9bc 2026-08-05)",
@@ -42,7 +42,7 @@
    ],
    "reviewed_config": null,
    "source_summary": {
-    "path": "/home/coder/workspace/lkjscript-specimens/evidence/nom-8.0.0-rust/summary.json",
+    "path": "/home/coder/workspace/velvalia-specimens/evidence/nom-8.0.0-rust/summary.json",
     "sha256": "9d138922c5b5808a0d419a56422e880fe35a4061e8173837873ad408540a7eb4"
    },
    "profiles": {
@@ -264,7 +264,7 @@
     }
    },
    "replay_lock": "../tests/fixtures/real_programs_nom.Cargo.lock",
-   "evidence_directory": "/home/coder/workspace/lkjscript-specimens/evidence/nom-8.0.0-rust"
+   "evidence_directory": "/home/coder/workspace/velvalia-specimens/evidence/nom-8.0.0-rust"
   },
   {
    "specimen": "dom_query-0.28.0",
@@ -272,7 +272,7 @@
    "commit": "186c02d9359762404054fbc8af3a5b07cdf795a9",
    "tree": "09ce9e410a22d9accc26979c69bf555129be7515",
    "scope": "Original upstream cargo test -p dom_query with locked dependencies and default features; workspace benchmark packages excluded by package selection, no source/test/feature edits",
-   "source": "/home/coder/workspace/lkjscript-specimens/dom_query-0.28.0",
+   "source": "/home/coder/workspace/velvalia-specimens/dom_query-0.28.0",
    "tracked_source_pristine": true,
    "rustc_version": "rustc 1.98.1 (48a229cea 2026-09-01)\nbinary: rustc\ncommit-hash: 48a229ceaefd4985c50990b14116b6d856af0985\ncommit-date: 2026-09-01\nhost: x86_64-unknown-linux-gnu\nrelease: 1.98.1\nLLVM version: 22.1.8",
    "cargo_version": "cargo 1.98.1 (797e8a9bc 2026-08-05)",
@@ -291,7 +291,7 @@
     "sha256": "c61514b5b0144ce3ff2b63c490f51b38db47d553feaadad3047c83afaf2928af"
    },
    "source_summary": {
-    "path": "/home/coder/workspace/lkjscript-specimens/evidence/dom_query-0.28.0-rust/summary.json",
+    "path": "/home/coder/workspace/velvalia-specimens/evidence/dom_query-0.28.0-rust/summary.json",
     "sha256": "b91a8d830d185a1f20ddb99c2d534b8089c10182f9f9485982adaa61e2ad9f37"
    },
    "profiles": {
@@ -512,7 +512,7 @@
      ]
     }
    },
-   "evidence_directory": "/home/coder/workspace/lkjscript-specimens/evidence/dom_query-0.28.0-rust"
+   "evidence_directory": "/home/coder/workspace/velvalia-specimens/evidence/dom_query-0.28.0-rust"
   },
   {
    "specimen": "sozu-1.0.6",
@@ -520,7 +520,7 @@
    "commit": "c5ff06a12bd514e06ab28965052d0ad1e19c45b3",
    "tree": "4e6a1146ba66225a929b4680df7255b85dadb368",
    "scope": "Original upstream cargo test --workspace with locked dependencies and default features; no source, test, feature, or lock edits",
-   "source": "/home/coder/workspace/lkjscript-specimens/sozu-1.0.6",
+   "source": "/home/coder/workspace/velvalia-specimens/sozu-1.0.6",
    "tracked_source_pristine": true,
    "rustc_version": "rustc 1.80.0 (051478957 2024-07-21)\nbinary: rustc\ncommit-hash: 051478957371ee0084a7c0913941d2a8c4757bb9\ncommit-date: 2024-07-21\nhost: x86_64-unknown-linux-gnu\nrelease: 1.80.0\nLLVM version: 18.1.7",
    "cargo_version": "cargo 1.80.0 (376290515 2024-07-16)",
@@ -529,13 +529,13 @@
    "lock_note": "Original tracked lock unchanged",
    "licences": [
     {
-     "path": "/home/coder/workspace/lkjscript-specimens/sozu-1.0.6/LICENSE",
+     "path": "/home/coder/workspace/velvalia-specimens/sozu-1.0.6/LICENSE",
      "sha256": "44e847b4a47db0acc996395b06e5fb721470b15a7d56fa1a280186ae796b9395"
     }
    ],
    "reviewed_config": null,
    "source_summary": {
-    "path": "/home/coder/workspace/lkjscript-specimens/evidence/sozu-1.0.6-rust/summary.json",
+    "path": "/home/coder/workspace/velvalia-specimens/evidence/sozu-1.0.6-rust/summary.json",
     "sha256": "5b59726cb09e3b19e8b116bedf358cfb16a946447ad9a2c909fffdc2fc9f7ed3"
    },
    "profiles": {
@@ -979,7 +979,7 @@
    "protoc_version": "libprotoc 27.3",
    "generated_output_absent_from_original": true,
    "failure_preservation": "Each initial broad suite remains exit 101 with original DNS lookup failure for google.com:80; exact test continuations record their successful outcomes separately.",
-   "evidence_directory": "/home/coder/workspace/lkjscript-specimens/evidence/sozu-1.0.6-rust"
+   "evidence_directory": "/home/coder/workspace/velvalia-specimens/evidence/sozu-1.0.6-rust"
   }
  ]
 }

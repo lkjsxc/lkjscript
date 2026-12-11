@@ -2,7 +2,7 @@
 # Explicit outbound ports choose run-time IPv4 hosts without ambient World authority.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-compiler=${1:-target/lkjscript}
+compiler=${1:-target/velvalia}
 shift $(( $# > 0 ? 1 : 0 ))
 witness=
 if (($#)); then
@@ -37,8 +37,8 @@ for ((attempt=0; attempt<6000; attempt++)); do
 done
 read -r port < "$work/port"
 [[ $port =~ ^[0-9]+$ ]] || exit 1
-export LKJSCRIPT_TCP_PORT=$port
-source=$root/tests/fixtures/authority/tcp_port_boundary.lkj
+export VELVALIA_TCP_PORT=$port
+source=$root/tests/fixtures/authority/tcp_port_boundary.vva
 grants=(--grant "tcp=$port" --grant clock --grant arguments --grant out)
 "$compiler" build "$source" --library-dir "$root/library" --no-store "${grants[@]}" -o "$work/native" >"$work/build.out" 2>"$work/build.err"
 "$compiler" authority "$source" --library-dir "$root/library" >"$work/authority" 2>>"$work/build.err"
@@ -57,7 +57,7 @@ if [[ -n $witness ]]; then
         printf 'mod specimen { use super::host::{Arguments, Clock, TcpPort, Stdout}; include!("%s"); }\n' "$source"
         cat <<'RUST'
 fn enter(mut world: host::World) {
-    let port = std::env::var("LKJSCRIPT_TCP_PORT").unwrap().parse::<u16>().unwrap();
+    let port = std::env::var("VELVALIA_TCP_PORT").unwrap().parse::<u16>().unwrap();
     let tcp = world.tcp_port(port).unwrap();
     let clock = world.clock();
     let arguments = host::argument_grant(&mut world);
@@ -92,16 +92,16 @@ done
 printf 'ok tcp port: empty/zero/overflow/negative/list/environment/address/missing/duplicate grants refuse before publication or execution\n'
 mkdir "$work/unit-source" "$work/unit-store"
 unit_key=$(XDG_STATE_HOME="$work/unit-key" sh tools/store-key.sh)
-cat > "$work/unit-source/units.lkj" <<'SOURCE'
-const UNITS: &[&str] = &["net=net.lkj", "app=app.lkj"];
+cat > "$work/unit-source/units.vva" <<'SOURCE'
+const UNITS: &[&str] = &["net=net.vva", "app=app.vva"];
 const DEPENDS: &[&str] = &["app=net"];
 const ENTRY: &str = "app::main";
 SOURCE
-cat > "$work/unit-source/net.lkj" <<'SOURCE'
+cat > "$work/unit-source/net.vva" <<'SOURCE'
 pub fn target(tcp: &mut TcpPort, address: &str) -> Result<Connector,i64> { tcp.connector(address) }
 SOURCE
-sed 's/tcp.connector(address.as_str())/crate::net::target(\&mut tcp, address.as_str())/' "$source" > "$work/unit-source/app.lkj"
-unit_options=(units.lkj --source-dir "$work/unit-source" --library-dir "$root/library"
+sed 's/tcp.connector(address.as_str())/crate::net::target(\&mut tcp, address.as_str())/' "$source" > "$work/unit-source/app.vva"
+unit_options=(units.vva --source-dir "$work/unit-source" --library-dir "$root/library"
     --store "$work/unit-store" --store-key "$unit_key" "${grants[@]}")
 "$compiler" build-units "${unit_options[@]}" -o "$work/unit-cold" >"$work/build.out" 2>"$work/build.err"
 [[ $("$work/unit-cold" 127.0.0.1) == 'tcp port boundary ok' ]]
@@ -111,8 +111,8 @@ cmp "$work/unit-cold" "$work/unit-warm"
 printf 'ok tcp port: cold/warm authenticated units preserve port authority across interfaces\n'
 # Child transfer remains explicit rather than creating an unreviewed packet kind.
 mkdir "$work/child-source"
-printf 'pub fn child(port: TcpPort) {}\n' > "$work/child-source/main.lkj"
-if "$compiler" build-child main.lkj --entry child --source-dir "$work/child-source" --library-dir "$root/library" --no-store --image-key "$unit_key" -o "$work/child" >"$work/run.out" 2>"$work/run.err"; then exit 1; fi
+printf 'pub fn child(port: TcpPort) {}\n' > "$work/child-source/main.vva"
+if "$compiler" build-child main.vva --entry child --source-dir "$work/child-source" --library-dir "$root/library" --no-store --image-key "$unit_key" -o "$work/child" >"$work/run.out" 2>"$work/run.err"; then exit 1; fi
 grep -q E_CHILD_IMAGE "$work/run.err"
 [[ ! -e $work/child && ! -e $work/child.admission ]]
 printf 'ok tcp port: unsupported child transfer has a located refusal\n'

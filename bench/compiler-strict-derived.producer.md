@@ -10,7 +10,7 @@ and release one worker before the exact launch below.
 
 | Identity | Exact value |
 | --- | --- |
-| Canonical binary path | `/home/coder/workspace/lkjscript/target/lkjscript` |
+| Canonical binary path | `/home/coder/workspace/velvalia/target/velvalia` |
 | Executable SHA-256 | `34491766f5258dd3af3caf92db6b92dfeba09b405c00a8dd19cd955205c0d377` |
 | Executable bytes | 32,196,802 |
 | Producer source / gated commit | `62fa76f4f863a169b906094f0dd9998c8421e77a` |
@@ -33,7 +33,7 @@ The source-to-executable association is the root's gated build/fixed-point
 record, not an unsigned binary self-description.
 
 Exact gate evidence was copied without modification from
-`/home/coder/workspace/lkjscript/target/compiler-origin-container-gate.uQZd6X/`
+`/home/coder/workspace/velvalia/target/compiler-origin-container-gate.uQZd6X/`
 into `compiler-strict-derived.producer-evidence/`:
 
 | File | SHA-256 |
@@ -56,7 +56,7 @@ The checkpoint continuation was frozen in commit
 Its stable retained outcome directory is:
 
 ```text
-/home/coder/workspace/lkjscript-compiler-query-container-20261116/target/compiler-query-current-continuation-62fa76f4
+/home/coder/workspace/velvalia-compiler-query-container-20261116/target/compiler-query-current-continuation-62fa76f4
 ```
 
 The original setup stopped at offline validation before any query. The
@@ -112,11 +112,11 @@ The static producer/checkpoint checks are retained in
 `987dd10704724cab1a529bf029c5ecd1e0d282da14f1f4b386b5d245587a0692`.
 
 Only after a separate explicit root execution release, from
-`/home/coder/workspace/lkjscript-compiler-strict-derived-20261116`:
+`/home/coder/workspace/velvalia-compiler-strict-derived-20261116`:
 
 ```sh
-bench/compiler-strict-derived.sh /home/coder/workspace/lkjscript \
-  /home/coder/workspace/lkjscript/target/lkjscript \
+bench/compiler-strict-derived.sh /home/coder/workspace/velvalia \
+  /home/coder/workspace/velvalia/target/velvalia \
   34491766f5258dd3af3caf92db6b92dfeba09b405c00a8dd19cd955205c0d377 \
   62fa76f4f863a169b906094f0dd9998c8421e77a \
   bench/compiler-strict-derived.tsv \

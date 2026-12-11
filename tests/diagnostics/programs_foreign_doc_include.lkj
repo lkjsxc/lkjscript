@@ -1,5 +1,0 @@
-// expect: value 1
-// Reduced from dom_query 0.28.0 src/lib.rs:18.
-// Documentation includes use the ordinary confined source loader.
-#![doc = include_str!("programs_foreign_doc_include.lkj")]
-pub fn probe() -> usize { 1usize }

@@ -73,7 +73,7 @@ archive_case() {
 archive_case 0 "$work/original.crate" ''
 cmp "$work/git-tree" "$work/tree"
 # The independent reference producer's logical digest of the two-file tree.
-printf '923c6e0caca7fed9ed39c2f2bf1646b1d1bc91c85c9d076ca048cc86c76aa007\n' > "$work/expected-tree"
+printf 'a019ff527623668cf9577dce42ac639a16d3a89b0e227a3fdbcd3f8313ef0c31\n' > "$work/expected-tree"
 cmp "$work/expected-tree" "$work/tree"
 printf -v wrong_checksum '%064d' 0
 archive_case 1 "$work/original.crate" 'archive checksum mismatch' "$wrong_checksum"

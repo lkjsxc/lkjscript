@@ -10,12 +10,12 @@ trap 'rm -rf "$fixture"' EXIT
 cd "$fixture"
 mkdir source store
 head -c 32 /dev/urandom > key
-common=(main.lkj --source-dir "$fixture/source" --no-library)
+common=(main.vva --source-dir "$fixture/source" --no-library)
 store=(--store "$fixture/store" --store-key "$fixture/key")
 fail() { echo "behavior case $id: $*" >&2; exit 1; }
 index() {
     "$compiler" build "${common[@]}" "${store[@]}" --index -o image > build.log 2>&1 || { cat build.log >&2; fail index; }
-    snapshot=$(awk '$1=="LKJSCRIPT_SNAPSHOT"{print $2}' build.log)
+    snapshot=$(awk '$1=="VELVALIA_SNAPSHOT"{print $2}' build.log)
     [[ ${#snapshot} == 64 ]] || fail snapshot
 }
 query() { "$compiler" query "${common[@]}" "${store[@]}" --snapshot "$snapshot" --kind "$1" --id "$2" --limit 80; }
@@ -24,30 +24,30 @@ reject() { if grep -Eq -- "$1" "$2"; then cat "$2" >&2; fail "unexpected: $1"; f
 apply() {
     printf '%s\n' "$1" > request
     "$compiler" edit "${common[@]}" --no-store --store-key "$fixture/key" --request "$fixture/request" > plan 2> error || { cat error >&2; fail edit; }
-    test ! -e source/.lkjscript-edit.pending
+    test ! -e source/.velvalia-edit.pending
 }
 case "$id" in
 1)
     # Historical capability-annotation regression and independent shadow control.
     for capability in ForeignSession Image Channel Worker ReadRegion; do
-        printf 'fn discard(value: %s) -> i64 { 7i64 }\nfn caller(value: %s) -> i64 { discard(value) }\npub fn probe() -> i64 { 0i64 }\n' "$capability" "$capability" > source/main.lkj
+        printf 'fn discard(value: %s) -> i64 { 7i64 }\nfn caller(value: %s) -> i64 { discard(value) }\npub fn probe() -> i64 { 0i64 }\n' "$capability" "$capability" > source/main.vva
         apply '{"version":1,"operations":[{"op":"change-signature","id":"discard","parameters":[]}]}'
-        expect "let .*: $capability =" source/main.lkj
-        test "$("$compiler" run source/main.lkj --no-library --no-store)" = 0
+        expect "let .*: $capability =" source/main.vva
+        test "$("$compiler" run source/main.vva --no-library --no-store)" = 0
     done
-    printf '%s\n' 'mod other { pub struct Image { pub value: i64 } } fn discard(value: Image) -> i64 { 7i64 } fn caller(value: Image) -> i64 { discard(value) } pub fn probe() -> i64 { 0i64 }' > source/main.lkj
-    cp source/main.lkj before
+    printf '%s\n' 'mod other { pub struct Image { pub value: i64 } } fn discard(value: Image) -> i64 { 7i64 } fn caller(value: Image) -> i64 { discard(value) } pub fn probe() -> i64 { 0i64 }' > source/main.vva
+    cp source/main.vva before
     printf '%s\n' '{"version":1,"operations":[{"op":"change-signature","id":"discard","parameters":[]}]}' > request
     if "$compiler" edit "${common[@]}" --no-store --store-key "$fixture/key" --request "$fixture/request" > plan 2> error; then fail 'shadow accepted'; fi
     expect E_EDIT_TYPE_IDENTITY error
-    cmp before source/main.lkj
-    test ! -e source/.lkjscript-edit.pending
+    cmp before source/main.vva
+    test ! -e source/.velvalia-edit.pending
     ;;
 4)
     # Instrumented pages-read counts decoded logical requests, not raw reads.
-    printf 'fn leaf() -> i64 { 1i64 }\nfn empty() -> i64 { 0i64 }\nfn main() -> i64 { 0i64' > source/main.lkj
-    for ((i=0;i<35;i++)); do printf ' + leaf()' >> source/main.lkj; done
-    printf ' }\n' >> source/main.lkj
+    printf 'fn leaf() -> i64 { 1i64 }\nfn empty() -> i64 { 0i64 }\nfn main() -> i64 { 0i64' > source/main.vva
+    for ((i=0;i<35;i++)); do printf ' + leaf()' >> source/main.vva; done
+    printf ' }\n' >> source/main.vva
     index
     query references main > facts
     cat facts
@@ -60,7 +60,7 @@ case "$id" in
     expect 'cursor=none facts=1 pages-read=2' facts
     ;;
 5)
-    cat > source/main.lkj <<'SOURCE'
+    cat > source/main.vva <<'SOURCE'
 struct Record { number: i64 }
 pub fn observe(value: Record) -> i64 { let Record { ref number } = value; *number }
 pub fn ordinary(value: Record) -> i64 { let Record { number } = value; number }
@@ -73,12 +73,12 @@ SOURCE
         if [[ $name = explicit ]]; then kind=pattern-field; else kind=pattern-field-shorthand; fi
         expect "^\"Record::field:number\".*kind=$kind( |$)" facts
         while read -r begin end; do
-            test "$(dd if=source/main.lkj bs=1 skip="$begin" count="$((end-begin))" status=none)" = number
+            test "$(dd if=source/main.vva bs=1 skip="$begin" count="$((end-begin))" status=none)" = number
         done < <(sed -n 's/^"Record::field:number".*start=\([0-9]*\) end=\([0-9]*\) kind=pattern-field[^ ]*.*/\1 \2/p' facts)
     done
     ;;
 7)
-    cat > source/main.lkj <<'SOURCE'
+    cat > source/main.vva <<'SOURCE'
 mod helpers { pub struct Counter { pub value: i64 } }
 use helpers::Counter as CounterAlias;
 pub fn borrowed_type<'a>(value: &'a mut helpers::Counter) -> i64 { value.value }
@@ -97,17 +97,17 @@ SOURCE
     expect '"helpers::Counter".*kind=alias-type' facts
     ;;
 12)
-    printf '%s\n' 'struct Data { n: i64 } fn combine(value: &Data, add: i64) -> i64 { value.n + add } fn main() -> i64 { let data = Data { n: 3i64 }; combine(&data, 4i64) }' > source/main.lkj
+    printf '%s\n' 'struct Data { n: i64 } fn combine(value: &Data, add: i64) -> i64 { value.n + add } fn main() -> i64 { let data = Data { n: 3i64 }; combine(&data, 4i64) }' > source/main.vva
     apply '{"version":1,"operations":[{"op":"change-signature","id":"combine","parameters":["combine::param:add","combine::param:value"]}]}'
-    expect 'crate::Data' source/main.lkj
-    test "$("$compiler" run source/main.lkj --no-library --no-store)" = 7
+    expect 'crate::Data' source/main.vva
+    test "$("$compiler" run source/main.vva --no-library --no-store)" = 7
     ;;
 3)
     mkdir source/library
-    cp "$library/bytes.lkj" source/library/bytes.lkj
-    cp source/library/bytes.lkj original
-    printf '%s\n' 'fn main() -> i64 { let _ = include_bytes!("library/bytes.lkj"); 42i64 }' > source/main.lkj
-    cp source/main.lkj before
+    cp "$library/bytes.vva" source/library/bytes.vva
+    cp source/library/bytes.vva original
+    printf '%s\n' 'fn main() -> i64 { let _ = include_bytes!("library/bytes.vva"); 42i64 }' > source/main.vva
+    cp source/main.vva before
     # Preserve the following AST spans so unrelated span checks cannot hide origin confusion.
     body_length=$(awk '/^pub fn append_bytes/{inside=1; first=1} inside{if(first){sub(/^[^{]*/, "");first=0} n+=length($0)+1;if($0=="}"){print n-1;exit}}' original)
     test "$body_length" -ge 13
@@ -116,16 +116,16 @@ SOURCE
     for mode in dry apply; do
         options=(--dry-run)
         if [[ $mode = apply ]]; then options=(--store-key "$fixture/key"); fi
-        if (cd source; "$compiler" edit main.lkj --no-store --request "$fixture/request" "${options[@]}" > "$fixture/plan" 2> "$fixture/error"); then fail 'embedded edit accepted'; fi
+        if (cd source; "$compiler" edit main.vva --no-store --request "$fixture/request" "${options[@]}" > "$fixture/plan" 2> "$fixture/error"); then fail 'embedded edit accepted'; fi
         expect E_EDIT_EMBEDDED error
         expect --library-dir error
-        cmp original source/library/bytes.lkj
-        cmp before source/main.lkj
-        test ! -e source/.lkjscript-edit.pending
+        cmp original source/library/bytes.vva
+        cmp before source/main.vva
+        test ! -e source/.velvalia-edit.pending
     done
     ;;
 8)
-    cat > source/main.lkj <<'SOURCE'
+    cat > source/main.vva <<'SOURCE'
 mod types { pub struct Item { pub value: i64 } impl Item { pub fn new() -> Self { Self { value: 21i64 } } } }
 mod generic { pub struct Record<T> { pub value: T } impl<T> Record<T> { pub fn new(value: T) -> Self { Self { value } } } }
 fn main() -> i64 { types::Item::new().value + generic::Record::new(5i64).value }
@@ -135,12 +135,12 @@ SOURCE
     expect '^"types::Item".*kind=alias-constructor$' facts
     expect '^"types::Item::field:value".*kind=constructor-field$' facts
     read -r begin end <<< "$(sed -n 's/^"types::Item".*start=\([0-9]*\) end=\([0-9]*\) kind=alias-constructor$/\1 \2/p' facts)"
-    test "$(dd if=source/main.lkj bs=1 skip="$begin" count="$((end-begin))" status=none)" = Self
+    test "$(dd if=source/main.vva bs=1 skip="$begin" count="$((end-begin))" status=none)" = Self
     query references 'generic::Record<T>::new' > facts
     expect '^"generic::Record".*kind=alias-constructor$' facts
     mkdir lib
-    printf '%s\n' 'fn main() -> i64 { 0i64 }' > source/main.lkj
-    cat > lib/lib.lkj <<'SOURCE'
+    printf '%s\n' 'fn main() -> i64 { 0i64 }' > source/main.vva
+    cat > lib/lib.vva <<'SOURCE'
 pub struct Actual { pub value: i64 }
 impl Actual {
     pub fn construct() -> Self { Self { value: 1i64 } }
@@ -149,7 +149,7 @@ impl Actual {
 pub trait Abstract { fn make() -> Self { Self { value: 3i64 } } }
 SOURCE
     rm -rf store; mkdir store
-    common=(main.lkj --source-dir "$fixture/source" --library-dir "$fixture/lib")
+    common=(main.vva --source-dir "$fixture/source" --library-dir "$fixture/lib")
     index
     for identity in std::nested_self_constructor std::Abstract::make; do
         query references "$identity" > facts
@@ -161,8 +161,8 @@ SOURCE
     ;;
 9)
     mkdir lib
-    printf '%s\n' 'fn main() -> i64 { 0i64 }' > source/main.lkj
-    cat > lib/lib.lkj <<'SOURCE'
+    printf '%s\n' 'fn main() -> i64 { 0i64 }' > source/main.vva
+    cat > lib/lib.vva <<'SOURCE'
 pub mod scope {
     pub fn target() -> i64 { 7i64 }
     pub fn unshadowed(target: i64) -> i64 { target }
@@ -177,7 +177,7 @@ pub mod scope {
     pub fn item_boundary(SOURCE: i64) -> i64 { const N: i64 = SOURCE; N + SOURCE }
 }
 SOURCE
-    common=(main.lkj --source-dir "$fixture/source" --library-dir "$fixture/lib")
+    common=(main.vva --source-dir "$fixture/source" --library-dir "$fixture/lib")
     index
     query references std::scope::unshadowed > facts
     expect '^"std::scope::unshadowed::param:target".*kind=local-value' facts
@@ -201,7 +201,7 @@ SOURCE
     expect '::N".*kind=value' facts
     ;;
 10)
-    printf '%s\n' 'fn main() -> i64 { 42i64 }' > source/main.lkj
+    printf '%s\n' 'fn main() -> i64 { 42i64 }' > source/main.vva
     index
     "$compiler" query "${common[@]}" "${store[@]}" --snapshot "$snapshot" --kind outline --stats > facts 2> stats
     expect snapshot_auth stats
@@ -214,7 +214,7 @@ SOURCE
     query meta main > facts
     ;;
 13)
-    printf '%s\n' 'fn main() -> i64 { 42i64 }' > source/main.lkj
+    printf '%s\n' 'fn main() -> i64 { 42i64 }' > source/main.vva
     index
     first=$snapshot
     "$compiler" query "${common[@]}" "${store[@]}" --snapshot "$snapshot" --kind meta --id main > facts
@@ -233,14 +233,14 @@ SOURCE
     ;;
 14)
     mkdir source/lib
-    printf '%s\n' 'fn main() -> i64 { 0i64 }' > source/main.lkj
-    cat > source/lib/lib.lkj <<'SOURCE'
+    printf '%s\n' 'fn main() -> i64 { 0i64 }' > source/main.vva
+    cat > source/lib/lib.vva <<'SOURCE'
 pub fn unused(value: i64) -> i64 { value + 1i64 }
 pub fn unused_generic<T>(value: T) -> i64 { 1i64 }
 SOURCE
-    common=(main.lkj --source-dir "$fixture/source" --library-dir "$fixture/source/lib")
-    cp source/main.lkj before-main
-    cp source/lib/lib.lkj before-lib
+    common=(main.vva --source-dir "$fixture/source" --library-dir "$fixture/source/lib")
+    cp source/main.vva before-main
+    cp source/lib/lib.vva before-lib
     for mode in cold warm; do
         if [[ $mode = warm ]]; then
             "$compiler" check "${common[@]}" "${store[@]}" --inline-limit 0 > /dev/null
@@ -254,13 +254,13 @@ SOURCE
         if "$compiler" edit "${common[@]}" "${options[@]}" --request "$fixture/request" > plan 2> error; then fail 'invalid unused library edit accepted'; fi
         expect E_EDIT_CHECK error
         expect missing error
-        cmp before-main source/main.lkj
-        cmp before-lib source/lib/lib.lkj
-        test ! -e source/.lkjscript-edit.pending
+        cmp before-main source/main.vva
+        cmp before-lib source/lib/lib.vva
+        test ! -e source/.velvalia-edit.pending
     done
     ;;
 15)
-    cat > source/main.lkj <<'SOURCE'
+    cat > source/main.vva <<'SOURCE'
 mod items {
     pub fn first() -> i64 { 3i64 }
     pub fn last() -> i64 { 4i64 }
@@ -268,16 +268,16 @@ mod items {
 fn main() -> i64 { items::first() }
 SOURCE
     apply '{"version":1,"operations":[{"op":"add-item","id":"items","before":"items::last","source":"pub fn middle() -> i64 { 5i64 }"}]}'
-    middle=$(grep -n 'fn middle' source/main.lkj | cut -d: -f1)
-    last=$(grep -n 'fn last' source/main.lkj | cut -d: -f1)
+    middle=$(grep -n 'fn middle' source/main.vva | cut -d: -f1)
+    last=$(grep -n 'fn last' source/main.vva | cut -d: -f1)
     test "$middle" -lt "$last"
     apply '{"version":1,"operations":[{"op":"remove-item","id":"items::last"}]}'
-    reject '^[[:blank:]]+$' source/main.lkj
+    reject '^[[:blank:]]+$' source/main.vva
     apply '{"version":1,"operations":[{"op":"rename","id":"items::first","name":"renamed"},{"op":"replace-body","id":"items::middle","source":"{ 6i64 }"}]}'
-    test "$("$compiler" run source/main.lkj --no-library --no-store)" = 3
+    test "$("$compiler" run source/main.vva --no-library --no-store)" = 3
     ;;
 16)
-    cat > source/main.lkj <<'SOURCE'
+    cat > source/main.vva <<'SOURCE'
 mod helpers { pub fn square(value: i64) -> i64 { value * value } pub fn identity<T>(v: T) -> T { v } }
 mod self_function { use crate::helpers::square::{self}; pub fn run() -> i64 { square(3) } }
 mod self_terminal { use crate::helpers::{square::self}; pub fn run() -> i64 { square(3) } }
@@ -292,7 +292,7 @@ SOURCE
         expect '^"helpers::square".*kind=(alias-)?import( |$)' facts
         reject 'unresolved-reference' facts
         read -r begin end <<< "$(sed -n 's/^"helpers::square".*start=\([0-9]*\) end=\([0-9]*\) kind=\(alias-\)\?import$/\1 \2/p' facts)"
-        test "$(dd if=source/main.lkj bs=1 skip="$begin" count="$((end-begin))" status=none)" = square
+        test "$(dd if=source/main.vva bs=1 skip="$begin" count="$((end-begin))" status=none)" = square
     done
     query references self_alias::run > facts
     expect '^"helpers::square".*kind=alias-value' facts
@@ -301,22 +301,22 @@ SOURCE
     reject 'unresolved-namespace-qualification' facts
     ;;
 18)
-    cat > source/main.lkj <<'SOURCE'
+    cat > source/main.vva <<'SOURCE'
 fn offset() -> i64 { 7i64 }
 mod old { pub fn helper(n: i64) -> i64 { if n == 0i64 { crate::offset() } else { helper(n - 1i64) } } }
 mod fresh {}
 pub fn probe() -> i64 { old::helper(2i64) }
 SOURCE
-    cp source/main.lkj before.lkj
+    cp source/main.vva before.vva
     apply '{"version":1,"operations":[{"op":"move","id":"old::helper","parent":"fresh"},{"op":"replace-body","id":"offset","source":"{ 8i64 }"}]}'
-    test "$("$compiler" run source/main.lkj --no-library --no-store)" = 8
-    "$compiler" compare source/main.lkj --against before.lkj --no-library --no-store --limit 1 > report
+    test "$("$compiler" run source/main.vva --no-library --no-store)" = 8
+    "$compiler" compare source/main.vva --against before.vva --no-library --no-store --limit 1 > report
     test "$(wc -l < report)" -eq 4
-    "$compiler" compare source/main.lkj --against before.lkj --no-library --no-store --limit 0 > report
+    "$compiler" compare source/main.vva --against before.vva --no-library --no-store --limit 0 > report
     test "$(wc -l < report)" -eq 3
     ;;
 19)
-    cat > source/main.lkj <<'SOURCE'
+    cat > source/main.vva <<'SOURCE'
 mod helpers { pub struct Counter { pub value: i64 } pub fn square(value: i64) -> i64 { value * value } }
 mod same_alias { use crate::helpers::square as square; pub fn run() -> i64 { square(3) } }
 mod direct_import { use crate::helpers::square; pub fn run() -> i64 { square(3) } }
@@ -342,7 +342,7 @@ SOURCE
     expect '"helpers::square".*kind=value' facts
     ;;
 2)
-    printf '%s\n' 'fn main() -> i64 { 42i64 }' > source/main.lkj
+    printf '%s\n' 'fn main() -> i64 { 42i64 }' > source/main.vva
     index
     query meta main > facts
     charged=$(find store -maxdepth 1 -type f -printf '%s\n' | awk '{n+=$1} END{print n+0}')
@@ -355,7 +355,7 @@ SOURCE
         fail "announced snapshot after memo eviction at $budget bytes"
     fi
     expect 'E_QUERY_STORE.*--store-bytes' error
-    reject LKJSCRIPT_SNAPSHOT build.log
+    reject VELVALIA_SNAPSHOT build.log
     ;;
 17)
     set -x
@@ -370,11 +370,11 @@ SOURCE
         esac
         # Use a separate function and disable inlining so both engine values
         # and emitted rotate instructions actually exercise the selection.
-        printf 'fn rotate(value: %s) -> %s { (value >> %s%s) | (value << %s%s) }\nfn main() -> %s { rotate(%s%s) }\n' "$type" "$type" "$amount" "$type" "$other" "$type" "$type" "$input" "$type" > source/main.lkj
-        "$compiler" build source/main.lkj --no-library --no-store --no-opt --inline-limit 0 -o "$form"
+        printf 'fn rotate(value: %s) -> %s { (value >> %s%s) | (value << %s%s) }\nfn main() -> %s { rotate(%s%s) }\n' "$type" "$type" "$amount" "$type" "$other" "$type" "$type" "$input" "$type" > source/main.vva
+        "$compiler" build source/main.vva --no-library --no-store --no-opt --inline-limit 0 -o "$form"
         # Compare native/interpreter results against arithmetic in the host below.
-        actual=$("$compiler" run source/main.lkj --no-library --no-store --no-opt --inline-limit 0)
-        interpreted=$("$compiler" run source/main.lkj --no-library --no-store --no-opt --engine interpreter)
+        actual=$("$compiler" run source/main.vva --no-library --no-store --no-opt --inline-limit 0)
+        interpreted=$("$compiler" run source/main.vva --no-library --no-store --no-opt --engine interpreter)
         test "$actual" = "$interpreted"
         test "$actual" = "$expected"
         # Sectionless ELF: decode the executable segment starting at the entry.

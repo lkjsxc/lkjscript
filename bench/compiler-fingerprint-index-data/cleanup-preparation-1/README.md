@@ -4,14 +4,14 @@ The helper has not run. Deletion is not released.
 
 ## Fixed scope
 
-| Root beneath /home/coder/workspace/lkjscript/target | Files | Logical bytes |
+| Root beneath /home/coder/workspace/velvalia/target | Files | Logical bytes |
 | --- | ---: | ---: |
 | compiler-fingerprint-index-preparation-1 | 9 | 39,730 |
 | compiler-fingerprint-index-golden-1 | 1,816 | 45,498,446 |
 | compiler-fingerprint-index-integration-1 | 49 | 1,382,925 |
 | Total | 1,874 | 46,921,101 |
 
-The reviewed map contains 57 directories including these roots. No other target name is accepted. Canonical target/lkjscript (now a92e81…), gate stores, measurement roots, credentials and other worktrees are outside traversal/removal.
+The reviewed map contains 57 directories including these roots. No other target name is accepted. Canonical target/velvalia (now a92e81…), gate stores, measurement roots, credentials and other worktrees are outside traversal/removal.
 
 ## Release and invocation
 
@@ -20,7 +20,7 @@ Root must first commit recovery-1, the separate baseline-seed-recovery-1 records
 Run once from the repository under root's retained 4 GiB / 900 s / 10 s-grace timing wrapper:
 
 ```sh
-/usr/bin/perl /home/coder/workspace/lkjscript/bench/compiler-fingerprint-index-data/cleanup-preparation-1/guard.pl /home/coder/workspace/lkjscript/bench/compiler-fingerprint-index-data/cleanup-preparation-1/release.json
+/usr/bin/perl /home/coder/workspace/velvalia/bench/compiler-fingerprint-index-data/cleanup-preparation-1/guard.pl /home/coder/workspace/velvalia/bench/compiler-fingerprint-index-data/cleanup-preparation-1/release.json
 ```
 
 Fixed output bench/compiler-fingerprint-index-data/cleanup-execution-1 must be absent. Exclusive creation prevents reuse of that attempt. The wrapper retains argv, cwd, status, stdout/stderr, GNU time, UTC/nanosecond timestamps and load. No automatic retry.

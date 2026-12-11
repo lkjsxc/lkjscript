@@ -4,7 +4,7 @@ Run from a quiet, fixed compiler revision after the checking, interface, object
 and source-projection controls pass:
 
 ```sh
-bash bench/unit-scale.sh --compiler target/lkjscript \
+bash bench/unit-scale.sh --compiler target/velvalia \
   --results bench/unit-scale-results-REVISION
 ```
 
@@ -104,7 +104,7 @@ For the single top-rung attempt after the complete lower cohort and body target
 have passed:
 
 ```sh
-bash bench/unit-scale.sh --compiler target/lkjscript \
+bash bench/unit-scale.sh --compiler target/velvalia \
   --rungs 10000000 --skip-real --continue-from bench/unit-scale-results-REVISION \
   --results bench/unit-scale-results-REVISION-10m
 ```
@@ -151,8 +151,8 @@ The `levenshtein-original-units` specimen has three explicit units:
 
 | Unit | Source and adaptation | Dependency |
 |---|---|---|
-| `upstream` | Exact original 65-line `src/lib.rs`, stored as `upstream.lkj`; no algorithm adaptation | None |
-| `corpus` | Existing `corpus.lkj`, unchanged byte for byte | `upstream` |
+| `upstream` | Exact original 65-line `src/lib.rs`, stored as `upstream.vva`; no algorithm adaptation | None |
+| `corpus` | Existing `corpus.vva`, unchanged byte for byte | `upstream` |
 | `app` | Four-line public Stdout entry calling `crate::corpus::output` | `corpus` |
 
 The helper reads the historical normalized projection, reverses its one range
@@ -502,7 +502,7 @@ The exact command, fitted continuation, workload manifest, statistics and sole
 attempt marker remain beside it. The generated tree and image are reproducible
 from the recorded inputs.
 
-The published producer also passed [CI 44031513044](https://github.com/lkjsxc/lkjscript/blob/589e11b5a5ede874d05917c2c8b9227c7af62fc5/bench/compiler-fifth-data/ci-unit-packets-44031513044.json):
+The published producer also passed [CI 44031513044](https://github.com/lkjsxc/velvalia/blob/589e11b5a5ede874d05917c2c8b9227c7af62fc5/bench/compiler-fifth-data/ci-unit-packets-44031513044.json):
 the seed-only gate completed in 883.243 s with all 5,470 requests freshly run,
 and the independent Rust witness passed. The earlier cross-filesystem fixture
 failure did not recur.

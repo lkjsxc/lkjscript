@@ -1,6 +1,6 @@
-# lkjscript IR reference
+# velvalia IR reference
 
-The lkjscript IR has explicit types, functions, local slots, places and structured
+The velvalia IR has explicit types, functions, local slots, places and structured
 instructions. Executable bodies are monomorphic; checked unit package envelopes
 also describe abstract owned parameters and concrete specializations. Producers may construct arbitrary IR.
 Only the checker can produce the `CheckedProgram` or `CheckedUnit` accepted by a backend.
@@ -35,9 +35,9 @@ instructions and monomorphic calls produced by ordinary lowering.
 
 ## Text and identity
 
-Files use `.lkjir` and begin with the exact first line `lkjscript-ir 1`.
+Files use `.vvair` and begin with the exact first line `velvalia-ir 1`.
 The revision describes the text format. Unsupported or absent headers are errors.
-`lkjscript ir SOURCE` writes it; `check`, `build`, `run`, `test` and `authority` accept it.
+`velvalia ir SOURCE` writes it; `check`, `build`, `run`, `test` and `authority` accept it.
 
 `ir` serializes the admitted original program. Native emission may instead use
 a rechecked optimization of that program. `build --profile --profile-ir PATH`
@@ -50,7 +50,7 @@ carry no read authority. Nonempty maps require every function/instruction file
 index to exist; empty paths reject. Source emission binds actual source/library
 roots before authentication, so program directories and explicit library paths
 remain openable. Paths and metadata survive text/binary round trips and inlining.
-CLI input without source records uses the `.lkjir` path and actual instruction
+CLI input without source records uses the `.vvair` path and actual instruction
 line in that file; raw in-memory IR interpretation retains producer metadata.
 
 Types and functions are indexed from zero in declaration order. A function's
@@ -70,7 +70,7 @@ An instruction may override that file with `@file/line:column`, preserving the
 original location when an IR transformation copies code between functions.
 Text-format errors use E_IR_TEXT; checker errors retain instruction locations.
 
-The complete [scalar program](../tests/reference/scalar.lkjir) is an executable
+The complete [scalar program](../tests/reference/scalar.vvair) is an executable
 reference case: its expectation is 42 and the native gate runs both routes.
 
 The first seven types must match this primitive prefix exactly, including names.
@@ -167,7 +167,7 @@ or `(authenticated import; declared ceiling)` for an imported callee, without
 claiming the operation occurs in the current callee body.
 Source-less text IR locates the declaration at its actual directive; explicit
 source records preserve the supplied file/line/column. Function binary framing
-(`LKJIRF04`, full program `LKJIRB10`) includes the optional bound and position.
+(`VVAIRF04`, full program `VVAIRB10`) includes the optional bound and position.
 Decoding supplies no admission. Exported unit headers carry the same field;
 imports match bound presence and set, and independently checked local closures
 use authenticated dependency summaries. Reused body proofs do not skip this
@@ -389,7 +389,7 @@ Every witness, even unused and owning, must have exactly those predicate graphs
 on its selected concrete function. The body retains its authored trap sites.
 Authenticated type interfaces and checked graph identity include slot predicates.
 
-Binary function/program formats are `LKJIRF04` / `LKJIRB10`. Predicate nodes,
+Binary function/program formats are `VVAIRF04` / `VVAIRB10`. Predicate nodes,
 clause order and coordinates are losslessly encoded. Semantic comparisons erase
 coordinates but retain graph structure; they do not prove logical equivalence
 between different graphs. Checked source edits can require identical ordered
@@ -518,7 +518,7 @@ signaling NaNs. Float-to-integer conversion truncates toward zero, saturates
 outside the destination range and maps NaN to zero. The independent interpreter
 validates these type and value rules.
 
-The intrinsic signatures are checked in `src/check/kernel.lkj` and `src/check/kernel/io.lkj`:
+The intrinsic signatures are checked in `src/check/kernel.vva` and `src/check/kernel/io.vva`:
 
 | Intrinsics | Contract |
 | --- | --- |
@@ -749,7 +749,7 @@ empty row grants no access. Binary marker 50 precedes the member slot vector
 and the ordinary type tag.
 The unit binder assigns a local sealed declaration its manifest principal
 and original type-table slot. It binds member slots to local function
-identities. The authenticated `LKJUNIT7` interface carries this identity and
+identities. The authenticated `VVAUNIT7` interface carries this identity and
 the member audit set through export sorting, import remapping, reexport and
 restoration. The audit set includes private members without exporting them.
 A client cannot select its principal with an instruction, source map, symbol
@@ -776,9 +776,9 @@ manifest and checked interfaces.
 
 ```sh
 fixtures=tests/fixtures/sealed-units
-target/lkjscript check "$fixtures/foreign_construct.lkjir" --unit-provider "$fixtures/even.lkjir"
-target/lkjscript run "$fixtures/honest.lkjir" --unit-provider "$fixtures/even.lkjir" --engine interpreter
-target/lkjscript run "$fixtures/foreign_construct.lkjir" --unit-provider "$fixtures/even.lkjir" --engine interpreter --unchecked-ir
+target/velvalia check "$fixtures/foreign_construct.vvair" --unit-provider "$fixtures/even.vvair"
+target/velvalia run "$fixtures/honest.vvair" --unit-provider "$fixtures/even.vvair" --engine interpreter
+target/velvalia run "$fixtures/foreign_construct.vvair" --unit-provider "$fixtures/even.vvair" --engine interpreter --unchecked-ir
 ```
 
 The honest invocation prints 42. The other two invocations locate the same
@@ -795,7 +795,7 @@ Program.
 An instance selects a locally admitted or authenticated imported operation, binds
 its ordered actual arguments and representation, maps every template type and
 names the concrete function. These descriptors are untrusted checker inputs. Ordinary
-.lkjir rows without a package descriptor remain concrete code.
+.vvair rows without a package descriptor remain concrete code.
 
 The affine package admits one opaque owned type parameter. Its actual must be
 sized and free of reference leaves and linear payloads. It may have a
@@ -846,7 +846,7 @@ actuals; references, guards, unsized values and dynamic views remain excluded.
 Correspondence is checked afresh before semantic reuse. The consumer receipt
 may replace certified instance bodies with their public signatures; native
 identity retains concrete code and layout. Complete template bytes remain
-authenticated in LKJUNIT7, separately from the public package contract.
+authenticated in VVAUNIT7, separately from the public package contract.
 The independent unit interpreter consumes validated instance bindings and
 still enforces every representation access dynamically. A certified frame is
 limited to its concrete family and the Option envelopes selected by its checked
@@ -1117,7 +1117,7 @@ callee's private site identity. Opaque contracts without that mode remain
 conservative. Indexed affine moves and consuming fixed arrays remain separate
 from this borrowing rule.
 
-Qualification: `bash tools/disjoint-loans-test.sh target/lkjscript` covers source
+Qualification: `bash tools/disjoint-loans-test.sh target/velvalia` covers source
 and raw IR through admission, publication, both engines and unchecked independent
 interpretation, with exact payload identity/drop traces and conservative boundary
 controls. This is executable qualification, not a formal machine-code proof.
@@ -1184,7 +1184,7 @@ slots carrying this mode currently refuse `E_SEPARATION`.
 This adds a static checker rule and no new execution operation. The independent
 interpreter continues to enforce actual cells and loan ancestry; native code
 executes the existing guarded split and ordinary calls. Qualification:
-`bash tools/transport-test.sh target/lkjscript`.
+`bash tools/transport-test.sh target/velvalia`.
 
 `text` produces a shared loan of immutable UTF-8 text or an exact-length byte
 array. `image-ref DST NAME HEX` produces a shared loan of named image storage.
@@ -1257,7 +1257,7 @@ and errno even when cleanup issues more syscalls. Token-only grants have no
 fallible kernel acquisition; ordinary Result-returning calls keep their errors.
 Malformed interpreter-host replies are M_INVALID_HOST, not a program R0007.
 
-A private supervisor trap record begins with 32 bytes: `LKJTRAP2`, then little-
+A private supervisor trap record begins with 32 bytes: `VVATRAP2`, then little-
 endian u64 code, file index and line, followed by the complete bounded line.
 The decoder validates the same selected main/runtime source and message table,
 rejects incomplete/invalid records, and reconstructs the full static identity.
@@ -1282,7 +1282,7 @@ with no environment selector; NullDevice takes no payload and verifies the opene
 /dev/null device identity. Neither kind derives from World or a raw scalar.
 The initial image is snapshotted immutably; its ELF interpreter path is transformed
 to the fixed retained-root descriptor before sealing. Its readable identity is not
-an authenticated lkjscript entry-authority manifest.
+an authenticated velvalia entry-authority manifest.
 ForeignRun retains the exclusive root and null-device loans until reap. Its kernel
 profile permits read/execute access beneath that root, including preexisting
 special files and mutable runtime code, and verified null-device read/write without
@@ -1333,10 +1333,10 @@ executable, interpreter run or checked edit of the refused source root.
 CPU profiling is an explicit build option:
 
 ```text
-lkjscript build SOURCE --profile --profile-ir PROGRAM.native.lkjir -o PROGRAM
-lkjscript profile PROGRAM.samples.PID
-lkjscript profile PROGRAM.samples.PID --copy-sites \
-  --profile-ir PROGRAM.native.lkjir --limit 100 --bytes 65536
+velvalia build SOURCE --profile --profile-ir PROGRAM.native.vvair -o PROGRAM
+velvalia profile PROGRAM.samples.PID
+velvalia profile PROGRAM.samples.PID --copy-sites \
+  --profile-ir PROGRAM.native.vvair --limit 100 --bytes 65536
 ```
 
 `--profile` adds the existing CPU sampler and its output path to the executable.
@@ -1399,9 +1399,9 @@ detail output. Parsing, independent IR checking and sorting follow artifact
 size; the output bounds do not make this an answer-size-bounded semantic-store
 query.
 
-### LKJPROF4 representation
+### VVAPROF4 representation
 
-The reader requires `LKJPROF4`; older headers are rejected. Numeric fields are
+The reader requires `VVAPROF4`; older headers are rejected. Numeric fields are
 little-endian u64. Encoded sections are contiguous and appear in this order:
 
 1. The 160-byte header.
@@ -1415,7 +1415,7 @@ The header contains:
 
 | Offset | Bytes | Field |
 | ---: | ---: | --- |
-| 0 | 8 | `LKJPROF4` |
+| 0 | 8 | `VVAPROF4` |
 | 8 | 8 | Symbol-row count |
 | 16 | 8 | Requested sample period, 1,000,000 ns |
 | 24 | 8 | Handler serial |
@@ -1511,7 +1511,7 @@ traffic or recoverable execution time.
 ## Structural questions and snapshot identity
 
 `build SOURCE --index --store DIRECTORY --store-key KEY` publishes an immutable
-source/checked-IR snapshot and prints `LKJSCRIPT_SNAPSHOT ID`. `query SOURCE`
+source/checked-IR snapshot and prints `VELVALIA_SNAPSHOT ID`. `query SOURCE`
 uses the same source/library selection and store, with `--kind`, `--id`,
 `--snapshot ID`, `--depth`, `--limit`, `--bytes` and `--cursor`.
 Kinds are outline, item/text, slice, uses, callers, callees, impls, instances,
@@ -1632,7 +1632,7 @@ later changes the inode; no filesystem freshness is inferred from that cache.
 An explicit pin uses a separately authenticated version-three locator and a
 narrow query reader; it does not read or hash the current executable. The locator
 binds raw producer, selector and root digest in 104 bytes, under the snapshot key
-and protocol producer SHA-256(`lkjscript-semantic-locator-3`). The answer reports
+and protocol producer SHA-256(`velvalia-semantic-locator-3`). The answer reports
 the producing digest and `validation=authenticated-producing-compiler`.
 These are historical facts admitted by that producer, not an assertion that
 the current checker would admit them. This reader cannot create general store
@@ -1783,10 +1783,10 @@ unchecked cast to a foreign object layout.
 Byte framing is still a library convention. A common std::workers codec avoids
 duplicated encoding in its specimens, but does not supply semantic message
 identity or generated arbitrary typed codecs. The pending compiler handoff is
-`tests/diagnostics/programs_semantic_message_identity.lkj`. General capability
+`tests/diagnostics/programs_semantic_message_identity.vva`. General capability
 messages, structured typed shared views and in-process mutable threads remain
 unsupported. The process pool handoff is
-`tests/diagnostics/programs_compiler_pool_adoption.lkj`; checked-unit serialization
+`tests/diagnostics/programs_compiler_pool_adoption.vva`; checked-unit serialization
 and separate heaps are real adoption costs.
 
 std::workers::ordered_map uses one in-flight job per owned worker, returns input
@@ -1801,7 +1801,7 @@ that is process-kill atomicity, not a sudden-power-loss experiment.
 
 ## Residual instruction report
 
-`lkjscript residual SOURCE_OR_IR --entry FUNCTION` lists instruction traps and
+`velvalia residual SOURCE_OR_IR --entry FUNCTION` lists instruction traps and
 function specification guards in
 any checked function's call and owned-cleanup closure, using the existing
 `authority::relations` graph. Arguments are already supplied. Executable entries
@@ -1816,8 +1816,8 @@ The witness matches their exact code, location and fixed message.
 The report is untrusted metadata. It changes no IR or native code and confers no
 checked judgment of trap freedom or functional correctness. Both checked branches
 and loop edges are followed without source exhaustiveness or constant assumptions.
-The table below comes from the language-trap paths in `interpreter.lkj`,
-`interpreter/scalar.lkj` and `interpreter/io.lkj`. Invariant errors from malformed
+The table below comes from the language-trap paths in `interpreter.vva`,
+`interpreter/scalar.vva` and `interpreter/io.vva`. Invariant errors from malformed
 unchecked IR are outside this checked-program contract. Allocation and stack
 exhaustion are named exclusions; allocation includes allocation/borrow identity
 representation exhaustion in the interpreter.

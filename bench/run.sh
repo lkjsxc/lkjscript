@@ -3,7 +3,7 @@
 set -eu
 cd "$(dirname "$0")/.."
 root=$(pwd)
-compiler=target/lkjscript
+compiler=target/velvalia
 witness=
 witness0=
 inline_limit=
@@ -54,32 +54,32 @@ measure() {
 set --
 if [ -n "$inline_limit" ]; then set -- --inline-limit "$inline_limit"; fi
 # This row measures the compiler code which the microbenchmarks cannot represent.
-measure self_build native "$compiler" "$compiler" build src/main.lkj \
-    --library-dir library --runtime-source library/runtime.lkj --no-store "$@" -o "$output/compiler-native"
+measure self_build native "$compiler" "$compiler" build src/main.vva \
+    --library-dir library --runtime-source library/runtime.vva --no-store "$@" -o "$output/compiler-native"
 if [ -n "$witness0" ]; then
-    measure self_build witness0 "$witness0" "$witness0" build src/main.lkj \
-        --library-dir library --runtime-source library/runtime.lkj --no-store "$@" -o "$output/compiler-witness0"
+    measure self_build witness0 "$witness0" "$witness0" build src/main.vva \
+        --library-dir library --runtime-source library/runtime.vva --no-store "$@" -o "$output/compiler-witness0"
     cmp "$output/compiler-native" "$output/compiler-witness0"
 fi
 if [ -n "$witness" ]; then
-    measure self_build witness3 "$witness" "$witness" build src/main.lkj \
-        --library-dir library --runtime-source library/runtime.lkj --no-store "$@" -o "$output/compiler-witness"
+    measure self_build witness3 "$witness" "$witness" build src/main.vva \
+        --library-dir library --runtime-source library/runtime.vva --no-store "$@" -o "$output/compiler-witness"
     cmp "$output/compiler-native" "$output/compiler-witness"
 fi
 if [ -n "$previous" ]; then
-    measure self_build previous "$previous" "$previous" build src/main.lkj \
-        --library-dir library --runtime-source library/runtime.lkj --no-store -o "$output/compiler-previous"
+    measure self_build previous "$previous" "$previous" build src/main.vva \
+        --library-dir library --runtime-source library/runtime.vva --no-store -o "$output/compiler-previous"
 fi
 
 host=witness/bridge/output.rs
 while read -r program count length seed small_count small_length; do
     [ -n "$program" ] || continue
-    source="bench/$program.lkj"
+    source="bench/$program.vva"
     if [ "$program" = http_parse ]; then
         mkdir -p "$output/http_parse-source"
-        cp "$source" "$output/http_parse-source/main.lkj"
-        cp bench/common.lkj library/http_protocol.lkj "$output/http_parse-source/"
-        source="$output/http_parse-source/main.lkj"
+        cp "$source" "$output/http_parse-source/main.vva"
+        cp bench/common.vva library/http_protocol.vva "$output/http_parse-source/"
+        source="$output/http_parse-source/main.vva"
     fi
     routes=native
     if [ -n "$inline_limit" ]; then
@@ -93,10 +93,10 @@ while read -r program count length seed small_count small_length; do
     fi
     if [ "$rust" = yes ]; then
         {
-            printf '#[path="%s/%s"] mod __lkjscript_host;\nmod case {\n' "$root" "$host"
-            sed -e "s|^mod common;$|#[path=\"$root/bench/common.lkj\"] mod common;|" \
-                -e "s|^mod http_protocol;$|#[path=\"$root/library/http_protocol.lkj\"] mod http_protocol;|" "$source"
-            printf '\nuse crate::__lkjscript_host::World;\n}\nfn main(){__lkjscript_host::enter(case::main);}\n'
+            printf '#[path="%s/%s"] mod __velvalia_host;\nmod case {\n' "$root" "$host"
+            sed -e "s|^mod common;$|#[path=\"$root/bench/common.vva\"] mod common;|" \
+                -e "s|^mod http_protocol;$|#[path=\"$root/library/http_protocol.vva\"] mod http_protocol;|" "$source"
+            printf '\nuse crate::__velvalia_host::World;\n}\nfn main(){__velvalia_host::enter(case::main);}\n'
         } > "$output/$program-witness.rs"
         for level in 0 3; do
             rustc --edition=2024 --crate-name benchmark -C overflow-checks=yes \

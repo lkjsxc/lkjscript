@@ -2,7 +2,7 @@
 # Attack execution proofs separately from compiler verdict reuse.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-compiler=${1:-target/lkjscript}
+compiler=${1:-target/velvalia}
 runner=${2:-target/gate/closed/runner}
 test_directory=$(mktemp -d target/gate-reuse.XXXXXX)
 trap 'rm -rf "$test_directory"' EXIT HUP INT TERM
@@ -30,41 +30,41 @@ reject_pair() {
     fi
     grep -Fq 'exact image digest' "$test_directory/$label.log" || fail "$label did not check the image digest"
 }
-cat > "$test_directory/source/pass.lkj" <<'SOURCE'
+cat > "$test_directory/source/pass.vva" <<'SOURCE'
 pub fn main() { assert_eq!(17usize + 25usize, 42usize); }
 pub fn second() { assert_eq!(6usize * 7usize, 42usize); }
 pub fn host(mut world: World) { world.stdout().write(b"host observation"); }
 pub fn output(mut out: Stdout) { out.write(b"granted output"); }
 SOURCE
-cat > "$test_directory/source/fail.lkj" <<'SOURCE'
+cat > "$test_directory/source/fail.vva" <<'SOURCE'
 pub fn main() { assert!(false); }
 SOURCE
-cat > "$test_directory/source/world.lkj" <<SOURCE
+cat > "$test_directory/source/world.vva" <<SOURCE
 pub fn main(mut world: World) {
     let mut directory = world.directory("$test_directory").unwrap();
     let mut marker = directory.create("host-marker").unwrap();
     marker.write_all(b"host observation").unwrap();
 }
 SOURCE
-"$compiler" ir pass.lkj --source-dir "$test_directory/source" --no-store -o "$test_directory/pass.lkjir"
-"$compiler" authority "$test_directory/pass.lkjir" --no-store > "$test_directory/pass.authority"
-"$compiler" build "$test_directory/pass.lkjir" --no-store -o "$test_directory/pass"
+"$compiler" ir pass.vva --source-dir "$test_directory/source" --no-store -o "$test_directory/pass.vvair"
+"$compiler" authority "$test_directory/pass.vvair" --no-store > "$test_directory/pass.authority"
+"$compiler" build "$test_directory/pass.vvair" --no-store -o "$test_directory/pass"
 seal_report "$test_directory/pass.authority" "$test_directory/pass"
 invoke=("$runner" "$test_directory/pass" "$test_directory/pass.authority" "$contract")
 expect cold 'reused=0 rerun=1' "${invoke[@]}" 1 "$store" "$key" main
 expect warm 'reused=1 rerun=0' "${invoke[@]}" 1 "$store" "$key" main
 
 # Fresh checking proves that an unreachable body leaves this closed case intact.
-cp "$test_directory/source/pass.lkj" "$test_directory/source/pass.before"
-sed -i 's/6usize \* 7usize/21usize * 2usize/' "$test_directory/source/pass.lkj"
-"$compiler" ir pass.lkj --source-dir "$test_directory/source" --no-store -o "$test_directory/unrelated.lkjir"
+cp "$test_directory/source/pass.vva" "$test_directory/source/pass.before"
+sed -i 's/6usize \* 7usize/21usize * 2usize/' "$test_directory/source/pass.vva"
+"$compiler" ir pass.vva --source-dir "$test_directory/source" --no-store -o "$test_directory/unrelated.vvair"
 mkdir "$test_directory/unrelated"
-"$compiler" build-entries "$test_directory/unrelated.lkjir" --no-store -o "$test_directory/unrelated" --artifact pass=main
+"$compiler" build-entries "$test_directory/unrelated.vvair" --no-store -o "$test_directory/unrelated" --artifact pass=main
 cmp "$test_directory/pass" "$test_directory/unrelated/pass"
 cmp "$test_directory/pass.authority" "$test_directory/unrelated/pass.authority"
 grep -Eq '^checked-closure-sha256 [0-9a-f]{64}$' "$test_directory/unrelated/pass.authority" || fail 'missing checked closure'
 expect unrelated 'reused=1 rerun=0' "$runner" "$test_directory/unrelated/pass" "$test_directory/unrelated/pass.authority" "$contract" 1 "$store" "$key" main
-mv "$test_directory/source/pass.before" "$test_directory/source/pass.lkj"
+mv "$test_directory/source/pass.before" "$test_directory/source/pass.vva"
 # Require exactly one checked identity as well as exact image and contract.
 for attack in missing duplicate malformed; do
     case "$attack" in
@@ -122,18 +122,18 @@ reject_pair final-footer "$test_directory/pass" "$test_directory/authority"
 # already checked exact output is reused; no compiler-check proof crosses over.
 cp "$compiler" "$test_directory/compiler-generation"
 printf 'another compiler producer\n' >> "$test_directory/compiler-generation"
-"$test_directory/compiler-generation" build "$test_directory/pass.lkjir" --no-store -o "$test_directory/pass-again"
+"$test_directory/compiler-generation" build "$test_directory/pass.vvair" --no-store -o "$test_directory/pass-again"
 cmp "$test_directory/pass" "$test_directory/pass-again"
-"$test_directory/compiler-generation" authority "$test_directory/pass.lkjir" --no-store > "$test_directory/pass-again.authority"
+"$test_directory/compiler-generation" authority "$test_directory/pass.vvair" --no-store > "$test_directory/pass-again.authority"
 seal_report "$test_directory/pass-again.authority" "$test_directory/pass-again"
 cmp "$test_directory/pass.authority" "$test_directory/pass-again.authority"
 expect renewed 'reused=0 rerun=1' "${invoke[@]}" 1 "$store" "$key" main
 expect generation 'reused=1 rerun=0' "$runner" "$test_directory/pass-again" "$test_directory/pass-again.authority" "$contract" 1 "$store" "$key" main
 
 # World/effect reports reject before a lookup. Failure is never published.
-"$compiler" ir world.lkj --source-dir "$test_directory/source" --no-store -o "$test_directory/world.lkjir"
-"$compiler" authority "$test_directory/world.lkjir" --no-store > "$test_directory/world.authority"
-"$compiler" build "$test_directory/world.lkjir" --no-store -o "$test_directory/world"
+"$compiler" ir world.vva --source-dir "$test_directory/source" --no-store -o "$test_directory/world.vvair"
+"$compiler" authority "$test_directory/world.vvair" --no-store > "$test_directory/world.authority"
+"$compiler" build "$test_directory/world.vvair" --no-store -o "$test_directory/world"
 seal_report "$test_directory/world.authority" "$test_directory/world"
 reject_pair swapped-host "$test_directory/world" "$test_directory/pass.authority"
 [[ ! -e "$test_directory/host-marker" ]] || fail 'swapped host image executed before rejection'
@@ -141,9 +141,9 @@ if "$runner" "$test_directory/pass" "$test_directory/world.authority" "$contract
     fail 'open authority was eligible for reuse'
 fi
 grep -Fq 'no grants or reachable effects' "$test_directory/open.log" || fail 'open authority diagnostic'
-"$compiler" ir fail.lkj --source-dir "$test_directory/source" --no-store -o "$test_directory/fail.lkjir"
-"$compiler" authority "$test_directory/fail.lkjir" --no-store > "$test_directory/fail.authority"
-"$compiler" build "$test_directory/fail.lkjir" --no-store -o "$test_directory/fail"
+"$compiler" ir fail.vva --source-dir "$test_directory/source" --no-store -o "$test_directory/fail.vvair"
+"$compiler" authority "$test_directory/fail.vvair" --no-store > "$test_directory/fail.authority"
+"$compiler" build "$test_directory/fail.vvair" --no-store -o "$test_directory/fail"
 seal_report "$test_directory/fail.authority" "$test_directory/fail"
 before=$(find "$store" -maxdepth 1 -type f -name 'gate-closed-*' | wc -l)
 for attempt in 1 2; do
@@ -157,20 +157,20 @@ after=$(find "$store" -maxdepth 1 -type f -name 'gate-closed-*' | wc -l)
 expect no-key 'reused=0 rerun=1' "${invoke[@]}" 1 "$store" "$test_directory/missing-key" main
 # One admission emits several entries, with exact ordinary-build parity.
 mkdir "$test_directory/multi" "$test_directory/multi-warm" "$test_directory/rejected"
-"$compiler" build-entries "$test_directory/pass.lkjir" -o "$test_directory/multi" \
+"$compiler" build-entries "$test_directory/pass.vvair" -o "$test_directory/multi" \
     --artifact first=main --artifact second=second --artifact host=host --store "$store" --store-key "$key"
 cmp "$test_directory/pass" "$test_directory/multi/first"
 cmp "$test_directory/pass.authority" "$test_directory/multi/first.authority"
 for selected in second host; do
-    "$compiler" build "$test_directory/pass.lkjir" --entry "$selected" --no-store -o "$test_directory/$selected"
-    "$compiler" authority "$test_directory/pass.lkjir" --entry "$selected" --no-store > "$test_directory/$selected.authority"
+    "$compiler" build "$test_directory/pass.vvair" --entry "$selected" --no-store -o "$test_directory/$selected"
+    "$compiler" authority "$test_directory/pass.vvair" --entry "$selected" --no-store > "$test_directory/$selected.authority"
     seal_report "$test_directory/$selected.authority" "$test_directory/$selected"
     cmp "$test_directory/$selected" "$test_directory/multi/$selected"
     cmp "$test_directory/$selected.authority" "$test_directory/multi/$selected.authority"
 done
 "$test_directory/multi/first"
 "$test_directory/multi/second"
-"$compiler" build-entries "$test_directory/pass.lkjir" -o "$test_directory/multi-warm" \
+"$compiler" build-entries "$test_directory/pass.vvair" -o "$test_directory/multi-warm" \
     --artifact first=main --artifact second=second --artifact host=host --store "$store" --store-key "$key" --stats \
     > "$test_directory/multi-warm.log" 2>&1
 grep -q '"build_reused":0' "$test_directory/multi-warm.log" || fail 'multi-entry retained whole-image cache'
@@ -188,7 +188,7 @@ if "$runner" "$test_directory/multi/host" "$test_directory/multi/host.authority"
 fi
 grep -Fq 'no grants or reachable effects' "$test_directory/multi-host.log" || fail 'multi-entry World authority diagnostic'
 for bad_entry in absent output; do
-    if "$compiler" build-entries "$test_directory/pass.lkjir" -o "$test_directory/rejected" \
+    if "$compiler" build-entries "$test_directory/pass.vvair" -o "$test_directory/rejected" \
         --artifact first=main --artifact bad="$bad_entry" --no-store > "$test_directory/multi-reject.log" 2>&1; then
         fail 'multi-entry rejected entry was accepted'
     fi

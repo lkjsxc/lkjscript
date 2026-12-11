@@ -7,7 +7,7 @@ Directory.create_new File. The native program fills it with ordinary write calls
 then consumes that owner in wl_shm.create_pool. There is no writable mapping API
 and no byte/descriptor bridge.
 
-`wayland.lkj` is a retained copy of the protocol client from lkjbrowser commit
+`wayland.vva` is a retained copy of the protocol client from lkjbrowser commit
 `2d37da55ffd5b881b2d441b049c72642f8ef4b52`. The original source SHA256 is
 `026490c4ca6a0d81ed60922cb54d697dd93329c0561ee07e790311c175e09f2a`.
 Its transport is adapted locally: construction takes owned capabilities, the
@@ -22,7 +22,7 @@ From the compiler checkout:
 
 ```sh
 bash docs/proofs/unix-wayland-20261118/run.sh \
-  --compiler target/lkjscript \
+  --compiler target/velvalia \
   --deps /home/coder/workspace/lkjbrowser/.deps/root
 ```
 

@@ -80,7 +80,7 @@
       "kind" : "git-gzip",
       "known_expanded_pin_source" : "042bce952af30959b1ecdff2fc686033f789c497:bench/compiler-fingerprint-index-data/golden-preparation-1/control/pins.json",
       "original_bytes" : 32588975,
-      "path" : "seed/lkjscript.gz",
+      "path" : "seed/velvalia.gz",
       "verification" : "PENDING direct expanded-byte comparison. Original owned compiler hash/size and compressed Git seed hash are verified. This task did not expand the seed or read canonical."
    },
    "source" : {

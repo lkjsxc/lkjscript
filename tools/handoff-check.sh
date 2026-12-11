@@ -10,8 +10,8 @@ baseline=
 [[ -z $baseline || ( -f $baseline && -x $baseline ) ]] || {
     printf 'not an executable baseline: %s\n' "$baseline" >&2; exit 2;
 }
-jobs=${LKJSCRIPT_GATE_JOBS:-4}
-[[ $jobs =~ ^[2-4]$ ]] || { printf 'LKJSCRIPT_GATE_JOBS must be between two and four\n' >&2; exit 2; }
+jobs=${VELVALIA_GATE_JOBS:-4}
+[[ $jobs =~ ^[2-4]$ ]] || { printf 'VELVALIA_GATE_JOBS must be between two and four\n' >&2; exit 2; }
 cd "$(dirname "$0")/.."
 mkdir -p target
 umask 077
@@ -48,12 +48,12 @@ trap 'exit 130' INT
 trap 'exit 143' HUP TERM
 
 # Snapshot inputs before any build, including when both arguments name the same
-# target/lkjscript. This command never publishes over the caller's compiler.
+# target/velvalia. This command never publishes over the caller's compiler.
 cp -- "$producer" "$work/producer"
 [[ -z $baseline ]] || cp -- "$baseline" "$work/baseline"
 
 handoff_build() {
-    "$1" build src/main.lkj --library-dir library --runtime-source library/runtime.lkj \
+    "$1" build src/main.vva --library-dir library --runtime-source library/runtime.vva \
         --inline-limit 64 --no-store -o "$2"
 }
 handoff_bootstrap() {
@@ -190,7 +190,7 @@ launch 1 inherent-locality bash tools/inherent-locality-test.sh "$compiler"
 launch 1 cells timeout --kill-after=10s 600s bash tools/cells-test.sh "$compiler"
 launch 1 no-std bash tools/no-std-test.sh "$compiler"
 launch 1 immutable-statics bash tools/immutable-statics-test.sh "$compiler"
-launch 2 macro-patterns env LKJSCRIPT_MACRO_PATTERN_JOBS=2 bash tools/macro-pattern-parity.sh "$compiler"
+launch 2 macro-patterns env VELVALIA_MACRO_PATTERN_JOBS=2 bash tools/macro-pattern-parity.sh "$compiler"
 launch 1 macro-imports bash -euc 'handoff_macro_imports "$@"' -- "$compiler"
 launch 1 generated-macro-definitions timeout --kill-after=10s 270s bash tools/generated-macro-definitions-test.sh "$compiler"
 launch 1 impl-member-macros bash tools/impl-member-macros-test.sh "$compiler"

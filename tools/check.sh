@@ -2,10 +2,10 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 check_started_ns=$(date +%s%N)
-check_jobs="${LKJSCRIPT_GATE_JOBS:-4}"
-check_watchdog_scale="${LKJSCRIPT_GATE_WATCHDOG_SCALE:-1}"
+check_jobs="${VELVALIA_GATE_JOBS:-4}"
+check_watchdog_scale="${VELVALIA_GATE_WATCHDOG_SCALE:-1}"
 if [[ ! "$check_watchdog_scale" =~ ^[1-9][0-9]?$ ]]; then
-    echo 'LKJSCRIPT_GATE_WATCHDOG_SCALE must be an integer from 1 to 99' >&2
+    echo 'VELVALIA_GATE_WATCHDOG_SCALE must be an integer from 1 to 99' >&2
     exit 1
 fi
 # Scale the outer wall-clock watchdogs for slow hosts. The test programs
@@ -15,7 +15,7 @@ for check_seconds in 270 300 600 900 1200 1500 1800; do
     check_timeout[$check_seconds]="$((check_seconds * check_watchdog_scale))s"
 done
 if [[ "$check_jobs" != 4 ]]; then
-    echo 'LKJSCRIPT_GATE_JOBS must be four (the process pool specimens exercise four workers)' >&2
+    echo 'VELVALIA_GATE_JOBS must be four (the process pool specimens exercise four workers)' >&2
     exit 1
 fi
 check_suite_jobs=$((check_jobs < 4 ? check_jobs : 4))
@@ -46,11 +46,11 @@ case $gate_mode in
 esac
 sh tools/ir-effects.sh --check
 read -r check_load_start _ < /proc/loadavg
-export LKJSCRIPT_STORE="${LKJSCRIPT_STORE:-target/store}"
-export LKJSCRIPT_STORE_KEY="${LKJSCRIPT_STORE_KEY:-$(sh tools/store-key.sh || true)}"
-mkdir -p "$LKJSCRIPT_STORE"
+export VELVALIA_STORE="${VELVALIA_STORE:-target/store}"
+export VELVALIA_STORE_KEY="${VELVALIA_STORE_KEY:-$(sh tools/store-key.sh || true)}"
+mkdir -p "$VELVALIA_STORE"
 check_reuse=()
-if [[ -n "$LKJSCRIPT_STORE_KEY" ]]; then check_reuse=(--store "$LKJSCRIPT_STORE" --store-key "$LKJSCRIPT_STORE_KEY"); fi
+if [[ -n "$VELVALIA_STORE_KEY" ]]; then check_reuse=(--store "$VELVALIA_STORE" --store-key "$VELVALIA_STORE_KEY"); fi
 mkdir -p target/gate
 step() {
     local label=$1
@@ -60,7 +60,7 @@ step() {
     started_ns=$(date +%s%N)
     offset_ns=$((started_ns - check_started_ns))
     local details="target/gate/details-$label.log"
-    local TIMEFORMAT="LKJSCRIPT_GATE_CPU user_s=%U system_s=%S"
+    local TIMEFORMAT="VELVALIA_GATE_CPU user_s=%U system_s=%S"
     { time "$@" >"$details" 2>&1; } 2>>"$details" || result=$?
     if ((result)); then
         local ended_ns failure_timing=
@@ -77,9 +77,9 @@ step() {
     awk -v label="$label" -v elapsed_ns="$elapsed_ns" -v before="$load_start" -v after="$load_end" -v offset_ns="$offset_ns" '
         label ~ /^macro-origins-/ && /^macro-origins (shard |scope=|entry=)/ { print }
         label == "bootstrap" && /^ok bootstrap handoff / { print }
-        /^LKJSCRIPT_GATE_WORKER / { sub(/^LKJSCRIPT_GATE_WORKER /, ""); printf "gate worker suite=%s %s\n", label, $0 }
-        /^LKJSCRIPT_GATE_CPU / { sub(/^LKJSCRIPT_GATE_CPU /, ""); printf "gate cpu suite=%s %s\n", label, $0 }
-        /^LKJSCRIPT_STATS / {
+        /^VELVALIA_GATE_WORKER / { sub(/^VELVALIA_GATE_WORKER /, ""); printf "gate worker suite=%s %s\n", label, $0 }
+        /^VELVALIA_GATE_CPU / { sub(/^VELVALIA_GATE_CPU /, ""); printf "gate cpu suite=%s %s\n", label, $0 }
+        /^VELVALIA_STATS / {
             if (match($0, /"test_reused":[0-9]+/)) {
                 value=substr($0, RSTART, RLENGTH); sub(/^[^:]*:/, "", value)
                 reused += value; counted=1
@@ -89,7 +89,7 @@ step() {
                 rerun += value
             }
         }
-        /^LKJSCRIPT_CLOSED_GATE / {
+        /^VELVALIA_CLOSED_GATE / {
             for (i=1; i<=NF; i++) {
                 if ($i ~ /^reused=/) { value=$i; sub(/^reused=/, "", value); reused += value }
                 if ($i ~ /^rerun=/) { value=$i; sub(/^rerun=/, "", value); rerun += value }
@@ -110,7 +110,7 @@ serial_step() {
     if gate_selected "$1"; then step "$@"; fi
 }
 gate_before_bootstrap
-check_binary=target/lkjscript
+check_binary=target/velvalia
 toolchain() (
     toolchain_directory=target/gate/toolchain-work
     mkdir "$toolchain_directory" || { echo "toolchain fixture directory is already claimed" >&2; exit 1; }
@@ -180,7 +180,7 @@ macro_origin_step() {
     local engine=${1#--} entry=${2:-main} started_ns status=0
     started_ns=$(date +%s%N)
     timeout --kill-after=10s "${check_timeout[1800]}" bash tools/macro-origin-test.sh "$check_binary" "$@" || status=$?
-    printf 'macro-origins shard path=tests/fixtures/macro_origins.lkj#%s engine=%s status=%d elapsed_ns=%d\n' \
+    printf 'macro-origins shard path=tests/fixtures/macro_origins.vva#%s engine=%s status=%d elapsed_ns=%d\n' \
         "$entry" "$engine" "$status" "$(($(date +%s%N) - started_ns))"
     return "$status"
 }

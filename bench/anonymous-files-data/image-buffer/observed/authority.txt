@@ -15,9 +15,9 @@ reachable operations (conservative checked-IR branches and owned cleanup):
     image_close [structural cleanup]
   $std::prelude::unwrap$f772<E=t3;Self=t65;T=t15;>:
     file_close [structural cleanup]
-  $std::io::__lkjscript_file_write:
+  $std::io::__velvalia_file_write:
     file_write
-  $std::io::__lkjscript_file_rewind:
+  $std::io::__velvalia_file_rewind:
     file_rewind
   wayland::open$f9<Self=t14;>:
     readiness_close [structural cleanup]
@@ -29,21 +29,21 @@ reachable operations (conservative checked-IR branches and owned cleanup):
     file_close [structural cleanup]
   wayland::send$f11<Self=t14;>:
     file_send_message
-  $std::io::__lkjscript_clock_nanoseconds:
+  $std::io::__velvalia_clock_nanoseconds:
     clock_read
   $std::prelude::unwrap$f763<Self=t16;T=t15;>:
     file_close [structural cleanup]
 reachable functions (76; each listed once):
   main
-  $std::sequence::__lkjscript_vec_clone<T=t5;>
+  $std::sequence::__velvalia_vec_clone<T=t5;>
   $std::sequence::extend_from_slice$f63<Self=t19;T=t5;>
   wayland::cursor_bytes
   $std::prelude::unwrap$f772<E=t3;Self=t65;T=t15;>
   $std::prelude::unwrap$f772<E=t3;Self=t66;T=t4;>
   wayland::frame_file_size
-  $std::io::__lkjscript_file_write
+  $std::io::__velvalia_file_write
   $std::prelude::is_err$f771<E=t3;Self=t66;T=t4;>
-  $std::io::__lkjscript_file_rewind
+  $std::io::__velvalia_file_rewind
   $std::prelude::unwrap$f772<E=t3;Self=t61;T=t0;>
   wayland::open$f9<Self=t14;>
   $std::string::as_bytes$f118<Self=t20;>
@@ -61,32 +61,32 @@ reachable functions (76; each listed once):
   wayland::wire_string
   wayland::send$f11<Self=t14;>
   wayland::available$f15<Self=t14;>
-  $std::io::__lkjscript_clock_nanoseconds
+  $std::io::__velvalia_clock_nanoseconds
   wayland::failure
   wayland::number
   $std::sequence::to_vec$f80<Self=t55;T=t5;>
   wayland::dispatch$f18<Self=t14;>
   $std::string::new$f97<Self=t20;>
   $std::string::push_str$f101<Self=t20;>
-  $std::iter::__lkjscript_into_iter<I=t99;I::IntoIter=t117;>
-  $std::iter::__lkjscript_next<I=t117;I::Item=t10;>
+  $std::iter::__velvalia_into_iter<I=t99;I::IntoIter=t117;>
+  $std::iter::__velvalia_next<I=t117;I::Item=t10;>
   wayland::word
   $std::iter::drop$f359<Self=t117;T=t10;> [custom Drop]
   $std::prelude::take$f764<Self=t16;T=t15;>
   $std::prelude::unwrap$f763<Self=t16;T=t15;>
   $std::io::word
-  $std::string::__lkjscript_new
-  $std::fmt::__lkjscript_new
-  $std::fmt::__lkjscript_success
-  $std::fmt::__lkjscript_literal
-  $std::fmt::__lkjscript_settings
-  $std::fmt::__lkjscript_display_str<T=t57;>
-  $std::fmt::__lkjscript_display<T=t3;>
+  $std::string::__velvalia_new
+  $std::fmt::__velvalia_new
+  $std::fmt::__velvalia_success
+  $std::fmt::__velvalia_literal
+  $std::fmt::__velvalia_settings
+  $std::fmt::__velvalia_display_str<T=t57;>
+  $std::fmt::__velvalia_display<T=t3;>
   $std::text::utf8_lossy
-  $std::fmt::__lkjscript_display<T=t10;>
-  $std::fmt::__lkjscript_display<T=t20;>
-  $std::string::__lkjscript_as_str
-  $std::str::__lkjscript_eq
+  $std::fmt::__velvalia_display<T=t10;>
+  $std::fmt::__velvalia_display<T=t20;>
+  $std::string::__velvalia_as_str
+  $std::str::__velvalia_eq
   wayland::bind$f13<Self=t14;>
   wayland::modifiers_up
   $std::bytes::append_bytes

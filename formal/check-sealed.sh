@@ -2,7 +2,7 @@
 set -eu
 cd "$(dirname "$0")/.."
 lean=${LEAN:-lean}
-compiler=${LKJSCRIPT_COMPILER:-target/lkjscript}
+compiler=${VELVALIA_COMPILER:-target/velvalia}
 case "$("$lean" --version)" in "Lean (version 4.19.0,"*) ;; *) echo 'expected Lean 4.19.0' >&2; exit 1;; esac
 mkdir -p target
 tmp=$(mktemp -d "$PWD/target/formal-sealed.XXXXXX")
@@ -13,26 +13,26 @@ for module in Scalar Native Input Calls Bundle CallInput CallRules SealedOwners 
     "$lean" -DwarningAsError=true -o "$tmp/$module.olean" "formal/$module.lean"
 done
 
-src=formal/examples/sealed/snapshot.lkj
+src=formal/examples/sealed/snapshot.vva
 for version in old good split stale-model changed-open; do
     case $version in
-        old) sed -e 's/q \^ 15i64/q/g' -e 's/word: 61i64/word: 50i64/' "$src" > "$tmp/input.lkj";;
-        stale-model) sed '/^fn decode(/s/q \^ 15i64/q/' "$src" > "$tmp/input.lkj";;
-        changed-open) sed 's/word: 61i64/word: 60i64/' "$src" > "$tmp/input.lkj";;
-        good) cp "$src" "$tmp/input.lkj";;
-        split) sed '/^fn right(/s/q \^ 15i64/q/' "$src" > "$tmp/input.lkj";;
+        old) sed -e 's/q \^ 15i64/q/g' -e 's/word: 61i64/word: 50i64/' "$src" > "$tmp/input.vva";;
+        stale-model) sed '/^fn decode(/s/q \^ 15i64/q/' "$src" > "$tmp/input.vva";;
+        changed-open) sed 's/word: 61i64/word: 60i64/' "$src" > "$tmp/input.vva";;
+        good) cp "$src" "$tmp/input.vva";;
+        split) sed '/^fn right(/s/q \^ 15i64/q/' "$src" > "$tmp/input.vva";;
     esac
-    "$compiler" ir "$tmp/input.lkj" --no-store -o "$tmp/program.lkjir"
-    "$compiler" check "$tmp/program.lkjir" --no-store
-    "$compiler" run "$tmp/program.lkjir" --engine interpreter --no-store > "$tmp/interpreted"
-    "$compiler" run "$tmp/program.lkjir" --no-store > "$tmp/native"
+    "$compiler" ir "$tmp/input.vva" --no-store -o "$tmp/program.vvair"
+    "$compiler" check "$tmp/program.vvair" --no-store
+    "$compiler" run "$tmp/program.vvair" --engine interpreter --no-store > "$tmp/interpreted"
+    "$compiler" run "$tmp/program.vvair" --no-store > "$tmp/native"
     case $version in split) expected=15;; *) expected=0;; esac
     printf '%s\n' "$expected" > "$tmp/expected"
     cmp "$tmp/expected" "$tmp/native"
     cmp "$tmp/expected" "$tmp/interpreted"
-    "$lean" --run formal/QuoteIR.lean "$tmp/program.lkjir" "$tmp/Actual.lean" SealedSnapshot
+    "$lean" --run formal/QuoteIR.lean "$tmp/program.vvair" "$tmp/Actual.lean" SealedSnapshot
     cat >> "$tmp/Actual.lean" <<'LEAN'
-open Lkj Lkj.Sealed Lkj.Sealed.Snapshot
+open Vva Vva.Sealed Vva.Sealed.Snapshot
 def witness : File := (parse rows).get (by decide)
 example : parse rows = some witness := rfl
 LEAN

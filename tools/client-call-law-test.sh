@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")/.."
-compiler=${1:-target/lkjscript}
+compiler=${1:-target/velvalia}
 fixtures=formal/examples/import-law/call
 mkdir -p target
 tmp=$(mktemp -d "$PWD/target/client-call-law.XXXXXX")
@@ -9,38 +9,38 @@ trap 'rm -rf "$tmp"' EXIT
 trap 'exit 130' HUP INT TERM
 mkdir -p "$tmp/src" "$tmp/store" "$tmp/cold-swap" "$tmp/cold-decoy"
 key=$(XDG_STATE_HOME="$tmp/state" sh tools/store-key.sh)
-provider="$tmp/src/http_protocol.lkj"
-client="$tmp/src/client.lkj"
-manifest="$tmp/src/units.lkj"
-source=library/http_protocol.lkj
-site="http_protocol.lkj:327:17"
+provider="$tmp/src/http_protocol.vva"
+client="$tmp/src/client.vva"
+manifest="$tmp/src/units.vva"
+source=library/http_protocol.vva
+site="http_protocol.vva:327:17"
 log="$tmp/build.log"
 cp "$source" "$provider"
-cp "$fixtures/client.lkj" "$client"
-cp "$fixtures/units.lkj" "$manifest"
-printf '%s\n' 'pub mod http_protocol; mod client; fn main(output: Stdout) { client::main(output); }' >"$tmp/src/probe.lkj"
+cp "$fixtures/client.vva" "$client"
+cp "$fixtures/units.vva" "$manifest"
+printf '%s\n' 'pub mod http_protocol; mod client; fn main(output: Stdout) { client::main(output); }' >"$tmp/src/probe.vva"
 
 units() {
     command=$1 store=$2
     shift 2
-    "$compiler" "$command" units.lkj --source-dir "$tmp/src" --store "$tmp/$store" --store-key "$key" --stats "$@"
+    "$compiler" "$command" units.vva --source-dir "$tmp/src" --store "$tmp/$store" --store-key "$key" --stats "$@"
 }
 build() { units build-units "$1" --grant output -o "$2"; }
 detail_field() {
-    sed -n "s/^LKJSCRIPT_UNIT_DETAIL name=$1 .* $2=\([[:xdigit:]]*\) .*/\1/p" "$log"
+    sed -n "s/^VELVALIA_UNIT_DETAIL name=$1 .* $2=\([[:xdigit:]]*\) .*/\1/p" "$log"
 }
 receipt() {
     client_body=$(detail_field client body)
     provider_body=$(detail_field http_protocol body)
     test "${#client_body}" -eq 64
     test "${#provider_body}" -eq 64
-    grep -Ex "LKJSCRIPT_UNIT_CALL_LAW entry=client::main import_slot=[0-9]+ caller=http_protocol::parse_with_methods caller_slot=[0-9]+ site=$1 instruction=[0-9]+ callee=http_protocol::token callee_slot=[0-9]+ model=client::allowed_header_byte model_slot=[0-9]+ domain=u8 inputs=256 client_body=$client_body provider_body=$provider_body" "$log"
+    grep -Ex "VELVALIA_UNIT_CALL_LAW entry=client::main import_slot=[0-9]+ caller=http_protocol::parse_with_methods caller_slot=[0-9]+ site=$1 instruction=[0-9]+ callee=http_protocol::token callee_slot=[0-9]+ model=client::allowed_header_byte model_slot=[0-9]+ domain=u8 inputs=256 client_body=$client_body provider_body=$provider_body" "$log"
     grep -F '"unit_call_law_inputs":256' "$log" >/dev/null
     sed -n 's/.*"unit_transition_replay_ms":\([^,}]*\).*/call replay \1 ms/p' "$log"
 }
 accept() {
     build store "$tmp/image" >"$log" 2>&1 || { cat "$log"; exit 1; }
-    grep -Fx "LKJSCRIPT_UNITS $1 total=2" "$log" || { cat "$log"; exit 1; }
+    grep -Fx "VELVALIA_UNITS $1 total=2" "$log" || { cat "$log"; exit 1; }
     receipt "$site"
     digest=$(sha256sum <"$tmp/image")
     printf 'linked image sha256 %s\n' "${digest%% *}"
@@ -53,14 +53,14 @@ refuse() {
         exit 1
     fi
     grep -Fx "$tmp/src/$reason" "$log" || { cat "$log"; exit 1; }
-    if grep -q '^LKJSCRIPT_UNIT_CALL_LAW ' "$log"; then cat "$log"; exit 1; fi
+    if grep -q '^VELVALIA_UNIT_CALL_LAW ' "$log"; then cat "$log"; exit 1; fi
     if [ "$image" = "$tmp/image" ]; then cmp "$image" "$tmp/previous"; else test ! -e "$image"; fi
 }
 behavior() {
     printf '%s\n' "$2" >"$tmp/expected"
     "$1" >"$tmp/actual"
     cmp "$tmp/expected" "$tmp/actual"
-    "$compiler" run probe.lkj --source-dir "$tmp/src" --engine interpreter --grant output --no-store >"$tmp/actual"
+    "$compiler" run probe.vva --source-dir "$tmp/src" --engine interpreter --grant output --no-store >"$tmp/actual"
     cmp "$tmp/expected" "$tmp/actual"
     printf 'HTTP status (backtick header, slash header, backtick method), both engines: %s\n' "$2"
 }
@@ -102,13 +102,13 @@ printf '\nfn decoy_token(byte: u8) -> bool { token(byte) && byte != 96u8 }\n' >>
 reason="$site: E_UNIT_LAW call target differs: expected local http_protocol::token, observed http_protocol::decoy_token"
 refuse cold-decoy "$tmp/cold-image" "$reason"
 refuse store "$tmp/image" "$reason"
-sed 's/http_protocol.lkj:327:17/http_protocol.lkj:272:13/' "$fixtures/units.lkj" >"$manifest"
+sed 's/http_protocol.vva:327:17/http_protocol.vva:272:13/' "$fixtures/units.vva" >"$manifest"
 units check-units store >"$log" 2>&1 || { cat "$log"; exit 1; }
-receipt 'http_protocol.lkj:272:13'
-sed '/TRANSITION_LAW/d' "$fixtures/units.lkj" >"$manifest"
+receipt 'http_protocol.vva:272:13'
+sed '/TRANSITION_LAW/d' "$fixtures/units.vva" >"$manifest"
 build store "$tmp/unconstrained" >"$log" 2>&1 || { cat "$log"; exit 1; }
 behavior "$tmp/unconstrained" '400 400 200'
-cp "$fixtures/units.lkj" "$manifest"
+cp "$fixtures/units.vva" "$manifest"
 
 # The selected edge and both predicates still agree. The caller now accepts a slash.
 sed "s/if !token(field\[colon\])/if !token(field[colon]) \&\& field[colon] != b'\/'/" "$source" >"$provider"
@@ -116,18 +116,18 @@ accept 'checked=2 reused=0 emitted=1'
 behavior "$tmp/image" '200 200 200'
 cp "$tmp/image" "$tmp/previous"
 
-sed 's/http_protocol.lkj:327:17/client.lkj:327:17/' "$fixtures/units.lkj" >"$manifest"
-refuse store "$tmp/image" 'client.lkj:327:17: E_UNIT_LAW no direct call in http_protocol::parse_with_methods at selected site'
+sed 's/http_protocol.vva:327:17/client.vva:327:17/' "$fixtures/units.vva" >"$manifest"
+refuse store "$tmp/image" 'client.vva:327:17: E_UNIT_LAW no direct call in http_protocol::parse_with_methods at selected site'
 printf '\nfn wide_model(byte: u16) -> bool { byte == 96u16 }\n' >>"$client"
-sed 's/client::allowed_header_byte/client::wide_model/' "$fixtures/units.lkj" >"$manifest"
+sed 's/client::allowed_header_byte/client::wide_model/' "$fixtures/units.vva" >"$manifest"
 refuse store "$tmp/image" "$site: E_UNIT_LAW client model must be a local definition with signature u8 -> bool"
-cp "$fixtures/units.lkj" "$manifest"
-sed '/^fn allowed_header_byte/a\    if byte == 96u8 { panic!("model backtick"); }' "$fixtures/client.lkj" >"$client"
-refuse store "$tmp/image" 'client.lkj:4: E_UNIT_LAW client model input 96: R0016 model backtick'
-cp "$fixtures/client.lkj" "$client"
+cp "$fixtures/units.vva" "$manifest"
+sed '/^fn allowed_header_byte/a\    if byte == 96u8 { panic!("model backtick"); }' "$fixtures/client.vva" >"$client"
+refuse store "$tmp/image" 'client.vva:4: E_UNIT_LAW client model input 96: R0016 model backtick'
+cp "$fixtures/client.vva" "$client"
 units check-units store >"$log" 2>&1 || { cat "$log"; exit 1; }
 receipt "$site"
 units check-units store >"$log" 2>&1 || { cat "$log"; exit 1; }
-grep -Fx 'LKJSCRIPT_UNITS checked=0 reused=2 emitted=0 total=2' "$log"
+grep -Fx 'VELVALIA_UNITS checked=0 reused=2 emitted=0 total=2' "$log"
 receipt "$site"
 printf 'ok finite client call law, shared provider interface %s\n' "$original_interface"

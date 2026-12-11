@@ -21,7 +21,7 @@ sub write_file {
 }
 if ($action eq 'edit') {
     my $metadata = $json->decode(read_file("$directory/workload.json"));
-    die "unexpected edit path\n" unless $metadata->{edit_file} eq 'units/leaf00000.lkj';
+    die "unexpected edit path\n" unless $metadata->{edit_file} eq 'units/leaf00000.vva';
     my $path = "$directory/$metadata->{edit_file}";
     die "symlink edit refused\n" if -l $path;
     my $bytes = read_file($path);
@@ -93,7 +93,7 @@ my @prefix = (
 );
 sub save_unit {
     my ($name, $lines) = @_;
-    my $path = "units/$name.lkj";
+    my $path = "units/$name.vva";
     my $bytes = join("\n", @$lines) . "\n";
     write_file("$directory/$path", $bytes);
     push @units, "$name=$path";
@@ -190,7 +190,7 @@ die "total source lines differ\n" unless $source_lines == $requested;
 my @manifest = ('const UNITS: &[&str] = &[',
     (map {qq{    "$_",}} @units), '];', 'const DEPENDS: &[&str] = &[',
     (map {qq{    "$_",}} @edges), '];', 'const ENTRY: &str = "entry::main";');
-write_file("$directory/units.lkj", join("\n", @manifest) . "\n");
+write_file("$directory/units.vva", join("\n", @manifest) . "\n");
 my $metadata = {
     generator_version=>2, maximum_unit_lines=>$maximum, workload=>'connected balanced source-unit DAG; explicit package-boundary workload',
     source_lines=>$source_lines, source_bytes=>$source_bytes, manifest_lines=>scalar(@manifest),
@@ -199,7 +199,7 @@ my $metadata = {
     source_function_definitions=>$function_count,
     forms=>['ordinary cross-unit calls','generic Copy functions and aggregates','enums and matches',
         'Box-indirected recursive nominal types','reference recursion','bounded arithmetic loops'],
-    expected_baseline=>$expected, expected_edited=>$edited, edit_file=>'units/leaf00000.lkj',
+    expected_baseline=>$expected, expected_edited=>$edited, edit_file=>'units/leaf00000.vva',
     edit_before_sha256=>$edit_hash, files=>\@files,
 };
 write_file("$directory/workload.json", $json->encode($metadata));

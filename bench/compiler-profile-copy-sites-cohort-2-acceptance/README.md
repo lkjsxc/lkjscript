@@ -7,7 +7,7 @@ Release JSON SHA-256: cdf8f17528800d6d152e8f7986e389f37da9712bbcd740547b59452e63
 Launcher SHA-256: abf52e1d5f22370a999e6e7765c4b28fe34671ff16430aa93da8d7112fd71bd6.
 Producer SHA-256: 6cd52308aba91d6f84396e6f999ffba6d97eb7ccbacbb6bec654c31fee7bdacc.
 
-Inputs were restricted to /home/coder/workspace/lkjscript/target/compiler-copy-sites-evidence.20261116-2, its held run directory, the exact release inputs, and their pinned Git objects. No compiler, measured image, official profile reader, frozen accounting helper, extractor, extra detail page, cleanup, or later census input was executed or opened.
+Inputs were restricted to /home/coder/workspace/velvalia/target/compiler-copy-sites-evidence.20261116-2, its held run directory, the exact release inputs, and their pinned Git objects. No compiler, measured image, official profile reader, frozen accounting helper, extractor, extra detail page, cleanup, or later census input was executed or opened.
 
 ## What the audit established
 

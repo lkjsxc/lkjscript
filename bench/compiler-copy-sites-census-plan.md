@@ -107,8 +107,8 @@ Selection API stores one optional optimized candidate; a second pass after
 inlining must explicitly preserve the last admitted fallback or deliberately
 specify a combined-candidate fallback. This preparation makes neither change.
 
-The grammar and rules are grounded in src/ir_text.lkj, src/ir.lkj,
-src/native/layout.lkj, src/check.lkj, src/optimizer.lkj, src/driver.lkj,
-src/reuse.lkj and docs/ir.md at source d461c2d9. Their exact identities belong in
+The grammar and rules are grounded in src/ir_text.vva, src/ir.vva,
+src/native/layout.vva, src/check.vva, src/optimizer.vva, src/driver.vva,
+src/reuse.vva and docs/ir.md at source d461c2d9. Their exact identities belong in
 the later extraction/review release. The producer and semantic meaning still
 come from the accepted selected companion, not a source-file approximation.

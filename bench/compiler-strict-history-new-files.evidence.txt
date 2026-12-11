@@ -94,19 +94,19 @@ Request compiler-strict-new-file-chain-read-641
 52e3e11cd45dd4f05b7bffbf12c8f6ea986cf645:src/platform/execution/normalized/selfhost_source_tests.rs:1138:#[path = "typed_compiler_input_tests.rs"]
 52e3e11cd45dd4f05b7bffbf12c8f6ea986cf645:src/platform/execution/normalized/selfhost_source_tests.rs-1139-mod typed_compiler_input;
 52e3e11cd45dd4f05b7bffbf12c8f6ea986cf645:src/platform/execution/normalized/selfhost_source_tests.rs-1140-
-M	src/driver.lkj
-M	src/elaborate.lkj
-M	src/elaborate/definition_types.lkj
-M	src/elaborate/definition_types/pattern_equations.lkj
-A	src/elaborate/definition_types/semantic.lkj
-A	src/elaborate/semantic.lkj
-M	src/native.lkj
-M	src/semantic.lkj
-A	src/semantic/references.lkj
-M	src/semantic_facts.lkj
-M	src/semantic_query.lkj
-M	src/semantic_store.lkj
-M	src/store.lkj
+M	src/driver.vva
+M	src/elaborate.vva
+M	src/elaborate/definition_types.vva
+M	src/elaborate/definition_types/pattern_equations.vva
+A	src/elaborate/definition_types/semantic.vva
+A	src/elaborate/semantic.vva
+M	src/native.vva
+M	src/semantic.vva
+A	src/semantic/references.vva
+M	src/semantic_facts.vva
+M	src/semantic_query.vva
+M	src/semantic_store.vva
+M	src/store.vva
 411886df565d2875ad2c35e6ee8992ee4ed2f9ce:src/lib.rs-13-pub const PRODUCT_VERSION_POLICY: &str = "opaque-triplet";
 411886df565d2875ad2c35e6ee8992ee4ed2f9ce:src/lib.rs-14-
 411886df565d2875ad2c35e6ee8992ee4ed2f9ce:src/lib.rs:15:pub mod platform;
@@ -146,7 +146,7 @@ M	src/store.lkj
 411886df565d2875ad2c35e6ee8992ee4ed2f9ce:src/platform/mod.rs:46:pub(crate) mod normalized_query;
 411886df565d2875ad2c35e6ee8992ee4ed2f9ce:src/platform/mod.rs-47-pub mod object;
 411886df565d2875ad2c35e6ee8992ee4ed2f9ce:src/platform/mod.rs-48-pub(crate) mod owned_output;
-411886df565d2875ad2c35e6ee8992ee4ed2f9ce:src/platform/package_transport/source.rs-35-pub const READINESS_CONTRACT_IDENTITY: &str = "lkjscript-package-transport-selection";
+411886df565d2875ad2c35e6ee8992ee4ed2f9ce:src/platform/package_transport/source.rs-35-pub const READINESS_CONTRACT_IDENTITY: &str = "velvalia-package-transport-selection";
 411886df565d2875ad2c35e6ee8992ee4ed2f9ce:src/platform/package_transport/source.rs-36-pub const READINESS_CONTRACT_VERSION: u16 = crate::platform::canonical_schema::SCHEMA_EPOCH;
 411886df565d2875ad2c35e6ee8992ee4ed2f9ce:src/platform/package_transport/source.rs:37:#[cfg(test)]
 411886df565d2875ad2c35e6ee8992ee4ed2f9ce:src/platform/package_transport/source.rs-38-pub(crate) const FORMER_VALIDATION_VISITS: u64 = 16_000_000;
@@ -213,37 +213,37 @@ acf740271957297971e379efb90c74ef392316a7:src/platform/execution/normalized/selfh
 acf740271957297971e379efb90c74ef392316a7:src/platform/execution/normalized/selfhost_source_artifact_tests.rs:55:#[path = "native_phase_tests.rs"]
 acf740271957297971e379efb90c74ef392316a7:src/platform/execution/normalized/selfhost_source_artifact_tests.rs-56-mod phase;
 acf740271957297971e379efb90c74ef392316a7:src/platform/execution/normalized/selfhost_source_artifact_tests.rs-57-use artifact_support::{RepositoryCopy, run_filter, run_scalar};
-7b6d333b0853094725c191b2503cf247ecc128c4:src/elaborate.lkj-6-mod constructors;
-7b6d333b0853094725c191b2503cf247ecc128c4:src/elaborate.lkj:7:mod definition_types;
-7b6d333b0853094725c191b2503cf247ecc128c4:src/elaborate.lkj-8-mod derive_check;
+7b6d333b0853094725c191b2503cf247ecc128c4:src/elaborate.vva-6-mod constructors;
+7b6d333b0853094725c191b2503cf247ecc128c4:src/elaborate.vva:7:mod definition_types;
+7b6d333b0853094725c191b2503cf247ecc128c4:src/elaborate.vva-8-mod derive_check;
 --
-7b6d333b0853094725c191b2503cf247ecc128c4:src/elaborate.lkj-26-mod sequences;
-7b6d333b0853094725c191b2503cf247ecc128c4:src/elaborate.lkj:27:pub mod semantic;
-7b6d333b0853094725c191b2503cf247ecc128c4:src/elaborate.lkj-28-mod static_lifetimes;
+7b6d333b0853094725c191b2503cf247ecc128c4:src/elaborate.vva-26-mod sequences;
+7b6d333b0853094725c191b2503cf247ecc128c4:src/elaborate.vva:27:pub mod semantic;
+7b6d333b0853094725c191b2503cf247ecc128c4:src/elaborate.vva-28-mod static_lifetimes;
 --
-7b6d333b0853094725c191b2503cf247ecc128c4:src/main.lkj-14-pub mod host_network;
-7b6d333b0853094725c191b2503cf247ecc128c4:src/main.lkj:15:pub mod elaborate;
-7b6d333b0853094725c191b2503cf247ecc128c4:src/main.lkj-16-pub mod embedded;
+7b6d333b0853094725c191b2503cf247ecc128c4:src/main.vva-14-pub mod host_network;
+7b6d333b0853094725c191b2503cf247ecc128c4:src/main.vva:15:pub mod elaborate;
+7b6d333b0853094725c191b2503cf247ecc128c4:src/main.vva-16-pub mod embedded;
 --
-7b6d333b0853094725c191b2503cf247ecc128c4:src/main.lkj-25-pub mod names;
-7b6d333b0853094725c191b2503cf247ecc128c4:src/main.lkj:26:pub mod native;
-7b6d333b0853094725c191b2503cf247ecc128c4:src/main.lkj-27-pub mod optimizer;
+7b6d333b0853094725c191b2503cf247ecc128c4:src/main.vva-25-pub mod names;
+7b6d333b0853094725c191b2503cf247ecc128c4:src/main.vva:26:pub mod native;
+7b6d333b0853094725c191b2503cf247ecc128c4:src/main.vva-27-pub mod optimizer;
 --
-7b6d333b0853094725c191b2503cf247ecc128c4:src/main.lkj-36-pub mod structure_write;
-7b6d333b0853094725c191b2503cf247ecc128c4:src/main.lkj:37:pub mod semantic;
-7b6d333b0853094725c191b2503cf247ecc128c4:src/main.lkj:38:pub mod semantic_facts;
-7b6d333b0853094725c191b2503cf247ecc128c4:src/main.lkj:39:pub mod semantic_store;
-7b6d333b0853094725c191b2503cf247ecc128c4:src/main.lkj:40:pub mod semantic_query;
-7b6d333b0853094725c191b2503cf247ecc128c4:src/main.lkj-41-pub mod source;
+7b6d333b0853094725c191b2503cf247ecc128c4:src/main.vva-36-pub mod structure_write;
+7b6d333b0853094725c191b2503cf247ecc128c4:src/main.vva:37:pub mod semantic;
+7b6d333b0853094725c191b2503cf247ecc128c4:src/main.vva:38:pub mod semantic_facts;
+7b6d333b0853094725c191b2503cf247ecc128c4:src/main.vva:39:pub mod semantic_store;
+7b6d333b0853094725c191b2503cf247ecc128c4:src/main.vva:40:pub mod semantic_query;
+7b6d333b0853094725c191b2503cf247ecc128c4:src/main.vva-41-pub mod source;
 --
-7b6d333b0853094725c191b2503cf247ecc128c4:src/main.lkj-47-
-7b6d333b0853094725c191b2503cf247ecc128c4:src/main.lkj:48:pub fn main(world: World) {
-7b6d333b0853094725c191b2503cf247ecc128c4:src/main.lkj-49-    driver::main(world);
-M	src/driver.lkj
-A	src/driver/structure.lkj
-M	src/lib.lkj
-M	src/main.lkj
-A	src/meaning.lkj
-A	src/structure_edit.lkj
-A	src/structure_write.lkj
+7b6d333b0853094725c191b2503cf247ecc128c4:src/main.vva-47-
+7b6d333b0853094725c191b2503cf247ecc128c4:src/main.vva:48:pub fn main(world: World) {
+7b6d333b0853094725c191b2503cf247ecc128c4:src/main.vva-49-    driver::main(world);
+M	src/driver.vva
+A	src/driver/structure.vva
+M	src/lib.vva
+M	src/main.vva
+A	src/meaning.vva
+A	src/structure_edit.vva
+A	src/structure_write.vva
 

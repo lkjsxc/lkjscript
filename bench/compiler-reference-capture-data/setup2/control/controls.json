@@ -1,15 +1,15 @@
 {
   "schema": "compiler-reference-capture-setup-controls-1",
-  "repository": "/home/coder/workspace/lkjscript",
-  "run_root": "/home/coder/workspace/lkjscript/target/compiler-reference-capture-measurement-2",
+  "repository": "/home/coder/workspace/velvalia",
+  "run_root": "/home/coder/workspace/velvalia/target/compiler-reference-capture-measurement-2",
   "comparison_authorized": false,
   "accepted_plan": {
-    "path": "/home/coder/workspace/lkjscript/target/compiler-reference-capture-measurement-preparation-1/plan.md",
+    "path": "/home/coder/workspace/velvalia/target/compiler-reference-capture-measurement-preparation-1/plan.md",
     "sha256": "249af04e480480490f059b89af48b7469730c8e98c49c5627d21514ee11b9f80"
   },
   "baseline": {
     "name": "A",
-    "observed_path": "/home/coder/workspace/lkjscript/target/lkjscript",
+    "observed_path": "/home/coder/workspace/velvalia/target/velvalia",
     "sha256": "6cd52308aba91d6f84396e6f999ffba6d97eb7ccbacbb6bec654c31fee7bdacc",
     "bytes": 32584542,
     "source_commit": "d461c2d98e93aeed6061508ee80ab36b9eeaa04f",
@@ -18,7 +18,7 @@
     "producer_inline_limit": 64,
     "recovery": {
       "commit": "7d0731e99aeaf241c4334fc5ff065a341fb388c8",
-      "path": "seed/lkjscript.gz",
+      "path": "seed/velvalia.gz",
       "archive_sha256": "505be947525d53b4db1bff6c85cb77622cb2f5dc7e7d7fe92b772ee3b8ffc3e2",
       "archive_bytes": 6547345,
       "note": "Recovery may decompress these exact Git bytes only in separately authorized setup; no rebuild substitutes for A."
@@ -30,7 +30,7 @@
     "live_read_request": "compiler-reference-capture-performance-final-pins-20261116-252"
   },
   "compiler_input": {
-    "path": "/home/coder/workspace/lkjscript/target/compiler-reference-capture-preparation-1/source.tar",
+    "path": "/home/coder/workspace/velvalia/target/compiler-reference-capture-preparation-1/source.tar",
     "sha256": "79aa24a9eb6f8e7940b4424fc20839759a79dd8d480b1b746f7e29b17171d806",
     "bytes": 10741760,
     "regular_members": 1742,
@@ -40,15 +40,15 @@
       "library": "25bdb8ff8567b941790d3951c78e896b23e26e8e",
       "tests": "e2b30ac0f2fa8f897f366293189d6af552a41980"
     },
-    "entry": "src/main.lkj",
-    "runtime_path": "library/runtime.lkj",
+    "entry": "src/main.vva",
+    "runtime_path": "library/runtime.vva",
     "runtime_sha256": "eeeb173d23c597d7b666aca949a32ba171fa5407be4173ad4626abe1ad295d14",
     "member_inventory_status": "Must verify complete path/type/size/hash inventory against archive and pinned Git trees during authorized setup, before timed release.",
     "expected_output": "First successful A1 output at the frozen physical selectors; all six outputs must compare byte-identically. No seed fixed-point claim."
   },
   "generator_source": {
     "revision": "0b0b27803d27b932a5b91cde2d766bd3c8bb82b9",
-    "path": "bench/scale.lkj",
+    "path": "bench/scale.vva",
     "git_blob": "fe4346b63ff00f7688ec0c18f5329a5c649b39e8",
     "sha256": "557d6b124fe739f17c678c77b92e5f6259d87ebca69c2a56aca411071c5ff1e9"
   },
@@ -82,7 +82,7 @@
   "original_cohort": {
     "id": "compiler-reference-capture-20261116-1",
     "status": "CLOSED_AFTER_SETUP_FAILURE",
-    "setup_root": "/home/coder/workspace/lkjscript/target/compiler-reference-capture-measurement-1",
+    "setup_root": "/home/coder/workspace/velvalia/target/compiler-reference-capture-measurement-1",
     "controls_manifest_sha256": "edb63ca8c50e2659c12e057225f3adb7a774aa3fa9091ee277e872770b4d2d58",
     "stopped_phase": "recover-inputs",
     "exit_status": 255,

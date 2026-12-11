@@ -3,7 +3,7 @@ import CallRules
 /-! A pure, first-order client fragment over one immutable sealed type.
     Authentication supplies principals and a checked import edge. Identity
     atoms below stand for exact structural equality after authentication. -/
-namespace Lkj.Sealed
+namespace Vva.Sealed
 
 structure Principal where
   domain : Nat
@@ -253,4 +253,4 @@ theorem reuse (old : Linked req edge p laws c) (same : p.surface = q.surface)
 #print axioms linkedOpacity
 #print axioms linkLawPreservation
 #print axioms reuse
-end Lkj.Sealed
+end Vva.Sealed

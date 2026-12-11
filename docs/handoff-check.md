@@ -3,10 +3,10 @@
 Run this from a compiler worktree before handing a change to integration:
 
 ```sh
-LKJSCRIPT_GATE_JOBS=4 tools/handoff-check.sh COMPILER [BASELINE]
+VELVALIA_GATE_JOBS=4 tools/handoff-check.sh COMPILER [BASELINE]
 ```
 
-COMPILER is an executable bootstrap producer, such as target/lkjscript or an
+COMPILER is an executable bootstrap producer, such as target/velvalia or an
 uncompressed stored seed. The command builds the current source, requires two
 consecutive current-emitter generations to be byte-identical, checks the source
 library, and runs the focused suites with the resulting compiler. As in

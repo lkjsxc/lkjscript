@@ -2,7 +2,7 @@
 # Short replay regression; --campaign also proves 990 idle/10 active peers and slow-reader expiry.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-compiler=target/lkjscript
+compiler=target/velvalia
 peers=20
 while (($#)); do
     case "$1" in
@@ -52,7 +52,7 @@ for ((attempt=0;attempt<6000;attempt++)); do
     sleep 0.01
 done
 test -n "$port"
-"$compiler" build tools/http-desk-events.lkj --library-dir library --no-store \
+"$compiler" build tools/http-desk-events.vva --library-dir library --no-store \
     --grant output --grant input --grant target=127.0.0.1:"$port" --grant state="$work/state" \
     --grant clock --grant ready -o "$work/client" 2>"$work/client-build.err"
 proof_before=$(cat /proc/loadavg)

@@ -8,7 +8,7 @@ import CounterQuarter1
 import CounterQuarter2
 import CounterQuarter3
 
-namespace Lkj.CounterIR.Replay
+namespace Vva.CounterIR.Replay
 open Calls Sealed.Mutation.Counter
 set_option maxRecDepth 32768
 
@@ -112,4 +112,4 @@ theorem probeResults :
 #print axioms freshClient
 #print axioms staleClient
 #print axioms probeResults
-end Lkj.CounterIR.Replay
+end Vva.CounterIR.Replay

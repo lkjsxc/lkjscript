@@ -81,7 +81,7 @@ of the unresolved nominal-source point. There is no recorded raw copy interval
 at the root or its use. That absence proves neither no execution nor no cost.
 
 manual-review.json retains these separate shape, freshness, consumption,
-control and use decisions. manual/fn2652-body.lkjir is the complete original
+control and use decisions. manual/fn2652-body.vvair is the complete original
 body; its type closure, full shared destructor table, exact callee signature
 and coordinate excerpt are copied with unchanged hashes. They are review
 fragments, not a newly admitted standalone program.
@@ -102,7 +102,7 @@ argument. The retained values cross branches and joins but are dropped before
 their respective loop backedges. No live-backedge claim is made.
 
 The separate fn5719 proof is frozen at:
-`/home/coder/workspace/lkjscript-compiler-scale-refusal-20261116/target/compiler-copy-sites-fn5719-review.20261116-1.bcni8c`,
+`/home/coder/workspace/velvalia-compiler-scale-refusal-20261116/target/compiler-copy-sites-fn5719-review.20261116-1.bcni8c`,
 manifest c7438357fcb0247d2ef379722303a33b3fb4e49f331bd620ad59a9881090a0ba.
 It is not replaced or rerun here.
 

@@ -2,7 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 lean=$(command -v "${LEAN:-lean}")
-compiler=$(realpath "${LKJSCRIPT_COMPILER:-target/lkjscript}")
+compiler=$(realpath "${VELVALIA_COMPILER:-target/velvalia}")
 mkdir -p target
 out=$(mktemp -d "$PWD/target/formal-write-invalidation.XXXXXX")
 printf 'Write invalidation proof output %s\n' "$out"
@@ -13,14 +13,14 @@ for model in Scalar Native Input Bundle SplitPartitions SpatialPaths StructuredC
     "$lean" -DwarningAsError=true -o "$LEAN_PATH/$model.olean" "formal/$model.lean"
 done
 
-source=formal/write-invalidation/controls.lkj
-"$compiler" ir "$source" --no-store --no-opt -o "$out/Original.lkjir"
-test "$(grep -Fxc '@41:5 call 5 2 4' "$out/Original.lkjir")" -eq 1
-sed 's/^@41:5 call 5 2 4$/@41:5 call 5 3 4/' "$out/Original.lkjir" > "$out/Redirected.lkjir"
+source=formal/write-invalidation/controls.vva
+"$compiler" ir "$source" --no-store --no-opt -o "$out/Original.vvair"
+test "$(grep -Fxc '@41:5 call 5 2 4' "$out/Original.vvair")" -eq 1
+sed 's/^@41:5 call 5 2 4$/@41:5 call 5 3 4/' "$out/Original.vvair" > "$out/Redirected.vvair"
 : > "$out/WriteIR.lean"
 printf '91094\n' > "$out/expected"
 for label in Original Redirected; do
-    ir="$out/$label.lkjir"
+    ir="$out/$label.vvair"
     "$compiler" check "$ir" --no-store
     "$compiler" build "$ir" --no-store --no-opt -o "$out/$label.elf"
     for engine in native interpreter; do
@@ -30,7 +30,7 @@ for label in Original Redirected; do
     "$lean" --run formal/QuoteIR.lean "$ir" "$out/$label.lean" Init "$label"
     sed -n '/^namespace /,$p' "$out/$label.lean" >> "$out/WriteIR.lean"
 done
-sha256sum "$compiler" "$source" "$out/"*.lkjir "$out/"*.elf > "$out/sha256.txt"
+sha256sum "$compiler" "$source" "$out/"*.vvair "$out/"*.elf > "$out/sha256.txt"
 
 "$lean" -DwarningAsError=true -o "$LEAN_PATH/WriteIR.olean" "$out/WriteIR.lean"
 "$lean" -DwarningAsError=true -o "$LEAN_PATH/WriteBindings.olean" formal/write-invalidation/Bindings.lean

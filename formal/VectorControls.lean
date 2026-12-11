@@ -2,7 +2,7 @@ import IRStepTrace
 
 /-! Common witness tests, deliberately independent of the source shape.
     The replay driver supplies exact quoted rows and numeric sites. -/
-namespace Lkj.VectorBinding.Controls
+namespace Vva.VectorBinding.Controls
 open PointFacts VectorPoint MovingVec AllocatorRefinement IRStepTrace
 
 def model (rows : List String) (fn : Nat) : IRStep.Program :=
@@ -135,4 +135,4 @@ theorem indexed_witness {p runtime text pc len slot index tag selectTrap}
 #print axioms stuck_witness
 #print axioms p7_witness
 #print axioms failure_witness
-end Lkj.VectorBinding.Controls
+end Vva.VectorBinding.Controls

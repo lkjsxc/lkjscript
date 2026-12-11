@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-compiler=${1:-target/lkjscript}
+compiler=${1:-target/velvalia}
 case "$compiler" in /*) ;; *) compiler="$PWD/$compiler";; esac
 mkdir -p target
 fixture=$(mktemp -d "$PWD/target/opaque-callable-return.XXXXXX")
@@ -9,7 +9,7 @@ trap 'rm -rf "$fixture"' EXIT
 trap 'exit 130' HUP INT TERM
 mkdir "$fixture/source" "$fixture/store"
 head -c 32 /dev/urandom > "$fixture/key"
-cat > "$fixture/source/main.lkj" <<'LKJ'
+cat > "$fixture/source/main.vva" <<'VVA'
 trait Convert<T> { fn convert(value: T) -> Self; }
 impl<T> Convert<T> for T { fn convert(value: T) -> T { value } }
 fn choose<L, R: Convert<L>>(flag: bool) -> impl Fn(L, R) -> R {
@@ -21,14 +21,14 @@ pub fn probe() -> i64 {
     let held = choose::<&i64, &i64>(true);
     *held(&left, &right)
 }
-LKJ
-common=(main.lkj --source-dir "$fixture/source" --no-library --store "$fixture/store" --store-key "$fixture/key")
+VVA
+common=(main.vva --source-dir "$fixture/source" --no-library --store "$fixture/store" --store-key "$fixture/key")
 publish() {
     "$compiler" build "${common[@]}" --index --stats -o "$fixture/program" > "$fixture/$1.log" 2>&1 || {
         cat "$fixture/$1.log" >&2
         return 1
     }
-    snapshot=$(awk '$1 == "LKJSCRIPT_SNAPSHOT" { print $2 }' "$fixture/$1.log")
+    snapshot=$(awk '$1 == "VELVALIA_SNAPSHOT" { print $2 }' "$fixture/$1.log")
     [[ ${#snapshot} == 64 ]]
 }
 query() {
@@ -69,7 +69,7 @@ grep 'fact=inferred-type' "$fixture/original-held" > "$fixture/original-held-fac
 grep 'fact=inferred-type' "$fixture/held" > "$fixture/held-facts"
 diff -u "$fixture/original-producer-facts" "$fixture/producer-facts"
 diff -u "$fixture/original-held-facts" "$fixture/held-facts"
-cp "$fixture/source/main.lkj" "$fixture/accepted.lkj"
+cp "$fixture/source/main.vva" "$fixture/accepted.vva"
 cat > "$fixture/request" <<'JSON'
 {"version":1,"operations":[{"op":"replace-body","id":"choose","source":"{ |left: L, _: R| R::convert(left) }"}]}
 JSON
@@ -77,24 +77,24 @@ if "$compiler" edit "${common[@]}" --request "$fixture/request" > "$fixture/refu
     echo 'checked edit published a body outside its advertised origins' >&2
     exit 1
 fi
-grep -E 'main.lkj:[0-9]+:[0-9]+: E_UNSUPPORTED hidden callable returns a view outside its advertised argument origins' "$fixture/refusal"
-cmp "$fixture/accepted.lkj" "$fixture/source/main.lkj"
-test ! -e "$fixture/source/.lkjscript-edit.pending"
+grep -E 'main.vva:[0-9]+:[0-9]+: E_UNSUPPORTED hidden callable returns a view outside its advertised argument origins' "$fixture/refusal"
+cmp "$fixture/accepted.vva" "$fixture/source/main.vva"
+test ! -e "$fixture/source/.velvalia-edit.pending"
 for engine in native interpreter; do
     [[ $("$compiler" run "${common[@]}" --engine "$engine") == 42 ]]
 done
-"$compiler" ir "${common[@]}" -o "$fixture/program.lkjir"
-if grep -Eq '\$callable:|\$opaque|\$rigid:|\$capture:' "$fixture/program.lkjir"; then
+"$compiler" ir "${common[@]}" -o "$fixture/program.vvair"
+if grep -Eq '\$callable:|\$opaque|\$rigid:|\$capture:' "$fixture/program.vvair"; then
     echo 'source verification declarations escaped into concrete IR' >&2
     exit 1
 fi
-"$compiler" check "$fixture/program.lkjir"
+"$compiler" check "$fixture/program.vvair"
 for engine in native interpreter; do
-    [[ $("$compiler" run "$fixture/program.lkjir" --engine "$engine") == 42 ]]
+    [[ $("$compiler" run "$fixture/program.vvair" --engine "$engine") == 42 ]]
 done
-grep -Fxq 'return-leaf 0 exact 2' "$fixture/program.lkjir"
-sed 's/^return-leaf 0 exact 2$/return-leaf 0 exact 1/' "$fixture/program.lkjir" > "$fixture/wrong-origin.lkjir"
-if "$compiler" check "$fixture/wrong-origin.lkjir" > "$fixture/ir-refusal" 2>&1; then
+grep -Fxq 'return-leaf 0 exact 2' "$fixture/program.vvair"
+sed 's/^return-leaf 0 exact 2$/return-leaf 0 exact 1/' "$fixture/program.vvair" > "$fixture/wrong-origin.vvair"
+if "$compiler" check "$fixture/wrong-origin.vvair" > "$fixture/ir-refusal" 2>&1; then
     echo 'independent IR checker accepted the forged origin' >&2
     exit 1
 fi

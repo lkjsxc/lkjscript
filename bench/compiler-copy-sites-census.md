@@ -180,6 +180,6 @@ and be independently rechecked against interpretation of the original IR.
 Its coverage and gain are still unmeasured. The required ten-percent retention
 threshold and the Rust-O milestones are unchanged.
 
-No production or specimen .lkj lines changed in this census. The existing
-source/seed gate remains applicable; [CI43884934240](https://github.com/lkjsxc/lkjscript/actions/runs/43884934240)
+No production or specimen .vva lines changed in this census. The existing
+source/seed gate remains applicable; [CI43884934240](https://github.com/lkjsxc/velvalia/actions/runs/43884934240)
 at 964be9a4 passed both the native gate and optional witness.

@@ -33,6 +33,6 @@
   "expected_regular_files": 4532,
   "expected_directories": 145,
   "expected_logical_bytes": 354054095,
-  "capture_root": "/home/coder/workspace/lkjscript/bench/compiler-reference-capture-data/final-cleanup-1/execution-1",
+  "capture_root": "/home/coder/workspace/velvalia/bench/compiler-reference-capture-data/final-cleanup-1/execution-1",
   "root_release_reference": "compiler-root-v1599: root reviewed exact guard/scope/auxiliary bytes, static peer review and successful Perl syntax; all nineteen scopes are completed, idle and fully retained. One invocation via compiler-root-v1600; stop on any refusal, no automatic retry."
 }

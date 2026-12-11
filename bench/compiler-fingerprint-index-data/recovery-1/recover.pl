@@ -7,7 +7,7 @@ use IPC::Open2;
 use File::Find;
 use Fcntl qw(:DEFAULT :mode);
 use IO::Uncompress::Gunzip qw($GunzipError);
-my $repo='/home/coder/workspace/lkjscript';
+my $repo='/home/coder/workspace/velvalia';
 my $dest="$repo/bench/compiler-fingerprint-index-data/recovery-1";
 my $json=JSON::PP->new->canonical->pretty;
 my @root_specs=(
@@ -24,7 +24,7 @@ my %providers=(
  overlay_main=>{kind=>'git-blob',commit=>'042bce952af30959b1ecdff2fc686033f789c497',prefix=>'bench/compiler-fingerprint-index-data/golden-preparation-1/control/',fixed=>'golden-main.txt'},
  overlay_fixture=>{kind=>'git-blob',commit=>'042bce952af30959b1ecdff2fc686033f789c497',prefix=>'bench/compiler-fingerprint-index-data/golden-preparation-1/control/',fixed=>'incremental-fingerprint-module.txt'},
  release=>{kind=>'git-blob',commit=>'88a06df2b212d5856b62aa9bcb49e9092cad1d10',prefix=>'bench/compiler-fingerprint-index-data/',fixed=>'golden-release-1.json'},
- seed=>{kind=>'git-gzip',commit=>'e5294c339d9aefbbafc2e951c997f4fefabcc9ad',path=>'seed/lkjscript.gz',gzip_sha256=>'c7912e43e0bbb26f814008a6616f3e8b2e4dbe09b45166e5b9523ce0461018ae',expanded_sha256=>'b01eabfa60015ad93d86dd991f5f64a59754811062b578e12737e2feb4e0d5db',expanded_bytes=>32588975},
+ seed=>{kind=>'git-gzip',commit=>'e5294c339d9aefbbafc2e951c997f4fefabcc9ad',path=>'seed/velvalia.gz',gzip_sha256=>'c7912e43e0bbb26f814008a6616f3e8b2e4dbe09b45166e5b9523ce0461018ae',expanded_sha256=>'b01eabfa60015ad93d86dd991f5f64a59754811062b578e12737e2feb4e0d5db',expanded_bytes=>32588975},
  image=>{kind=>'new-gzip',path=>'artifacts/golden-image-99a179be.gz',expanded_sha256=>'99a179be5fd5f6cd9c8e7d3e4466468ff4b519a406303e77e935c1d27dcade89',expanded_bytes=>1568827}
 );
 sub raw {
@@ -72,8 +72,8 @@ for my $f(@files) {
  my($id,$rel)=@$f{qw(root path)}; my($provider,$member);
  if($id eq 'P') {($provider,$member)=('prep',$rel);}
  elsif($id eq 'I') {($provider,$member)=('integration',$rel);}
- elsif($rel eq 'source/src/main.lkj') {($provider,$member)=('overlay_main','-');}
- elsif($rel eq 'source/src/fingerprint_fixture.lkj') {($provider,$member)=('overlay_fixture','-');}
+ elsif($rel eq 'source/src/main.vva') {($provider,$member)=('overlay_main','-');}
+ elsif($rel eq 'source/src/fingerprint_fixture.vva') {($provider,$member)=('overlay_fixture','-');}
  elsif($rel=~m{\Asource/((?:src|library|tests)/.+)\z}) {($provider,$member)=('source',$1);}
  elsif($rel=~m{\Acontrol/}||$rel=~m{\Arecords/preparation/}||$rel eq 'preparation-manifest.sha256') {($provider,$member)=('golden_prep',$rel);}
  elsif($rel=~m{\Arecords/execution/(.+)\z}) {($provider,$member)=('raw',$1);}

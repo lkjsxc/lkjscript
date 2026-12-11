@@ -18,7 +18,7 @@
          "argv" : [
             "bash",
             "tools/scalar-simplify-test.sh",
-            "/home/coder/workspace/lkjscript-compiler-scalar-20261116/target/lkjscript"
+            "/home/coder/workspace/velvalia-compiler-scalar-20261116/target/velvalia"
          ],
          "end_ns" : 1794845620086895627,
          "gnu_wall_s" : 3.35,
@@ -37,7 +37,7 @@
          "wrapper_argv" : [
             "/usr/bin/time",
             "-o",
-            "/home/coder/workspace/lkjscript-compiler-scalar-20261116/target/compiler-scalar-focused-1/scalar-cli.time",
+            "/home/coder/workspace/velvalia-compiler-scalar-20261116/target/compiler-scalar-focused-1/scalar-cli.time",
             "-f",
             "wall_s=%e user_s=%U system_s=%S maxrss_kib=%M",
             "/usr/bin/timeout",
@@ -49,14 +49,14 @@
             "--",
             "bash",
             "tools/scalar-simplify-test.sh",
-            "/home/coder/workspace/lkjscript-compiler-scalar-20261116/target/lkjscript"
+            "/home/coder/workspace/velvalia-compiler-scalar-20261116/target/velvalia"
          ]
       },
       {
          "argv" : [
             "bash",
             "tools/scalar-mutation-usage-test.sh",
-            "/home/coder/workspace/lkjscript-compiler-scalar-20261116/target/lkjscript"
+            "/home/coder/workspace/velvalia-compiler-scalar-20261116/target/velvalia"
          ],
          "end_ns" : 1794845620129953772,
          "gnu_wall_s" : 0,
@@ -75,7 +75,7 @@
          "wrapper_argv" : [
             "/usr/bin/time",
             "-o",
-            "/home/coder/workspace/lkjscript-compiler-scalar-20261116/target/compiler-scalar-focused-1/mutation-usage.time",
+            "/home/coder/workspace/velvalia-compiler-scalar-20261116/target/compiler-scalar-focused-1/mutation-usage.time",
             "-f",
             "wall_s=%e user_s=%U system_s=%S maxrss_kib=%M",
             "/usr/bin/timeout",
@@ -87,12 +87,12 @@
             "--",
             "bash",
             "tools/scalar-mutation-usage-test.sh",
-            "/home/coder/workspace/lkjscript-compiler-scalar-20261116/target/lkjscript"
+            "/home/coder/workspace/velvalia-compiler-scalar-20261116/target/velvalia"
          ]
       },
       {
          "argv" : [
-            "/home/coder/workspace/lkjscript-compiler-scalar-20261116/target/lkjscript",
+            "/home/coder/workspace/velvalia-compiler-scalar-20261116/target/velvalia",
             "generate",
             "--self-test"
          ],
@@ -113,7 +113,7 @@
          "wrapper_argv" : [
             "/usr/bin/time",
             "-o",
-            "/home/coder/workspace/lkjscript-compiler-scalar-20261116/target/compiler-scalar-focused-1/generator-self-test.time",
+            "/home/coder/workspace/velvalia-compiler-scalar-20261116/target/compiler-scalar-focused-1/generator-self-test.time",
             "-f",
             "wall_s=%e user_s=%U system_s=%S maxrss_kib=%M",
             "/usr/bin/timeout",
@@ -123,7 +123,7 @@
             "/usr/bin/prlimit",
             "--as=4294967296",
             "--",
-            "/home/coder/workspace/lkjscript-compiler-scalar-20261116/target/lkjscript",
+            "/home/coder/workspace/velvalia-compiler-scalar-20261116/target/velvalia",
             "generate",
             "--self-test"
          ]

@@ -1,5 +1,5 @@
 pub fn resume<F: FnMut(&str)>(source: &a::Program, fingerprint: &Fingerprint, data: &[u8], mark: &mut F) -> Option<Resumed> {
-    if !data.starts_with(b"LKJFRONT2") { return None; }
+    if !data.starts_with(b"VVAFRONT2") { return None; }
     let mut input = Reader::new(&data[9..]);
     if input.text()? != fingerprint.shape || input.count()? != fingerprint.bodies.len() { return None; }
     let mut changed = BTreeSet::new();

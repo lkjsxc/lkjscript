@@ -2,7 +2,7 @@
 # Semantic contracts and cold object selection across source-unit store transitions.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-compiler=$(realpath "${1:-target/lkjscript}")
+compiler=$(realpath "${1:-target/velvalia}")
 previous=${2:-}
 if [[ -n $previous ]]; then previous=$(realpath "$previous"); fi
 mkdir -p target
@@ -11,15 +11,15 @@ trap 'status=$?; if ((status)) && [[ -f $work/log ]]; then cat "$work/log" >&2; 
 umask 077
 mkdir "$work/src" "$work/store"
 head -c 32 /dev/urandom > "$work/key"
-common=(units.lkj --source-dir "$work/src" --library-dir library --store-key "$work/key" --stats)
+common=(units.vva --source-dir "$work/src" --library-dir library --store-key "$work/key" --stats)
 build() {
     local store=$1 expected=$2
     "$compiler" build-units "${common[@]}" --store "$store" --grant out -o "$work/image" > "$work/log" 2>&1
     [[ $("$work/image") == "$expected" ]]
-    grep '^LKJSCRIPT_UNITS ' "$work/log"
+    grep '^VELVALIA_UNITS ' "$work/log"
 }
 checked() {
-    grep -Eq "^LKJSCRIPT_UNIT_DETAIL name=$1 disposition=checked checked_bodies=[1-9][0-9]* " "$work/log"
+    grep -Eq "^VELVALIA_UNIT_DETAIL name=$1 disposition=checked checked_bodies=[1-9][0-9]* " "$work/log"
 }
 refuse() {
     local diagnostic=$1
@@ -31,118 +31,118 @@ refuse() {
     grep -Eq "$diagnostic" "$work/log"
     cmp "$work/published" "$work/image"
 }
-cat > "$work/src/units.lkj" <<'LKJ'
-const UNITS: &[&str] = &["owner=owner.lkj", "app=app.lkj"];
+cat > "$work/src/units.vva" <<'VVA'
+const UNITS: &[&str] = &["owner=owner.vva", "app=app.vva"];
 const DEPENDS: &[&str] = &["app=owner"];
 const ENTRY: &str = "app::main";
-LKJ
-cat > "$work/src/owner.lkj" <<'LKJ'
+VVA
+cat > "$work/src/owner.vva" <<'VVA'
 pub struct Word { pub value: i64 }
 impl Word { pub fn make() -> Word { Word { value: 42i64 } } }
 pub fn make() -> Word { Word::make() }
-LKJ
-cat > "$work/src/app.lkj" <<'LKJ'
+VVA
+cat > "$work/src/app.vva" <<'VVA'
 pub fn main(mut out: Stdout) {
     let word = crate::owner::make();
     let field = &word.value;
     out.write(format!("{}\n", *field).as_bytes());
 }
-LKJ
+VVA
 # A client really took and dereferenced a field loan before the seal existed.
 build "$work/store" 42
 sed -i -e 's/{ pub value: i64 }/{ pub spare: i64, pub value: i64 }/' \
-       -e 's/{ value: 42i64 }/{ spare: 7i64, value: 42i64 }/' "$work/src/owner.lkj"
+       -e 's/{ value: 42i64 }/{ spare: 7i64, value: 42i64 }/' "$work/src/owner.vva"
 build "$work/store" 42
 checked app
-sed -i '1s/^pub struct /pub sealed struct /' "$work/src/owner.lkj"
-refuse 'app.lkj:[0-9]+:[0-9]+: E_SEAL'
+sed -i '1s/^pub struct /pub sealed struct /' "$work/src/owner.vva"
+refuse 'app.vva:[0-9]+:[0-9]+: E_SEAL'
 # The owner is the only reader now. Removing its seal still changes the contract.
-cat >> "$work/src/owner.lkj" <<'LKJ'
+cat >> "$work/src/owner.vva" <<'VVA'
 impl Word { pub fn value(word: &Word) -> i64 { word.value } }
 pub fn read(word: &Word) -> i64 { Word::value(word) }
-LKJ
-cat > "$work/src/app.lkj" <<'LKJ'
+VVA
+cat > "$work/src/app.vva" <<'VVA'
 pub fn main(mut out: Stdout) {
     let word = crate::owner::make();
     let answer = crate::owner::read(&word);
     out.write(format!("{answer}\n").as_bytes());
 }
-LKJ
+VVA
 build "$work/store" 42
-cp "$work/src/owner.lkj" "$work/sealed"
-sed -i '1s/^pub sealed struct /pub struct /' "$work/src/owner.lkj"
+cp "$work/src/owner.vva" "$work/sealed"
+sed -i '1s/^pub sealed struct /pub struct /' "$work/src/owner.vva"
 build "$work/store" 42
 checked app
 # Each of these edits preserves the client's source and printable result.
-cp "$work/sealed" "$work/src/owner.lkj"
+cp "$work/sealed" "$work/src/owner.vva"
 build "$work/store" 42
-sed -i '1s/^/#[derive(Clone, Copy)] /' "$work/src/owner.lkj"
+sed -i '1s/^/#[derive(Clone, Copy)] /' "$work/src/owner.vva"
 build "$work/store" 42
 checked app
-sed -i 's/fn value(word: \&Word) -> i64 { word.value }/fn value(word: \&Word) -> u64 { word.value as u64 }/; s/fn read(word: \&Word) -> i64/fn read(word: \&Word) -> u64/' "$work/src/owner.lkj"
+sed -i 's/fn value(word: \&Word) -> i64 { word.value }/fn value(word: \&Word) -> u64 { word.value as u64 }/; s/fn read(word: \&Word) -> i64/fn read(word: \&Word) -> u64/' "$work/src/owner.vva"
 build "$work/store" 42
 checked app
 # Adding a destructor changes cleanup even though the value size and API stay fixed.
-cat > "$work/src/owner.lkj" <<'LKJ'
+cat > "$work/src/owner.vva" <<'VVA'
 pub sealed struct Ticket { out: Stdout }
 impl Ticket { pub fn issue(out: Stdout) -> Ticket { Ticket { out } } }
 pub fn issue(out: Stdout) -> Ticket { Ticket::issue(out) }
-LKJ
-cat > "$work/src/app.lkj" <<'LKJ'
+VVA
+cat > "$work/src/app.vva" <<'VVA'
 pub fn main(out: Stdout) {
     let ticket = crate::owner::issue(out);
     drop(ticket);
 }
-LKJ
+VVA
 build "$work/store" ''
-printf '%s\n' 'impl Drop for Ticket { fn drop(&mut self) { self.out.write(b"42"); } }' >> "$work/src/owner.lkj"
+printf '%s\n' 'impl Drop for Ticket { fn drop(&mut self) { self.out.write(b"42"); } }' >> "$work/src/owner.vva"
 build "$work/store" 42
 checked app
 # Insert a middle unit. Its public alias is the original owner's sealed nominal.
-cat > "$work/src/units.lkj" <<'LKJ'
-const UNITS: &[&str] = &["owner=owner.lkj", "facade=facade.lkj", "app=app.lkj"];
+cat > "$work/src/units.vva" <<'VVA'
+const UNITS: &[&str] = &["owner=owner.vva", "facade=facade.vva", "app=app.vva"];
 const DEPENDS: &[&str] = &["facade=owner", "app=facade"];
 const ENTRY: &str = "app::main";
-LKJ
-cat > "$work/src/owner.lkj" <<'LKJ'
+VVA
+cat > "$work/src/owner.vva" <<'VVA'
 pub sealed struct Word { pub value: i64 }
 impl Word { pub fn make() -> Word { Word { value: 42i64 } } }
 pub fn make() -> Word { Word::make() }
 impl Word { pub fn value(word: &Word) -> i64 { word.value } }
 pub fn read(word: &Word) -> i64 { Word::value(word) }
-LKJ
-cat > "$work/src/facade.lkj" <<'LKJ'
+VVA
+cat > "$work/src/facade.vva" <<'VVA'
 pub use crate::owner::Word as Value;
 pub fn get() -> Value { crate::owner::make() }
 pub fn read(word: &Value) -> i64 { crate::owner::read(word) }
-LKJ
-cat > "$work/src/app.lkj" <<'LKJ'
+VVA
+cat > "$work/src/app.vva" <<'VVA'
 fn pass(value: crate::facade::Value) -> crate::facade::Value { value }
 pub fn main(mut out: Stdout) {
     let word = pass(crate::facade::get());
     let answer = crate::facade::read(&word);
     out.write(format!("{answer}\n").as_bytes());
 }
-LKJ
+VVA
 build "$work/store" 42
 sed -i -e 's/{ pub value: i64 }/{ pub spare: i64, pub value: i64 }/' \
-       -e 's/{ value: 42i64 }/{ spare: 7i64, value: 42i64 }/' "$work/src/owner.lkj"
+       -e 's/{ value: 42i64 }/{ spare: 7i64, value: 42i64 }/' "$work/src/owner.vva"
 build "$work/store" 42
 cp "$work/image" "$work/three-unit"
 mkdir "$work/fresh"
 build "$work/fresh" 42
 cmp "$work/image" "$work/three-unit"
-sed -i 's/crate::facade::read(\&word)/word.value/' "$work/src/app.lkj"
-refuse 'app.lkj:[0-9]+:[0-9]+: E_SEAL'
+sed -i 's/crate::facade::read(\&word)/word.value/' "$work/src/app.vva"
+refuse 'app.vva:[0-9]+:[0-9]+: E_SEAL'
 # Keep current input/body receipts but make the interface available only in
 # the retired namespace. Restoring such a receipt must miss on every unit.
-sed -i 's/let answer = word.value/let answer = crate::facade::read(\&word)/' "$work/src/app.lkj"
+sed -i 's/let answer = word.value/let answer = crate::facade::read(\&word)/' "$work/src/app.vva"
 shopt -s nullglob
-current=("$work/fresh"/lkjscript-unit-interface-7-*)
+current=("$work/fresh"/velvalia-unit-interface-7-*)
 (( ${#current[@]} >= 3 ))
 for entry in "${current[@]}"; do
-    name=${entry##*/lkjscript-unit-interface-7-}
-    mv "$entry" "$work/fresh/lkjscript-unit-interface-2-$name"
+    name=${entry##*/velvalia-unit-interface-7-}
+    mv "$entry" "$work/fresh/velvalia-unit-interface-2-$name"
 done
 build "$work/fresh" 42
 for unit in owner facade app; do checked "$unit"; done
@@ -152,7 +152,7 @@ cmp "$work/image" "$work/three-unit"
 if [[ -n $previous ]]; then
     mkdir "$work/v2"
     "$previous" build-units "${common[@]}" --store "$work/v2" --grant out -o "$work/legacy-image" > "$work/log" 2>&1
-    retired=("$work/v2"/lkjscript-unit-interface-2-*)
+    retired=("$work/v2"/velvalia-unit-interface-2-*)
     (( ${#retired[@]} >= 3 ))
     [[ $("$work/legacy-image") == 42 ]]
     build "$work/v2" 42
@@ -161,12 +161,12 @@ if [[ -n $previous ]]; then
 fi
 # A must-consume declaration is always sealed. Its single non-Copy payload
 # stays owned by the producer; a consumer can forward the entire token.
-cat > "$work/src/units.lkj" <<'LKJ'
-const UNITS: &[&str] = &["owner=owner.lkj", "app=app.lkj"];
+cat > "$work/src/units.vva" <<'VVA'
+const UNITS: &[&str] = &["owner=owner.vva", "app=app.vva"];
 const DEPENDS: &[&str] = &["app=owner"];
 const ENTRY: &str = "app::main";
-LKJ
-cat > "$work/src/owner.lkj" <<'LKJ'
+VVA
+cat > "$work/src/owner.vva" <<'VVA'
 pub linear struct Pending { payload: Vec<i64> }
 impl Pending {
     pub fn new() -> Pending { Pending { payload: vec![42i64] } }
@@ -174,31 +174,31 @@ impl Pending {
 }
 pub fn new() -> Pending { Pending::new() }
 pub fn settle(token: Pending) -> i64 { Pending::settle(token) }
-LKJ
-cat > "$work/src/app.lkj" <<'LKJ'
+VVA
+cat > "$work/src/app.vva" <<'VVA'
 fn pass(value: crate::owner::Pending) -> crate::owner::Pending { value }
 pub fn main(mut out: Stdout) {
     let answer = crate::owner::settle(pass(crate::owner::new()));
     out.write(format!("{answer}\n").as_bytes());
 }
-LKJ
+VVA
 build "$work/store" 42
-sed -i 's/payload/words/g' "$work/src/owner.lkj"
+sed -i 's/payload/words/g' "$work/src/owner.vva"
 build "$work/store" 42
-grep -Fqx 'LKJSCRIPT_UNITS checked=1 reused=1 emitted=1 total=2' "$work/log"
-grep -Eq '^LKJSCRIPT_UNIT_DETAIL name=app disposition=reused checked_bodies=0 ' "$work/log"
+grep -Fqx 'VELVALIA_UNITS checked=1 reused=1 emitted=1 total=2' "$work/log"
+grep -Eq '^VELVALIA_UNIT_DETAIL name=app disposition=reused checked_bodies=0 ' "$work/log"
 # The opaque type can acquire another, purely private nominal type. The
 # dependent has no instruction, signature or destructor mentioning PrivateWord.
 mkdir "$work/wrapper-store"
-cat > "$work/src/app.lkj" <<'LKJ'
+cat > "$work/src/app.vva" <<'VVA'
 use crate::owner::{Word, make, read};
 fn pass(word: Word) -> Word { word }
 pub fn main(mut out: Stdout) {
     let word = pass(make());
     out.write(format!("{}\n", read(&word)).as_bytes());
 }
-LKJ
-cat > "$work/src/owner.lkj" <<'LKJ'
+VVA
+cat > "$work/src/owner.vva" <<'VVA'
 pub sealed struct Word { storage: i64 }
 impl Word {
     pub fn make() -> Word { Word { storage: 42i64 } }
@@ -206,18 +206,18 @@ impl Word {
 }
 pub fn make() -> Word { Word::make() }
 pub fn read(word: &Word) -> i64 { Word::read(word) }
-LKJ
+VVA
 build "$work/wrapper-store" 42
 app_object_key() {
-    sed -n 's/^LKJSCRIPT_UNIT_DETAIL name=app .* object_key=\([0-9a-f]\{64\}\) .*/\1/p' "$work/log"
+    sed -n 's/^VELVALIA_UNIT_DETAIL name=app .* object_key=\([0-9a-f]\{64\}\) .*/\1/p' "$work/log"
 }
 previous_object=$(app_object_key)
 [[ -n $previous_object ]]
 check_private_edit() {
     local phase=$1 fresh="$work/$1-fresh" next_object
     build "$work/wrapper-store" 42
-    grep -Fxq 'LKJSCRIPT_UNITS checked=1 reused=1 emitted=2 total=2' "$work/log"
-    grep -Eq '^LKJSCRIPT_UNIT_DETAIL name=app disposition=reused checked_bodies=0 ' "$work/log"
+    grep -Fxq 'VELVALIA_UNITS checked=1 reused=1 emitted=2 total=2' "$work/log"
+    grep -Eq '^VELVALIA_UNIT_DETAIL name=app disposition=reused checked_bodies=0 ' "$work/log"
     next_object=$(app_object_key)
     [[ -n $next_object && $next_object != "$previous_object" ]]
     cp "$work/image" "$work/$phase"
@@ -227,7 +227,7 @@ check_private_edit() {
     cmp "$work/$phase" "$work/image"
     previous_object=$next_object
 }
-cat > "$work/src/owner.lkj" <<'LKJ'
+cat > "$work/src/owner.vva" <<'VVA'
 pub sealed struct Word { storage: PrivateWord }
 struct PrivateWord { x: i64 }
 impl Word {
@@ -236,23 +236,23 @@ impl Word {
 }
 pub fn make() -> Word { Word::make() }
 pub fn read(word: &Word) -> i64 { Word::read(word) }
-LKJ
+VVA
 check_private_edit nested
 sed -i -e 's/struct PrivateWord { x: i64 }/struct PrivateWord { spare: i64, x: i64 }/' \
-       -e 's/PrivateWord { x: 42i64 }/PrivateWord { spare: 7i64, x: 42i64 }/' "$work/src/owner.lkj"
+       -e 's/PrivateWord { x: 42i64 }/PrivateWord { spare: 7i64, x: 42i64 }/' "$work/src/owner.vva"
 check_private_edit widened
 # A sealed enum gains a wider payload variant. The client forwards the whole
 # value, while the new factory exercises the enlarged variant on both paths.
 mkdir "$work/enum-store" "$work/enum-cold"
-cat > "$work/src/app.lkj" <<'LKJ'
+cat > "$work/src/app.vva" <<'VVA'
 fn pass(value: crate::owner::Value) -> crate::owner::Value { value }
 pub fn main(mut out: Stdout) {
     let value = pass(crate::owner::make());
     let answer = crate::owner::read(&value);
     out.write(format!("{answer}\n").as_bytes());
 }
-LKJ
-cat > "$work/src/owner.lkj" <<'LKJ'
+VVA
+cat > "$work/src/owner.vva" <<'VVA'
 pub sealed enum Value { Empty, Word(i64) }
 impl Value {
     pub fn make() -> Value { Value::Word(42i64) }
@@ -262,12 +262,12 @@ impl Value {
 }
 pub fn make() -> Value { Value::make() }
 pub fn read(value: &Value) -> i64 { Value::read(value) }
-LKJ
+VVA
 build "$work/enum-store" 42
 before_enum=$(app_object_key)
-before_enum_bytes=$(sed -n 's/^LKJSCRIPT_UNIT_DETAIL name=app .* object_code_bytes=//p' "$work/log")
+before_enum_bytes=$(sed -n 's/^VELVALIA_UNIT_DETAIL name=app .* object_code_bytes=//p' "$work/log")
 [[ -n $before_enum && -n $before_enum_bytes ]]
-cat > "$work/src/owner.lkj" <<'LKJ'
+cat > "$work/src/owner.vva" <<'VVA'
 pub sealed enum Value { Empty, Word(i64), Wide(i64, i64, i64) }
 impl Value {
     pub fn make() -> Value { Value::Wide(7i64, 42i64, 9i64) }
@@ -277,12 +277,12 @@ impl Value {
 }
 pub fn make() -> Value { Value::make() }
 pub fn read(value: &Value) -> i64 { Value::read(value) }
-LKJ
+VVA
 build "$work/enum-store" 42
-grep -Fxq 'LKJSCRIPT_UNITS checked=1 reused=1 emitted=2 total=2' "$work/log"
-grep -Eq '^LKJSCRIPT_UNIT_DETAIL name=app disposition=reused checked_bodies=0 ' "$work/log"
+grep -Fxq 'VELVALIA_UNITS checked=1 reused=1 emitted=2 total=2' "$work/log"
+grep -Eq '^VELVALIA_UNIT_DETAIL name=app disposition=reused checked_bodies=0 ' "$work/log"
 after_enum=$(app_object_key)
-after_enum_bytes=$(sed -n 's/^LKJSCRIPT_UNIT_DETAIL name=app .* object_code_bytes=//p' "$work/log")
+after_enum_bytes=$(sed -n 's/^VELVALIA_UNIT_DETAIL name=app .* object_code_bytes=//p' "$work/log")
 [[ -n $after_enum && $before_enum != "$after_enum" ]]
 (( after_enum_bytes > before_enum_bytes ))
 cp "$work/image" "$work/enum-warm"
@@ -292,27 +292,27 @@ cmp "$work/image" "$work/enum-warm"
 # ENTRY permits a private function to be exported from its defining unit.
 # Switching it changes the selected contract with all source files untouched.
 mkdir "$work/entry-store" "$work/entry-cold"
-cat > "$work/src/units.lkj" <<'LKJ'
-const UNITS: &[&str] = &["owner=owner.lkj", "bystander=bystander.lkj"];
+cat > "$work/src/units.vva" <<'VVA'
+const UNITS: &[&str] = &["owner=owner.vva", "bystander=bystander.vva"];
 const DEPENDS: &[&str] = &[];
 const ENTRY: &str = "owner::first";
-LKJ
-cat > "$work/src/owner.lkj" <<'LKJ'
+VVA
+cat > "$work/src/owner.vva" <<'VVA'
 pub sealed struct Word { word: i64 }
 fn first(mut out: Stdout) { out.write(b"first"); }
 fn second(mut out: Stdout) { out.write(b"second"); }
-LKJ
-echo 'pub fn touch() -> i64 { 42i64 }' > "$work/src/bystander.lkj"
+VVA
+echo 'pub fn touch() -> i64 { 42i64 }' > "$work/src/bystander.vva"
 build "$work/entry-store" first
 cp "$work/image" "$work/first-entry"
-sed -i 's/owner::first/owner::second/' "$work/src/units.lkj"
+sed -i 's/owner::first/owner::second/' "$work/src/units.vva"
 build "$work/entry-store" second
 checked owner
-grep -Eq '^LKJSCRIPT_UNIT_DETAIL name=bystander disposition=reused checked_bodies=0 ' "$work/log"
+grep -Eq '^VELVALIA_UNIT_DETAIL name=bystander disposition=reused checked_bodies=0 ' "$work/log"
 cp "$work/image" "$work/second-entry"
 build "$work/entry-cold" second
 cmp "$work/second-entry" "$work/image"
-sed -i 's/owner::second/owner::first/' "$work/src/units.lkj"
+sed -i 's/owner::second/owner::first/' "$work/src/units.vva"
 build "$work/entry-store" first
 cmp "$work/first-entry" "$work/image"
 echo 'ok opaque source contracts, public loans, destructor binding, reexports, must-consume payload, entry selection and retired unit interfaces'

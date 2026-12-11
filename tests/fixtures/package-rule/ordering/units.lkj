@@ -1,3 +1,0 @@
-const UNITS: &[&str] = &["owner=owner.lkj", "app=app.lkj"];
-const DEPENDS: &[&str] = &["app=owner"];
-const ENTRY: &str = "app::main";

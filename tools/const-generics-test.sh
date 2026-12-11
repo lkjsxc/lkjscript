@@ -2,14 +2,14 @@
 # Const source identities survive queries, checked edits and cached specialization.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-compiler=${1:-target/lkjscript}
+compiler=${1:-target/velvalia}
 case "$compiler" in /*) ;; *) compiler="$PWD/$compiler";; esac
 mkdir -p target
 fixture=$(mktemp -d "$PWD/target/const-generics.XXXXXX")
 cleanup() {
     status=$?
     if ((status)); then
-        cat "$fixture/source/main.lkj" >&2
+        cat "$fixture/source/main.vva" >&2
         for file in "$fixture"/*type "$fixture"/*references "$fixture"/rename "$fixture"/edit "$fixture"/*.log; do
             [[ ! -f "$file" ]] || cat "$file" >&2
         done
@@ -21,16 +21,16 @@ trap cleanup EXIT
 trap 'exit 130' HUP INT TERM
 mkdir "$fixture/source" "$fixture/store"
 head -c 32 /dev/urandom > "$fixture/key"
-cat > "$fixture/source/main.lkj" <<'SOURCE'
+cat > "$fixture/source/main.vva" <<'SOURCE'
 const OFFSET: usize = 0;
 fn repeat<const N: usize>(value: u8) -> [u8; N] { [value; N] }
 fn width<const N: usize>(value: [u8; N]) -> usize { N + value.len() + OFFSET }
 fn main() -> i64 { width::<20>(repeat::<20>(1u8)) as i64 }
 SOURCE
-common=(main.lkj --source-dir "$fixture/source" --no-library --store "$fixture/store" --store-key "$fixture/key")
+common=(main.vva --source-dir "$fixture/source" --no-library --store "$fixture/store" --store-key "$fixture/key")
 publish() {
     "$compiler" build "${common[@]}" --index --stats -o "$fixture/program" > "$fixture/$1.log" 2>&1
-    snapshot=$(awk '$1=="LKJSCRIPT_SNAPSHOT" { print $2 }' "$fixture/$1.log")
+    snapshot=$(awk '$1=="VELVALIA_SNAPSHOT" { print $2 }' "$fixture/$1.log")
     [[ ${#snapshot} == 64 ]]
 }
 query() {
@@ -61,24 +61,24 @@ execute 40
 publish warm
 [[ $snapshot == "$first_snapshot" ]]
 [[ $(stat warm build_reused) == 1 ]]
-before=$(sha256sum "$fixture/source/main.lkj")
+before=$(sha256sum "$fixture/source/main.vva")
 printf '%s\n' '{"version":1,"operations":[{"op":"rename","id":"width::generic:N","name":"OFFSET"}]}' > "$fixture/request"
 if "$compiler" edit "${common[@]}" --request "$fixture/request" > "$fixture/capture-edit.log" 2>&1; then
     echo 'const rename captured an unrelated resolved global value' >&2; exit 1
 fi
-[[ $(sha256sum "$fixture/source/main.lkj") == "$before" ]]
+[[ $(sha256sum "$fixture/source/main.vva") == "$before" ]]
 grep -Fq 'CAPTURE' "$fixture/capture-edit.log"
 printf '%s\n' '{"version":1,"operations":[{"op":"rename","id":"repeat::generic:N","name":"COUNT"}]}' > "$fixture/request"
 "$compiler" edit "${common[@]}" --request "$fixture/request" > "$fixture/rename"
-grep -Fq 'repeat<const COUNT: usize>(value: u8) -> [u8; COUNT] { [value; COUNT] }' "$fixture/source/main.lkj"
+grep -Fq 'repeat<const COUNT: usize>(value: u8) -> [u8; COUNT] { [value; COUNT] }' "$fixture/source/main.vva"
 publish renamed
 meaning renamed COUNT
-before=$(sha256sum "$fixture/source/main.lkj")
+before=$(sha256sum "$fixture/source/main.vva")
 printf '%s\n' '{"version":1,"operations":[{"op":"replace-body","id":"repeat","source":"{ [value; 0] }"}]}' > "$fixture/request"
 if "$compiler" edit "${common[@]}" --request "$fixture/request" > "$fixture/invalid-edit.log" 2>&1; then
     echo 'checked edit accepted a literal array for a rigid const result' >&2; exit 1
 fi
-[[ $(sha256sum "$fixture/source/main.lkj") == "$before" ]]
+[[ $(sha256sum "$fixture/source/main.vva") == "$before" ]]
 grep -Fq 'E_TYPE' "$fixture/invalid-edit.log"
 printf '%s\n' '{"version":1,"operations":[{"op":"replace-body","id":"main","source":"{ width::<21>(repeat::<21>(1u8)) as i64 }"}]}' > "$fixture/request"
 "$compiler" edit "${common[@]}" --request "$fixture/request" > "$fixture/edit"
@@ -87,10 +87,10 @@ publish changed
 [[ $(stat changed front_reused) == 0 ]]
 meaning changed COUNT
 execute 42
-test ! -e "$fixture/source/.lkjscript-edit.pending"
+test ! -e "$fixture/source/.velvalia-edit.pending"
 printf 'ok const generics: symbolic source types, exact references, checked rename, rollback, layout edits, warm cache and both engines\n'
 
-cp tests/conformance/pass/module_constant_array_length_import.lkj "$fixture/source/main.lkj"
+cp tests/conformance/pass/module_constant_array_length_import.vva "$fixture/source/main.vva"
 publish module-length
 query type imported > "$fixture/module-length-type"
 grep -Fq 'fn() -> [u8; COUNT]' "$fixture/module-length-type"
@@ -103,19 +103,19 @@ query uses 'shadow::generic:COUNT' > "$fixture/shadow-references"
 grep -Fq 'const-parameter' "$fixture/shadow-references"
 printf '%s\n' '{"version":1,"operations":[{"op":"rename","id":"value@widths::WIDTH","name":"COLUMNS"}]}' > "$fixture/request"
 "$compiler" edit "${common[@]}" --request "$fixture/request" > "$fixture/module-length-rename.log"
-grep -Fq 'pub const COLUMNS: usize' "$fixture/source/main.lkj"
-grep -Fq 'fn local() -> [u8; crate::widths::COLUMNS]' "$fixture/source/main.lkj"
-grep -Fq 'use widths::COLUMNS as COUNT;' "$fixture/source/main.lkj"
-grep -Fq 'fn imported() -> [u8; COUNT]' "$fixture/source/main.lkj"
-grep -Fq 'fn shadow<const COUNT: usize>(value: u8) -> [u8; COUNT]' "$fixture/source/main.lkj"
-grep -Fq 'let root_value: [u8; WIDTH]' "$fixture/source/main.lkj"
+grep -Fq 'pub const COLUMNS: usize' "$fixture/source/main.vva"
+grep -Fq 'fn local() -> [u8; crate::widths::COLUMNS]' "$fixture/source/main.vva"
+grep -Fq 'use widths::COLUMNS as COUNT;' "$fixture/source/main.vva"
+grep -Fq 'fn imported() -> [u8; COUNT]' "$fixture/source/main.vva"
+grep -Fq 'fn shadow<const COUNT: usize>(value: u8) -> [u8; COUNT]' "$fixture/source/main.vva"
+grep -Fq 'let root_value: [u8; WIDTH]' "$fixture/source/main.vva"
 publish module-length-renamed
 query uses value@widths::COLUMNS > "$fixture/module-length-renamed-references"
 grep -Fq 'kind=alias-array-length' "$fixture/module-length-renamed-references"
 execute 42
 printf 'ok module constant array length: lexical value identity, exact references, checked rename and both engines\n'
 
-cat > "$fixture/source/main.lkj" <<'SOURCE'
+cat > "$fixture/source/main.vva" <<'SOURCE'
 fn first<const R: usize, const C: usize>(data: &[u8; R * C]) -> i64 {
     let same: &[u8; C * R] = data;
     same[0usize] as i64
@@ -127,15 +127,15 @@ query uses 'first::generic:R' > "$fixture/product-references"
 [[ $(grep -c 'kind=const-parameter' "$fixture/product-references") == 2 ]]
 printf '%s\n' '{"version":1,"operations":[{"op":"rename","id":"first::generic:R","name":"ROWS"}]}' > "$fixture/request"
 "$compiler" edit "${common[@]}" --request "$fixture/request" > "$fixture/product-rename.log"
-grep -Fq 'data: &[u8; ROWS * C]' "$fixture/source/main.lkj"
-grep -Fq 'same: &[u8; C * ROWS]' "$fixture/source/main.lkj"
+grep -Fq 'data: &[u8; ROWS * C]' "$fixture/source/main.vva"
+grep -Fq 'same: &[u8; C * ROWS]' "$fixture/source/main.vva"
 publish product-renamed
 execute 42
-before=$(sha256sum "$fixture/source/main.lkj")
+before=$(sha256sum "$fixture/source/main.vva")
 printf '%s\n' '{"version":1,"operations":[{"op":"replace-body","id":"main","source":"{ first::<2, 4>(&[42u8, 0, 0, 0, 0, 0]) }"}]}' > "$fixture/request"
 if "$compiler" edit "${common[@]}" --request "$fixture/request" > "$fixture/product-invalid.log" 2>&1; then
     echo 'checked edit accepted mismatched product dimensions' >&2; exit 1
 fi
-[[ $(sha256sum "$fixture/source/main.lkj") == "$before" ]]
+[[ $(sha256sum "$fixture/source/main.vva") == "$before" ]]
 grep -Fq 'E_TYPE' "$fixture/product-invalid.log"
 printf 'ok const products: exact operand references, checked rename, dimension rollback and both engines\n'

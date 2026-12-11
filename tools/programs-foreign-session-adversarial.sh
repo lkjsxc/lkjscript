@@ -2,7 +2,7 @@
 # Optional independent OS adversaries/supervisor. No C code is a runtime host.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-compiler=target/lkjscript
+compiler=target/velvalia
 if [[ ${1:-} == --compiler ]]; then compiler=$2; shift 2; fi
 [[ $# == 0 ]] || exit 2
 [[ $compiler == /* ]] || compiler="$PWD/$compiler"
@@ -14,16 +14,16 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 read -r before rest < /proc/loadavg
 started=$(date +%s%N)
-export LKJSCRIPT_FOREIGN_ROOT="$work/root"
-mkdir -p "$LKJSCRIPT_FOREIGN_ROOT"
+export VELVALIA_FOREIGN_ROOT="$work/root"
+mkdir -p "$VELVALIA_FOREIGN_ROOT"
 cc -std=c11 -static -O2 -Wall -Wextra -Werror tools/programs-foreign-session-adversary.c -o "$work/probe"
 cc -std=c11 -O2 -Wall -Wextra -Werror tools/programs-foreign-session-lifecycle.c -o "$work/lifecycle"
-cp "$work/probe" "$LKJSCRIPT_FOREIGN_ROOT/reexec"
-printf inside > "$LKJSCRIPT_FOREIGN_ROOT/inside"
+cp "$work/probe" "$VELVALIA_FOREIGN_ROOT/reexec"
+printf inside > "$VELVALIA_FOREIGN_ROOT/inside"
 printf secret > "$work/outside"
-ln -s "$work/outside" "$LKJSCRIPT_FOREIGN_ROOT/escape"
-fixture=tests/fixtures/authority/foreign_session_proof.lkj
-base=(--grant "tool=$work/probe" --grant root=env:LKJSCRIPT_FOREIGN_ROOT --grant sink)
+ln -s "$work/outside" "$VELVALIA_FOREIGN_ROOT/escape"
+fixture=tests/fixtures/authority/foreign_session_proof.vva
+base=(--grant "tool=$work/probe" --grant root=env:VELVALIA_FOREIGN_ROOT --grant sink)
 for entry in main owner unavailable; do
     grants=("${base[@]}")
     if [[ $entry == main ]]; then grants+=(--grant arguments --grant output)
@@ -32,7 +32,7 @@ for entry in main owner unavailable; do
     "$compiler" build "$fixture" --entry "$entry" --library-dir library --no-store "${grants[@]}" -o "$work/$entry" 2>>"$work/build.err"
 done
 exec 100<"$work/outside"
-export LKJSCRIPT_FOREIGN_UNGRANTED_SECRET=must-not-arrive
+export VELVALIA_FOREIGN_UNGRANTED_SECRET=must-not-arrive
 for engine in standalone native interpreter; do
     read -r engine_before rest < /proc/loadavg
     if [[ $engine == standalone ]]; then command=("$work/main" "$work/outside")

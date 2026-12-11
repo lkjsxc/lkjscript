@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 lean=$(command -v "${LEAN:-lean}")
-compiler=$(realpath "${LKJSCRIPT_COMPILER:-target/lkjscript}")
+compiler=$(realpath "${VELVALIA_COMPILER:-target/velvalia}")
 LEAN="$lean" sh formal/check-split-partitions.sh
 mkdir -p target
 out=$(mktemp -d "$PWD/target/formal-ownership.XXXXXX")
@@ -113,32 +113,32 @@ refuse() {
 }
 
 for name in disjoint slots; do
-    "$compiler" ir "tools/fixtures/ir-effects/$name.lkj" -o "$out/$name.lkjir" --no-store
+    "$compiler" ir "tools/fixtures/ir-effects/$name.vva" -o "$out/$name.vvair" --no-store
 done
-accept "$out/disjoint.lkjir" Disjoint 72
-accept "$out/slots.lkjir" Slots 70
+accept "$out/disjoint.vvair" Disjoint 72
+accept "$out/slots.vvair" Slots 70
 fixtures=tests/conformance
-accept "$fixtures/disjoint_loans/raw_pair.lkjir" RawSplit 42
-trap_case "$fixtures/disjoint_loans/raw_equal.lkjir" Equal
-trap_case "$fixtures/disjoint_loans/raw_left_oob.lkjir" LeftOob
-trap_case "$fixtures/disjoint_loans/raw_right_oob.lkjir" RightOob
-accept "$fixtures/transport/raw_pair.lkjir" RawPair 42
-refuse "$fixtures/transport/raw_wrong_owner_contract.lkjir" WrongOwner \
+accept "$fixtures/disjoint_loans/raw_pair.vvair" RawSplit 42
+trap_case "$fixtures/disjoint_loans/raw_equal.vvair" Equal
+trap_case "$fixtures/disjoint_loans/raw_left_oob.vvair" LeftOob
+trap_case "$fixtures/disjoint_loans/raw_right_oob.vvair" RightOob
+accept "$fixtures/transport/raw_pair.vvair" RawPair 42
+refuse "$fixtures/transport/raw_wrong_owner_contract.vvair" WrongOwner \
     '1:1: E_SEPARATION invalid disjoint return contract: expected two mutable leaves from one exclusive input'
-refuse "$fixtures/transport/raw_same_output.lkjir" RepeatedLeaf \
+refuse "$fixtures/transport/raw_same_output.vvair" RepeatedLeaf \
     '1:1: E_SEPARATION invalid disjoint return contract: expected two mutable leaves from one exclusive input'
-accept "$fixtures/affine_arrays/raw_slots.lkjir" RawSlots 42
-accept "$fixtures/affine_arrays/raw_reinitialize.lkjir" Refill 42
-accept "$fixtures/affine_arrays/raw_conditional_drop.lkjir" Conditional 42
-accept "$fixtures/affine_arrays/raw_zero_shell_drop.lkjir" ZeroDrop 42
-refuse "$fixtures/affine_arrays/raw_duplicate.lkjir" Duplicate \
+accept "$fixtures/affine_arrays/raw_slots.vvair" RawSlots 42
+accept "$fixtures/affine_arrays/raw_reinitialize.vvair" Refill 42
+accept "$fixtures/affine_arrays/raw_conditional_drop.vvair" Conditional 42
+accept "$fixtures/affine_arrays/raw_zero_shell_drop.vvair" ZeroDrop 42
+refuse "$fixtures/affine_arrays/raw_duplicate.vvair" Duplicate \
     '36:1: E_MOVE slots[0] contains slots[0] which may have been moved'
-refuse "$fixtures/affine_arrays/raw_oob_slot.lkjir" SlotOob '34:1: E_TYPE invalid place projection'
-refuse "$fixtures/affine_arrays/raw_loan_conflict.lkjir" Loan \
+refuse "$fixtures/affine_arrays/raw_oob_slot.vvair" SlotOob '34:1: E_TYPE invalid place projection'
+refuse "$fixtures/affine_arrays/raw_loan_conflict.vvair" Loan \
     '36:1: E_BORROW slots[0] conflicts with shared borrow held by loan (created at 35:1)'
-refuse "$fixtures/affine_arrays/raw_dynamic_write_after_move.lkjir" DynamicWrite \
+refuse "$fixtures/affine_arrays/raw_dynamic_write_after_move.vvair" DynamicWrite \
     '37:1: E_MOVE slots[index].* contains slots[0] which may have been moved'
-refuse "$fixtures/affine_arrays/raw_zero_live_return.lkjir" ZeroLeak \
+refuse "$fixtures/affine_arrays/raw_zero_live_return.vvair" ZeroLeak \
     '19:1: E_IR return leaves a value without an explicit drop'
 
 "$lean" -DwarningAsError=true -o "$LEAN_PATH/OwnershipIR.olean" "$quoted"
