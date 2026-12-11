@@ -69,7 +69,7 @@ impl<H: Host> Interpreter<'_, H> {
         RunError {
             kind: ErrorKind::Trap(7), function: self.site.function,
             file: self.site.file, line: self.site.line,
-            message: String::new(), host: Some(failure),
+            message: String::new(), host: Some(Box::new(failure)),
         }
     }
 }

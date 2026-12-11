@@ -368,7 +368,9 @@ pub struct RunError {
     pub file: usize,
     pub line: usize,
     pub message: String,
-    pub host: Option<HostFailure>,
+    // Boxed: the inline identity buffer made every interpreter Result 616 bytes,
+    // copied on each return although host failures are rare.
+    pub host: Option<Box<HostFailure>>,
 }
 impl RunError {
     pub fn code(&self) -> String {
