@@ -14,7 +14,7 @@ values are hostile decoding inputs. WebSocket upgrade headers, masked frames, fr
 control payloads, text, close codes, and close reasons are hostile transport inputs. Outbound DNS answers, certificate chains, HTTP responses, and
 named PEM-root secret bytes are also hostile at their owning validation boundaries.
 
-Accepted lkjscript meaning is validated and resource-bounded but is not isolated as hostile tenant
+Accepted velvalia meaning is validated and resource-bounded but is not isolated as hostile tenant
 code. A process, package digest, repository ID, data-store identity, or runtime task is not an
 application actor identity.
 
@@ -123,7 +123,7 @@ defect; none of its external objects was changed during additive recovery.
 
 ## Explicit non-claims
 
-The system does not isolate hostile lkjscript programs, native dependencies, an OS administrator,
+The system does not isolate hostile velvalia programs, native dependencies, an OS administrator,
 data-root/object-store administrators or co-resident processes. It does not provide
 tenant CPU/RSS isolation, encrypted stores/backups, artifact signatures, authenticated provenance,
 distributed consensus, multi-node publication, cross-authority transactions, inbound certificate
@@ -132,7 +132,7 @@ exact Linux x86-64 target and userland evidence.
 
 The inbound HTTP/RFC 6455 listener is plaintext, and first-party data roots/backups are not
 encrypted. The transport negotiates no WebSocket extension or subprotocol and does not provide
-application authentication, origin, browser, proxy, or NIP-01 policy. lkjscript does not implement
+application authentication, origin, browser, proxy, or NIP-01 policy. velvalia does not implement
 inbound TLS termination, certificate issuance/rotation, ACME, outbound WebSocket clients, outbound
 client certificates, insecure trust bypass, a browser trust UI, or a pinning framework. Outbound
 HTTPS authenticates only the exact deployment endpoint under locked public roots or one named PEM

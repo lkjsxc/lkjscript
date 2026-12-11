@@ -18,14 +18,14 @@ remain separate; they do not establish parameterized arithmetic refinement.
 From the worktree root, with the ordinary bootstrapped compiler and Lean 4.19.0:
 
 ```sh
-export LKJSCRIPT_GATE_JOBS=4
+export VELVALIA_GATE_JOBS=4
 export LEAN=/absolute/path/to/lean-4.19.0-linux/bin/lean
 sh tools/bootstrap.sh
 bash formal/lower-param/check.sh
 bash formal/lower-refine/check.sh
 ```
 
-`LKJSCRIPT_COMPILER` optionally selects a different compiler. The check rebuilds
+`VELVALIA_COMPILER` optionally selects a different compiler. The check rebuilds
 its Lean dependencies with warnings as errors, obtains fresh canonical IR and
 actual unoptimized ELFs, quotes the complete IR and selected callee bytes,
 checks the proposals by kernel reduction and audits wrapped dependency lists
@@ -99,7 +99,7 @@ proofs of either implementation or execution of the separately saved ELF.
 
 ## Concrete witnesses and refusals
 
-`parameters.lkj` emits a four-parameter `pressure` function that exercises
+`parameters.vva` emits a four-parameter `pressure` function that exercises
 RBX/R14/R15 save/reload, a parameter spill and high register pressure. Two
 closed wrappers (`probe` and `changed`) select the same 148-byte callee and
 64 cuts. Both engines return 36 and 42 respectively, while the theorem is

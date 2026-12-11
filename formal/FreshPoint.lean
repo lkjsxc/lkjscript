@@ -5,7 +5,7 @@ import PointBinding
     iteration. The tail is abstracted by an arbitrary next header state.
     It authorizes NO native omission; the emitter experiment is restricted
     to the separately checked bounded-sum images. -/
-namespace Lkj.FreshPoint
+namespace Vva.FreshPoint
 open Bounds PointFacts PointBinding Bundle Input
 
 structure Prefix where
@@ -219,4 +219,4 @@ theorem bound (cert : Certificate) (rows : List String) (site : Site)
 
 #print axioms fresh_bounds
 #print axioms bound
-end Lkj.FreshPoint
+end Vva.FreshPoint

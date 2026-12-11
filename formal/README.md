@@ -18,7 +18,7 @@ export LEAN="$PWD/target/formal-tools/lean-4.19.0-linux/bin/lean"
 sh formal/check.sh
 ```
 
-`sh formal/check-safety.sh` needs only Lean. The full command also accepts `LKJSCRIPT_COMPILER` for the checked compiler. The install and proof commands run separately from ordinary compiler builds and gates.
+`sh formal/check-safety.sh` needs only Lean. The full command also accepts `VELVALIA_COMPILER` for the checked compiler. The install and proof commands run separately from ordinary compiler builds and gates.
 
 ## What the kernel checks
 
@@ -63,7 +63,7 @@ One table, `tools/ir-effects.table`, states every IR operation's operand
 roles (initialized, consumed, observed, overwritten, moved or loaned) and the
 rows the bounded-loop fragment admits. `sh tools/ir-effects.sh` generates
 both the kernel's scalar-fact invalidation
-(`src/check/kernel/spec_flow/effects.lkj`) and the Lean decoder
+(`src/check/kernel/spec_flow/effects.vva`) and the Lean decoder
 (`formal/TransferTable.lean`); `--check`, run by the local and hosted gates, refuses a
 stale table or a hand-edited generated file. The generator also refuses a
 table whose variants or fields differ from `ir::Op`, and an admitted Lean row
@@ -73,7 +73,7 @@ The production ownership checker referees the table's roles independently of
 the generator. `tools/ir-effects-referee.awk` inserts a `drop` probe before and
 after each reachable instruction of checked IR (a source fixture and a
 hand-written callable with an argument in `tools/fixtures/ir-effects`, and five
-checked conformance/semantics files), runs `lkjscript check`, and classifies
+checked conformance/semantics files), runs `velvalia check`, and classifies
 each operand local as dead (E_MOVE at the probe), loaned (E_BORROW) or live; a
 first diagnostic of another class elsewhere fails closed. A def must be dead
 before and live after, a use dead after, an observed operand unchanged and
@@ -109,8 +109,8 @@ runs the dynamic disjoint-loan, pair-transport and affine-array fixtures on
 both engines.
 
 The transfer audit is part of the same gate. It compiles a small oracle from
-the checkout's actual `src/ir_text.lkj` reader and
-`src/check/kernel/spec_flow.lkj` fact transfer (no compiler rebuild). On admitted
+the checkout's actual `src/ir_text.vva` reader and
+`src/check/kernel/spec_flow.vva` fact transfer (no compiler rebuild). On admitted
 producer IR, sentinel bounds reveal each directly invalidated slot. Lean
 checks that every decoded copy/move has the documented operand direction
 and every decoded effect covers these slots, including the guard, selected
@@ -222,8 +222,8 @@ arithmetic and slice/vector machine refinement remain open.
 
 ## Sealed owners at unit boundaries
 
-`sh formal/check-sealed.sh` uses the pinned Lean and `LKJSCRIPT_COMPILER` (default
-`target/lkjscript`). It regenerates the Snapshot provider, checks its constructor,
+`sh formal/check-sealed.sh` uses the pinned Lean and `VELVALIA_COMPILER` (default
+`target/velvalia`). It regenerates the Snapshot provider, checks its constructor,
 private-field wrappers and exact scalar call targets, and runs the XOR probe
 on both engines. The file witnesses include the original and changed encodings,
 the split readers, a stale model and a changed public initial value. The

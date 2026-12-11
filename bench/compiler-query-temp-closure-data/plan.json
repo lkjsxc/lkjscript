@@ -4,14 +4,14 @@
   "removal_authorized": false,
   "recovery_revision": "61049544e4461e3365d239191a6cbe704407a85e",
   "scopes": [
-    "/home/coder/workspace/lkjscript-compiler-query-container-20261116/target/compiler-copy-sites-profiler-candidate",
-    "/home/coder/workspace/lkjscript-compiler-query-container-20261116/target/compiler-copy-sites-accounting-candidate",
-    "/home/coder/workspace/lkjscript-compiler-query-container-20261116/target/compiler-copy-sites-extractor-candidate",
-    "/home/coder/workspace/lkjscript-compiler-query-container-20261116/target/compiler-copy-sites-extractor-package-20261116",
-    "/home/coder/workspace/lkjscript-compiler-query-container-20261116/target/compiler-copy-sites-census-join-20261116",
-    "/home/coder/workspace/lkjscript-compiler-query-container-20261116/target/compiler-copy-sites-census-join-package-20261116",
-    "/home/coder/workspace/lkjscript-compiler-query-container-20261116/target/compiler-copy-sites-family-census-20261116",
-    "/home/coder/workspace/lkjscript-compiler-query-container-20261116/target/compiler-copy-sites-family-census-package-20261116"
+    "/home/coder/workspace/velvalia-compiler-query-container-20261116/target/compiler-copy-sites-profiler-candidate",
+    "/home/coder/workspace/velvalia-compiler-query-container-20261116/target/compiler-copy-sites-accounting-candidate",
+    "/home/coder/workspace/velvalia-compiler-query-container-20261116/target/compiler-copy-sites-extractor-candidate",
+    "/home/coder/workspace/velvalia-compiler-query-container-20261116/target/compiler-copy-sites-extractor-package-20261116",
+    "/home/coder/workspace/velvalia-compiler-query-container-20261116/target/compiler-copy-sites-census-join-20261116",
+    "/home/coder/workspace/velvalia-compiler-query-container-20261116/target/compiler-copy-sites-census-join-package-20261116",
+    "/home/coder/workspace/velvalia-compiler-query-container-20261116/target/compiler-copy-sites-family-census-20261116",
+    "/home/coder/workspace/velvalia-compiler-query-container-20261116/target/compiler-copy-sites-family-census-package-20261116"
   ],
   "counts": {
     "regular_files": "688",
@@ -38,7 +38,7 @@
   ],
   "excluded": [
     "all other target paths, especially compiler-container-* evidence and key locator",
-    "worktree source and durable .lkjscript-edit.* metadata",
+    "worktree source and durable .velvalia-edit.* metadata",
     "/tmp/compiler-container-key.m4u6F6 and every other credential",
     "main and every other worktree",
     "this closure proposal directory"

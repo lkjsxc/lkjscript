@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 root=$PWD
 out=$(realpath "${1:-target/ir-step/point-replay}")
-stock=$root/target/stack/target/lkjscript
+stock=$root/target/stack/target/velvalia
 test -f "$out/verified"
 cd "$out/cases"
 run_case() {
@@ -32,14 +32,14 @@ trap_site() {
     grep -Eq ":$line: R0003 index out of bounds$" "$label.interpreter.err"
     printf '  function=%s pc=%s descriptor=%s index=%s source-line=%s\n' "$f" "$pc" "$d" "$i" "$line"
 }
-run_case base.selected.lkjir probe 42 base
+run_case base.selected.vvair probe 42 base
 for c in shadow descriptor branch overwrite backedge; do
-    run_case "$c.selected.lkjir" probe R0003 "$c"
-    trap_site "$c.selected.lkjir" "$c.site" "$c"
+    run_case "$c.selected.vvair" probe R0003 "$c"
+    trap_site "$c.selected.vvair" "$c.site" "$c"
 done
 for tuple in 'probe 42' 'zero 0' 'one 20' 'many 42' 'bad_entry R0009' 'retarget R0003' 'optimized_other 42'; do
     read -r entry expected <<< "$tuple"
-    run_case matrix.selected.lkjir "$entry" "$expected" "matrix.$entry"
-    run_case matrix.original.lkjir "$entry" "$expected" "original.$entry"
+    run_case matrix.selected.vvair "$entry" "$expected" "matrix.$entry"
+    run_case matrix.original.vvair "$entry" "$expected" "original.$entry"
 done
-trap_site matrix.selected.lkjir matrix.retarget.site matrix.retarget
+trap_site matrix.selected.vvair matrix.retarget.site matrix.retarget

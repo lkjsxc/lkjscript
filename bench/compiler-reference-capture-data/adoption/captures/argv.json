@@ -1,11 +1,11 @@
 {
   "schema": 1,
   "gateway_request": "compiler-reference-capture-audit-run-1378",
-  "cwd": "/home/coder/workspace/lkjscript",
+  "cwd": "/home/coder/workspace/velvalia",
   "argv": [
     "/usr/bin/time",
     "-o",
-    "/home/coder/workspace/lkjscript/target/compiler-reference-capture-adoption-acceptance-1/captures/time",
+    "/home/coder/workspace/velvalia/target/compiler-reference-capture-adoption-acceptance-1/captures/time",
     "-f",
     "wall_s=%e user_s=%U system_s=%S maxrss_kib=%M exit_status=%x",
     "/usr/bin/timeout",
@@ -16,7 +16,7 @@
     "--as=4294967296",
     "--",
     "perl",
-    "/home/coder/workspace/lkjscript/target/compiler-reference-capture-adoption-acceptance-1/audit.pl"
+    "/home/coder/workspace/velvalia/target/compiler-reference-capture-adoption-acceptance-1/audit.pl"
   ],
   "argv_record_qualification": "Retrospectively transcribed from the exact submitted gateway command; original captures unchanged.",
   "auditor_sha256": "74549b9833f3be11d6b668c959bd73c513f346b96a48ad8c36370aa54f08bf2f",

@@ -1,5 +1,5 @@
-//! Adapt lkjscript module filenames for the optional Rust witness only.
-//! Original .lkj bytes and embedded inputs remain unchanged. Rust module copies
+//! Adapt velvalia module filenames for the optional Rust witness only.
+//! Original .vva bytes and embedded inputs remain unchanged. Rust module copies
 //! bind the language's JSON/ASCII helpers and capability prelude explicitly.
 use std::env;
 use std::fs;
@@ -7,7 +7,7 @@ use std::io;
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 
-// Adapt lkjscript-only tokens in the Rust copy while preserving literals and comments.
+// Adapt velvalia-only tokens in the Rust copy while preserving literals and comments.
 fn adapt_source_tokens(text: &str) -> String {
     let bytes = text.as_bytes();
     let directory_identity = b"std::io::directory_identity";
@@ -88,7 +88,7 @@ fn adapt_source_tokens(text: &str) -> String {
 
 fn rust_bindings(input: &Path, text: String) -> String {
     let structural = matches!(input.file_name().and_then(|name| name.to_str()),
-        Some("structure_edit.lkj" | "structure_write.lkj" | "structure_refactor.lkj" | "structure_replay.lkj"));
+        Some("structure_edit.vva" | "structure_write.vva" | "structure_refactor.vva" | "structure_replay.vva"));
     let mut out = String::new();
     for line in text.split_inclusive('\n') {
         if structural && line.trim_start().starts_with("use std::json::") {
@@ -96,83 +96,83 @@ fn rust_bindings(input: &Path, text: String) -> String {
             out.push_str(&rebound.replace("{self,", "{self as json,"));
         } else { out.push_str(line); }
     }
-    if input.ends_with("src/lib.lkj") {
-        out = out.replace("pub use std::sha256;", "#[path = \"../library/sha256.lkj\"]\npub mod sha256;");
+    if input.ends_with("src/lib.vva") {
+        out = out.replace("pub use std::sha256;", "#[path = \"../library/sha256.vva\"]\npub mod sha256;");
     }
-    if input.ends_with("src/ir_binary.lkj") {
+    if input.ends_with("src/ir_binary.vva") {
         out = out.replacen("\nsealed struct Reader<'a>", "\n       struct Reader<'a>", 1);
     }
-    if input.ends_with("src/check.lkj") {
+    if input.ends_with("src/check.vva") {
         out.push_str("\n#[path = \"driver.rs\"]\npub(crate) mod driver;\n");
     }
-    if input.ends_with("src/store.lkj") {
+    if input.ends_with("src/store.vva") {
         for module in ["budget", "budget_io", "budget_host"] {
             out = out.replace(&format!("\nmod {module};\n"),
                 &format!("\n#[path = \"store/{module}.rs\"]\nmod {module};\n"));
         }
     }
     for module in ["budget", "budget_host"] {
-        if input.ends_with(format!("src/store/{module}.lkj")) {
+        if input.ends_with(format!("src/store/{module}.vva")) {
             out = out.replace("\nmod cases;\n",
                 &format!("\n#[path = \"{module}/cases.rs\"]\nmod cases;\n"));
         }
     }
-    if input.ends_with("src/units.lkj") {
+    if input.ends_with("src/units.vva") {
         out = out.replace("\npub(crate) mod plan_disk;\n",
             "\n#[path = \"units/plan_disk.rs\"]\npub(crate) mod plan_disk;\n");
         out = out.replace("\npub(crate) mod packages;\n",
             "\n#[path = \"units/packages.rs\"]\npub(crate) mod packages;\n");
     }
-    if input.ends_with("src/units/plan_disk.lkj") {
+    if input.ends_with("src/units/plan_disk.vva") {
         for module in ["input", "tokens", "parser", "schedule", "tests"] {
             out = out.replace(&format!("\nmod {module};\n"),
                 &format!("\n#[path = \"plan_disk/{module}.rs\"]\nmod {module};\n"));
         }
     }
-    if input.ends_with("src/structure_write.lkj") {
+    if input.ends_with("src/structure_write.vva") {
         out = out.replace("use std::collections::BTreeSet;",
             "use std::collections::BTreeSet;\nuse crate::host::{Directory, Entropy, File, World};");
     }
-    if input.ends_with("src/test_runner.lkj") {
+    if input.ends_with("src/test_runner.vva") {
         out = out.replace("\nuse std::json;\n", "\nuse crate::source_json as json;\n");
     }
-    if input.ends_with("src/native/units.lkj") {
+    if input.ends_with("src/native/units.vva") {
         out = out.replacen("use super::*;", "use super::*;\nuse crate::host::{File, World};", 1);
     }
     // Source capability prelude names are explicit only in the Rust mirror.
     // Child modules using super::* inherit these same real host types.
     for (file, names) in [
-        ("src/native/records.lkj", "File, World"),
-        ("src/native/units/image_tables.lkj", "File"),
-        ("src/driver/units/inputs_disk.lkj", "File"),
-        ("src/driver/units/law.lkj", "World"),
-        ("src/driver/units/retained.lkj", "File"),
-        ("src/units/plan_disk.lkj", "File, World"),
-        ("src/store/budget.lkj", "Clock, File, World"),
-        ("src/store/budget_io.lkj", "Clock, Directory, File"),
+        ("src/native/records.vva", "File, World"),
+        ("src/native/units/image_tables.vva", "File"),
+        ("src/driver/units/inputs_disk.vva", "File"),
+        ("src/driver/units/law.vva", "World"),
+        ("src/driver/units/retained.vva", "File"),
+        ("src/units/plan_disk.vva", "File, World"),
+        ("src/store/budget.vva", "Clock, File, World"),
+        ("src/store/budget_io.vva", "Clock, Directory, File"),
     ] {
         if input.ends_with(file) {
             out.push_str(&format!("\nuse crate::host::{{{names}}};\n"));
         }
     }
-    if input.ends_with("src/driver.lkj") {
+    if input.ends_with("src/driver.vva") {
         out.push_str("\nuse crate::host::{Child, Clock, Directory, File, Listener, Process, World};\n");
         for module in ["structure", "units", "help"] {
             out = out.replace(&format!("\nmod {module};\n"),
                 &format!("\n#[path = \"driver/{module}.rs\"]\nmod {module};\n"));
         }
     }
-    if input.ends_with("src/meaning.lkj") {
+    if input.ends_with("src/meaning.vva") {
         out = out.replace("\npub(crate) mod certificate_names;\n",
             "\n#[path = \"meaning/certificate_names.rs\"]\npub(crate) mod certificate_names;\n");
     }
-    if input.ends_with("src/driver/units/law.lkj") {
+    if input.ends_with("src/driver/units/law.vva") {
         for module in ["call", "cursor", "model", "signed", "site", "transition"] {
             out = out.replace(&format!("\nmod {module};\n"),
                 &format!("\n#[path = \"law/{module}.rs\"]\nmod {module};\n"));
         }
     }
-    if input.ends_with("src/driver/units.lkj") {
+    if input.ends_with("src/driver/units.vva") {
         out = out.replace("\npub(super) mod certificate;\n",
             "\n#[path = \"units/certificate.rs\"]\npub(super) mod certificate;\n");
         for module in ["inputs", "inputs_disk", "law", "retained", "review"] {
@@ -180,12 +180,12 @@ fn rust_bindings(input: &Path, text: String) -> String {
                 &format!("\n#[path = \"units/{module}.rs\"]\nmod {module};\n"));
         }
     }
-    if input.ends_with("src/driver/structure.lkj") {
+    if input.ends_with("src/driver/structure.vva") {
         out = out.replace("use super::{Options, Stats, Memo};",
             "use super::{Options, Stats, Memo};\nuse crate::host::World;");
         out = out.replace("use super::Options;", "use super::Options;\n    use crate::host::World;");
     }
-    if structural || input.ends_with("src/semantic_facts.lkj") {
+    if structural || input.ends_with("src/semantic_facts.vva") {
         out = out.replace("std::str::trim_ascii(", "crate::trim_source_ascii(");
     }
     adapt_source_tokens(&out)
@@ -207,7 +207,7 @@ fn mirror(source: &Path, destination: &Path, rust_modules: bool) -> io::Result<(
             mirror(&input, &output, rust_modules)?;
         } else {
             fs::copy(&input, &output)?;
-            if rust_modules && input.extension().is_some_and(|extension| extension == "lkj") {
+            if rust_modules && input.extension().is_some_and(|extension| extension == "vva") {
                 fs::write(output.with_extension("rs"), rust_bindings(&input, fs::read_to_string(&input)?))?;
             }
         }
@@ -233,7 +233,7 @@ fn main() -> io::Result<()> {
             format!("#[path = {path:?}]\nmod {module};\n"),
         )?;
     }
-    let json = fs::read_to_string(root.join("library/json.lkj"))?
+    let json = fs::read_to_string(root.join("library/json.vva"))?
         .replace("use crate::{BTreeSet, CheckedArithmetic, Option, Result, String};", "use std::collections::BTreeSet;")
         .replace("use crate::option::", "use std::option::")
         .replace("use crate::result::", "use std::result::")

@@ -149,10 +149,10 @@ publication output are retained in
 
 Request SHA-256:
 `fe38db9701b9f08b2cd91a94b5c333630a7a8d3ca6ebb949c8f87ca2076a86ff`.
-Final `src/store.lkj` SHA-256:
+Final `src/store.vva` SHA-256:
 `79a5502d8d478540917cf22caafba8fcf8d314d2a2dbae828f2235d7e460d4e4`.
 The source chain was independently checked against the parent Git blobs and
-current bytes. The retained src/library diff has nine changed `.lkj` lines; seven are
+current bytes. The retained src/library diff has nine changed `.vva` lines; seven are
 backed by the operation. Deleting two preceding stale ordinary comments was
 outside the item's AST span and remains explicitly uncredited. There were no
 failed source-edit attempts.

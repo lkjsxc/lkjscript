@@ -2,8 +2,8 @@
 set -euo pipefail
 umask 077
 export PATH=/usr/bin:/bin LC_ALL=C TZ=UTC
-unset LKJSCRIPT_STORE_IO
-REPO=/home/coder/workspace/lkjscript
+unset VELVALIA_STORE_IO
+REPO=/home/coder/workspace/velvalia
 SETUP="$REPO/target/compiler-reference-capture-measurement-2"
 RUN="$REPO/target/compiler-reference-capture-comparison-2"
 PREP=$(cd -- "$(dirname -- "$0")" && pwd -P)
@@ -83,7 +83,7 @@ trap 'exit 143' TERM
 printf '%s\n' "$PREP/run.sh" --execute-after-root-release "$2" > "$RUN/records/launch.argv-lines"
 printf '%s\n' "$caller_cwd" > "$RUN/records/launch.cwd"
 printf '%s\n' "$2" > "$RUN/records/release.sha256"
-printf '%s\n' 'PATH=/usr/bin:/bin' 'LC_ALL=C' 'TZ=UTC' 'LKJSCRIPT_STORE_IO unset' 'no store or key; no cache reset' > "$RUN/records/environment"
+printf '%s\n' 'PATH=/usr/bin:/bin' 'LC_ALL=C' 'TZ=UTC' 'VELVALIA_STORE_IO unset' 'no store or key; no cache reset' > "$RUN/records/environment"
 date -u +%Y-%m-%dT%H:%M:%SZ > "$RUN/records/start.utc"
 date +%s%N > "$RUN/records/start.ns"
 cut -d' ' -f1-3 /proc/loadavg > "$RUN/records/load-before"
@@ -145,10 +145,10 @@ ordinal=0
 for input in new-100k compiler; do
     if [[ "$input" == new-100k ]]; then
         source_root="$SETUP/generated-100k"
-        entry=main.lkj
+        entry=main.vva
     else
         source_root="$SETUP/compiler-input"
-        entry=src/main.lkj
+        entry=src/main.vva
     fi
     output="$RUN/outputs/$input.image"
     [[ ! -e "$output" && ! -L "$output" ]]
@@ -158,7 +158,7 @@ for input in new-100k compiler; do
         printf -v phase '%02d-%s-%s' "$ordinal" "$input" "$label"
         capture "$phase" "$source_root" "$RUN/producer-$producer" build "$entry" \
             --source-dir "$source_root" --library-dir "$SETUP/compiler-input/library" \
-            --runtime-source "$SETUP/compiler-input/library/runtime.lkj" \
+            --runtime-source "$SETUP/compiler-input/library/runtime.vva" \
             --no-store --inline-limit 0 --stats -o "$output"
         command_status=$LAST_STATUS
         if [[ -f "$RUN/records/$phase/refusal" ]]; then

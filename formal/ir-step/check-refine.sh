@@ -8,7 +8,7 @@ root=$PWD
 replay=$root/target/ir-step
 out=$replay/refine-check
 lean=${LEAN:-lean}
-export LKJSCRIPT_GATE_JOBS=4
+export VELVALIA_GATE_JOBS=4
 case "$("$lean" --version)" in "Lean (version 4.19.0,"*) ;; *) exit 1;; esac
 test -f "$replay/verified"
 test -f "$replay/point-replay/verified"
@@ -58,14 +58,14 @@ fi
 
 # Count the required theorems individually and reject any unexpected axiom
 # reported by the kernel, including transitive dependencies.
-for theorem in Lkj.IRStepConcrete.entry_refines Lkj.IRStepConcrete.step_refines \
-    Lkj.IRStepConcrete.reachable_refines Lkj.IRStepConcrete.verified_concrete_safety \
-    Lkj.IRStepConcrete.checked_word_exact Lkj.IRStepConcrete.checked_word_trap_iff \
-    Lkj.IRStepRefineControls.rank_mutant_breaks Lkj.IRStepRefineControls.underflow_mutant_breaks \
-    Lkj.IRStepRefineControls.overflow_mutant_breaks Lkj.IRStepRefineControls.signed_underflow_mutant_breaks \
-    Lkj.IRStepRefineControls.stamp_mutant_breaks Lkj.PointBinding.bound_concrete \
-    Lkj.VectorBinding.bound_concrete ConcretePoint.safety ConcreteVector.safety ConcreteVector.refreshSafety \
-    Lkj.IRStepConcrete.advance_reachable Lkj.IRStepConcrete.no_bounds_fault \
+for theorem in Vva.IRStepConcrete.entry_refines Vva.IRStepConcrete.step_refines \
+    Vva.IRStepConcrete.reachable_refines Vva.IRStepConcrete.verified_concrete_safety \
+    Vva.IRStepConcrete.checked_word_exact Vva.IRStepConcrete.checked_word_trap_iff \
+    Vva.IRStepRefineControls.rank_mutant_breaks Vva.IRStepRefineControls.underflow_mutant_breaks \
+    Vva.IRStepRefineControls.overflow_mutant_breaks Vva.IRStepRefineControls.signed_underflow_mutant_breaks \
+    Vva.IRStepRefineControls.stamp_mutant_breaks Vva.PointBinding.bound_concrete \
+    Vva.VectorBinding.bound_concrete ConcretePoint.safety ConcreteVector.safety ConcreteVector.refreshSafety \
+    Vva.IRStepConcrete.advance_reachable Vva.IRStepConcrete.no_bounds_fault \
     ConcretePoint.path ConcretePoint.returns42 ConcreteVector.basePath ConcreteVector.refreshPath \
     ConcreteVector.firstFailedPath ConcreteVector.growthFailedPath ConcreteVector.returns45 \
     ConcreteVector.returns15 ConcreteVector.firstAllocationTraps ConcreteVector.growthAllocationTraps; do

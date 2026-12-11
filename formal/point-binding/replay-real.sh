@@ -5,20 +5,20 @@ cd "$(dirname "$0")/../.."
 root=$PWD
 out=$(realpath "${1:-target/point-binding}")
 stack=$root/target/stack
-compiler=$stack/target/lkjscript
+compiler=$stack/target/velvalia
 lean=${LEAN:-lean}
 export LEAN_PATH="$out/lean"
 test -f "$out/verified"
 "$lean" -DwarningAsError=true -o "$LEAN_PATH/FreshPoint.olean" formal/FreshPoint.lean
 mkdir -p "$out/real"
 cd "$out/real"
-cat > ascii.lkj <<'SRC'
+cat > ascii.vva <<'SRC'
 pub fn probe() -> bool { "Hello".is_ascii() }
 SRC
-cat > equal.lkj <<'SRC'
+cat > equal.vva <<'SRC'
 pub fn probe() -> bool { std::hmac::constant_time_eq(&[1u8,2u8,3u8], &[1u8,2u8,3u8]) }
 SRC
-cat > casefold.lkj <<'SRC'
+cat > casefold.vva <<'SRC'
 pub fn probe() -> bool { "HeLlo".eq_ignore_ascii_case("hello") }
 SRC
 # Only a private copy of the library is edited, with a transparent local
@@ -34,9 +34,9 @@ function edit(path, before, after) {
     if(text.split(before).length!==2) throw Error("unexpected source drift: "+before);
     fs.writeFileSync(path,text.replace(before,after));
 }
-edit('edited-lib/str.lkj','        if bytes[i] >= 128u8 {','        let current = i;\n        if bytes[current] >= 128u8 {');
-edit('edited-lib/str.lkj','        if lower(a[i]) != lower(b[i]) {','        let current = i;\n        if lower(a[current]) != lower(b[i]) {');
-edit('edited-lib/hmac.lkj','        difference |= left[index] ^ right[index];','        let current = index;\n        difference |= left[current] ^ right[index];');
+edit('edited-lib/str.vva','        if bytes[i] >= 128u8 {','        let current = i;\n        if bytes[current] >= 128u8 {');
+edit('edited-lib/str.vva','        if lower(a[i]) != lower(b[i]) {','        let current = i;\n        if lower(a[current]) != lower(b[i]) {');
+edit('edited-lib/hmac.vva','        difference |= left[index] ^ right[index];','        let current = index;\n        difference |= left[current] ^ right[index];');
 JS
 printf 'case\tphase\tseconds\tmax_rss_kib\n' > "$out/real-cost.tsv"
 printf 'case\told_site\tnew_site\told_bytes\tnew_bytes\n' > "$out/real-sites.tsv"
@@ -52,23 +52,23 @@ first_site() {
 }
 for case in ascii equal casefold; do
     case "$case" in
-      ascii) fn='$std::str::__lkjscript_is_ascii';;
+      ascii) fn='$std::str::__velvalia_is_ascii';;
       equal) fn='$std::hmac::constant_time_eq';;
-      casefold) fn='$std::str::__lkjscript_eq_ignore_ascii_case';;
+      casefold) fn='$std::str::__velvalia_eq_ignore_ascii_case';;
     esac
     for variant in base edited; do
         label="$case-$variant"
         name="${case^}${variant^}"
         opts=(--library-dir before-lib); if [[ $variant == edited ]]; then opts=(--library-dir edited-lib); fi
         start=$(date +%s%N)
-        measure "$label" ir "$compiler" ir "$case.lkj" --no-store "${opts[@]}" -o "$label.original.lkjir"
-        measure "$label" selection "$compiler" build "$label.original.lkjir" --entry probe --no-store --profile --profile-ir "$label.selected.lkjir" -o "$label.profile"
-        measure "$label" check "$compiler" check "$label.selected.lkjir" --no-store
-        first_site "$label.selected.lkjir" "$fn" > "$label.site"
+        measure "$label" ir "$compiler" ir "$case.vva" --no-store "${opts[@]}" -o "$label.original.vvair"
+        measure "$label" selection "$compiler" build "$label.original.vvair" --entry probe --no-store --profile --profile-ir "$label.selected.vvair" -o "$label.profile"
+        measure "$label" check "$compiler" check "$label.selected.vvair" --no-store
+        first_site "$label.selected.vvair" "$fn" > "$label.site"
         read -r f pc d i < "$label.site"
         data="$LEAN_PATH/${name}IR.lean"
         proof="$LEAN_PATH/${name}Proof.lean"
-        measure "$label" quote "$lean" --run "$root/formal/QuoteIR.lean" "$label.selected.lkjir" "$data" Init
+        measure "$label" quote "$lean" --run "$root/formal/QuoteIR.lean" "$label.selected.vvair" "$data" Init
         sed -i "/^def rows/i namespace $name" "$data"
         printf 'end %s\n' "$name" >> "$data"
         (cd "$root"; measure "$label" input "$lean" -DwarningAsError=true -o "$LEAN_PATH/${name}IR.olean" "$data")
@@ -77,12 +77,12 @@ import ${name}IR
 import FreshPoint
 set_option maxRecDepth 32768
 set_option maxHeartbeats 4000000
-open Lkj.PointBinding
+open Vva.PointBinding
 namespace ${name}Proof
 def site : Site := ⟨$f, $pc, $d, $i⟩
 def cert : Certificate := ⟨$name.rows, site⟩
-theorem verified : Lkj.FreshPoint.bind cert $name.rows site = true := by decide
-def fact := Lkj.FreshPoint.bound cert $name.rows site verified
+theorem verified : Vva.FreshPoint.bind cert $name.rows site = true := by decide
+def fact := Vva.FreshPoint.bound cert $name.rows site verified
 -- The narrower native-omission rule does not authorize these bodies.
 example : bind cert $name.rows site = false := by decide
 #print axioms verified
@@ -94,7 +94,7 @@ PROOF
         end=$(date +%s%N)
         awk -v label="$label" -v ns="$((end-start))" 'BEGIN {printf "%s\tend-to-end\t%.3f\t-\n", label,ns/1e9}' >> "$out/real-cost.tsv"
         for engine in native interpreter; do
-            "$compiler" run "$label.selected.lkjir" --entry probe --no-opt --no-store --engine "$engine" > "$label.$engine.out" 2> "$label.$engine.err"
+            "$compiler" run "$label.selected.vvair" --entry probe --no-opt --no-store --engine "$engine" > "$label.$engine.out" 2> "$label.$engine.err"
             test ! -s "$label.$engine.err"
         done
         cmp "$label.native.out" "$label.interpreter.out"
@@ -103,7 +103,7 @@ PROOF
     read -r ef epc ed ei < "$case-edited.site"
     test "$pc" != "$epc"
     test "$i" != "$ei"
-    ! cmp -s "$case-base.selected.lkjir" "$case-edited.selected.lkjir"
+    ! cmp -s "$case-base.selected.vvair" "$case-edited.selected.vvair"
     cmp "$case-base.native.out" "$case-edited.native.out"
     cmp <(printf 'true\n') "$case-base.native.out"
     cat > "$LEAN_PATH/${case^}Stale.lean" <<PROOF
@@ -111,13 +111,13 @@ import ${case^}BaseProof
 import ${case^}EditedProof
 set_option maxRecDepth 32768
 set_option maxHeartbeats 4000000
-open Lkj.PointBinding
-example : Lkj.FreshPoint.bind ${case^}BaseProof.cert ${case^}Edited.rows ${case^}EditedProof.site = false := by decide
-example : Lkj.FreshPoint.bind ${case^}BaseProof.cert ${case^}Edited.rows ${case^}BaseProof.site = false := by decide
-example : Lkj.FreshPoint.bind ⟨${case^}Edited.rows, ${case^}BaseProof.site⟩ ${case^}Edited.rows ${case^}BaseProof.site = false := by decide
+open Vva.PointBinding
+example : Vva.FreshPoint.bind ${case^}BaseProof.cert ${case^}Edited.rows ${case^}EditedProof.site = false := by decide
+example : Vva.FreshPoint.bind ${case^}BaseProof.cert ${case^}Edited.rows ${case^}BaseProof.site = false := by decide
+example : Vva.FreshPoint.bind ⟨${case^}Edited.rows, ${case^}BaseProof.site⟩ ${case^}Edited.rows ${case^}BaseProof.site = false := by decide
 PROOF
     (cd "$root"; measure "$case-edited" stale-replay "$lean" -DwarningAsError=true "$LEAN_PATH/${case^}Stale.lean")
-    printf '%s\t%s\t%s\t%s\t%s\n' "$case" "$f $pc $d $i" "$ef $epc $ed $ei" "$(wc -c < "$case-base.selected.lkjir")" "$(wc -c < "$case-edited.selected.lkjir")" >> "$out/real-sites.tsv"
+    printf '%s\t%s\t%s\t%s\t%s\n' "$case" "$f $pc $d $i" "$ef $epc $ed $ei" "$(wc -c < "$case-base.selected.vvair")" "$(wc -c < "$case-edited.selected.vvair")" >> "$out/real-sites.tsv"
 done
 cat "$out/real-sites.tsv"
 cat "$out/real-cost.tsv"

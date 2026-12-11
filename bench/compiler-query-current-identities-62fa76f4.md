@@ -15,7 +15,7 @@ The fixed 50 questions, order, bounds and single-launch policy are unchanged.
 | Runtime blob | `2fed59cd33d8a2ab80d562f160648b05f24b8c4c` |
 | Canonical executable SHA-256 | `34491766f5258dd3af3caf92db6b92dfeba09b405c00a8dd19cd955205c0d377` |
 | Canonical executable bytes | 32,196,802 |
-| Canonical executable retained by root | `/home/coder/workspace/lkjscript/target/compiler-origin-container-gate.uQZd6X/canonical` |
+| Canonical executable retained by root | `/home/coder/workspace/velvalia/target/compiler-origin-container-gate.uQZd6X/canonical` |
 | Factory inline limit | 64 |
 | Indexed compiler image inline limit | 64 |
 | Fixed question-list SHA-256 | `417a4adfe357aab04915c5cdee3ebe2f691ee46ca2fb74663735e5d35a6e81e9` |
@@ -40,9 +40,9 @@ measurements from the prospective query cohort.
 
 The factory is the exact copied `bootstrap.sh`, SHA-256
 `1e8371471dd3b8cba3a4a5c2d6b0bef99d89efa811b4dea7bd46dd762fd5cdc3`, from the gated source.
-Its actual cwd was `/home/coder/workspace/lkjscript`. The source selectors are
-exact: relative `src/main.lkj`, `--library-dir library`,
-`--runtime-source library/runtime.lkj`, `--inline-limit 64`, and no
+Its actual cwd was `/home/coder/workspace/velvalia`. The source selectors are
+exact: relative `src/main.vva`, `--library-dir library`,
+`--runtime-source library/runtime.vva`, `--inline-limit 64`, and no
 `--source-dir`.
 
 The bootstrap detail log contains only `ok bootstrap`. It does **not** retain
@@ -53,8 +53,8 @@ script recipe with symbolic substitutions**, not reconstructed literal process
 commands:
 
 ```text
-<EXTRACTED_SEED_AB2FA807> build src/main.lkj --library-dir library --runtime-source library/runtime.lkj --inline-limit 64 -o target/lkjscript <BOOTSTRAP_STORE_ARGUMENTS>
-target/lkjscript build src/main.lkj --library-dir library --runtime-source library/runtime.lkj --inline-limit 64 -o <BOOTSTRAP_DIRECTORY>/reproduced <BOOTSTRAP_STORE_ARGUMENTS>
+<EXTRACTED_SEED_AB2FA807> build src/main.vva --library-dir library --runtime-source library/runtime.vva --inline-limit 64 -o target/velvalia <BOOTSTRAP_STORE_ARGUMENTS>
+target/velvalia build src/main.vva --library-dir library --runtime-source library/runtime.vva --inline-limit 64 -o <BOOTSTRAP_DIRECTORY>/reproduced <BOOTSTRAP_STORE_ARGUMENTS>
 ```
 
 `<EXTRACTED_SEED_AB2FA807>` denotes the executable extracted from the gated
@@ -82,7 +82,7 @@ After root's separate release, the prepared harness invocation is:
 
 ```sh
 bash bench/compiler-query-current.sh \
-  --compiler /home/coder/workspace/lkjscript/target/compiler-origin-container-gate.uQZd6X/canonical \
+  --compiler /home/coder/workspace/velvalia/target/compiler-origin-container-gate.uQZd6X/canonical \
   --identities bench/compiler-query-current-identities-62fa76f4.json \
   --results target/compiler-query-current-62fa76f4
 ```
@@ -90,7 +90,7 @@ bash bench/compiler-query-current.sh \
 No fixture name, store, output image or key directory has been allocated by this
 addendum. The harness will retain the actual generated paths before commands
 run. In the owned archive it uses cwd `SOURCE_ROOT`, relative entry
-`src/main.lkj`, relative `library` and `library/runtime.lkj`, and omits
+`src/main.vva`, relative `library` and `library/runtime.vva`, and omits
 `--source-dir`. This grants only `.`; store/output/bin are sibling directories,
 and the private key is outside all source/library/runtime grants. This preserves
 the canonical diagnostic naming without granting `/`.

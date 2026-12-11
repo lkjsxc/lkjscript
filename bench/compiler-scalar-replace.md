@@ -69,10 +69,10 @@ snapshots, field loans, returned view origins, bounds and custom traps. They
 compare original independent interpretation and exact original/candidate native
 stdout and private result/trap records. After the exhaustive instruction-arm
 rewrite, the final producer passed the bounded CLI
-[controls](https://github.com/lkjsxc/lkjscript/blob/589e11b5a5ede874d05917c2c8b9227c7af62fc5/bench/compiler-scalar-replace-data/cli.stdout), including original
+[controls](https://github.com/lkjsxc/velvalia/blob/589e11b5a5ede874d05917c2c8b9227c7af62fc5/bench/compiler-scalar-replace-data/cli.stdout), including original
 admission before optimization, unit-command refusal, cache separation,
 `--no-opt`, original IR/authority and worker-option propagation. The frozen
-optimizer [oracle](https://github.com/lkjsxc/lkjscript/blob/589e11b5a5ede874d05917c2c8b9227c7af62fc5/bench/compiler-scalar-replace-data/raw/oracle.sra1.1.stdout),
+optimizer [oracle](https://github.com/lkjsxc/velvalia/blob/589e11b5a5ede874d05917c2c8b9227c7af62fc5/bench/compiler-scalar-replace-data/raw/oracle.sra1.1.stdout),
 including its mutation slice, also passed. No full gate or fixed-point claim is
 made for the rejected experimental source.
 
@@ -84,7 +84,7 @@ complete source delta, emitter bytes and harness. That base object is not in
 published ancestry. Reproduce it from published
 `91af342f48c154b2924d9d48a04eda6755c803d6` in an isolated worktree: first apply
 the exact [prerequisite patch](compiler-scalar-replace-data/prerequisite.patch),
-then the producer patch. The prerequisite changes only `library/iter.lkj`
+then the producer patch. The prerequisite changes only `library/iter.vva`
 and `witness/check.sh`; `src` is identical between the bases. Its SHA-256 is
 `75dc98f8d65d5d70302e80763733c8923bca2e152027569eb19aa41bcd2a9498`.
 This reconstructs the measured source without requiring the unpublished object.

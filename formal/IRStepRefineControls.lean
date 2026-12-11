@@ -4,7 +4,7 @@ import IRStepSafety
     fixtures. The concrete executions are proved by the independent
     operational rules; Boolean reductions test the actual mutant edge sets.
     A local related-state counterexample suffices against universal simulation. -/
-namespace Lkj.IRStepRefineControls
+namespace Vva.IRStepRefineControls
 open IRStep
 open IRStepConcrete (Concrete Val Cut Executes erase eraseSlots Refines)
 
@@ -172,4 +172,4 @@ theorem stamp_mutant_breaks : Breaks eraseLenStamp lenP 0 0 lenS lenC :=
 #print axioms negative_is_normal
 #print axioms len_decoded
 #print axioms stamp_mutant_breaks
-end Lkj.IRStepRefineControls
+end Vva.IRStepRefineControls

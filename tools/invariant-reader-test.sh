@@ -8,10 +8,10 @@ mkdir -p target
 work=$(mktemp -d "$PWD/target/invariant-reader.XXXXXX")
 trap 'rm -rf -- "$work"' EXIT
 
-reader=$PWD/tests/fixtures/invariant_reader.lkj
-"$compiler" ir "$reader" --library-dir "$library" --no-store -o "$work/reader.lkjir"
-"$compiler" residual "$work/reader.lkjir" --entry main --no-store -o "$work/reader.residual"
-"$compiler" residual "$work/reader.lkjir" --entry peek --no-store -o "$work/peek.residual"
+reader=$PWD/tests/fixtures/invariant_reader.vva
+"$compiler" ir "$reader" --library-dir "$library" --no-store -o "$work/reader.vvair"
+"$compiler" residual "$work/reader.vvair" --entry main --no-store -o "$work/reader.residual"
+"$compiler" residual "$work/reader.vvair" --entry peek --no-store -o "$work/peek.residual"
 awk -F '\t' '
     function require_site(report, line, kind, disposition, opcode, key) {
         key = report SUBSEP line SUBSEP kind SUBSEP disposition
@@ -51,11 +51,11 @@ awk -F '\t' '
         }
         exit failed
     }
-' "$work/reader.lkjir" "$work/reader.residual" "$work/peek.residual"
+' "$work/reader.vvair" "$work/reader.residual" "$work/peek.residual"
 for engine in native interpreter; do
-    [[ $("$compiler" run "$work/reader.lkjir" --engine "$engine" --no-store) == 42 ]]
+    [[ $("$compiler" run "$work/reader.vvair" --engine "$engine" --no-store) == 42 ]]
 done
 "$compiler" build "$reader" --library-dir "$library" --no-store -o "$work/reader-source"
-"$compiler" build "$work/reader.lkjir" --no-store -o "$work/reader-ir"
+"$compiler" build "$work/reader.vvair" --no-store -o "$work/reader-ir"
 cmp "$work/reader-source" "$work/reader-ir"
 printf 'ok Reader sites, both engines and identical native bytes\n'

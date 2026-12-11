@@ -48,12 +48,12 @@ One deterministic `raw-logs.tar.gz` was created, **285,009 B**, SHA-256 **ae99b1
 | target/compiler-reference-capture-seed-1 | 22 | 2,657 | Completed transition metadata; three recoverable images excluded |
 | Total | 424 | 1,201,273 | Seven directories |
 
-The focused run is separately named and retained, including all **25 conditional-capture replies and two .lkj source projections**. Its recorded status is 0, **8.33 s wall / 8.21 s CPU / 88,668 KiB**, load **2.42/3.21/3.56 → 5.64/3.89/3.78**. The separate lifecycle acceptance belongs to semantic_queries; this gate audit makes no additional lifecycle verdict.
+The focused run is separately named and retained, including all **25 conditional-capture replies and two .vva source projections**. Its recorded status is 0, **8.33 s wall / 8.21 s CPU / 88,668 KiB**, load **2.42/3.21/3.56 → 5.64/3.89/3.78**. The separate lifecycle acceptance belongs to semantic_queries; this gate audit makes no additional lifecycle verdict.
 
 The seed capture's `candidate.gz`, `repeated.gz` and `expanded` are excluded because the exact seed commit provides recovery. No store, cache or key content and no executable binary copy enters this archive. The original roots remain untouched.
 
 ## Audit execution and preserved stops
 
-Audit v1 failed its Perl syntax check before reading data or creating an archive. V2 passed source/current producer checks, then stopped when it found the later seed change. Root supplied the exact transition evidence and authorized the qualified historical continuation. Both helpers, launchers and original raw stop captures remain; their failures are not overwritten. A read-only discovery request also records an attempted nonexistent `tools/gate.lkj` lookup; the actual gate script is `tools/check.sh`.
+Audit v1 failed its Perl syntax check before reading data or creating an archive. V2 passed source/current producer checks, then stopped when it found the later seed change. Root supplied the exact transition evidence and authorized the qualified historical continuation. Both helpers, launchers and original raw stop captures remain; their failures are not overwritten. A read-only discovery request also records an attempted nonexistent `tools/gate.vva` lookup; the actual gate script is `tools/check.sh`.
 
 V3 exited **0** in **0.31 s wall / 0.33 s CPU / 25,780 KiB**, load **2.17/2.26/2.85 → 2.17/2.26/2.85**, under 4 GiB AS / 900 s timeout / 10 s grace. It created the sole archive and compared every member against the original. No compression retry occurred. Original metadata and selected path sets remained unchanged. The final package manifest binds all audit versions, captures, reports and the archive.

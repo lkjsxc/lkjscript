@@ -10,15 +10,15 @@ mkdir -p target
 tmp=$(mktemp -d "$PWD/target/formal-allocator-refinement.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 export LEAN_PATH="$tmp"
-runtime=library/runtime.lkj
+runtime=library/runtime.vva
 
 # The following source correspondence is a manual bridge, not a machine-code
 # certificate. Refuse drift of the helper and native emission slices.
 awk '/^(pub )?fn (add_extent|payload_class|take_region|allocate|release)\(/ {p=1} p{print} p&&/^}$/ {p=0}' "$runtime" > "$tmp/helpers"
-awk '/^    fn intrinsic_vec_push\(/ {p=1} p{print} p&&/^    }$/ {exit}' src/native/intrinsics.lkj > "$tmp/native-push"
-awk '/^        TypeKind::Vec \{ inner \} \| TypeKind::Array \{ inner, \.\. \} => \{/ {p=1} p{print} p&&/^        }$/ {exit}' src/native.lkj > "$tmp/native-cleanup"
-awk '/^            TypeKind::Vec \{ \.\. \} => \{/ {p=1} p{print} p&&/^            }$/ {exit}' src/native/layout.lkj > "$tmp/native-layout"
-awk '/^    a.bind\(p.remap\);/ {p=1} p{print} p&&/^    a.ret\(\);$/ {exit}' src/native/platform.lkj > "$tmp/native-remap"
+awk '/^    fn intrinsic_vec_push\(/ {p=1} p{print} p&&/^    }$/ {exit}' src/native/intrinsics.vva > "$tmp/native-push"
+awk '/^        TypeKind::Vec \{ inner \} \| TypeKind::Array \{ inner, \.\. \} => \{/ {p=1} p{print} p&&/^        }$/ {exit}' src/native.vva > "$tmp/native-cleanup"
+awk '/^            TypeKind::Vec \{ \.\. \} => \{/ {p=1} p{print} p&&/^            }$/ {exit}' src/native/layout.vva > "$tmp/native-layout"
+awk '/^    a.bind\(p.remap\);/ {p=1} p{print} p&&/^    a.ret\(\);$/ {exit}' src/native/platform.vva > "$tmp/native-remap"
 (cd "$tmp" && sha256sum -c <<'HASH'
 9927e88ffcc9cc49a58233bb43c43057772438eeb57267daad383ceaad89defc  helpers
 d6eed1386959a84a400d6c39e43a8bcb3b7ae0986e7151c09229beafd148227e  native-push
@@ -27,25 +27,25 @@ d6eed1386959a84a400d6c39e43a8bcb3b7ae0986e7151c09229beafd148227e  native-push
 d32af0bda9da59782f20a18f5a1d910cca0892f3d1b536475360bee2532965f5  native-remap
 HASH
 )
-cp "$runtime" "$tmp/baseline.lkj"
-sed 's/if bytes <= old_size {/if bytes <= old_size * 2 {/' "$runtime" > "$tmp/p7.lkj"
+cp "$runtime" "$tmp/baseline.vva"
+sed 's/if bytes <= old_size {/if bytes <= old_size * 2 {/' "$runtime" > "$tmp/p7.vva"
 # When the historical file is available, verify byte-for-byte identity and
 # use the actual historical input. Default replay is standalone.
-if [ -n "${LKJSCRIPT_P7_RUNTIME:-}" ]; then
-    cmp "$tmp/p7.lkj" "$LKJSCRIPT_P7_RUNTIME"
-    cp "$LKJSCRIPT_P7_RUNTIME" "$tmp/p7.lkj"
+if [ -n "${VELVALIA_P7_RUNTIME:-}" ]; then
+    cmp "$tmp/p7.vva" "$VELVALIA_P7_RUNTIME"
+    cp "$VELVALIA_P7_RUNTIME" "$tmp/p7.vva"
     echo 'P7 historical mutant: exact source match'
 fi
 sed '/raw_memory_copy(replacement, pointer, old_size);/a\
     let first = raw_load64(replacement);\
     let second = raw_load64(replacement + 8);\
     raw_store64(replacement, second);\
-    raw_store64(replacement + 8, first);' "$runtime" > "$tmp/transpose.lkj"
-sed 's/raw_memory_copy(replacement, pointer, old_size);/raw_memory_copy(replacement, pointer, old_size - 1);/' "$runtime" > "$tmp/short.lkj"
-sed '/^    release(pointer);$/d' "$runtime" > "$tmp/missing.lkj"
+    raw_store64(replacement + 8, first);' "$runtime" > "$tmp/transpose.vva"
+sed 's/raw_memory_copy(replacement, pointer, old_size);/raw_memory_copy(replacement, pointer, old_size - 1);/' "$runtime" > "$tmp/short.vva"
+sed '/^    release(pointer);$/d' "$runtime" > "$tmp/missing.vva"
 sed -e '/let replacement = raw_remap(block, add_extent(old_size, 16), add_extent(size, 16));/i\
-        raw_store64(block, class);' -e '/^        raw_store64(replacement, class);$/d' "$runtime" > "$tmp/early.lkj"
-sed 's/if bytes <= old_size {/if old_size >= bytes {/' "$runtime" > "$tmp/benign.lkj"
+        raw_store64(block, class);' -e '/^        raw_store64(replacement, class);$/d' "$runtime" > "$tmp/early.vva"
+sed 's/if bytes <= old_size {/if old_size >= bytes {/' "$runtime" > "$tmp/benign.vva"
 
 # Quote the complete body. Exactly one top-level definition and closing brace
 # are required. The closed Lean grammar rejects every unrecognized line.
@@ -71,13 +71,13 @@ emit() {
 {
     echo 'import Std'
     echo 'namespace AllocatorRefinement.Inputs'
-    emit baseline "$tmp/baseline.lkj"
-    emit p7Source "$tmp/p7.lkj"
-    emit transposeSource "$tmp/transpose.lkj"
-    emit shortSource "$tmp/short.lkj"
-    emit missingSource "$tmp/missing.lkj"
-    emit earlySource "$tmp/early.lkj"
-    emit benignSource "$tmp/benign.lkj"
+    emit baseline "$tmp/baseline.vva"
+    emit p7Source "$tmp/p7.vva"
+    emit transposeSource "$tmp/transpose.vva"
+    emit shortSource "$tmp/short.vva"
+    emit missingSource "$tmp/missing.vva"
+    emit earlySource "$tmp/early.vva"
+    emit benignSource "$tmp/benign.vva"
     emit_text nativePushLines "$tmp/native-push"
     emit_text nativeCleanupLines "$tmp/native-cleanup"
     emit_text nativeLayoutLines "$tmp/native-layout"

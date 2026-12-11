@@ -309,10 +309,10 @@ my $ok=eval {
     $result->{detail}=$detail_pin; $result->{profile_sha256_declared}=$profile_id;
     $result->{displayed_rows}=dec(scalar @displayed); $result->{total_sites_declared}=dec($sites);
     $result->{selection_rule}='first-20-distinct-functions-in-first-appearance-order';
-    $result->{companion}=snapshot($arg{companion},'inputs/companion.lkjir',undef);
+    $result->{companion}=snapshot($arg{companion},'inputs/companion.vvair',undef);
     die "companion differs from exact official detail digest\n"
         unless $result->{companion}{sha256} eq $companion_id;
-    my ($ir,$ir_stat)=open_regular("$out/inputs/companion.lkjir");
+    my ($ir,$ir_stat)=open_regular("$out/inputs/companion.vvair");
     my (@types,@functions,@sources,@destructors);
     my ($function,$enumeration,$line_no,$offset)=(undef,undef,0,0);
     my $buffer='';
@@ -320,7 +320,7 @@ my $ok=eval {
         my ($raw)=@_; $line_no++;
         my $length=length($raw); my $span=[$offset,$length]; $offset+=$length;
         if ($line_no==1) { my $v=$raw; $v =~ s/\r?\n\z//;
-            die "unsupported IR header\n" unless $v eq 'lkjscript-ir 1'; return; }
+            die "unsupported IR header\n" unless $v eq 'velvalia-ir 1'; return; }
         my $w=words($raw,$line_no); return unless @$w;
         if ($enumeration) {
             if ($w->[0] eq 'variant') {
@@ -432,8 +432,8 @@ my $ok=eval {
         my $span=$destructors[$i]{span}; my $raw=$range->(@$span); $destructor_bytes.=$raw;
         $shared_index.=join("\t",'destructor',dec($i),map {dec($_)} @$span)."\t".sha256_hex($raw)."\n";
     }
-    bytes_write('shared/sources.lkjir',$source_bytes);
-    bytes_write('shared/destructors.lkjir',$destructor_bytes);
+    bytes_write('shared/sources.vvair',$source_bytes);
+    bytes_write('shared/destructors.vvair',$destructor_bytes);
     bytes_write('shared/index.tsv',$shared_index);
     my $shared_bytes=length($source_bytes)+length($destructor_bytes);
     my $selection="ordinal\tfunction\tfirst_display_row\tname_json\tstatus\tbody_bytes\tinstructions\ttypes\tsignatures\tcontext_bytes\treasons_json\n";
@@ -483,13 +483,13 @@ my $ok=eval {
             reasons=>\@problems,destructor_behavior=>'not-extracted; signatures-and-complete-declarations-only'};
         if ($status eq 'complete') {
             my $body=$range->($f->{start},$f->{length});
-            $meta->{body_sha256}=sha256_hex($body); bytes_write("$folder/body.lkjir",$body);
+            $meta->{body_sha256}=sha256_hex($body); bytes_write("$folder/body.vvair",$body);
             my ($type_text,$type_index)=('',"type\tbyte_offset\tbytes\tsha256\tkind\tname_json\n");
             for my $ty (@type_ids) {
                 my $t=$types[$ty]; my $raw=$range->($t->{start},$t->{length}); $type_text.=$raw;
                 $type_index.=join("\t",dec($ty),dec($t->{start}),dec($t->{length}),sha256_hex($raw),$t->{kind},qjson($t->{name}))."\n";
             }
-            bytes_write("$folder/types.lkjir",$type_text); bytes_write("$folder/types.tsv",$type_index);
+            bytes_write("$folder/types.vvair",$type_text); bytes_write("$folder/types.tsv",$type_index);
             mkdir("$out/$folder/signatures",0700) or die "signature directory\n";
             my $signature_index="function\treasons\tbytes\tsha256\tname_json\n";
             my $parts_index="function\tpart\tbyte_offset\tbytes\tsha256\n";
@@ -499,7 +499,7 @@ my $ok=eval {
                     my $raw=$range->(@$span); $text.=$raw;
                     $parts_index.=join("\t",dec($callee),dec($part++),map {dec($_)} @$span)."\t".sha256_hex($raw)."\n";
                 }
-                bytes_write("$folder/signatures/function-$callee.lkjir",$text);
+                bytes_write("$folder/signatures/function-$callee.vvair",$text);
                 $signature_index.=join("\t",dec($callee),join(',',sort keys %{$why{$callee}}),dec(length($text)),sha256_hex($text),qjson($sig->{name}))."\n";
             }
             bytes_write("$folder/signatures.tsv",$signature_index); bytes_write("$folder/signature-parts.tsv",$parts_index);

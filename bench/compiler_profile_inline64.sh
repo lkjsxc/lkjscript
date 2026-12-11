@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 trial_root=$PWD
 revision=26bf2c3c021dd79810a81fa1d9054d59f3768b06
 expected_output_sha=8ca3225bebb5738376479d7556cd6d88b666805391fd2477331523ee6c666132
-seed_archive=seed/lkjscript.gz
+seed_archive=seed/velvalia.gz
 expected_compiler_sha=4c4537ea7ccb31213f376d1402f619883eea6f8877fdb8b752b31df364099e09
 emitter_revision=ec3e2ce8
 results=target/compiler-profile-inline64.tsv
@@ -85,16 +85,16 @@ compiler_sha=$(sha256sum "$run/emitter" | cut -d ' ' -f 1)
 [[ $compiler_sha == "$expected_compiler_sha" ]] || { echo 'E_INLINE_PRODUCER copied emitter digest differs' >&2; exit 1; }
 compiler="$run/emitter"
 mkdir -p "$run/source/target"
-git archive "$revision" src library seed/lkjscript.gz | tar -x -C "$run/source"
-gzip -dc "$run/source/seed/lkjscript.gz" > "$run/expected"
+git archive "$revision" src library seed/velvalia.gz | tar -x -C "$run/source"
+gzip -dc "$run/source/seed/velvalia.gz" > "$run/expected"
 [[ $(sha256sum "$run/expected" | cut -d ' ' -f 1) == "$expected_output_sha" && $(stat -c %s "$run/expected") == 16228028 ]] || { echo 'E_INLINE_EXPECTED frozen seed identity differs' >&2; exit 1; }
 {
     printf 'revision=%s\nsource_tree=%s\nlibrary_tree=%s\n' "$revision" "$(git rev-parse "$revision:src")" "$(git rev-parse "$revision:library")"
     printf 'emitter_sha256=%s\nemitter_bytes=%s\nemitter_declared_revision=%s\n' "$compiler_sha" "$(stat -c %s "$compiler")" "$emitter_revision"
     printf 'expected_output_sha256=%s\nexpected_output_bytes=16228028\n' "$expected_output_sha"
-    printf 'runtime_source_sha256=%s\nemitter_seed_archive_sha256=%s\n' "$(sha256sum "$run/source/library/runtime.lkj" | cut -d ' ' -f 1)" "$(sha256sum "$seed_archive" | cut -d ' ' -f 1)"
-    printf 'frozen_optimizer_sha256=%s\nharness_sha256=%s\n' "$(sha256sum "$run/source/src/optimizer.lkj" | cut -d ' ' -f 1)" "$(sha256sum "$0" | cut -d ' ' -f 1)"
-    printf 'source_root=%s\nsource_argument=src/main.lkj\nlibrary_selector=physical\nruntime_selector=physical\n' "$run/source"
+    printf 'runtime_source_sha256=%s\nemitter_seed_archive_sha256=%s\n' "$(sha256sum "$run/source/library/runtime.vva" | cut -d ' ' -f 1)" "$(sha256sum "$seed_archive" | cut -d ' ' -f 1)"
+    printf 'frozen_optimizer_sha256=%s\nharness_sha256=%s\n' "$(sha256sum "$run/source/src/optimizer.vva" | cut -d ' ' -f 1)" "$(sha256sum "$0" | cut -d ' ' -f 1)"
+    printf 'source_root=%s\nsource_argument=src/main.vva\nlibrary_selector=physical\nruntime_selector=physical\n' "$run/source"
     printf 'workers=1\nmemory_mib=%s\ndeadline_s=%s\ntermination_grace_s=10\nfree_space_kib_before=%s\n' "$memory_mib" "$deadline" "$free_kib"
     printf 'construction_inline_limits=0,64\nprofile_execution_order=0,64\nexecution_output_inline_limit=0\nproducer_build_and_execution_store=disabled\n'
     printf 'profile_enabled=true\nrequested_period_us=1000\ninstrumented_times_are_not_new_speedup_observations=true\nfile_cache_reset=false\nretries=none\nhash_workload=not_run\noracle=prior_accepted_inline64_campaign\n'
@@ -124,16 +124,16 @@ measure() {
     if ((status)); then cat "$raw/$phase.$route.$repetition.stderr" >&2; return "$status"; fi
 }
 for limit in 0 64; do
-    measure construct "profile$limit" 1 "$run/producer-profile-$limit" "$compiler" build src/main.lkj \
-        --source-dir "$run/source" --library-dir "$run/source/library" --runtime-source "$run/source/library/runtime.lkj" \
+    measure construct "profile$limit" 1 "$run/producer-profile-$limit" "$compiler" build src/main.vva \
+        --source-dir "$run/source" --library-dir "$run/source/library" --runtime-source "$run/source/library/runtime.vva" \
         --no-store --inline-limit "$limit" --profile --stats -o "$run/producer-profile-$limit"
 done
 grep -Eq '"inline_accepted":[1-9][0-9]*' "$raw/construct.profile64.1.stderr"
 grep -q '"inline_rejected":0' "$raw/construct.profile64.1.stderr"
 # Both instrumented observations finish before any profile decoding or inspection.
 for limit in 0 64; do
-    measure profile "profile$limit" 1 "$run/output-profile-$limit" "$run/producer-profile-$limit" build src/main.lkj \
-        --source-dir "$run/source" --library-dir "$run/source/library" --runtime-source "$run/source/library/runtime.lkj" \
+    measure profile "profile$limit" 1 "$run/output-profile-$limit" "$run/producer-profile-$limit" build src/main.vva \
+        --source-dir "$run/source" --library-dir "$run/source/library" --runtime-source "$run/source/library/runtime.vva" \
         --no-store --inline-limit 0 -o "$run/output-profile-$limit"
     cmp "$run/expected" "$run/output-profile-$limit"
     [[ ! -s $raw/profile.profile$limit.1.stdout && ! -s $raw/profile.profile$limit.1.stderr ]] || { echo 'E_PROFILE_DIAGNOSTICS unexpected profiled execution diagnostics' >&2; exit 1; }

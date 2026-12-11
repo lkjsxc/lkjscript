@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-compiler=$(realpath "${1:-target/lkjscript}")
+compiler=$(realpath "${1:-target/velvalia}")
 baseline=${2:-}
 if [[ -n "$baseline" ]]; then baseline=$(realpath "$baseline"); fi
 fixture=$(mktemp -d target/compiler-generated-source.XXXXXX)
@@ -9,12 +9,12 @@ fixture=$(realpath "$fixture")
 finish() {
     local status=$?
     trap - EXIT HUP INT TERM
-    if [[ -f "$fixture/source/main.lkj" ]]; then cp "$fixture/source/main.lkj" "$fixture/final-source.txt"; fi
-    if [[ -n "${LKJSCRIPT_GENERATED_EVIDENCE:-}" ]]; then
-        mkdir -p "$LKJSCRIPT_GENERATED_EVIDENCE"
+    if [[ -f "$fixture/source/main.vva" ]]; then cp "$fixture/source/main.vva" "$fixture/final-source.txt"; fi
+    if [[ -n "${VELVALIA_GENERATED_EVIDENCE:-}" ]]; then
+        mkdir -p "$VELVALIA_GENERATED_EVIDENCE"
         while IFS= read -r -d '' file; do
             [[ $(basename "$file") == key ]] && continue
-            if [[ ! -s "$file" ]] || LC_ALL=C grep -Iq '' "$file"; then cp "$file" "$LKJSCRIPT_GENERATED_EVIDENCE/"; fi
+            if [[ ! -s "$file" ]] || LC_ALL=C grep -Iq '' "$file"; then cp "$file" "$VELVALIA_GENERATED_EVIDENCE/"; fi
         done < <(find "$fixture" -maxdepth 1 -type f -print0)
     fi
     if [[ $status != 0 ]]; then
@@ -31,7 +31,7 @@ umask 077
 head -c 32 /dev/urandom > "$fixture/key"
 mkdir "$fixture/source" "$fixture/store" "$fixture/desired" "$fixture/contracts"
 fail() { printf 'generated-source: %s\n' "$*" >&2; exit 1; }
-cat > "$fixture/source/main.lkj" <<'SOURCE'
+cat > "$fixture/source/main.vva" <<'SOURCE'
 mod external;
 trait Marker {}
 #[derive(Default)]
@@ -61,16 +61,16 @@ pub fn probe() -> i64 {
         + body() + external::value()
 }
 SOURCE
-printf '%s\n' 'pub fn value() -> i64 { 2i64 }' > "$fixture/source/external.lkj"
-cp "$fixture/source/main.lkj" "$fixture/original.lkj"
-cp "$fixture/source/external.lkj" "$fixture/desired/external.lkj"
-common=(main.lkj --source-dir "$fixture/source" --store "$fixture/store" --store-key "$fixture/key" --store-bytes 268435456)
+printf '%s\n' 'pub fn value() -> i64 { 2i64 }' > "$fixture/source/external.vva"
+cp "$fixture/source/main.vva" "$fixture/original.vva"
+cp "$fixture/source/external.vva" "$fixture/desired/external.vva"
+common=(main.vva --source-dir "$fixture/source" --store "$fixture/store" --store-key "$fixture/key" --store-bytes 268435456)
 generated='<Record as std::prelude::Default>::default'
 manual='<Manual as std::prelude::Default>::default'
 build() {
     "$compiler" build "${common[@]}" --index --stats -o "$fixture/image" > "$fixture/build.out" 2> "$fixture/build.err"
-    snapshot=$(sed -n 's/^LKJSCRIPT_SNAPSHOT \([0-9a-f]*\) .*/\1/p' "$fixture/build.out")
-    [[ ${#snapshot} == 64 ]] || snapshot=$(sed -n 's/^LKJSCRIPT_SNAPSHOT \([0-9a-f]*\) .*/\1/p' "$fixture/build.err")
+    snapshot=$(sed -n 's/^VELVALIA_SNAPSHOT \([0-9a-f]*\) .*/\1/p' "$fixture/build.out")
+    [[ ${#snapshot} == 64 ]] || snapshot=$(sed -n 's/^VELVALIA_SNAPSHOT \([0-9a-f]*\) .*/\1/p' "$fixture/build.err")
     [[ ${#snapshot} == 64 ]] || fail 'snapshot missing'
 }
 query() { "$compiler" query "${common[@]}" --snapshot "$snapshot" --kind "$1" --id "$2" --depth 1 --limit 96 --bytes 32768 > "$3" 2> "$fixture/query.err"; }
@@ -82,12 +82,12 @@ edit() {
 }
 refuse() {
     local expected=$1 request=$2
-    sha256sum "$fixture/source/"*.lkj > "$fixture/before.sha256"
+    sha256sum "$fixture/source/"*.vva > "$fixture/before.sha256"
     if edit "$request"; then fail 'generated edit unexpectedly accepted'; fi
     grep -Fq "$expected" "$fixture/edit.err" || fail "missing $expected refusal"
-    sha256sum "$fixture/source/"*.lkj > "$fixture/after.sha256"
+    sha256sum "$fixture/source/"*.vva > "$fixture/after.sha256"
     cmp "$fixture/before.sha256" "$fixture/after.sha256"
-    if find "$fixture/source" -maxdepth 1 -name '.lkjscript*pending*' | grep -q .; then fail 'refusal published an intent'; fi
+    if find "$fixture/source" -maxdepth 1 -name '.velvalia*pending*' | grep -q .; then fail 'refusal published an intent'; fi
     { cat "$request"; cat "$fixture/edit.err"; } >> "$fixture/refusals.log"
 }
 request() {
@@ -137,13 +137,13 @@ request add-item "$implementation" 'fn extra() {}'
 refuse E_EDIT_GENERATED_SOURCE "$fixture/request.json"
 request replace-item "$call" 'fn extra() {}'
 refuse E_EDIT_GENERATED_SOURCE "$fixture/request.json"
-request change-signature 'std::prelude::__lkjscript_default' ''
+request change-signature 'std::prelude::__velvalia_default' ''
 refuse E_EDIT_GENERATED_REFERENCE "$fixture/request.json"
 # A new small fixture, never the preserved historical case.
-sed 's/struct Record { record_field: FieldType }/struct Record { record_field: FieldType, extra: i64 }/' "$fixture/original.lkj" > "$fixture/desired/main.lkj"
-"$compiler" edit "${common[@]}" --no-store --store-key "$fixture/key" --against main.lkj --against-source-dir "$fixture/desired" > "$fixture/replay.out" 2> "$fixture/edit.err"
+sed 's/struct Record { record_field: FieldType }/struct Record { record_field: FieldType, extra: i64 }/' "$fixture/original.vva" > "$fixture/desired/main.vva"
+"$compiler" edit "${common[@]}" --no-store --store-key "$fixture/key" --against main.vva --against-source-dir "$fixture/desired" > "$fixture/replay.out" 2> "$fixture/edit.err"
 grep -Eq '^replay desired=([0-9a-f]{64}) candidate=\1 verified=true operations=[1-9]' "$fixture/replay.out"
-cmp "$fixture/source/main.lkj" "$fixture/desired/main.lkj"
+cmp "$fixture/source/main.vva" "$fixture/desired/main.vva"
 old_call=$call
 build
 query outline "$generated" "$fixture/generated-calls-after"
@@ -152,10 +152,10 @@ cat > "$fixture/rename.json" <<'JSON'
 {"version":1,"operations":[{"op":"rename","id":"FieldType","name":"RenamedField"},{"op":"rename","id":"Marker","name":"RenamedMarker"}]}
 JSON
 edit "$fixture/rename.json"
-grep -Fq 'struct RenamedField' "$fixture/source/main.lkj"
-grep -Fq 'trait RenamedMarker' "$fixture/source/main.lkj"
-grep -Fq 'fixed: crate::RenamedField' "$fixture/source/main.lkj"
-grep -Fq 'T: crate::RenamedMarker' "$fixture/source/main.lkj"
+grep -Fq 'struct RenamedField' "$fixture/source/main.vva"
+grep -Fq 'trait RenamedMarker' "$fixture/source/main.vva"
+grep -Fq 'fixed: crate::RenamedField' "$fixture/source/main.vva"
+grep -Fq 'T: crate::RenamedMarker' "$fixture/source/main.vva"
 cat > "$fixture/field.json" <<'JSON'
 {"version":1,"operations":[{"op":"rename","id":"Record::field:record_field","name":"renamed_record_field"}]}
 JSON
@@ -165,21 +165,21 @@ cat > "$fixture/spare-field.json" <<'JSON'
 {"version":1,"operations":[{"op":"rename","id":"Spare::field:code","name":"renamed_code"}]}
 JSON
 edit "$fixture/spare-field.json"
-grep -Fq 'struct Spare { renamed_code: i64 }' "$fixture/source/main.lkj"
-test "$("$compiler" run main.lkj --source-dir "$fixture/source" --no-store)" = 6
+grep -Fq 'struct Spare { renamed_code: i64 }' "$fixture/source/main.vva"
+test "$("$compiler" run main.vva --source-dir "$fixture/source" --no-store)" = 6
 build
 "$compiler" build "${common[@]}" --stats -o "$fixture/image" > "$fixture/unchanged.out" 2> "$fixture/unchanged.err"
 request replace-body body '{ 5i64 }'
 "$compiler" edit "${common[@]}" --stats --request "$fixture/request.json" > "$fixture/resumed-edit.out" 2> "$fixture/resumed-edit.err"
 grep -Eq 'frontend-resumed=[1-9][0-9]*' "$fixture/resumed-edit.out"
-test "$("$compiler" run main.lkj --source-dir "$fixture/source" --no-store)" = 7
+test "$("$compiler" run main.vva --source-dir "$fixture/source" --no-store)" = 7
 query text "$generated" "$fixture/historical-text"
 grep -Fq 'fact=text-unavailable' "$fixture/historical-text"
 # Classifier contract: exact production dependencies, only reporting data stubbed.
-for source in ast diagnostic names syntax resolve source; do cp "src/$source.lkj" "$fixture/contracts/$source.lkj"; done
+for source in ast diagnostic names syntax resolve source; do cp "src/$source.vva" "$fixture/contracts/$source.vva"; done
 cp -R src/syntax src/resolve "$fixture/contracts/"
-cp src/semantic/origins.lkj "$fixture/contracts/origins.lkj"
-cat > "$fixture/contracts/main.lkj" <<'SOURCE'
+cp src/semantic/origins.vva "$fixture/contracts/origins.vva"
+cat > "$fixture/contracts/main.vva" <<'SOURCE'
 mod ast; mod diagnostic; mod names; mod syntax; mod resolve; mod source; mod origins;
 mod diagnostics {
     #[derive(Clone)]
@@ -187,9 +187,9 @@ mod diagnostics {
 }
 fn parsed() -> ast::Program {
     let root = "mod external; trait Bound {} struct Field; #[derive(Default)] struct Named<T:Bound> { field:Field, value:T } #[derive(Default)] struct Tuple(Field); #[derive(Default)] struct Unit; struct Manual; impl std::default::Default for Manual { fn default()->Self { Manual } } fn free() { fn nested() {} nested(); }";
-    let standard = "pub mod default { pub trait Default { fn default()->Self; } pub fn __lkjscript_default<T:Default>()->T { T::default() } }";
-    let report = source::load_report("main.lkj", Some("$std/lib.lkj"), &mut |path:&str| -> Result<Option<Vec<u8>>,String> {
-        Ok(match path { "main.lkj"=>Some(root.as_bytes().to_vec()), "$std/lib.lkj"=>Some(standard.as_bytes().to_vec()), "external.lkj"=>Some(b"pub fn external_function() {}".to_vec()), _=>None })
+    let standard = "pub mod default { pub trait Default { fn default()->Self; } pub fn __velvalia_default<T:Default>()->T { T::default() } }";
+    let report = source::load_report("main.vva", Some("$std/lib.vva"), &mut |path:&str| -> Result<Option<Vec<u8>>,String> {
+        Ok(match path { "main.vva"=>Some(root.as_bytes().to_vec()), "$std/lib.vva"=>Some(standard.as_bytes().to_vec()), "external.vva"=>Some(b"pub fn external_function() {}".to_vec()), _=>None })
     });
     let program = report.into_result().unwrap();
     resolve::resolve(&program).unwrap()
@@ -234,7 +234,7 @@ fn main() {
     refused(&wrong_target);
 }
 SOURCE
-cp "$fixture/contracts/main.lkj" "$fixture/contracts-source.lkj"
-"$compiler" build main.lkj --source-dir "$fixture/contracts" --no-store -o "$fixture/contracts-image" > "$fixture/contracts.out" 2> "$fixture/contracts.err"
+cp "$fixture/contracts/main.vva" "$fixture/contracts-source.vva"
+"$compiler" build main.vva --source-dir "$fixture/contracts" --no-store -o "$fixture/contracts-image" > "$fixture/contracts.out" 2> "$fixture/contracts.err"
 "$fixture/contracts-image" >> "$fixture/contracts.out" 2>> "$fixture/contracts.err"
 printf 'generated-source: projection, shared authored references, replay, refusals and malformed origins passed\n'

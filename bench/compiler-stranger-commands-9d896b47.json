@@ -114,7 +114,7 @@
       "case": 4,
       "first_submission": "changed",
       "changed_paths": [
-        "src/semantic_store.lkj"
+        "src/semantic_store.vva"
       ],
       "first_checker": "pass",
       "first_canonical_target": "different",
@@ -144,8 +144,8 @@
       "case": 6,
       "first_submission": "changed",
       "changed_paths": [
-        "src/host_network/foreign_session.lkj",
-        "src/native/foreign_session.lkj"
+        "src/host_network/foreign_session.vva",
+        "src/native/foreign_session.vva"
       ],
       "first_checker": "pass",
       "first_canonical_target": "different",
@@ -161,7 +161,7 @@
       "case": 7,
       "first_submission": "changed",
       "changed_paths": [
-        "src/semantic/references.lkj"
+        "src/semantic/references.vva"
       ],
       "first_checker": "pass",
       "first_canonical_target": "different",
@@ -233,7 +233,7 @@
       "case": 12,
       "first_submission": "changed",
       "changed_paths": [
-        "src/resolve.lkj"
+        "src/resolve.vva"
       ],
       "first_checker": "pass",
       "first_canonical_target": "different",
@@ -291,7 +291,7 @@
       "case": 16,
       "first_submission": "changed",
       "changed_paths": [
-        "src/semantic/references.lkj"
+        "src/semantic/references.vva"
       ],
       "first_checker": "pass",
       "first_canonical_target": "different",

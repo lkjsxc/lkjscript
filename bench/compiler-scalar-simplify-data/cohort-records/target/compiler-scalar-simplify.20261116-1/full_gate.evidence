@@ -148,7 +148,7 @@
          "stats_rows" : 5
       }
    },
-   "capture_directory" : "/home/coder/workspace/lkjscript-compiler-scalar-20261116/target/compiler-scalar-cold-gate-1",
+   "capture_directory" : "/home/coder/workspace/velvalia-compiler-scalar-20261116/target/compiler-scalar-cold-gate-1",
    "case_requests_rerun" : 7476,
    "case_requests_reused" : 0,
    "current_source_matches_manifest_and_exact_git_blobs" : true,

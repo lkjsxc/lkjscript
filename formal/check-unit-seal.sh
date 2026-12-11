@@ -38,24 +38,24 @@ quote_file() {
     "$lean" --run formal/QuoteIR.lean "$file" "$tmp/$mod.lean" UnitSealRows "$mod"
     compile "$mod" "$tmp/$mod.lean"
 }
-for file in "$fixtures"/*.lkjir; do
+for file in "$fixtures"/*.vvair; do
     stem=${file##*/}
-    quote_file "$file" "${stem%.lkjir}"
+    quote_file "$file" "${stem%.vvair}"
 done
 
 # Fresh raw imports repeat the owner's current type declaration. Preserve every
 # authored client function row across the edit and quote exactly what each engine saw.
-compiler=${1:-${LKJSCRIPT_COMPILER:-target/lkjscript}}
+compiler=${1:-${VELVALIA_COMPILER:-target/velvalia}}
 for phase in half pair open; do
     mkdir -p "$tmp/$phase"
-    owner="$tmp/$phase/vault.lkjir"
-    client="$tmp/$phase/probe.lkjir"
+    owner="$tmp/$phase/vault.vvair"
+    client="$tmp/$phase/probe.vvair"
     if [[ $phase == open ]]; then
-        sed -e 's/struct sealed copy/struct copy/' -e '/^seal-members /d' "$fixtures/vault.lkjir" > "$owner"
-        source="$fixtures/nested_borrow.lkjir"
+        sed -e 's/struct sealed copy/struct copy/' -e '/^seal-members /d' "$fixtures/vault.vvair" > "$owner"
+        source="$fixtures/nested_borrow.vvair"
     else
-        cp "formal/fixtures/opaque-reuse/$phase.lkjir" "$owner"
-        source="$fixtures/nested_whole.lkjir"
+        cp "formal/fixtures/opaque-reuse/$phase.vvair" "$owner"
+        source="$fixtures/nested_whole.vvair"
     fi
     awk 'FNR == NR { if ($1 == "type" && $2 == "\"Token\"") decl=$0; next }
          $1 == "type" && $2 == "\"Token\"" { if (!decl) exit 1; $0=decl } { print }' \
@@ -65,8 +65,8 @@ for phase in half pair open; do
     quote_file "$owner" "vault_$phase"
     quote_file "$client" "client_$phase"
 done
-owner=formal/fixtures/opaque-reuse/remapped-owner.lkjir
-client=formal/fixtures/opaque-reuse/remapped-client.lkjir
+owner=formal/fixtures/opaque-reuse/remapped-owner.vvair
+client=formal/fixtures/opaque-reuse/remapped-client.vvair
 "$compiler" check "$client" --unit-provider "$owner"
 [[ $("$compiler" run "$client" --unit-provider "$owner" --engine interpreter) == 42 ]]
 quote_file "$owner" vault_remapped

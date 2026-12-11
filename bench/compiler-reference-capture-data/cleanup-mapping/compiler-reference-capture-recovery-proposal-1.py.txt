@@ -2,7 +2,7 @@
 """Finite offline recovery mapping only; no unlink, compression or workload execution."""
 import os,stat,json,hashlib,subprocess,io,tarfile,zlib,re,datetime,time
 from pathlib import Path
-REPO=Path('/home/coder/workspace/lkjscript')
+REPO=Path('/home/coder/workspace/velvalia')
 PREFIX='compiler-reference-capture-'
 REV='e68ea0eb29b755cb48df5034c57fb226a1f7c3c6'
 PRE='bench/compiler-reference-capture-data/'
@@ -99,11 +99,11 @@ for path,cap in [(PRE+'preliminary/preliminary-roots.tar.gz',134217728),(PRE+'ga
  archives.append({'commit':REV,'path':path,'gzip_sha256':pin['sha256'],'tar_sha256':sha(raw),'regular_members':count,'regular_bytes':bytesum,'method':'read-only in-memory gzip/tar decode, no extraction or recompression'})
 seeds=[]
 for rev,compressed_sha,expanded_sha,expanded_len in SEEDS:
- b,pin=git_blob('seed/lkjscript.gz',rev);assert sha(b)==compressed_sha
+ b,pin=git_blob('seed/velvalia.gz',rev);assert sha(b)==compressed_sha
  expanded=gunzip(b,expanded_len);assert len(expanded)==expanded_len and sha(expanded)==expanded_sha
- add_recovery(b,{'kind':'committed-git-blob','commit':rev,'path':'seed/lkjscript.gz','git_blob':pin['git_blob']})
- add_recovery(expanded,{'kind':'committed-gzip-expansion','commit':rev,'path':'seed/lkjscript.gz','gzip_git_blob':pin['git_blob'],'gzip_sha256':sha(b)})
- seeds.append({'commit':rev,'path':'seed/lkjscript.gz','gzip_sha256':sha(b),'gzip_bytes':len(b),'expanded_sha256':sha(expanded),'expanded_bytes':len(expanded)})
+ add_recovery(b,{'kind':'committed-git-blob','commit':rev,'path':'seed/velvalia.gz','git_blob':pin['git_blob']})
+ add_recovery(expanded,{'kind':'committed-gzip-expansion','commit':rev,'path':'seed/velvalia.gz','gzip_git_blob':pin['git_blob'],'gzip_sha256':sha(b)})
+ seeds.append({'commit':rev,'path':'seed/velvalia.gz','gzip_sha256':sha(b),'gzip_bytes':len(b),'expanded_sha256':sha(expanded),'expanded_bytes':len(expanded)})
 # Exact ordinary group mappings; any mismatch can still use an explicitly named equal blob/member.
 DIRECT={
  'adoption-acceptance-1':'adoption','bootstrap-1':'bootstrap','cache-cleanup-1':'cache-cleanup',
@@ -116,7 +116,7 @@ DIRECT={
  'setup-launch-1':'setup-failure/raw/launch','setup-launch-2':'setup2-acceptance/raw/launch'
 }
 keyrx=re.compile(r'(^|[._-])(?:keys?|credentials?|secrets?|passwords?|tokens?)([._-]|$)|^id_(?:rsa|ed25519|ecdsa)$|\.(?:pem|p12|pfx)$',re.I)
-SAFE_TEST_NAMES={'string_map_keys.lkj','programs_image_key_grant_overlap.sh','byte_vector_keys_use_source_lexicographic_order_0.lkjir'}
+SAFE_TEST_NAMES={'string_map_keys.vva','programs_image_key_grant_overlap.sh','byte_vector_keys_use_source_lexicographic_order_0.vvair'}
 def find_recovery(name,rel,b):
  preferred=PRE+DIRECT[name[len(PREFIX):]]+'/'+rel if name[len(PREFIX):] in DIRECT else None
  if preferred in tree:
@@ -184,7 +184,7 @@ result={
  'Future guard must use only these literal roots with recovery-complete status, excluding dependency/active/unknown roots, and require separate explicit deletion release.',
  'Before any unlink, recheck complete file/directory population, owner/type/link count, all stored metadata and hashes, and every named committed blob/archive-member/gzip recovery. Refuse all extras/missing/changed/unsafe entries and every unmapped row.',
  'Recovery references to equal-content records preserve full original bytes and original path/mode in this map; no assertion that a different historical event is interchangeable evidence.',
- 'Never follow symlinks, inspect keys, delete unknown roots, traverse comparison roots, touch target/lkjscript or target/gate, or alter unrelated credentials/worktrees.',
+ 'Never follow symlinks, inspect keys, delete unknown roots, traverse comparison roots, touch target/velvalia or target/gate, or alter unrelated credentials/worktrees.',
  'After full preflight, a separately reviewed finite guard may unlink only enumerated files then remove enumerated empty directories deepest first. Stop on any unexpected failure. No atomic multi-root deletion guarantee; retain progress and require ENOENT for each completed root.',
  'This map does not authorize unlinks and does not read caches, process/FD state, future measurement outputs or credentials. No compression, source extraction or workload execution occurred.'
  ]}

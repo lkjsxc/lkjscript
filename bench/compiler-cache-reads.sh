@@ -25,14 +25,14 @@ trap 'exit 130' HUP INT TERM
 umask 077
 mkdir "$fixture/source" "$fixture/baseline-store" "$fixture/candidate-store"
 head -c 32 /dev/urandom > "$fixture/key"
-printf 'fn answer() -> i64 { 42i64 }\nfn main() -> i64 { answer() }\n' > "$fixture/source/main.lkj"
-cp "$fixture/source/main.lkj" "$prefix.source.lkj"
+printf 'fn answer() -> i64 { 42i64 }\nfn main() -> i64 { answer() }\n' > "$fixture/source/main.vva"
+cp "$fixture/source/main.vva" "$prefix.source.vva"
 printf 'protocol_sha256=%s\nbaseline_sha256=%s\ncandidate_sha256=%s\nbaseline_bytes=%s\ncandidate_bytes=%s\nsource_sha256=%s\nruntime_sha256=%s\nfixture=%s\nlimit_bytes=4294967296\ntimeout_seconds=900\norder=baseline,candidate,candidate,baseline\n' \
     "$(sha256sum bench/compiler-cache-reads.protocol.md | cut -d' ' -f1)" \
     "$(sha256sum "$baseline" | cut -d' ' -f1)" "$(sha256sum "$candidate" | cut -d' ' -f1)" \
     "$(stat -c '%s' "$baseline")" "$(stat -c '%s' "$candidate")" \
-    "$(sha256sum "$fixture/source/main.lkj" | cut -d' ' -f1)" \
-    "$(sha256sum library/runtime.lkj | cut -d' ' -f1)" "$fixture" > "$prefix.meta"
+    "$(sha256sum "$fixture/source/main.vva" | cut -d' ' -f1)" \
+    "$(sha256sum library/runtime.vva | cut -d' ' -f1)" "$fixture" > "$prefix.meta"
 printf 'sequence\tphase\trole\texit\twall_ns\twall_s\tuser_s\tsystem_s\tpeak_kib\tload_before\tload_after\tstdout_sha256\tstore_files\tstore_bytes\n' > "$prefix.tsv"
 sequence=0
 last=
@@ -67,12 +67,12 @@ measure() {
     last=$stem
     [[ $status == "$expected" ]] || { printf 'unexpected status at %s\n' "$stem" >&2; return 1; }
 }
-common=(main.lkj --source-dir "$fixture/source" --no-library)
+common=(main.vva --source-dir "$fixture/source" --no-library)
 for role in baseline candidate; do
     executable=${!role}
     measure setup "$role" 0 "$fixture/$role-store" "$executable" build "${common[@]}" --inline-limit 0 --index --stats \
         --store "$fixture/$role-store" --store-key "$fixture/key" -o "$fixture/$role-image"
-    snapshot=$(sed -n 's/^LKJSCRIPT_SNAPSHOT \([0-9a-f]*\) .*/\1/p' "$prefix.raw/$last.stdout")
+    snapshot=$(sed -n 's/^VELVALIA_SNAPSHOT \([0-9a-f]*\) .*/\1/p' "$prefix.raw/$last.stdout")
     [[ ${#snapshot} == 64 ]]
     printf '%s_snapshot=%s\n' "$role" "$snapshot" >> "$prefix.meta"
     [[ $role != baseline ]] || baseline_snapshot=$snapshot

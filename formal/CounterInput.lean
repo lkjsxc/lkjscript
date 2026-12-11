@@ -2,7 +2,7 @@ import CallInput
 
 /-! A deliberately small input language for the actual counter file. All
     blocks and both arms are decoded, including rows following a trap. -/
-namespace Lkj.CounterIR
+namespace Vva.CounterIR
 open Calls Input
 
 inductive Op where
@@ -148,4 +148,4 @@ def decode (lines : List String) : Option Program := do
            ← readFunction readSlot (Bundle.memberHeader · "read" " 1 3") (some 21) read,
            ← readFunction incrementSlot (Bundle.memberHeader · "increment" " 1 0") (some 22) incr]
 
-end Lkj.CounterIR
+end Vva.CounterIR

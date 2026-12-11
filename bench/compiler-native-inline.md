@@ -29,7 +29,7 @@ All six outputs were byte-identical to the original **16,228,028-byte** image.
 Run one sequential worker:
 
 ```sh
-bash bench/compiler_native_inline.sh --compiler target/lkjscript \
+bash bench/compiler_native_inline.sh --compiler target/velvalia \
   --results target/compiler-native-inline.tsv
 ```
 
@@ -87,7 +87,7 @@ after the nested body timer, so it must not be reported as the cost of recheckin
 
 ## Exact-byte hashing
 
-The [hash workload](hash.lkj) uses the compiler's 64 KiB read/update path and the
+The [hash workload](hash.vva) uses the compiler's 64 KiB read/update path and the
 frozen source library. Each row makes twenty fresh file rewinds and SHA states;
 every digest is checked against the host SHA-256 result. Internal clock time
 excludes construction and startup. This is an isolated hashing cost, not a

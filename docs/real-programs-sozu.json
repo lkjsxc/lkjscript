@@ -4,7 +4,7 @@
       "fact": "The '?' format specification returns E_UNSUPPORTED unconditionally in the observed producer source; all 21 diagnostic coordinates remain observed causes.",
       "git_revision": "e6d13590b7bb2d665d668727f1a8d1ee4f76c33d",
       "lines": [81,85],
-      "path": "/home/coder/workspace/lkjscript-programs-20261115/src/syntax/formatting.lkj",
+      "path": "/home/coder/workspace/velvalia-programs-20261115/src/syntax/formatting.vva",
       "sha256": "e1699026a980f60cc0cee32666847b0e282a010eb623234d12c5b1764891ef8a"
     }
   },
@@ -90,7 +90,7 @@
           "field": "package.name"
         },
         "package_equal_except_observer_label": true,
-        "receipt": "/home/coder/workspace/lkjscript-specimens/evidence/sozu-1.0.6-unmodified.json",
+        "receipt": "/home/coder/workspace/velvalia-specimens/evidence/sozu-1.0.6-unmodified.json",
         "receipt_sha256": "f23038b11941f09dddd25bdd358252ed584271371649e4b74e0e55380aab250b"
       },
       {
@@ -100,7 +100,7 @@
         "observations_equal": 8,
         "observer_label_difference": null,
         "package_equal_except_observer_label": true,
-        "receipt": "/home/coder/workspace/lkjscript-specimens/evidence/sozu-1.0.6-unmodified-units-9db99295.json",
+        "receipt": "/home/coder/workspace/velvalia-specimens/evidence/sozu-1.0.6-unmodified-units-9db99295.json",
         "receipt_sha256": "d1467ef9c66586c8b11af1c8edb5c61b77c5c231b12f17ae6bd057dd7302a235"
       },
       {
@@ -110,7 +110,7 @@
         "observations_equal": 8,
         "observer_label_difference": null,
         "package_equal_except_observer_label": true,
-        "receipt": "/home/coder/workspace/lkjscript-specimens/evidence/sozu-1.0.6-unmodified-units-2a761133.json",
+        "receipt": "/home/coder/workspace/velvalia-specimens/evidence/sozu-1.0.6-unmodified-units-2a761133.json",
         "receipt_sha256": "9d346e3d7dc99c85af786b98dfda7b60438e45d4a25823ee28835a7cb986a8b1"
       }
     ],
@@ -132,7 +132,7 @@
     "probe_sha256": "afc7174933a0e67862e43d2f5d0f991a093609b86bb08c6e42ff39d6ccb9cbff",
     "projection_manifest_sha256": "3ad1b9efdc73fb42f61aa3cb5d0dfaf1edea4d5fecf68e4b48e4cedd01db38b0",
     "projector_sha256": "622f63b9d22c23beb6db3f3dd77ef2cc6a1a0aa20d8620ac36a6730baafa0f95",
-    "receipt": "/home/coder/workspace/lkjscript-specimens/evidence/sozu-1.0.6-unmodified-units-eb08fbaa.json",
+    "receipt": "/home/coder/workspace/velvalia-specimens/evidence/sozu-1.0.6-unmodified-units-eb08fbaa.json",
     "receipt_sha256": "3c203d7b11d97d5faa0310cace27173ba36d4ffe2e800b6dc044f29ebdc10ac4",
     "source_commit": "20412b9a49a726e48273b0a07943bb77d1117058",
     "timing_and_rss_are_identity_fields": false
@@ -473,7 +473,7 @@
       "dependency_blocked_lines": null,
       "diagnosed_file_coverage_lines": 257,
       "diagnosed_sites": 1,
-      "diagnostic_kinds": ["E_MODULE_MISSING: module command needs command/src/proto/command.lkj or command/src/proto/command/mod.lkj"],
+      "diagnostic_kinds": ["E_MODULE_MISSING: module command needs command/src/proto/command.vva or command/src/proto/command/mod.vva"],
       "independent_gap_sites": 1,
       "owner": "package/build producer",
       "rank": 10,
@@ -1023,7 +1023,7 @@
     "e2e": "root repository LICENSE (AGPL-3.0)",
     "lib": "AGPL-3.0"
   },
-  "observations": "four complete original crate roots with unchanged .lkj aliases; Cargo features, generated source and package bindings are not provided by this compiler",
+  "observations": "four complete original crate roots with unchanged .vva aliases; Cargo features, generated source and package bindings are not provided by this compiler",
   "origin": "https://github.com/sozu-proxy/sozu",
   "package": "sozu",
   "revision": "c5ff06a12bd514e06ab28965052d0ad1e19c45b3",
@@ -1054,7 +1054,7 @@
       "probe_sha256": "afc7174933a0e67862e43d2f5d0f991a093609b86bb08c6e42ff39d6ccb9cbff",
       "projection_manifest_sha256": "3ad1b9efdc73fb42f61aa3cb5d0dfaf1edea4d5fecf68e4b48e4cedd01db38b0",
       "projector_sha256": "622f63b9d22c23beb6db3f3dd77ef2cc6a1a0aa20d8620ac36a6730baafa0f95",
-      "receipt": "/home/coder/workspace/lkjscript-specimens/evidence/sozu-1.0.6-unmodified-units-9db99295.json",
+      "receipt": "/home/coder/workspace/velvalia-specimens/evidence/sozu-1.0.6-unmodified-units-9db99295.json",
       "receipt_sha256": "d1467ef9c66586c8b11af1c8edb5c61b77c5c231b12f17ae6bd057dd7302a235",
       "source_commit": "d095ba7cd32a44bea7e7964767f02fa5195c3462"
     },
@@ -1137,7 +1137,7 @@
             "field": "package.name"
           },
           "package_equal_except_observer_label": true,
-          "receipt": "/home/coder/workspace/lkjscript-specimens/evidence/sozu-1.0.6-unmodified.json",
+          "receipt": "/home/coder/workspace/velvalia-specimens/evidence/sozu-1.0.6-unmodified.json",
           "receipt_sha256": "f23038b11941f09dddd25bdd358252ed584271371649e4b74e0e55380aab250b"
         },
         {
@@ -1147,7 +1147,7 @@
           "observations_equal": 8,
           "observer_label_difference": null,
           "package_equal_except_observer_label": true,
-          "receipt": "/home/coder/workspace/lkjscript-specimens/evidence/sozu-1.0.6-unmodified-units-9db99295.json",
+          "receipt": "/home/coder/workspace/velvalia-specimens/evidence/sozu-1.0.6-unmodified-units-9db99295.json",
           "receipt_sha256": "d1467ef9c66586c8b11af1c8edb5c61b77c5c231b12f17ae6bd057dd7302a235"
         }
       ],
@@ -1169,7 +1169,7 @@
       "probe_sha256": "afc7174933a0e67862e43d2f5d0f991a093609b86bb08c6e42ff39d6ccb9cbff",
       "projection_manifest_sha256": "3ad1b9efdc73fb42f61aa3cb5d0dfaf1edea4d5fecf68e4b48e4cedd01db38b0",
       "projector_sha256": "622f63b9d22c23beb6db3f3dd77ef2cc6a1a0aa20d8620ac36a6730baafa0f95",
-      "receipt": "/home/coder/workspace/lkjscript-specimens/evidence/sozu-1.0.6-unmodified-units-2a761133.json",
+      "receipt": "/home/coder/workspace/velvalia-specimens/evidence/sozu-1.0.6-unmodified-units-2a761133.json",
       "receipt_sha256": "9d346e3d7dc99c85af786b98dfda7b60438e45d4a25823ee28835a7cb986a8b1",
       "source_commit": "8ddb023f804d511799cdf9b9f007e14f53f61639",
       "timing_and_rss_are_identity_fields": false

@@ -1,7 +1,7 @@
 import IRStep
 import VectorPoint
 
-namespace Lkj.VectorPoint
+namespace Vva.VectorPoint
 open MovingVec AllocatorRefinement PointFacts
 
 def OutcomeLaw (s : Frame) : PushResult → Prop
@@ -271,4 +271,4 @@ theorem terminal {p runtime text host ops pc s q u}
 #print axioms index_at
 #print axioms reached_index
 #print axioms terminal
-end Lkj.VectorPoint
+end Vva.VectorPoint

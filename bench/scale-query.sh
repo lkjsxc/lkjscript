@@ -7,7 +7,7 @@ compiler=$1 tree=$2 store=$3 key=$4 rung=$5 memory_mib=$6 deadline=$7 store_byte
 query_work=$(mktemp -d "$(dirname "$store")/scale-query.XXXXXX")
 trap 'rm -rf -- "$query_work"' EXIT
 trap 'exit 130' HUP INT TERM
-common=(query main.lkj --source-dir "$tree" --store "$store" --store-key "$key" --store-bytes "$store_bytes" --snapshot "$snapshot" --bytes 32768 --stats)
+common=(query main.vva --source-dir "$tree" --store "$store" --store-key "$key" --store-bytes "$store_bytes" --snapshot "$snapshot" --bytes 32768 --stats)
 load() { cut -d ' ' -f 1-3 /proc/loadavg; }
 sequence=0
 printf 'rung\tphase\tkind\tidentity\tdepth\tlimit\tstatus\twall_ms\tuser_s\tkernel_s\trss_kib\tanswer_bytes\tfacts\tcontinuation\tpages\tcompiler_ms\tproducer_ms\tindex_ms\tload_before\tload_after\tanswer_sha256\n'
@@ -40,7 +40,7 @@ if ($status==0) {
     die "missing bounded continuation\n" unless defined $read;
     die "answer exceeds bytes bound\n" if length($answer)>32768;
     ($facts,$cursor,$pages)=($count,$token eq 'none'?'none':'available',$read);
-    my @records=$stats=~/LKJSCRIPT_STATS (\{[^\n]*\})/g;
+    my @records=$stats=~/VELVALIA_STATS (\{[^\n]*\})/g;
     for my $raw (@records) {
         my $value=decode_json($raw);
         next unless exists $value->{semantic_query_ms};

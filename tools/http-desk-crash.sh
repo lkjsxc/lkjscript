@@ -2,7 +2,7 @@
 # Optional durable-publication campaign. Deliberately outside the ordinary gate.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-compiler=target/lkjscript
+compiler=target/velvalia
 oracle=
 wanted=96
 while (($#)); do
@@ -42,7 +42,7 @@ trap 'exit 143' TERM
 load_before=$(cat /proc/loadavg)
 started=$(date +%s%N)
 # The directory cases select command parsing; this campaign retains every module test.
-"$compiler" test examples/desk/main.lkj --library-dir library --jobs 1
+"$compiler" test examples/desk/main.vva --library-dir library --jobs 1
 printf 'Desk full source tests: %s ms; load %s -> %s\n' \
     "$((($(date +%s%N)-started)/1000000))" "$load_before" "$(cat /proc/loadavg)"
 mkdir "$work/state"
@@ -52,7 +52,7 @@ prefix_bytes=$(stat -c %s "$work/prefix")
 : >"$work/acknowledged"
 build_load=$(cat /proc/loadavg)
 build_start=$(date +%s%N)
-"$compiler" build examples/desk/main.lkj --library-dir library --no-store \
+"$compiler" build examples/desk/main.vva --library-dir library --no-store \
     --grant args --grant state=env:DESK_STATE --grant state_env=DESK_STATE \
     --grant timezone=TZ --grant output --grant errors --grant input --grant clock \
     --grant entropy --grant exit --stats -o "$work/desk" 2>"$work/build.err"

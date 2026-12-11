@@ -11,7 +11,7 @@ A separate release must bind those inputs and the absent output directory.
 [compiler-copy-sites-extract.pl](compiler-copy-sites-extract.pl) is 31,883 B,
 SHA-256 `9ca679c6f24cfe1ad9fcfd14a54f27be0edef56a1c9a0faeb7c455ab76536517`.
 It implements plan `8a1f3e3d5354b3eca7fd9adb68bfee892f94360130a19b265f3f9ffb73c4dc15`
-against `src/ir_text.lkj` at source d461c2d9, SHA-256
+against `src/ir_text.vva` at source d461c2d9, SHA-256
 `af4c78b51063bce8a24e2a35bd364a48cbb3a888d01c1fd6219faa3d5983d4f8`.
 
 The first twenty distinct functions in the sole first detail page are selected
@@ -65,6 +65,6 @@ is 129,300 B, SHA-256
 It contains 104 regular files, 460,223 logical bytes and 25 directories,
 including all earlier candidates and raw validation captures. Its sorted tar
 metadata is normalized and gzip has no timestamp. The complete inventory and
-[root verification](https://github.com/lkjsxc/lkjscript/blob/589e11b5a5ede874d05917c2c8b9227c7af62fc5/bench/compiler-copy-sites-extractor-data/root-retention.json)
+[root verification](https://github.com/lkjsxc/velvalia/blob/589e11b5a5ede874d05917c2c8b9227c7af62fc5/bench/compiler-copy-sites-extractor-data/root-retention.json)
 are retained beside it. Packaging took 0.01 s at load 1.49/2.44/2.65 unchanged;
 it did not execute the extractor or open future census inputs.

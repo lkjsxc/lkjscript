@@ -3,7 +3,7 @@ import LowerParamIR
 
 /-! Check every live scalar at every IR cut against independently decoded
 native storage. Arbitrary input atoms also certify normal-return restoration. -/
-namespace Lkj.LowerParamValidate
+namespace Vva.LowerParamValidate
 open IRStep LowerParamStorage
 
 structure Mapping where
@@ -354,4 +354,4 @@ theorem bad_saved_refuses {f bytes entry frameBytes code inputs observed loc}
 #print axioms accepted_details
 #print axioms every_cutpoint
 #print axioms normal_return
-end Lkj.LowerParamValidate
+end Vva.LowerParamValidate

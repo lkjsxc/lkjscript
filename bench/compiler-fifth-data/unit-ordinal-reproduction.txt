@@ -18,16 +18,16 @@ scope=exact producer reconstruction; no new unit-scale run
 Preparation: archive src/, library/, tools/ and seed/ from the base commit;
 apply the retained two-file patch; unpack that revision's seed to
 target/published-seed. Run from the reconstructed root with relative paths.
-LKJSCRIPT_STORE and LKJSCRIPT_STORE_KEY were unset.
+VELVALIA_STORE and VELVALIA_STORE_KEY were unset.
 Command:
-target/published-seed build src/main.lkj --library-dir library --runtime-source library/runtime.lkj --inline-limit 64 --no-store --stats -o target/reproduced
+target/published-seed build src/main.vva --library-dir library --runtime-source library/runtime.vva --inline-limit 64 --no-store --stats -o target/reproduced
 
 GNU time:
 wall_seconds=38.71 max_rss_kib=1141020 exit=0
 
 Comparison:
-cmp target/reproduced /home/coder/workspace/lkjscript/target/unit-ordinal-current
+cmp target/reproduced /home/coder/workspace/velvalia/target/unit-ordinal-current
 comparison_exit=0
 
 Raw compiler statistics:
-LKJSCRIPT_STATS {"route":"compiler","stopped_stage":"done","total_ms":38690.212,"assemble_ms":83.422,"build_ir_ms":6585.641,"check_ms":0.010,"check_body_ms":21208.418,"check_optimized_ms":0.007,"check_verification_ms":0.021,"emit_ms":1644.877,"inline_ms":828.318,"key_hash_ms":0.007,"load_parse_ms":1106.697,"native_encode_ms":0.010,"other_ms":142.053,"producer_hash_ms":0.003,"resolve_ms":293.611,"runtime_ms":37.873,"store_io_ms":0.016,"type_ms":6749.995,"write_ms":9.211,"build_reused":0,"checked_local_reused":5880,"checked_reused":0,"emitted_bytes":34510178,"emitted_reused":0,"front_definitions":3871,"front_functions":13795,"front_reused":0,"inline_accepted":1,"inline_attempts":1,"inline_calls":49378,"inline_functions":7915,"inline_rejected":0,"ir_functions":13795,"ir_instructions":1333043,"test_rerun":0,"test_reused":0,"peak_rss_bytes":1168404480}
+VELVALIA_STATS {"route":"compiler","stopped_stage":"done","total_ms":38690.212,"assemble_ms":83.422,"build_ir_ms":6585.641,"check_ms":0.010,"check_body_ms":21208.418,"check_optimized_ms":0.007,"check_verification_ms":0.021,"emit_ms":1644.877,"inline_ms":828.318,"key_hash_ms":0.007,"load_parse_ms":1106.697,"native_encode_ms":0.010,"other_ms":142.053,"producer_hash_ms":0.003,"resolve_ms":293.611,"runtime_ms":37.873,"store_io_ms":0.016,"type_ms":6749.995,"write_ms":9.211,"build_reused":0,"checked_local_reused":5880,"checked_reused":0,"emitted_bytes":34510178,"emitted_reused":0,"front_definitions":3871,"front_functions":13795,"front_reused":0,"inline_accepted":1,"inline_attempts":1,"inline_calls":49378,"inline_functions":7915,"inline_rejected":0,"ir_functions":13795,"ir_instructions":1333043,"test_rerun":0,"test_reused":0,"peak_rss_bytes":1168404480}

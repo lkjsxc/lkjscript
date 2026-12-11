@@ -12,7 +12,7 @@ my $head='6a187b94fb763f7b0565436a98ab5feda3cd642f';
 my $window=git('rev-list','--max-count=300',$head);
 sha256_hex($window) eq 'bee88306e1c12adfb3e0f8dfc6a96bf71c6b8ad344d4d08c2cdb0b808293cd20' or die "population changed\n";
 my @window=split /\n/,$window; @window==300 or die "wrong population\n";
-my @scope=(':\(glob\)**/*.lkj',':\(glob\)**/*.rs',':\(exclude\)**/.generation-one/**');
+my @scope=(':\(glob\)**/*.vva',':\(glob\)**/*.rs',':\(exclude\)**/.generation-one/**');
 my %keyword=map {$_=>1} qw(as async await become box break const continue crate do dyn else enum extern false final fn for if impl in let loop macro match mod move mut override priv pub ref return self Self static struct super trait true try type typeof union unsafe unsized use virtual where while yield);
 sub normalized {
     my ($s)=@_; my @literal;

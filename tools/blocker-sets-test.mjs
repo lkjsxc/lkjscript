@@ -44,10 +44,10 @@ const specimens={
  poison:`unknown!();\nfn values() -> i64 { missing() + 1 }\n`,
  traits:`extern crate absent;\ntrait Pair { fn required(&self) -> i64; fn one(&self) -> i64 { 1 } fn two(&self) -> i64 where Self: Sized { 2 } }\nfn simple() -> i64 { 42 }\n`,
 };
-function run(exe,file,mode,measurement){const args=['check',file,'--library-dir',library,'--debug-assertions',mode,'--no-store'];if(measurement)args.push('--blocker-sets');const r=spawnSync(exe,args,{encoding:'utf8',maxBuffer:128*1024*1024});if(r.error)throw r.error;assert.equal(r.status,1);assert.equal(r.signal,null);assert.equal(r.stdout,'');const lines=r.stderr.split('\n');const ordinary=lines.filter(l=>!l.startsWith('LKJSCRIPT_BLOCKER_SETS ')).join('\n');const catalogs=lines.filter(l=>l.startsWith('LKJSCRIPT_ITEMS '));assert.equal(catalogs.length,1);const catalog=JSON.parse(catalogs[0].slice(16));const measured=lines.filter(l=>l.startsWith('LKJSCRIPT_BLOCKER_SETS '));assert.equal(measured.length,measurement?1:0);return {ordinary,catalog,measurement:measurement?JSON.parse(measured[0].slice(23)):null};}
+function run(exe,file,mode,measurement){const args=['check',file,'--library-dir',library,'--debug-assertions',mode,'--no-store'];if(measurement)args.push('--blocker-sets');const r=spawnSync(exe,args,{encoding:'utf8',maxBuffer:128*1024*1024});if(r.error)throw r.error;assert.equal(r.status,1);assert.equal(r.signal,null);assert.equal(r.stdout,'');const lines=r.stderr.split('\n');const ordinary=lines.filter(l=>!l.startsWith('VELVALIA_BLOCKER_SETS ')).join('\n');const catalogs=lines.filter(l=>l.startsWith('VELVALIA_ITEMS '));assert.equal(catalogs.length,1);const catalog=JSON.parse(catalogs[0].slice(16));const measured=lines.filter(l=>l.startsWith('VELVALIA_BLOCKER_SETS '));assert.equal(measured.length,measurement?1:0);return {ordinary,catalog,measurement:measurement?JSON.parse(measured[0].slice(23)):null};}
 let controls=0;
 for(const [name,text]of Object.entries(specimens)){
- const file=path.join(directory,name+'.lkj');fs.writeFileSync(file,text);
+ const file=path.join(directory,name+'.vva');fs.writeFileSync(file,text);
  for(const mode of ['off','on']){
   const before=run(baseline,file,mode,false), off=run(compiler,file,mode,false), on=run(compiler,file,mode,true);
   assert.equal(off.ordinary,before.ordinary,name+' baseline raw output');assert.equal(on.ordinary,before.ordinary,name+' mode-on raw output');
@@ -74,7 +74,7 @@ for(const [name,text]of Object.entries(specimens)){
   controls++;
  }
 }
-const clean=path.join(directory,'clean.lkj');fs.writeFileSync(clean,'fn probe() -> i64 { 42 }\n');
+const clean=path.join(directory,'clean.vva');fs.writeFileSync(clean,'fn probe() -> i64 { 42 }\n');
 for(const enabled of [false,true]){const r=spawnSync(compiler,['check',clean,'--no-store',...(enabled?['--blocker-sets']:[])],{encoding:'utf8'});assert.equal(r.status,0);assert.equal(r.stdout,'');assert.equal(r.stderr,'');}
 const refused=spawnSync(compiler,['run',clean,'--blocker-sets'],{encoding:'utf8'});assert.notEqual(refused.status,0);assert(refused.stderr.includes('E_USAGE --blocker-sets requires source check'));
 console.log(`ok blocker sets: ${controls} raw baseline/off/on controls; independent siblings, transitive callees, multiple coherence producers, open poison, trait alternatives, clean source and check-only option; ${directory}`);

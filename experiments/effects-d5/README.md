@@ -1,7 +1,7 @@
 # Effects and suspension experiment (D5)
 
 This directory contains executable design evidence for the single checked-IR
-boundary. The implementation is ordinary lkjscript source: a 24-code-line
+boundary. The implementation is ordinary velvalia source: a 24-code-line
 `Suspended<S>` library, explicit continuation states, and a restricted borrowed
 batch representation. The compiler, checked IR, runtime and stored seed are
 unchanged.
@@ -19,7 +19,7 @@ From the repository root:
 bash experiments/effects-d5/qualify.sh
 
 # Just the experiment using an already built compiler:
-bash tools/effects-d5-test.sh target/lkjscript target/effects-d5/replay
+bash tools/effects-d5-test.sh target/velvalia target/effects-d5/replay
 
 # Independently test the history oracle:
 bash experiments/effects-d5/oracle-test.sh
@@ -39,16 +39,16 @@ in [cases.tsv](cases.tsv) and the independently authored [oracle](oracle.awk).
 
 ## Programs and support
 
-- `c_*.lkj`: current-language controls, including actual admitted protocol
+- `c_*.vva`: current-language controls, including actual admitted protocol
   mistakes and correct-but-refused shapes.
-- `p_*.lkj`: the smallest proposed library surface and its limits. This prefix
+- `p_*.vva`: the smallest proposed library surface and its limits. This prefix
   does not imply a new syntax or compiler feature.
-- [suspension.lkj](suspension.lkj): `suspend(state)`, consuming `resume()` and
+- [suspension.vva](suspension.vva): `suspend(state)`, consuming `resume()` and
   `cancel()`, and cancellation from ordinary `Drop`.
-- [delivery.lkj](delivery.lkj): real recipient objects holding transferred owned
-  handles. [resource.lkj](resource.lkj) gives each handle a `Box<i64>`, a request,
+- [delivery.vva](delivery.vva): real recipient objects holding transferred owned
+  handles. [resource.vva](resource.vva) gives each handle a `Box<i64>`, a request,
   recipient and serial identity, and observable destruction.
-- [batch.lkj](batch.lkj): one borrowed owner slice plus a dynamic vector of indices.
+- [batch.vva](batch.vva): one borrowed owner slice plus a dynamic vector of indices.
   It does not implement general `Vec<&T>`.
 - [raw-control.awk](raw-control.awk): inserts a use of the consumed suspension
   directly into admitted IR; the ordinary checker must reject it with `E_MOVE`.

@@ -28,9 +28,9 @@ while (($#)); do
         *) printf 'unknown unit-scale option: %s\n' "$1" >&2; exit 2 ;;
     esac
 done
-[[ -n "$compiler" ]] || compiler="$repository/target/lkjscript"
+[[ -n "$compiler" ]] || compiler="$repository/target/velvalia"
 [[ -n "$results" ]] || results="$repository/bench/unit-scale-results"
-[[ -x "$compiler" && -d "$repository/library" && -f "$repository/src/main.lkj" ]] || exit 2
+[[ -x "$compiler" && -d "$repository/library" && -f "$repository/src/main.vva" ]] || exit 2
 [[ "$memory_ceiling" =~ ^[1-9][0-9]*$ && "$time_ceiling" =~ ^[1-9][0-9]*$ && "$unit_lines" =~ ^[1-9][0-9]*$ ]] || exit 2
 ((unit_lines >= 100)) || exit 2
 ((memory_ceiling <= 8192)) || { echo 'shared-host memory ceiling must not exceed 8192 MiB' >&2; exit 2; }
@@ -45,7 +45,7 @@ mkdir -p "$repository/target"
 mkdir -p "$(dirname "$results")"
 mkdir "$results"
 run=$(mktemp -d "$repository/target/unit-scale.XXXXXX")
-key_root=$(mktemp -d /tmp/lkjscript-unit-scale-key.XXXXXX)
+key_root=$(mktemp -d /tmp/velvalia-unit-scale-key.XXXXXX)
 cleanup() {
     local status=$?
     trap - EXIT
@@ -61,7 +61,7 @@ cp "$compiler" "$run/producer"
 chmod u-w "$run/producer"
 producer="$run/producer"
 producer_sha=$(sha256sum "$producer" | cut -d' ' -f1)
-unset LKJSCRIPT_STORE LKJSCRIPT_STORE_KEY
+unset VELVALIA_STORE VELVALIA_STORE_KEY
 {
     printf 'started_utc=%s\nrepository=%s\ncompiler=%s\nrungs=%s\n' "$(date -u +%FT%TZ)" "$repository" "$compiler" "$rungs"
     printf 'compiler_sha256=%s\n' "$producer_sha"
@@ -77,7 +77,7 @@ unset LKJSCRIPT_STORE LKJSCRIPT_STORE_KEY
     printf 'ten_million=one cold-build invocation only; no fresh check, warm build or retry at that rung\n'
     printf 'memory=per-process virtual-address envelope; GNU time reports largest process RSS\n'
 } > "$results/cohort.txt"
-(cd "$repository" && rg --files library -g '*.lkj' -0 | sort -z | xargs -0 sha256sum) > "$results/library.sha256"
+(cd "$repository" && rg --files library -g '*.vva' -0 | sort -z | xargs -0 sha256sum) > "$results/library.sha256"
 sha256sum "$script_root/unit-scale.sh" "$script_root/unit-scale-generate.pl" "$script_root/unit-scale-record.pl" "$script_root/unit-scale-real.pl" > "$results/harness.sha256"
 git -C "$repository" status --short -- src library > "$results/source-status.txt"
 current_memory=2048
@@ -240,18 +240,18 @@ if [[ "$real" == yes ]]; then
     current_memory=$memory_ceiling
     current_seconds=$time_ceiling
     for phase in check build; do
-        command=("$producer" "$phase" src/main.lkj --source-dir "$repository" --library-dir "$repository/library" --no-store --stats)
+        command=("$producer" "$phase" src/main.vva --source-dir "$repository" --library-dir "$repository/library" --no-store --stats)
         artifact=-
         if [[ "$phase" == build ]]; then
             artifact="$run/ordinary-compiler"
-            command+=(--runtime-source "$repository/library/runtime.lkj" --inline-limit 64 -o "$artifact")
+            command+=(--runtime-source "$repository/library/runtime.vva" --inline-limit 64 -o "$artifact")
         fi
         if ! run_phase compiler "$phase" NA - "$artifact" "${command[@]}"; then
             printf 'compiler specimen refused; generated cohort continues\n' >> "$results/walls.txt"
         fi
     done
     real_source=examples/real_programs/levenshtein
-    if [[ -f "$real_source/upstream.lkj" ]]; then
+    if [[ -f "$real_source/upstream.vva" ]]; then
         cp "$real_source/upstream.json" "$results/levenshtein-historical-provenance.json"
         rung="$run/levenshtein-units"
         mkdir "$rung"
@@ -260,7 +260,7 @@ if [[ "$real" == yes ]]; then
         metadata="$results/workload-levenshtein-original-units.json"
         real_lines=$(perl -MJSON::PP -0777 -ne 'print decode_json($_)->{source_lines}' "$metadata")
         mkdir "$rung/store-build" "$rung/store-check"
-        real_common=(units.lkj --source-dir "$rung/source" --library-dir "$repository/library" \
+        real_common=(units.vva --source-dir "$rung/source" --library-dir "$repository/library" \
             --store-key "$key_root/key" --store-bytes 8589934592 --stats)
         if ! run_phase levenshtein-original-units cold-check "$real_lines" "$metadata" - \
             "$producer" check-units "${real_common[@]}" --store "$rung/store-check"; then
@@ -269,7 +269,7 @@ if [[ "$real" == yes ]]; then
         artifact="$rung/program"
         if run_phase levenshtein-original-units cold-build "$real_lines" "$metadata" "$artifact" \
             "$producer" build-units "${real_common[@]}" --store "$rung/store-build" \
-            --runtime-source "$repository/library/runtime.lkj" --grant output -o "$artifact"; then
+            --runtime-source "$repository/library/runtime.vva" --grant output -o "$artifact"; then
             gzip -dc "$repository/tests/fixtures/real_programs_levenshtein.output.gz" > "$rung/expected.out"
             prefix="$results/levenshtein-original-units-native"
             printf '%q\n' "$artifact" > "$prefix.command"
@@ -307,8 +307,8 @@ for lines in "${sizes[@]}"; do
     mkdir "$rung/store-build"
     if [[ "$generated_check" == yes ]]; then mkdir "$rung/store-check"; fi
     artifact="$rung/program"
-    common=(units.lkj --source-dir "$rung/source" --library-dir "$repository/library" --store-key "$key_root/key" --store-bytes 8589934592 --stats)
-    build=("$producer" build-units "${common[@]}" --store "$rung/store-build" --runtime-source "$repository/library/runtime.lkj" -o "$artifact")
+    common=(units.vva --source-dir "$rung/source" --library-dir "$repository/library" --store-key "$key_root/key" --store-bytes 8589934592 --stats)
+    build=("$producer" build-units "${common[@]}" --store "$rung/store-build" --runtime-source "$repository/library/runtime.vva" -o "$artifact")
     rung_peak=0
     rung_disk=0
     cold_wall=0

@@ -6,7 +6,7 @@ import PointFacts
     (signed interpretation is determined by the decoded type) and a conservative three-way order quotient for arbitrary slice
     arguments. The latter has a fixed cut (the incoming count), not a
     loop-iteration-specific symbolic name. -/
-namespace Lkj.IRStep
+namespace Vva.IRStep
 open PointFacts
 
 inductive Rank where | below | equal | above deriving DecidableEq, Repr
@@ -654,4 +654,4 @@ def failures (p : Program) : List Nat :=
 #print axioms push_ready
 #print axioms vector_index_sound
 #print axioms old_stamp_invalid
-end Lkj.IRStep
+end Vva.IRStep

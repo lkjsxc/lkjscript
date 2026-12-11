@@ -23,9 +23,9 @@ cleanup() {
     local status=$?
     trap - EXIT HUP INT TERM
     if ((status)) && [[ -s $work/error ]]; then
-        sed '/^LKJSCRIPT_ITEMS /d' "$work/error" | head -n 25 >&2 || true
+        sed '/^VELVALIA_ITEMS /d' "$work/error" | head -n 25 >&2 || true
     fi
-    if [[ ${LKJSCRIPT_WIDE_SCALARS_KEEP:-0} == 1 ]]; then
+    if [[ ${VELVALIA_WIDE_SCALARS_KEEP:-0} == 1 ]]; then
         printf 'retained_fixture=%s\n' "$work" >&2
     else
         rm -rf -- "$work"
@@ -36,16 +36,16 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' HUP TERM
 fail() { printf 'wide-scalars: %s\n' "$*" >&2; exit 1; }
-base_sources=(tests/conformance/wide_scalars/*.lkj)
-mode_inputs=(tests/fixtures/wide_scalars/modes/*.lkj)
-refusal_inputs=(tests/fixtures/wide_scalars/refusals/*.lkj)
+base_sources=(tests/conformance/wide_scalars/*.vva)
+mode_inputs=(tests/fixtures/wide_scalars/modes/*.vva)
+refusal_inputs=(tests/fixtures/wide_scalars/refusals/*.vva)
 [[ -f ${base_sources[0]} && -f ${mode_inputs[0]} && -f ${refusal_inputs[0]} ]] || fail 'missing scalar matrix'
 exports=0 ir_values=0 ir_traps=0 refusals=0 rust_suites=0 rust_verdicts=0
 
 exact_refusal() {
     local source=$1 expected=$2 mode=$3 status=0 primary
     local flags=()
-    [[ $source == *.lkjir ]] || flags=(--library-dir "$library" --debug-assertions "$mode")
+    [[ $source == *.vvair ]] || flags=(--library-dir "$library" --debug-assertions "$mode")
     "$compiler" check "$source" "${flags[@]}" --no-store > "$work/output" 2> "$work/error" || status=$?
     [[ $status == 1 && ! -s $work/output ]] || fail "$source/$mode refusal status/output"
     IFS= read -r primary < "$work/error" || fail "$source/$mode missing refusal"
@@ -69,7 +69,7 @@ for mode in off on; do
             --jobs 1 --no-store > "$work/output" 2> "$work/error" || fail "$suite/$mode source routes"
         cat "$work/output"
     done
-    mode_sources=("$work/modes/$mode"/*.lkj)
+    mode_sources=("$work/modes/$mode"/*.vva)
     for source in "${base_sources[@]}" "${mode_sources[@]}"; do
         expectation=$(sed -n 's|^// expect: ||p' "$source")
         case $expectation in
@@ -77,7 +77,7 @@ for mode in off on; do
             'trap '*) : > "$work/expected" ;;
             *) fail "$source unsupported matrix expectation: $expectation" ;;
         esac
-        ir=$work/$(basename "$source" .lkj).$mode.lkjir
+        ir=$work/$(basename "$source" .vva).$mode.vvair
         "$compiler" ir "$source" --library-dir "$library" --debug-assertions "$mode" \
             --no-store -o "$ir" > "$work/output" 2> "$work/error" || fail "$source/$mode export"
         [[ -s $ir && ! -s $work/output && ! -s $work/error ]] || fail "$source/$mode export streams"
@@ -154,7 +154,7 @@ done
 "$compiler" test tests/fixtures/wide_scalars/ir --jobs 1 --no-store > "$work/output" 2> "$work/error" \
     || fail 'direct IR source-independent matrix'
 cat "$work/output"
-for source in tests/fixtures/wide_scalars/ir/reject_*.lkjir; do
+for source in tests/fixtures/wide_scalars/ir/reject_*.vvair; do
     expected=$(sed -n 's|^# exact: ||p' "$source")
     [[ -n $expected ]] || fail "$source missing exact IR diagnostic"
     exact_refusal "$source" "$expected" ir
@@ -164,7 +164,7 @@ for source in tests/fixtures/wide_scalars/ir/reject_*.lkjir; do
 # scalar emitter. The full optional Rust matrix is registered in witness/check.sh.
 mkdir "$work/inline"
 for source in scalar_storage scalar_aliases scalar_float_casts scalar_bits; do
-    cp "tests/conformance/wide_scalars/$source.lkj" "$work/inline/"
+    cp "tests/conformance/wide_scalars/$source.vva" "$work/inline/"
 done
 "$compiler" test "$work/inline" --library-dir "$library" --inline-limit 64 --jobs 1 --no-store \
     > "$work/output" 2> "$work/error" || fail 'inlined source matrix'

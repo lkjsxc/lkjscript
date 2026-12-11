@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-compiler=${1:-target/lkjscript}
+compiler=${1:-target/velvalia}
 case "$compiler" in /*) ;; *) compiler="$PWD/$compiler";; esac
 mkdir -p target/gate
 fixture=$(mktemp -d "$PWD/target/compiler-module-projection.XXXXXX")
 trap 'rm -rf "$fixture"' EXIT HUP INT TERM
 cp -a src "$fixture/src"
-cat > "$fixture/src/compiler_projection_cases.lkj" <<'LKJSCRIPT_CASES'
+cat > "$fixture/src/compiler_projection_cases.vva" <<'VELVALIA_CASES'
 //! Pure external-module provenance and projection planner cases.
 mod ast; mod check; mod diagnostic; mod diagnostics; mod dimension_syntax; mod elaborate; mod facts;
 mod frontend; mod generics; mod interpreter; mod ir; mod ir_binary; mod ir_text;
@@ -86,61 +86,61 @@ mod cases {
         match result.value { interpreter::Scalar::Int { value, .. } => value as i64, _ => panic!("integer fixture") }
     }
     fn provenance() -> Result<(), String> {
-        let direct = snapshot("main.lkj", None, vec![file("main.lkj", "mod empty; fn main() -> i64 { 1i64 }"), file("empty.lkj", "")])?;
+        let direct = snapshot("main.vva", None, vec![file("main.vva", "mod empty; fn main() -> i64 { 1i64 }"), file("empty.vva", "")])?;
         assert_eq!(direct.catalog.module_sources.len(), 2usize);
         assert_eq!(mounted(&direct, "crate").parent, ""); assert_eq!(mounted(&direct, "crate").alternate, "");
-        assert_eq!(mounted(&direct, "type@empty").file, "empty.lkj");
-        assert_eq!(mounted(&direct, "type@empty").alternate, "empty/mod.lkj"); assert_eq!(mounted(&direct, "type@empty").parent, "crate");
+        assert_eq!(mounted(&direct, "type@empty").file, "empty.vva");
+        assert_eq!(mounted(&direct, "type@empty").alternate, "empty/mod.vva"); assert_eq!(mounted(&direct, "type@empty").parent, "crate");
         let draft = plan(&direct, r#"{"op":"add-item","id":"empty","source":"pub fn value() -> i64 { 3i64 }"}"#)?;
         assert_eq!(draft.changes.len(), 1usize); assert!(draft.projections.is_empty());
-        assert_eq!(draft.changes[0usize].file, "empty.lkj");
+        assert_eq!(draft.changes[0usize].file, "empty.vva");
         match &draft.changes[0usize].before { structure_edit::PreviousText::Present(bytes) => assert!(bytes.is_empty()), _ => panic!("empty is present") }
-        snapshot("main.lkj", None, apply(&direct, &draft, "."))?;
-        let nested = snapshot("src/main.lkj", None, vec![file("src/main.lkj", "mod empty; fn main() -> i64 { 2i64 }"), file("src/empty/mod.lkj", "")])?;
-        assert_eq!(mounted(&nested, "type@empty").file, "src/empty/mod.lkj"); assert_eq!(mounted(&nested, "type@empty").alternate, "src/empty.lkj");
-        let include = snapshot("main.lkj", None, vec![file("main.lkj", "fn main() -> i64 { include_bytes!(\"data.bin\")[0] as i64 }"), file("data.bin", "x")])?;
+        snapshot("main.vva", None, apply(&direct, &draft, "."))?;
+        let nested = snapshot("src/main.vva", None, vec![file("src/main.vva", "mod empty; fn main() -> i64 { 2i64 }"), file("src/empty/mod.vva", "")])?;
+        assert_eq!(mounted(&nested, "type@empty").file, "src/empty/mod.vva"); assert_eq!(mounted(&nested, "type@empty").alternate, "src/empty.vva");
+        let include = snapshot("main.vva", None, vec![file("main.vva", "fn main() -> i64 { include_bytes!(\"data.bin\")[0] as i64 }"), file("data.bin", "x")])?;
         assert_eq!(include.catalog.module_sources.len(), 1usize); assert_eq!(value(&include), 120i64);
-        let standard = snapshot("main.lkj", Some("library/lib.lkj"), vec![file("main.lkj", "fn main() -> i64 { 4i64 }"), file("library/lib.lkj", "")])?;
-        assert_eq!(mounted(&standard, "type@std").file, "library/lib.lkj"); assert_eq!(mounted(&standard, "type@std").parent, "");
-        let draft = plan(&standard, &operation("std", "pub mod added;", "library/added.lkj", ""))?;
-        assert_eq!(draft.changes[0usize].file, "library/lib.lkj"); assert_eq!(draft.projections[0usize].identity, "type@std::added");
-        let candidate = snapshot("main.lkj", Some("library/lib.lkj"), apply(&standard, &draft, "."))?;
+        let standard = snapshot("main.vva", Some("library/lib.vva"), vec![file("main.vva", "fn main() -> i64 { 4i64 }"), file("library/lib.vva", "")])?;
+        assert_eq!(mounted(&standard, "type@std").file, "library/lib.vva"); assert_eq!(mounted(&standard, "type@std").parent, "");
+        let draft = plan(&standard, &operation("std", "pub mod added;", "library/added.vva", ""))?;
+        assert_eq!(draft.changes[0usize].file, "library/lib.vva"); assert_eq!(draft.projections[0usize].identity, "type@std::added");
+        let candidate = snapshot("main.vva", Some("library/lib.vva"), apply(&standard, &draft, "."))?;
         assert_eq!(mounted(&candidate, "type@std::added").parent, "type@std");
-        let both = snapshot("main.lkj", None, vec![file("main.lkj", "mod ambiguous;"), file("ambiguous.lkj", ""), file("ambiguous/mod.lkj", "")]);
+        let both = snapshot("main.vva", None, vec![file("main.vva", "mod ambiguous;"), file("ambiguous.vva", ""), file("ambiguous/mod.vva", "")]);
         match both { Err(error) => assert!(error.contains("E_MODULE_AMBIGUOUS")), Ok(_) => panic!("both candidates admitted") }
         Ok(())
     }
     fn planner() -> Result<(), String> {
-        let before = snapshot("main.lkj", None, vec![file("main.lkj", "fn main() -> i64 { 42i64 }")])?;
-        let draft = plan(&before, &operation("crate", "pub mod added;", "added.lkj", ""))?;
+        let before = snapshot("main.vva", None, vec![file("main.vva", "fn main() -> i64 { 42i64 }")])?;
+        let draft = plan(&before, &operation("crate", "pub mod added;", "added.vva", ""))?;
         assert_eq!(draft.changes.len(), 1usize); assert_eq!(draft.projections.len(), 1usize);
         assert_eq!(draft.projections[0usize].parent, "crate"); assert_eq!(draft.projections[0usize].identity, "type@added"); assert!(draft.projections[0usize].source.is_empty());
-        let candidate = snapshot("main.lkj", None, apply(&before, &draft, "."))?;
-        assert_eq!(value(&candidate), 42i64); assert_eq!(mounted(&candidate, "type@added").file, "added.lkj");
-        let inline = snapshot("main.lkj", None, vec![file("main.lkj", "mod inner {} fn main() -> i64 { 42i64 }")])?;
-        let draft = plan(&inline, &operation("inner", "pub mod added;", "inner/added.lkj", "pub fn value() -> i64 { 9i64 }"))?;
-        let candidate = snapshot("main.lkj", None, apply(&inline, &draft, "."))?;
+        let candidate = snapshot("main.vva", None, apply(&before, &draft, "."))?;
+        assert_eq!(value(&candidate), 42i64); assert_eq!(mounted(&candidate, "type@added").file, "added.vva");
+        let inline = snapshot("main.vva", None, vec![file("main.vva", "mod inner {} fn main() -> i64 { 42i64 }")])?;
+        let draft = plan(&inline, &operation("inner", "pub mod added;", "inner/added.vva", "pub fn value() -> i64 { 9i64 }"))?;
+        let candidate = snapshot("main.vva", None, apply(&inline, &draft, "."))?;
         assert_eq!(mounted(&candidate, "type@inner::added").parent, "type@inner");
-        refusal(&before, &operation("crate", "mod added {}", "added.lkj", ""), "E_EDIT_PROJECTION")?;
-        refusal(&before, &operation("crate", "fn added() {}", "added.lkj", ""), "E_EDIT_PROJECTION")?;
-        refusal(&before, &operation("crate", "mod added; fn extra() {}", "added.lkj", ""), "E_EDIT_PROJECTION")?;
-        refusal(&before, &operation("crate", "#[cfg(test)] fn hidden() {} mod added;", "added.lkj", ""), "E_EDIT_PROJECTION")?;
-        refusal(&before, &operation("crate", "mod added; #[cfg(test)] fn hidden() {}", "added.lkj", ""), "E_EDIT_PROJECTION")?;
-        refusal(&before, &operation("crate", "#[cfg(test)] mod added;", "added.lkj", ""), "E_EDIT_PROJECTION")?;
-        refusal(&before, &operation("crate", "mod added;", "/added.lkj", ""), "E_EDIT_PROJECTION")?;
-        refusal(&before, &operation("crate", "mod added;", "../added.lkj", ""), "E_EDIT_PROJECTION")?;
-        refusal(&before, &operation("crate", "mod added;", "x/../added.lkj", ""), "E_EDIT_PROJECTION")?;
-        refusal(&before, &operation("crate", "mod added;", "./added.lkj", ""), "E_EDIT_PROJECTION")?;
-        refusal(&before, &operation("crate", "mod added;", "x//added.lkj", ""), "E_EDIT_PROJECTION")?;
+        refusal(&before, &operation("crate", "mod added {}", "added.vva", ""), "E_EDIT_PROJECTION")?;
+        refusal(&before, &operation("crate", "fn added() {}", "added.vva", ""), "E_EDIT_PROJECTION")?;
+        refusal(&before, &operation("crate", "mod added; fn extra() {}", "added.vva", ""), "E_EDIT_PROJECTION")?;
+        refusal(&before, &operation("crate", "#[cfg(test)] fn hidden() {} mod added;", "added.vva", ""), "E_EDIT_PROJECTION")?;
+        refusal(&before, &operation("crate", "mod added; #[cfg(test)] fn hidden() {}", "added.vva", ""), "E_EDIT_PROJECTION")?;
+        refusal(&before, &operation("crate", "#[cfg(test)] mod added;", "added.vva", ""), "E_EDIT_PROJECTION")?;
+        refusal(&before, &operation("crate", "mod added;", "/added.vva", ""), "E_EDIT_PROJECTION")?;
+        refusal(&before, &operation("crate", "mod added;", "../added.vva", ""), "E_EDIT_PROJECTION")?;
+        refusal(&before, &operation("crate", "mod added;", "x/../added.vva", ""), "E_EDIT_PROJECTION")?;
+        refusal(&before, &operation("crate", "mod added;", "./added.vva", ""), "E_EDIT_PROJECTION")?;
+        refusal(&before, &operation("crate", "mod added;", "x//added.vva", ""), "E_EDIT_PROJECTION")?;
         refusal(&before, &operation("crate", "mod added;", "added.rs", ""), "E_EDIT_PROJECTION")?;
         refusal(&before, &operation("crate", "mod added;", "", ""), "E_EDIT_PROJECTION")?;
-        refusal(&before, r#"{"op":"replace-body","id":"main","source":"{ 1i64 }","projection":{"path":"added.lkj","source":""}}"#, "E_EDIT_REQUEST")?;
-        refusal(&before, r#"{"op":"add-item","id":"crate","source":"mod added;","projection":{"path":"added.lkj","source":"","extra":0}}"#, "E_EDIT_PROJECTION")?;
-        refusal(&before, r#"{"op":"add-item","id":"crate","source":"mod added;","projection":{"path":"added.lkj"}}"#, "E_EDIT_REQUEST")?;
-        refusal(&before, &format!("{},{}", operation("crate", "mod added;", "added.lkj", ""), operation("crate", "mod other;", "added.lkj", "")), "E_EDIT_PROJECTION")?;
-        refusal(&before, &format!("{},{}", operation("crate", "mod added;", "added.lkj", ""), operation("crate", "mod added;", "different.lkj", "")), "E_EDIT_PROJECTION")?;
-        refusal(&candidate, &operation("inner", "mod added;", "inner/added.lkj", ""), "E_EDIT_NAME")?;
-        refusal(&before, &operation("missing", "mod added;", "missing/added.lkj", ""), "E_EDIT_IDENTITY")?;
+        refusal(&before, r#"{"op":"replace-body","id":"main","source":"{ 1i64 }","projection":{"path":"added.vva","source":""}}"#, "E_EDIT_REQUEST")?;
+        refusal(&before, r#"{"op":"add-item","id":"crate","source":"mod added;","projection":{"path":"added.vva","source":"","extra":0}}"#, "E_EDIT_PROJECTION")?;
+        refusal(&before, r#"{"op":"add-item","id":"crate","source":"mod added;","projection":{"path":"added.vva"}}"#, "E_EDIT_REQUEST")?;
+        refusal(&before, &format!("{},{}", operation("crate", "mod added;", "added.vva", ""), operation("crate", "mod other;", "added.vva", "")), "E_EDIT_PROJECTION")?;
+        refusal(&before, &format!("{},{}", operation("crate", "mod added;", "added.vva", ""), operation("crate", "mod added;", "different.vva", "")), "E_EDIT_PROJECTION")?;
+        refusal(&candidate, &operation("inner", "mod added;", "inner/added.vva", ""), "E_EDIT_NAME")?;
+        refusal(&before, &operation("missing", "mod added;", "missing/added.vva", ""), "E_EDIT_IDENTITY")?;
         Ok(())
     }
     fn replay_failure(before: &Snapshot, after: &Snapshot, scope: &str, rule: &str) -> Result<(), String> {
@@ -155,51 +155,51 @@ mod cases {
         structure_edit::plan(&before.catalog, &before.inputs, &request)
     }
     fn replay() -> Result<(), String> {
-        let before = snapshot("old/main.lkj", None, vec![file("old/main.lkj", "fn main() -> i64 { 1i64 }")])?;
-        let after = snapshot("new/main.lkj", None, vec![file("new/main.lkj", "mod added; fn main() -> i64 { added::value() }"), file("new/added.lkj", "pub fn value() -> i64 { 42i64 }")])?;
+        let before = snapshot("old/main.vva", None, vec![file("old/main.vva", "fn main() -> i64 { 1i64 }")])?;
+        let after = snapshot("new/main.vva", None, vec![file("new/main.vva", "mod added; fn main() -> i64 { added::value() }"), file("new/added.vva", "pub fn value() -> i64 { 42i64 }")])?;
         replay_failure(&before, &after, "", "E_REPLAY_FILES")?;
         let draft = replay_draft(&before, &after, "old")?;
-        assert_eq!(draft.projections.len(), 1usize); assert_eq!(draft.projections[0usize].path, "added.lkj");
-        let candidate = snapshot("old/main.lkj", None, apply(&before, &draft, "old"))?;
-        assert_eq!(value(&candidate), value(&after)); assert_eq!(mounted(&candidate, "type@added").file, "old/added.lkj");
-        let empty = snapshot("new/main.lkj", None, vec![file("new/main.lkj", "mod empty; fn main() -> i64 { 1i64 }"), file("new/empty.lkj", "")])?;
+        assert_eq!(draft.projections.len(), 1usize); assert_eq!(draft.projections[0usize].path, "added.vva");
+        let candidate = snapshot("old/main.vva", None, apply(&before, &draft, "old"))?;
+        assert_eq!(value(&candidate), value(&after)); assert_eq!(mounted(&candidate, "type@added").file, "old/added.vva");
+        let empty = snapshot("new/main.vva", None, vec![file("new/main.vva", "mod empty; fn main() -> i64 { 1i64 }"), file("new/empty.vva", "")])?;
         let draft = replay_draft(&before, &empty, "old")?; assert!(draft.projections[0usize].source.is_empty());
-        snapshot("old/main.lkj", None, apply(&before, &draft, "old"))?;
-        let nested = snapshot("new/main.lkj", None, vec![file("new/main.lkj", "mod nested; fn main() -> i64 { 1i64 }"), file("new/nested/mod.lkj", "")])?;
-        let draft = replay_draft(&before, &nested, "old")?; assert_eq!(draft.projections[0usize].path, "nested/mod.lkj");
-        let child_before = snapshot("old/main.lkj", None, vec![file("old/main.lkj", "mod parent; fn main() -> i64 { 1i64 }"), file("old/parent.lkj", "")])?;
-        let child_after = snapshot("new/main.lkj", None, vec![file("new/main.lkj", "mod parent; fn main() -> i64 { 1i64 }"), file("new/parent.lkj", "pub mod child;"), file("new/parent/child.lkj", "")])?;
-        let draft = replay_draft(&child_before, &child_after, "old")?; assert_eq!(draft.projections[0usize].path, "parent/child.lkj");
-        snapshot("old/main.lkj", None, apply(&child_before, &draft, "old"))?;
-        let body_before = snapshot("old/main.lkj", None, vec![file("old/main.lkj", "mod empty; fn main() -> i64 { 1i64 }"), file("old/empty.lkj", "")])?;
-        let body_after = snapshot("new/main.lkj", None, vec![file("new/main.lkj", "mod empty; fn main() -> i64 { empty::value() }"), file("new/empty.lkj", "pub fn value() -> i64 { 9i64 }")])?;
+        snapshot("old/main.vva", None, apply(&before, &draft, "old"))?;
+        let nested = snapshot("new/main.vva", None, vec![file("new/main.vva", "mod nested; fn main() -> i64 { 1i64 }"), file("new/nested/mod.vva", "")])?;
+        let draft = replay_draft(&before, &nested, "old")?; assert_eq!(draft.projections[0usize].path, "nested/mod.vva");
+        let child_before = snapshot("old/main.vva", None, vec![file("old/main.vva", "mod parent; fn main() -> i64 { 1i64 }"), file("old/parent.vva", "")])?;
+        let child_after = snapshot("new/main.vva", None, vec![file("new/main.vva", "mod parent; fn main() -> i64 { 1i64 }"), file("new/parent.vva", "pub mod child;"), file("new/parent/child.vva", "")])?;
+        let draft = replay_draft(&child_before, &child_after, "old")?; assert_eq!(draft.projections[0usize].path, "parent/child.vva");
+        snapshot("old/main.vva", None, apply(&child_before, &draft, "old"))?;
+        let body_before = snapshot("old/main.vva", None, vec![file("old/main.vva", "mod empty; fn main() -> i64 { 1i64 }"), file("old/empty.vva", "")])?;
+        let body_after = snapshot("new/main.vva", None, vec![file("new/main.vva", "mod empty; fn main() -> i64 { empty::value() }"), file("new/empty.vva", "pub fn value() -> i64 { 9i64 }")])?;
         let draft = replay_draft(&body_before, &body_after, "")?; assert!(draft.projections.is_empty());
-        assert_eq!(value(&snapshot("old/main.lkj", None, apply(&body_before, &draft, "old"))?), 9i64);
-        let include_after = snapshot("new/main.lkj", None, vec![file("new/main.lkj", "mod added; fn main() -> i64 { added::value() }"), file("new/added.lkj", "pub fn value() -> i64 { include_bytes!(\"data.bin\")[0] as i64 }"), file("new/data.bin", "x")])?;
+        assert_eq!(value(&snapshot("old/main.vva", None, apply(&body_before, &draft, "old"))?), 9i64);
+        let include_after = snapshot("new/main.vva", None, vec![file("new/main.vva", "mod added; fn main() -> i64 { added::value() }"), file("new/added.vva", "pub fn value() -> i64 { include_bytes!(\"data.bin\")[0] as i64 }"), file("new/data.bin", "x")])?;
         replay_failure(&before, &include_after, "old", "E_REPLAY_FILES")?;
-        let framing = snapshot("new/main.lkj", None, vec![file("new/main.lkj", "use added::value; mod added; fn main() -> i64 { value() }"), file("new/added.lkj", "pub fn value() -> i64 { 42i64 }")])?;
+        let framing = snapshot("new/main.vva", None, vec![file("new/main.vva", "use added::value; mod added; fn main() -> i64 { value() }"), file("new/added.vva", "pub fn value() -> i64 { 42i64 }")])?;
         replay_failure(&before, &framing, "old", "E_REPLAY_FRAME")?;
-        let included_module = snapshot("old/main.lkj", None, vec![file("old/main.lkj", "fn main() -> i64 { include_bytes!(\"added.lkj\").len() as i64 }"), file("old/added.lkj", "pub fn value() -> i64 { 42i64 }")])?;
+        let included_module = snapshot("old/main.vva", None, vec![file("old/main.vva", "fn main() -> i64 { include_bytes!(\"added.vva\").len() as i64 }"), file("old/added.vva", "pub fn value() -> i64 { 42i64 }")])?;
         replay_failure(&included_module, &after, "old", "E_REPLAY_MODULE_EXISTING")?;
-        let inline_before = snapshot("old/main.lkj", None, vec![file("old/main.lkj", "mod outer {} fn main() -> i64 { 1i64 }")])?;
-        let inline_after = snapshot("new/main.lkj", None, vec![file("new/main.lkj", "mod outer { pub mod added; } fn main() -> i64 { 1i64 }"), file("new/outer/added.lkj", "")])?;
+        let inline_before = snapshot("old/main.vva", None, vec![file("old/main.vva", "mod outer {} fn main() -> i64 { 1i64 }")])?;
+        let inline_after = snapshot("new/main.vva", None, vec![file("new/main.vva", "mod outer { pub mod added; } fn main() -> i64 { 1i64 }"), file("new/outer/added.vva", "")])?;
         replay_failure(&inline_before, &inline_after, "old", "E_REPLAY_MODULE_PROJECTION")?;
-        let parents_after = snapshot("new/main.lkj", None, vec![file("new/main.lkj", "mod added; fn main() -> i64 { 1i64 }"), file("new/added.lkj", "pub mod child;"), file("new/added/child.lkj", "")])?;
+        let parents_after = snapshot("new/main.vva", None, vec![file("new/main.vva", "mod added; fn main() -> i64 { 1i64 }"), file("new/added.vva", "pub mod child;"), file("new/added/child.vva", "")])?;
         replay_failure(&before, &parents_after, "old", "E_REPLAY_MODULE_PARENT")?;
         replay_failure(&before, &after, "elsewhere", "E_REPLAY_MODULE_SCOPE")?;
-        let changed_before = snapshot("old/main.lkj", None, vec![file("old/main.lkj", "fn main() -> i64 { include_bytes!(\"data.bin\")[0] as i64 }"), file("old/data.bin", "x")])?;
-        let changed_after = snapshot("new/main.lkj", None, vec![file("new/main.lkj", "fn main() -> i64 { include_bytes!(\"data.bin\")[0] as i64 }"), file("new/data.bin", "y")])?;
+        let changed_before = snapshot("old/main.vva", None, vec![file("old/main.vva", "fn main() -> i64 { include_bytes!(\"data.bin\")[0] as i64 }"), file("old/data.bin", "x")])?;
+        let changed_after = snapshot("new/main.vva", None, vec![file("new/main.vva", "fn main() -> i64 { include_bytes!(\"data.bin\")[0] as i64 }"), file("new/data.bin", "y")])?;
         replay_failure(&changed_before, &changed_after, "old", "E_REPLAY_DATA")?;
-        let library_before = snapshot("old/main.lkj", Some("old/library/lib.lkj"), vec![file("old/main.lkj", "fn main() -> i64 { 1i64 }"), file("old/library/lib.lkj", "")])?;
-        let library_after = snapshot("new/main.lkj", Some("new/library/lib.lkj"), vec![file("new/main.lkj", "fn main() -> i64 { 1i64 }"), file("new/library/lib.lkj", "pub mod added;"), file("new/library/added.lkj", "")])?;
+        let library_before = snapshot("old/main.vva", Some("old/library/lib.vva"), vec![file("old/main.vva", "fn main() -> i64 { 1i64 }"), file("old/library/lib.vva", "")])?;
+        let library_after = snapshot("new/main.vva", Some("new/library/lib.vva"), vec![file("new/main.vva", "fn main() -> i64 { 1i64 }"), file("new/library/lib.vva", "pub mod added;"), file("new/library/added.vva", "")])?;
         let draft = replay_draft(&library_before, &library_after, "old")?;
-        assert_eq!(draft.projections[0usize].identity, "type@std::added"); assert_eq!(draft.projections[0usize].path, "library/added.lkj");
-        snapshot("old/main.lkj", Some("old/library/lib.lkj"), apply(&library_before, &draft, "old"))?;
+        assert_eq!(draft.projections[0usize].identity, "type@std::added"); assert_eq!(draft.projections[0usize].path, "library/added.vva");
+        snapshot("old/main.vva", Some("old/library/lib.vva"), apply(&library_before, &draft, "old"))?;
         Ok(())
     }
     pub fn run() -> Result<(), String> { provenance()?; planner()?; replay()?; Ok(()) }
 }
 
-LKJSCRIPT_CASES
-"$compiler" build "$fixture/src/compiler_projection_cases.lkj" --library-dir "$PWD/library" --no-store -o "$fixture/cases"
+VELVALIA_CASES
+"$compiler" build "$fixture/src/compiler_projection_cases.vva" --library-dir "$PWD/library" --no-store -o "$fixture/cases"
 "$fixture/cases"

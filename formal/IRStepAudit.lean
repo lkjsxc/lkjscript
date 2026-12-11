@@ -3,7 +3,7 @@ import IRStep
 /-! Row-level regression independent of the source fixtures. The companion
     generated parser audit checks the operand roles against the pinned D3
     parser. These examples check actual transfer effects and edge targets. -/
-namespace Lkj.IRStepAudit
+namespace Vva.IRStepAudit
 open IRStep
 
 def ds : List Decl :=
@@ -131,4 +131,4 @@ example : successors (prog (.ret 3)) 2 cond = some [] := by decide
 #print axioms edge_targets
 #print axioms fresh_len
 #print axioms retained_refused
-end Lkj.IRStepAudit
+end Vva.IRStepAudit

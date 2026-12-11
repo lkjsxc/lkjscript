@@ -1,6 +1,6 @@
 # Independent verification of the complete-body extraction
 
-Verified the exact completed extraction at /home/coder/workspace/lkjscript/target/compiler-copy-sites-census-output.20261116-1. No discrepancy was found. Eligibility remains **not assessed**.
+Verified the exact completed extraction at /home/coder/workspace/velvalia/target/compiler-copy-sites-census-output.20261116-1. No discrepancy was found. Eligibility remains **not assessed**.
 
 The original 345-record manifest is 63d59716e15c302d241d9e19ba792a0d715b0a0e25aeda75827b24be0799d480. Its complete 346-file population, including the manifest itself, was unchanged before and after this verification. The owned input snapshots match the accepted held/committed originals:
 

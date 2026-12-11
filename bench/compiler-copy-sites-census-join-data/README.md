@@ -91,7 +91,7 @@ phase-1 contains the exact copied reader, argv, command, cwd, limits, status,
 time, load, stdout and stderr. phase-1/output contains the full selected-row join,
 per-function partitions, all type screens and fields, exact payload type records,
 accepted detail/selection, full destructor declarations, extraction verification
-inventory, accepted-measurement proof and pinned layout source. The .lkj layout
+inventory, accepted-measurement proof and pinned layout source. The .vva layout
 file is an exact captured input, not newly authored production code.
 
 Output manifest SHA-256:

@@ -92,7 +92,7 @@ cp "$questions" "$results/requests.tsv"
 sha256sum "$fixture/bin/producer" > "$results/producer-before.sha256"
 {
     printf 'version=1\nrevision=%s\nproducer_sha256=%s\nsource_root=%s\nsource_grant=.\n' "$revision" "$expected_producer" "$source_root"
-    printf 'source_entry=src/main.lkj\nsource_directory_option=absent\nlibrary_dir=library\nruntime_source=library/runtime.lkj\ninline_limit=64\n'
+    printf 'source_entry=src/main.vva\nsource_directory_option=absent\nlibrary_dir=library\nruntime_source=library/runtime.vva\ninline_limit=64\n'
     printf 'store_budget_bytes=2147483648\nbuild_memory_bytes=4294967296\nbuild_deadline_s=900\nquery_memory_bytes=2147483648\nquery_deadline_s=30\nkill_grace_s=10\n'
     printf 'query_store_bytes_option=absent\nquery_reader_cap=default_per_extent\nworkers=1\nmetadata_prequeries=0\nfile_cache_reset=false\n'
     printf 'population=40_owner_and_slice_then10_supplemental\nthreshold_ns=100000000\nretries=0\n'
@@ -125,12 +125,12 @@ printf 'tag\tstatus\twrapper_wall_ns\tload_before\tload_after\n' > "$results/pha
 # Relative source/library/runtime naming exactly matches the canonical factory.
 # Omitting --source-dir under this owned cwd grants "." only and avoids changing
 # diagnostic source strings embedded in the executable.
-build_argv=(build src/main.lkj --library-dir library --runtime-source library/runtime.lkj
+build_argv=(build src/main.vva --library-dir library --runtime-source library/runtime.vva
     --store "$fixture/store" --store-key "$key" --store-bytes 2147483648
     --index --inline-limit 64 --stats -o "$fixture/output/image")
 phase=cold-index
 status=0
-measure cold-index 4294967296 900 env LKJSCRIPT_STORE_IO=1 "$fixture/bin/producer" "${build_argv[@]}" || status=$?
+measure cold-index 4294967296 900 env VELVALIA_STORE_IO=1 "$fixture/bin/producer" "${build_argv[@]}" || status=$?
 if ((status != 0)); then
     perl "$validator" builds "$results" "$fixture" "$results/identities.json" > "$results/build-validation.stdout" 2> "$results/build-validation.stderr" || true
     exit "$status"
@@ -139,7 +139,7 @@ fi
 cp "$fixture/output/image" "$fixture/output/cold-index.image"
 phase=unchanged-index
 status=0
-measure unchanged-index 4294967296 900 env LKJSCRIPT_STORE_IO=1 "$fixture/bin/producer" "${build_argv[@]}" || status=$?
+measure unchanged-index 4294967296 900 env VELVALIA_STORE_IO=1 "$fixture/bin/producer" "${build_argv[@]}" || status=$?
 if [[ -f "$fixture/output/image" && ! -L "$fixture/output/image" ]]; then
     cp "$fixture/output/image" "$fixture/output/unchanged-index.image"
 fi
@@ -152,7 +152,7 @@ cmp "$fixture/bin/producer" "$fixture/output/unchanged-index.image"
 printf 'cold=unchanged=gated-canonical; direct cmp success\n' > "$results/image-parity"
 snapshot=$(perl -MJSON::PP -e 'local $/;open my $f,"<",$ARGV[0] or die $!;print decode_json(<$f>)->{snapshot}' "$results/pins.json")
 [[ $snapshot =~ ^[0-9a-f]{64}$ ]] || exit 1
-query_argv=(query src/main.lkj --library-dir library --store "$fixture/store" --store-key "$key" --snapshot "$snapshot" --stats)
+query_argv=(query src/main.vva --library-dir library --store "$fixture/store" --store-key "$key" --snapshot "$snapshot" --stats)
 phase=queries
 count=0
 while IFS=$'\t' read -r ordinal group kind identity depth limit bytes; do
@@ -161,7 +161,7 @@ while IFS=$'\t' read -r ordinal group kind identity depth limit bytes; do
     [[ $ordinal == "$count" ]] || exit 1
     tag=$(printf 'query-%02d' "$ordinal")
     # A refusal remains a row; no pin repair, rerun or substitute is permitted.
-    measure "$tag" 2147483648 30 env -u LKJSCRIPT_STORE_IO "$fixture/bin/producer" \
+    measure "$tag" 2147483648 30 env -u VELVALIA_STORE_IO "$fixture/bin/producer" \
         "${query_argv[@]}" --kind "$kind" --id "$identity" --depth "$depth" --limit "$limit" --bytes "$bytes" || true
 done < "$results/requests.tsv"
 [[ $count == 50 ]] || exit 1

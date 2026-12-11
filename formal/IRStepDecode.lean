@@ -4,7 +4,7 @@ import Bundle
     Numeric slots and types are read from the file; no instruction ordinal,
     local name, loop bound or fixture-specific operand pattern is supplied.
     The entire selected function, including unreachable rows, is decoded. -/
-namespace Lkj.IRStep
+namespace Vva.IRStep
 open Input Bundle
 
 inductive Mode where | point | vector deriving DecidableEq, Repr
@@ -96,7 +96,7 @@ private def typed (t : Table) (id : Nat) (item : Option Nat) : Option Ty := do
     empty destructor. Its numeric type and function are recovered from the
     destructor row, not assumed to be 20 and 1. -/
 private def table (rows : List String) : Option (Table × Option Nat) := do
-  let "lkjscript-ir 1" :: rest := rows | none
+  let "velvalia-ir 1" :: rest := rows | none
   let (sources, rest) := rest.span (fun r => (words r).head? == some "source")
   let (tys, rest) := rest.span (fun r => (words r).head? == some "type")
   if let row :: tail := rest then
@@ -105,7 +105,7 @@ private def table (rows : List String) : Option (Table × Option Nat) := do
       let fn ← num f
       let ["type", _, "struct", "move", _, "3"] := words (← tys[id]?) | none
       guard (id ≥ 7)
-      let t ← Bundle.parse (["lkjscript-ir 1"] ++ sources ++ tys ++ tail)
+      let t ← Bundle.parse (["velvalia-ir 1"] ++ sources ++ tys ++ tail)
       let [header,self,u,a,b,c] ← t.bodies[fn]? | none
       let ["fn", _, "1", "0"] := words header | none
       let selfTy ← localType self
@@ -293,4 +293,4 @@ def decodeProgram (rows : List String) (fn : Nat) : Option Program := do
   let instrs ← decodeRows ds rs
   return ⟨mode,ds,instrs⟩
 
-end Lkj.IRStep
+end Vva.IRStep

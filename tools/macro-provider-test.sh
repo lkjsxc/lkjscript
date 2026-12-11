@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-compiler=$(realpath "${1:-target/lkjscript}")
+compiler=$(realpath "${1:-target/velvalia}")
 witness=${2:-}
 engines=(native interpreter)
 child_args=("$witness")
@@ -19,7 +19,7 @@ trap 'rm -rf -- "$work"' EXIT
 trap 'exit 130' INT
 trap 'exit 143' HUP TERM
 
-cat > "$work/provider.lkj" <<'LKJ'
+cat > "$work/provider.vva" <<'VVA'
 pub mod store {
     pub fn measure(value: i32) -> i32 { value + 2 }
 }
@@ -41,20 +41,20 @@ macro_rules! view { ($value:expr) => { &$value }; }
 macro_rules! foo { ($name:ident) => { let $name = 21i32; }; }
 #[macro_export]
 macro_rules! ambient { () => {{ println!("ambient output"); 42 }}; }
-LKJ
-cat > "$work/other.lkj" <<'LKJ'
+VVA
+cat > "$work/other.vva" <<'VVA'
 #[macro_export]
 macro_rules! count { ($value:expr) => { $value + 40 }; }
-LKJ
+VVA
 
 specimen() {
     local name=$1
     {
         printf '#[macro_use] extern crate fixture_provider as metrics;\n'
         cat
-    } > "$work/$name.lkj"
+    } > "$work/$name.vva"
 }
-specimen exact <<'LKJ'
+specimen exact <<'VVA'
 mod store { pub fn measure(value: i32) -> i32 { value + 100 } }
 fn metrics() -> i32 { 21 }
 fn probe() -> i32 {
@@ -62,8 +62,8 @@ fn probe() -> i32 {
     let v = 5;
     incr!(count) + ::metrics::gauge!(v, metrics()) + metrics::count!(0)
 }
-LKJ
-specimen precedence <<'LKJ'
+VVA
+specimen precedence <<'VVA'
 fn before() -> i32 { count!(0) }
 #[macro_export]
 macro_rules! count { ($value:expr) => { $value + 1 }; }
@@ -73,47 +73,47 @@ mod caller {
     pub fn after() -> i32 { incr!(1) + ::metrics::count!(18) }
 }
 fn probe() -> i32 { before() + caller::after() }
-LKJ
-specimen collision <<'LKJ'
+VVA
+specimen collision <<'VVA'
 #[macro_use] extern crate other_provider;
 fn probe() -> i32 { count!(0) + ::metrics::count!(0) }
-LKJ
-cat > "$work/qualified_keyword.lkj" <<'LKJ'
+VVA
+cat > "$work/qualified_keyword.vva" <<'VVA'
 #[macro_use] extern crate fixture_provider as macro_rules;
 fn probe() -> i32 {
     macro_rules::foo!(left);
     macro_rules::foo! { right }
     left + right
 }
-LKJ
-specimen hidden <<'LKJ'
+VVA
+specimen hidden <<'VVA'
 fn probe() -> i32 { metrics::hidden!() }
-LKJ
-specimen malformed <<'LKJ'
+VVA
+specimen malformed <<'VVA'
 fn probe() -> i32 { metrics::wrong::count!(40) }
-LKJ
-specimen shadowed <<'LKJ'
+VVA
+specimen shadowed <<'VVA'
 mod caller {
     mod metrics {}
     pub fn nested() -> i32 { metrics::count!(40) }
 }
 fn probe() -> i32 { caller::nested() }
-LKJ
-specimen shadowed_type <<'LKJ'
+VVA
+specimen shadowed_type <<'VVA'
 mod caller {
     type metrics = i32;
     pub fn nested() -> i32 { metrics::count!(40) }
 }
 fn probe() -> i32 { caller::nested() }
-LKJ
-specimen duplicate <<'LKJ'
+VVA
+specimen duplicate <<'VVA'
 mod metrics {}
 fn probe() -> i32 { ::metrics::count!(40) }
-LKJ
-specimen private <<'LKJ'
+VVA
+specimen private <<'VVA'
 fn probe() -> i32 { access!() }
-LKJ
-specimen lifetime <<'LKJ'
+VVA
+specimen lifetime <<'VVA'
 fn probe() -> i32 {
     let outside: &i32;
     {
@@ -122,23 +122,23 @@ fn probe() -> i32 {
     }
     *outside
 }
-LKJ
-specimen ambient <<'LKJ'
+VVA
+specimen ambient <<'VVA'
 fn probe() -> i32 { ambient!() }
-LKJ
+VVA
 
 args=(--source-dir "$work" --library-dir "$PWD/library" --entry probe)
-provider=(--macro-provider fixture_provider:metrics=provider.lkj)
+provider=(--macro-provider fixture_provider:metrics=provider.vva)
 for engine in "${engines[@]}"; do
     for name in exact precedence; do
-        result=$("$compiler" run "$name.lkj" "${args[@]}" "${provider[@]}" --engine "$engine")
+        result=$("$compiler" run "$name.vva" "${args[@]}" "${provider[@]}" --engine "$engine")
         [[ $result == 42 ]]
     done
-    result=$("$compiler" run qualified_keyword.lkj "${args[@]}" \
-        --macro-provider fixture_provider:macro_rules=provider.lkj --engine "$engine")
+    result=$("$compiler" run qualified_keyword.vva "${args[@]}" \
+        --macro-provider fixture_provider:macro_rules=provider.vva --engine "$engine")
     [[ $result == 42 ]]
     # Select inputs in reverse order to prove precedence comes from source.
-    result=$("$compiler" run collision.lkj "${args[@]}" --macro-provider other_provider:other_provider=other.lkj \
+    result=$("$compiler" run collision.vva "${args[@]}" --macro-provider other_provider:other_provider=other.vva \
         "${provider[@]}" --engine "$engine")
     [[ $result == 42 ]]
     for control in hidden:E_UNSUPPORTED_MACRO malformed:E_UNSUPPORTED_MACRO shadowed:E_UNSUPPORTED_MACRO \
@@ -146,7 +146,7 @@ for engine in "${engines[@]}"; do
         duplicate:E_MACRO_PROVIDER private:E_PRIVACY lifetime:E_BORROW ambient:E_CAPABILITY; do
         name=${control%:*}
         diagnostic=${control#*:}
-        if "$compiler" run "$name.lkj" "${args[@]}" "${provider[@]}" --engine "$engine" > "$work/out" 2> "$work/err"; then
+        if "$compiler" run "$name.vva" "${args[@]}" "${provider[@]}" --engine "$engine" > "$work/out" 2> "$work/err"; then
             printf 'unexpected %s acceptance on %s\n' "$name" "$engine" >&2
             exit 1
         fi
@@ -158,7 +158,7 @@ for engine in "${engines[@]}"; do
     printf 'ok macro provider %s: four values and eight located refusals\n' "$engine"
 done
 
-if "$compiler" check exact.lkj "${args[@]}" --macro-provider fixture_provider:wrong=missing.lkj > "$work/out" 2> "$work/err"; then
+if "$compiler" check exact.vva "${args[@]}" --macro-provider fixture_provider:wrong=missing.vva > "$work/out" 2> "$work/err"; then
     printf 'mismatched provider selector was accepted\n' >&2
     exit 1
 fi
@@ -167,7 +167,7 @@ if grep -Fq 'E_MODULE_MISSING' "$work/err"; then
     printf 'an unmatched provider file was loaded\n' >&2
     exit 1
 fi
-if "$compiler" check exact.lkj "${args[@]}" --macro-provider 'fixture_provider:metrics=../provider.lkj' > "$work/out" 2> "$work/err"; then
+if "$compiler" check exact.vva "${args[@]}" --macro-provider 'fixture_provider:metrics=../provider.vva' > "$work/out" 2> "$work/err"; then
     printf 'escaping provider selector was accepted\n' >&2
     exit 1
 fi
@@ -175,12 +175,12 @@ grep -Fq 'E_USAGE --macro-provider requires' "$work/err"
 
 if [[ -n $witness ]]; then
     "$witness" --edition=2024 -Awarnings --crate-name fixture_provider --crate-type rlib \
-        "$work/provider.lkj" -o "$work/libfixture_provider.rlib"
+        "$work/provider.vva" -o "$work/libfixture_provider.rlib"
     "$witness" --edition=2024 -Awarnings --crate-name other_provider --crate-type rlib \
-        "$work/other.lkj" -o "$work/libother_provider.rlib"
+        "$work/other.vva" -o "$work/libother_provider.rlib"
     for name in exact precedence collision qualified_keyword hidden malformed shadowed shadowed_type duplicate private lifetime ambient; do
         {
-            cat "$work/$name.lkj"
+            cat "$work/$name.vva"
             printf 'fn main() { println!("{}", probe()); }\n'
         } > "$work/main.rs"
         rust=(--edition=2024 -Awarnings --extern "fixture_provider=$work/libfixture_provider.rlib"

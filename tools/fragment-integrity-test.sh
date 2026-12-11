@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 [[ $# -le 3 ]] || { printf 'usage: %s [compiler [rustc [baseline-compiler]]]\n' "$0" >&2; exit 2; }
-compiler=$(realpath "${1:-target/lkjscript}")
+compiler=$(realpath "${1:-target/velvalia}")
 witness=${2:-}
 baseline=${3:-}
 [[ -z $witness ]] || witness=$(command -v "$witness")
@@ -20,7 +20,7 @@ cleanup() {
         done
     fi
     rm -f -- "$work/key"
-    if [[ ${LKJSCRIPT_FRAGMENT_KEEP:-0} == 1 ]]; then printf 'retained_fixture=%s\n' "$work" >&2
+    if [[ ${VELVALIA_FRAGMENT_KEEP:-0} == 1 ]]; then printf 'retained_fixture=%s\n' "$work" >&2
     else rm -rf -- "$work"; fi
     exit "$status"
 }
@@ -29,9 +29,9 @@ trap 'exit 130' INT
 trap 'exit 143' HUP TERM
 fail() { printf 'fragment-integrity: %s\n' "$*" >&2; exit 1; }
 mkdir "$work/cases" "$work/edit"
-cp tests/fixtures/fragment_integrity/*.lkj "$work/cases/"
+cp tests/fixtures/fragment_integrity/*.vva "$work/cases/"
 verifier_compiler=${baseline:-$compiler}
-"$verifier_compiler" build tests/fixtures/fragment_integrity_verify.lkj --library-dir "$library" --no-store \
+"$verifier_compiler" build tests/fixtures/fragment_integrity_verify.vva --library-dir "$library" --no-store \
     -o "$work/verify" > "$work/verifier-output" 2> "$work/verifier-error" || fail 'independent verifier build'
 head -c 32 /dev/urandom > "$work/key"
 printf '%s\n' '{"version":1,"operations":[{"op":"replace-body","id":"probe","source":"{ 0i64 }"}]}' > "$work/request"
@@ -41,17 +41,17 @@ valid=(valid_const valid_item valid_statement valid_block valid_fallback)
 inventories=0 refusals=0 values=0 rust_values=0 rust_refusals=0 rust_boundaries=0
 for mode in off on; do
     for name in "${valid[@]}"; do
-        source="$work/cases/$name.lkj"
+        source="$work/cases/$name.vva"
         "$compiler" ir "$source" --library-dir "$library" --debug-assertions "$mode" --no-store \
-            -o "$work/valid.lkjir" > "$work/output" 2> "$work/error" || fail "$name/$mode accepted twin IR"
+            -o "$work/valid.vvair" > "$work/output" 2> "$work/error" || fail "$name/$mode accepted twin IR"
         if [[ -n $baseline ]]; then
             "$baseline" ir "$source" --library-dir "$library" --debug-assertions "$mode" --no-store \
-                -o "$work/valid-before.lkjir" > "$work/output" 2> "$work/error" || fail "$name baseline admission"
-            cmp "$work/valid-before.lkjir" "$work/valid.lkjir" || fail "$name accepted IR changed"
+                -o "$work/valid-before.vvair" > "$work/output" 2> "$work/error" || fail "$name baseline admission"
+            cmp "$work/valid-before.vvair" "$work/valid.vvair" || fail "$name accepted IR changed"
         fi
-        for input in "$source" "$work/valid.lkjir"; do
+        for input in "$source" "$work/valid.vvair"; do
             input_flags=()
-            [[ $input != *.lkj ]] || input_flags=(--library-dir "$library" --debug-assertions "$mode")
+            [[ $input != *.vva ]] || input_flags=(--library-dir "$library" --debug-assertions "$mode")
             for engine in native interpreter; do
                 result=$("$compiler" run "$input" --entry probe "${input_flags[@]}" --no-store --engine "$engine" \
                     2> "$work/error") || fail "$name/$mode/$engine accepted twin"
@@ -61,7 +61,7 @@ for mode in off on; do
         done
     done
     for name in "${cases[@]}"; do
-        source="$work/cases/$name.lkj"
+        source="$work/cases/$name.vva"
         status=0
         "$compiler" check "$source" --library-dir "$library" --debug-assertions "$mode" --no-store \
             > "$work/output" 2> "$work/error" || status=$?
@@ -94,7 +94,7 @@ for mode in off on; do
             "$compiler" run "$source" --entry probe --library-dir "$library" --debug-assertions "$mode" \
                 --no-store --engine "$engine" > "$work/output" 2> "$work/error" || status=$?
             [[ $status == 1 && ! -s $work/output ]] || fail "$name/$engine executed refused source"
-            ! grep -q '^LKJSCRIPT_ITEMS ' "$work/error" || fail 'diagnostic facts authorized execution'
+            ! grep -q '^VELVALIA_ITEMS ' "$work/error" || fail 'diagnostic facts authorized execution'
             refusals=$((refusals + 1))
         done
         for command in ir build; do
@@ -107,29 +107,29 @@ for mode in off on; do
             cmp "$work/destination" "$work/destination-before" || fail 'refusal changed destination'
             refusals=$((refusals + 1))
         done
-        cp "$source" "$work/edit/main.lkj"
+        cp "$source" "$work/edit/main.vva"
         for edit_mode in dry-run apply; do
             flags=()
             [[ $edit_mode != dry-run ]] || flags=(--dry-run)
             status=0
-            "$compiler" edit main.lkj --source-dir "$work/edit" --library-dir "$library" --debug-assertions "$mode" \
+            "$compiler" edit main.vva --source-dir "$work/edit" --library-dir "$library" --debug-assertions "$mode" \
                 --no-store --store-key "$work/key" --request "$work/request" "${flags[@]}" \
                 > "$work/output" 2> "$work/error" || status=$?
             [[ $status == 1 && ! -s $work/output ]] || fail "$name/$edit_mode edited refused source"
-            cmp "$source" "$work/edit/main.lkj" || fail 'refused edit changed source'
-            [[ ! -e $work/edit/.lkjscript-edit.pending ]] || fail 'refused edit left a transaction'
+            cmp "$source" "$work/edit/main.vva" || fail 'refused edit changed source'
+            [[ ! -e $work/edit/.velvalia-edit.pending ]] || fail 'refused edit left a transaction'
             refusals=$((refusals + 1))
         done
-        cmp "tests/fixtures/fragment_integrity/$name.lkj" "$source" || fail 'specimen changed'
+        cmp "tests/fixtures/fragment_integrity/$name.vva" "$source" || fail 'specimen changed'
     done
     if [[ -n $witness ]]; then
         for name in "${cases[@]}" "${valid[@]}"; do
-            cp "$work/cases/$name.lkj" "$work/rust.lkj"
-            printf '\nfn main() { println!("{}", probe()); }\n' >> "$work/rust.lkj"
+            cp "$work/cases/$name.vva" "$work/rust.vva"
+            printf '\nfn main() { println!("{}", probe()); }\n' >> "$work/rust.vva"
             for level in 0 3; do
                 status=0
                 "$witness" --edition=2021 --crate-name fragment_integrity -C "debug-assertions=$mode" -C "opt-level=$level" \
-                    "$work/rust.lkj" -o "$work/rust" > "$work/rust-output" 2> "$work/rust-error" || status=$?
+                    "$work/rust.vva" -o "$work/rust" > "$work/rust-output" 2> "$work/rust-error" || status=$?
                 expected=
                 case "$name" in
                     unsafe_call|mutable_static) expected=E0133 ;;
@@ -153,15 +153,15 @@ for mode in off on; do
 done
 mkdir "$work/tree"
 cp -a src library "$work/tree/"
-sed '/^pub fn main(world: World)/,$d' src/main.lkj > "$work/tree/src/fragment_integrity_main.lkj"
-cat tests/fixtures/fragment_integrity_internal.lkj >> "$work/tree/src/fragment_integrity_main.lkj"
+sed '/^pub fn main(world: World)/,$d' src/main.vva > "$work/tree/src/fragment_integrity_main.vva"
+cat tests/fixtures/fragment_integrity_internal.vva >> "$work/tree/src/fragment_integrity_main.vva"
 run_engines=(native)
 # The full compiler-in-interpreter replay takes about twenty minutes. Keep the
 # same 120 controls mandatory in witness/check.sh, alongside its Rust matrix.
 [[ -z $witness ]] || run_engines+=(interpreter)
 for engine in "${run_engines[@]}"; do
     internal_started_ns=$(date +%s%N)
-    "$compiler" run src/fragment_integrity_main.lkj --source-dir "$work/tree" --library-dir "$work/tree/library" \
+    "$compiler" run src/fragment_integrity_main.vva --source-dir "$work/tree" --library-dir "$work/tree/library" \
         --no-store --engine "$engine" > "$work/internal-output" 2> "$work/internal-error" || fail "internal rollback/owner controls $engine"
     [[ $(<"$work/internal-output") == 120 ]] || fail 'internal control count'
     printf 'ok fragment integrity internal: 120 exact rollback, owner, cause, capture and expression controls (%s; %s ms)\n' \

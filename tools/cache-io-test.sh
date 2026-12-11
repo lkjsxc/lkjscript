@@ -16,12 +16,12 @@ cleanup() {
             tail -12 "$log" >&2
         done
     fi
-    if [[ -n ${LKJSCRIPT_CACHE_IO_EVIDENCE:-} ]]; then
-        mkdir -p "$LKJSCRIPT_CACHE_IO_EVIDENCE"
+    if [[ -n ${VELVALIA_CACHE_IO_EVIDENCE:-} ]]; then
+        mkdir -p "$VELVALIA_CACHE_IO_EVIDENCE"
         while IFS= read -r -d '' record; do
             case $(basename "$record") in key|image|expected|body-image|index-image) continue ;; esac
             if [[ ! -s $record ]] || LC_ALL=C grep -Iq '' "$record"; then
-                cp "$record" "$LKJSCRIPT_CACHE_IO_EVIDENCE/"
+                cp "$record" "$VELVALIA_CACHE_IO_EVIDENCE/"
             fi
         done < <(find "$fixture" -maxdepth 1 -type f -print0)
     fi
@@ -33,19 +33,19 @@ trap 'exit 130' HUP INT TERM
 umask 077
 mkdir "$fixture/source" "$fixture/store"
 head -c 32 /dev/urandom > "$fixture/key"
-printf 'mod dependency;\nfn main() -> i64 { dependency::answer() }\n' > "$fixture/source/main.lkj"
-printf 'pub fn answer() -> i64 { 40 }\n' > "$fixture/source/dependency.lkj"
+printf 'mod dependency;\nfn main() -> i64 { dependency::answer() }\n' > "$fixture/source/main.vva"
+printf 'pub fn answer() -> i64 { 40 }\n' > "$fixture/source/dependency.vva"
 run() {
     local phase=$1; shift
     "$compiler" "$@" > "$fixture/$phase.stdout" 2> "$fixture/$phase.stderr"
 }
 cached() {
     local phase=$1; shift
-    run "$phase" build main.lkj --source-dir "$fixture/source" --store "$fixture/store" \
+    run "$phase" build main.vva --source-dir "$fixture/source" --store "$fixture/store" \
         --store-key "$fixture/key" --inline-limit 0 -o "$fixture/image" "$@"
 }
 mkdir "$fixture/timing"
-cat > "$fixture/timing/main.lkj" <<'SOURCE'
+cat > "$fixture/timing/main.vva" <<'SOURCE'
 mod diagnostic;
 mod ir;
 mod ir_binary;
@@ -55,11 +55,11 @@ mod store;
 pub use std::sha256;
 fn main() { store::io_timing_contracts(); }
 SOURCE
-sh tools/harness-closure.sh "$fixture/timing/main.lkj" "$fixture/timing"
-run timing-native run main.lkj --source-dir "$fixture/timing" --no-store --engine native
-run timing-interpreter run main.lkj --source-dir "$fixture/timing" --no-store --engine interpreter
+sh tools/harness-closure.sh "$fixture/timing/main.vva" "$fixture/timing"
+run timing-native run main.vva --source-dir "$fixture/timing" --no-store --engine native
+run timing-interpreter run main.vva --source-dir "$fixture/timing" --no-store --engine interpreter
 cmp "$fixture/timing-native.stdout" "$fixture/timing-interpreter.stdout"
-run plain build main.lkj --source-dir "$fixture/source" --no-store --inline-limit 0 -o "$fixture/expected"
+run plain build main.vva --source-dir "$fixture/source" --no-store --inline-limit 0 -o "$fixture/expected"
 [[ ! -s $fixture/plain.stdout && ! -s $fixture/plain.stderr ]]
 cached cold --stats
 cmp "$fixture/expected" "$fixture/image"
@@ -72,32 +72,32 @@ cmp "$fixture/expected" "$fixture/image"
 cat > "$fixture/body.json" <<'JSON'
 {"version":1,"operations":[{"op":"replace-body","id":"dependency::answer","source":"{ 41 }"}]}
 JSON
-run edit edit main.lkj --source-dir "$fixture/source" --no-store --store-key "$fixture/key" --request "$fixture/body.json"
+run edit edit main.vva --source-dir "$fixture/source" --no-store --store-key "$fixture/key" --request "$fixture/body.json"
 cached body --stats
 cp "$fixture/image" "$fixture/body-image"
-run control build main.lkj --source-dir "$fixture/source" --no-store --inline-limit 0 -o "$fixture/image"
+run control build main.vva --source-dir "$fixture/source" --no-store --inline-limit 0 -o "$fixture/image"
 cmp "$fixture/body-image" "$fixture/image"
 if cmp -s "$fixture/expected" "$fixture/image"; then echo 'body change left image identical' >&2; exit 1; fi
 find "$fixture/store" -maxdepth 1 -type f ! -name '.budget-lock' -printf '%f\t%s\n' | sort > "$fixture/body.files"
 # A separate tiny indexed store exercises streamed-byte aggregation and the
 # fixed manifest/EOF reconciliation. This is counter validation, not a rung.
 mkdir "$fixture/index-store"
-run indexed build main.lkj --source-dir "$fixture/source" --no-library \
+run indexed build main.vva --source-dir "$fixture/source" --no-library \
     --store "$fixture/index-store" --store-key "$fixture/key" --inline-limit 0 \
     --index --stats -o "$fixture/index-image"
 find "$fixture/index-store" -maxdepth 1 -type f ! -name '.budget-lock' -printf '%f\t%s\n' | sort > "$fixture/indexed.files"
 cat > "$fixture/index-body.json" <<'JSON'
 {"version":1,"operations":[{"op":"replace-body","id":"dependency::answer","source":"{ 42 }"}]}
 JSON
-run index-edit edit main.lkj --source-dir "$fixture/source" --no-library --no-store --store-key "$fixture/key" --request "$fixture/index-body.json"
-run indexed-body build main.lkj --source-dir "$fixture/source" --no-library \
+run index-edit edit main.vva --source-dir "$fixture/source" --no-library --no-store --store-key "$fixture/key" --request "$fixture/index-body.json"
+run indexed-body build main.vva --source-dir "$fixture/source" --no-library \
     --store "$fixture/index-store" --store-key "$fixture/key" --inline-limit 0 \
     --stats -o "$fixture/index-image"
 perl -MJSON::PP - "$fixture" <<'PERL'
 use strict;
 use warnings;
 my ($fixture) = @ARGV;
-my $header = length("lkjscript-store-2\n") + 8 + 64;
+my $header = length("velvalia-store-v2\n") + 8 + 64;
 my $container_nodes = 0;
 my %allowed = map { $_ => 1 } qw(front parse native image inputs-image index inputs-index test inputs-test metadata other);
 sub read_rows {
@@ -105,8 +105,8 @@ sub read_rows {
     open my $in, '<', "$fixture/$phase.stderr" or die $!;
     my (%rows, $stats, $summary);
     while (<$in>) {
-        if (s/^LKJSCRIPT_STATS //) { die "duplicate stats\n" if $stats; $stats = decode_json($_); }
-        elsif (s/^LKJSCRIPT_STORE_IO //) {
+        if (s/^VELVALIA_STATS //) { die "duplicate stats\n" if $stats; $stats = decode_json($_); }
+        elsif (s/^VELVALIA_STORE_IO //) {
             my $row = decode_json($_);
             my $category = $row->{category};
             if ($category eq 'summary') {

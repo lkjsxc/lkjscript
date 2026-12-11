@@ -15,7 +15,7 @@ for mode in off on; do
             --debug-assertions "$mode" --inline-limit "$limit"
     done
     while IFS='|' read -r name location diagnostic; do
-        input="$cases/$name.lkj"
+        input="$cases/$name.vva"
         if "$compiler" check "$input" --no-store --debug-assertions "$mode" > "$work/output" 2> "$work/error"; then
             printf 'FAIL %s/%s admitted a refused source\n' "$name" "$mode" >&2
             exit 1
@@ -33,7 +33,7 @@ capture_shadowed_value|6:25|E_NAME a block item cannot capture local answer
 capture_value|4:25|E_NAME a block item cannot capture local value
 const_no_capture|4:24|E_NAME a block item cannot capture local input
 duplicate_names|5:5|E_NAME duplicate declaration: local
-impl_overlap|7:5|E_TRAIT overlapping trait implementations; previous implementation at tests/conformance/block_items/impl_overlap.lkj:5:1
+impl_overlap|7:5|E_TRAIT overlapping trait implementations; previous implementation at tests/conformance/block_items/impl_overlap.vva:5:1
 no_scope_leak|4:25|E_NAME unresolved name local
 absent_impl|9:25|E_UNSUPPORTED method read on Value has 0 applicable implementations; help: use an implemented method or write an explicit loop
 disabled_malformed_item|5:20|E_PARSE expected `:`, found `i64`
@@ -46,12 +46,12 @@ printf 'ok block item and lint attribute diagnostic locations\n'
 
 mkdir "$work/unit" "$work/store"
 head -c 32 /dev/urandom > "$work/key"
-cat > "$work/unit/units.lkj" <<'LKJ'
-const UNITS: &[&str] = &["base=base.lkj", "app=app.lkj"];
+cat > "$work/unit/units.vva" <<'VVA'
+const UNITS: &[&str] = &["base=base.vva", "app=app.vva"];
 const DEPENDS: &[&str] = &["app=base"];
 const ENTRY: &str = "app::main";
-LKJ
-cat > "$work/unit/base.lkj" <<'LKJ'
+VVA
+cat > "$work/unit/base.vva" <<'VVA'
 pub struct Answer {}
 pub fn register() {
     struct Offset(i64);
@@ -60,17 +60,17 @@ pub fn register() {
         pub fn read(self) -> i64 { 40 + offset().0 }
     }
 }
-LKJ
-cat > "$work/unit/app.lkj" <<'LKJ'
+VVA
+cat > "$work/unit/app.vva" <<'VVA'
 use crate::base::Answer;
 pub fn main(mut out: Stdout) {
     fn pass(value: i64) -> i64 { value }
     if pass(Answer {}.read()) == 42 { out.write(b"42\n"); }
 }
-LKJ
+VVA
 printf '42\n' > "$work/expected"
 for pass in cold warm; do
-    "$compiler" build-units units.lkj --source-dir "$work/unit" --library-dir "$PWD/library" \
+    "$compiler" build-units units.vva --source-dir "$work/unit" --library-dir "$PWD/library" \
         --store "$work/store" --store-key "$work/key" --grant out -o "$work/image-$pass"
     "$work/image-$pass" > "$work/actual"
     cmp "$work/expected" "$work/actual"
@@ -83,24 +83,24 @@ if [[ -n $rustc ]]; then
     for debug in no yes; do
         for opt in 0 3; do
             values=0 refusals=0 boundaries=0
-            for source in "$cases"/*.lkj; do
+            for source in "$cases"/*.vva; do
                 name=${source##*/}
                 { cat "$source"; printf '\nfn main() { println!("{}", probe()); }\n'; } > "$work/probe.rs"
                 if "$rustc" --edition=2021 -A warnings --error-format=short \
                     -C "opt-level=$opt" -C "debug-assertions=$debug" -C overflow-checks=yes \
                     "$work/probe.rs" -o "$work/probe" > "$work/output" 2> "$work/error"; then
-                    [[ $name != lint_operand.lkj ]] && grep -Fqx '// expect: value 42' "$source"
+                    [[ $name != lint_operand.vva ]] && grep -Fqx '// expect: value 42' "$source"
                     [[ $("$work/probe") == 42 ]]
                     values=$((values + 1))
-                elif [[ $name == lint_operand.lkj ]]; then
+                elif [[ $name == lint_operand.vva ]]; then
                     grep -Fq 'error[E0658]: attributes on expressions are experimental' "$work/error"
                     boundaries=$((boundaries + 1))
                 else
                     grep -Fq '// expect: reject ' "$source"
                     reason=$(sed -n 's/.*"rustCode":"\(E[0-9][0-9]*\)".*/error[\1]/p' "$source")
                     case "$name" in
-                        lint_unknown_attribute.lkj) reason='arbitrary_tool' ;;
-                        disabled_malformed_item.lkj) reason='expected one of' ;;
+                        lint_unknown_attribute.vva) reason='arbitrary_tool' ;;
+                        disabled_malformed_item.vva) reason='expected one of' ;;
                     esac
                     if [[ -z $reason ]] || ! grep -Fq -- "$reason" "$work/error"; then
                         cat "$work/error" >&2

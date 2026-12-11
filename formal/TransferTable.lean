@@ -4,7 +4,7 @@ import Input
 /-! The bounded-loop fragment's transfer decoder. Each admitted row forgets
 exactly the locals the kernel's generated scalar-fact invalidation forgets;
 unprojected copies and moves also carry the value. Other rows refuse. -/
-namespace Lkj.Bounds
+namespace Vva.Bounds
 open Input
 
 inductive Transfer where
@@ -36,4 +36,4 @@ def transfer : List String → Option Transfer
       return .forget [← token dst, ← token start, ← token stop, ← token place]
   | _ => none
 
-end Lkj.Bounds
+end Vva.Bounds

@@ -6,7 +6,7 @@ store censuses, emitted image pairs, final source pins, and producing executable
 pins. The report and both historical proof manifests remain unchanged.
 
 On 2026-11-16, the guarded cleanup removed exactly the eleven paths listed in
-[accepted-cleanup.json](https://github.com/lkjsxc/lkjscript/blob/589e11b5a5ede874d05917c2c8b9227c7af62fc5/bench/compiler-query-container-data/cleanup/accepted-cleanup.json): the complete measured run, the
+[accepted-cleanup.json](https://github.com/lkjsxc/velvalia/blob/589e11b5a5ede874d05917c2c8b9227c7af62fc5/bench/compiler-query-container-data/cleanup/accepted-cleanup.json): the complete measured run, the
 tiny helper run, their two external private-key directories, five copied compiler
 executables, and the standalone case-validation `src`/`library` copies.
 The measured run included all four stores, generated source trees, factory
@@ -22,14 +22,14 @@ Before any removal, the script verified:
 - No observed live process whose command or working directory referred to a
   removal path, excluding the cleanup tool's own ancestry.
 - Every removable descendant was an owned regular file or directory, with no
-  symlinks or durable `.lkjscript-edit.*` metadata.
+  symlinks or durable `.velvalia-edit.*` metadata.
 
 Every named path was checked absent afterward. The deletion inventory records
 78,358 regular files and 2,437,428,197 logical file bytes. This is a logical-byte
 sum, not a claim about physical blocks reclaimed.
 
-Both worktree and case-validation `.lkjscript-edit.lock` and
-`.lkjscript-edit.generation` files remain byte-identical. The case-validation
+Both worktree and case-validation `.velvalia-edit.lock` and
+`.velvalia-edit.generation` files remain byte-identical. The case-validation
 directory now contains only those durable metadata files. The separate operation
 key directory `/tmp/compiler-container-key.m4u6F6` remains because it belongs to
 the retained worktree's durable edit generation; it is not either disposable

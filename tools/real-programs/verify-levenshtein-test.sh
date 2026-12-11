@@ -3,13 +3,13 @@
 set -euo pipefail
 export LC_ALL=C
 cd "$(dirname "$0")/../.."
-compiler=${1:-target/lkjscript}
+compiler=${1:-target/velvalia}
 case "$compiler" in /*) ;; *) compiler="$PWD/$compiler" ;; esac
-export LKJSCRIPT_COMPILER="$compiler"
-unset LKJSCRIPT_VERIFY_LEVENSHTEIN_BINARY
+export VELVALIA_COMPILER="$compiler"
+unset VELVALIA_VERIFY_LEVENSHTEIN_BINARY
 specimen="$PWD/examples/real_programs/levenshtein"
 wrapper="$PWD/tools/real-programs/verify-levenshtein.sh"
-work=$(mktemp -d "${TMPDIR:-/tmp}/lkjscript-verify-levenshtein-test.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-/tmp}/velvalia-verify-levenshtein-test.XXXXXX")
 work=$(cd "$work" && pwd)
 trap 'rm -rf -- "$work"' EXIT
 trap 'exit 130' INT
@@ -63,11 +63,11 @@ check_report() {
 # First prove the standalone path really builds, then run the same report
 # with the cached executable and a deliberately unavailable compiler.
 check_report "$specimen"
-"$compiler" build tools/real-programs/verify-levenshtein.lkj --library-dir library --no-store \
-    --grant arguments --grant source=env:LKJSCRIPT_VERIFY_LEVENSHTEIN_SOURCE \
+"$compiler" build tools/real-programs/verify-levenshtein.vva --library-dir library --no-store \
+    --grant arguments --grant source=env:VELVALIA_VERIFY_LEVENSHTEIN_SOURCE \
     --grant output --grant errors --grant status -o "$work/verify"
-export LKJSCRIPT_VERIFY_LEVENSHTEIN_BINARY="$work/verify"
-export LKJSCRIPT_COMPILER="$work/absent-compiler"
+export VELVALIA_VERIFY_LEVENSHTEIN_BINARY="$work/verify"
+export VELVALIA_COMPILER="$work/absent-compiler"
 check_report "$specimen"
 ln -s "$specimen" "$work/root-link"
 check_report "$work/root-link"
@@ -95,9 +95,9 @@ mutant="$work/mutant"
 reset() {
     rm -rf -- "$mutant"
     mkdir "$mutant"
-    cp "$specimen/upstream.json" "$specimen/upstream.lkj" "$specimen/LICENSE" "$mutant/"
+    cp "$specimen/upstream.json" "$specimen/upstream.vva" "$specimen/LICENSE" "$mutant/"
 }
-for name in upstream.json upstream.lkj LICENSE; do
+for name in upstream.json upstream.vva LICENSE; do
     for kind in missing symlink directory fifo; do
         reset
         rm "$mutant/$name"
@@ -168,19 +168,19 @@ reset
 sed -i 's/"test_lines": 60/"test_lines": "60.000000000000004"/' "$mutant/upstream.json"
 refuse 'test line count differs' "$mutant"
 reset
-sed -i 's/UPSTREAM INTEGRATION TESTS/LOST MARKER/' "$mutant/upstream.lkj"
+sed -i 's/UPSTREAM INTEGRATION TESTS/LOST MARKER/' "$mutant/upstream.vva"
 refuse 'projection must contain exactly one integration boundary' "$mutant"
 reset
-printf '\n// UPSTREAM INTEGRATION TESTS: exact bodies, package header removed.\n' >> "$mutant/upstream.lkj"
+printf '\n// UPSTREAM INTEGRATION TESTS: exact bodies, package header removed.\n' >> "$mutant/upstream.vva"
 refuse 'projection must contain exactly one integration boundary' "$mutant"
 reset
-sed -i 's/std::iter::range_from(1)/(1..)/' "$mutant/upstream.lkj"
+sed -i 's/std::iter::range_from(1)/(1..)/' "$mutant/upstream.vva"
 refuse 'library must contain exactly one normalized range expression' "$mutant"
 reset
-sed -i '1i// std::iter::range_from(1)' "$mutant/upstream.lkj"
+sed -i '1i// std::iter::range_from(1)' "$mutant/upstream.vva"
 refuse 'library must contain exactly one normalized range expression' "$mutant"
 reset
-sed -i '1i// (1..)' "$mutant/upstream.lkj"
+sed -i '1i// (1..)' "$mutant/upstream.vva"
 refuse 'library contains an unexpected original range expression' "$mutant"
 
 # Rehash modified test sections so the inventory, not merely a stale digest,
@@ -188,7 +188,7 @@ refuse 'library contains an unexpected original range expression' "$mutant"
 # assertion with a stale hash refuses, while a rehashed extra is admissible.
 rehash_tests() {
     { printf 'extern crate levenshtein;\nuse levenshtein::levenshtein;\n'
-      sed -n '/^\/\/ UPSTREAM INTEGRATION TESTS: exact bodies, package header removed\.$/,$ { /^\/\/ UPSTREAM INTEGRATION TESTS:/d; p; }' "$mutant/upstream.lkj"
+      sed -n '/^\/\/ UPSTREAM INTEGRATION TESTS: exact bodies, package header removed\.$/,$ { /^\/\/ UPSTREAM INTEGRATION TESTS:/d; p; }' "$mutant/upstream.vva"
     } > "$work/reconstructed-tests"
     local digest lines
     digest=$(sha256sum < "$work/reconstructed-tests")
@@ -203,24 +203,24 @@ reset
 sed -i 's/"empty_left"/false/' "$mutant/upstream.json"
 refuse 'manifest must name eight tests' "$mutant"
 reset
-sed -i '0,/^#\[test\]$/s//\/\/ missing attribute/' "$mutant/upstream.lkj"
+sed -i '0,/^#\[test\]$/s//\/\/ missing attribute/' "$mutant/upstream.vva"
 rehash_tests
 refuse 'projection must contain eight tests' "$mutant"
 reset
-printf '\n#[test]\n' >> "$mutant/upstream.lkj"
+printf '\n#[test]\n' >> "$mutant/upstream.vva"
 rehash_tests
 refuse 'projection must contain eight tests' "$mutant"
 reset
-sed -i 's/fn empty_right()/fn empty_left()/' "$mutant/upstream.lkj"
+sed -i 's/fn empty_right()/fn empty_left()/' "$mutant/upstream.vva"
 sed -i 's/"empty_right"/"empty_left"/' "$mutant/upstream.json"
 rehash_tests
 refuse 'duplicate test name' "$mutant"
 reset
-sed -i '/^[[:blank:]]*assert_eq!/d' "$mutant/upstream.lkj"
+sed -i '/^[[:blank:]]*assert_eq!/d' "$mutant/upstream.vva"
 rehash_tests
 refuse 'no upstream assertions' "$mutant"
 reset
-printf '    assert!(true);\n' >> "$mutant/upstream.lkj"
+printf '    assert!(true);\n' >> "$mutant/upstream.vva"
 refuse 'upstream bytes differ: tests/lib.rs' "$mutant"
 
 # Preserve the predecessor's scalar coercions, including IEEE midpoint ties.
@@ -244,7 +244,7 @@ refuse 'unsupported manifest schema' "$mutant"
 # After rehashing, CR anchors and cross-line NBSP whitespace admit exactly
 # one additional assertion; the vertical-tab-indented invocation is ignored.
 reset
-printf '\r\tassert_ne!\240\n  (1, 2);\r\vassert!(false);\r// \377\n' >> "$mutant/upstream.lkj"
+printf '\r\tassert_ne!\240\n  (1, 2);\r\vassert!(false);\r// \377\n' >> "$mutant/upstream.vva"
 rehash_tests
 bash "$wrapper" "$mutant" > "$work/out" 2> "$work/err"
 test ! -s "$work/err"
@@ -266,6 +266,6 @@ cp "$work/bom" "$mutant/upstream.json"
 refuse 'JSON at byte' "$mutant"
 bad_path="$work/"$'invalid-\xff'
 mkdir "$bad_path"
-cp "$specimen/upstream.json" "$specimen/upstream.lkj" "$specimen/LICENSE" "$bad_path/"
+cp "$specimen/upstream.json" "$specimen/upstream.vva" "$specimen/LICENSE" "$bad_path/"
 refuse 'usage:' "$bad_path"
 printf 'ok verify-levenshtein: cached and uncached golden, Latin-1 oracle, %s refusals\n' "$refusals"

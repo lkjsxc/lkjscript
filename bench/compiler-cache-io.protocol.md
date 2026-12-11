@@ -15,7 +15,7 @@ the instrumented source changes only ordinary store attribution and driver stats
 Construction time, CPU, peak RSS, loads, image sizes and digests are separate from
 the ordinary-program observations.
 
-`bench/scale.lkj` takes its census from archived baseline src/library. It generates
+`bench/scale.vva` takes its census from archived baseline src/library. It generates
 exactly 10,000 then 100,000 lines with seed 20261116. The census and each generated
 workload report are retained, with relative source-file digest manifests. Both
 producers use the same generated source path and physical frozen library/runtime.
@@ -54,7 +54,7 @@ each individual stored build.
 
 ## Counter meanings
 
-Stats are opt-in. Existing LKJSCRIPT_STATS fields remain; LKJSCRIPT_STORE_IO adds
+Stats are opt-in. Existing VELVALIA_STATS fields remain; VELVALIA_STORE_IO adds
 one summary and at most eleven fixed namespace-family rows. It never prints a
 secret, raw payload, source text, physical path or namespace identity digest.
 

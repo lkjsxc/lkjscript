@@ -9,7 +9,7 @@ work=$(mktemp -d "$PWD/target/generated-macro-definitions.XXXXXX")
 trap 'rm -rf -- "$work"' EXIT
 
 mkdir "$work/provider-case"
-cat > "$work/provider-case/provider.lkj" <<'LKJ'
+cat > "$work/provider-case/provider.vva" <<'VVA'
 pub fn answer() -> i64 { 20 }
 #[macro_export]
 macro_rules! install {
@@ -19,25 +19,25 @@ macro_rules! install {
         }
     };
 }
-LKJ
-cat > "$work/provider-case/main.lkj" <<'LKJ'
+VVA
+cat > "$work/provider-case/main.vva" <<'VVA'
 provider::install!($, crate);
 fn answer() -> i64 { 22 }
 fn probe() -> i64 { read!() }
-LKJ
+VVA
 
 for mode in off on; do
     for limit in 0 64; do
         "$compiler" test "$cases" --jobs 1 --library-dir library --no-store \
             --debug-assertions "$mode" --inline-limit "$limit"
         for engine in native interpreter; do
-            [[ $("$compiler" run main.lkj --source-dir "$work/provider-case" --no-store \
-                --macro-provider provider:provider=provider.lkj --engine "$engine" \
+            [[ $("$compiler" run main.vva --source-dir "$work/provider-case" --no-store \
+                --macro-provider provider:provider=provider.vva --engine "$engine" \
                 --debug-assertions "$mode" --inline-limit "$limit") == 42 ]]
         done
     done
     while IFS='|' read -r name location diagnostic; do
-        input="$cases/$name.lkj"
+        input="$cases/$name.vva"
         if "$compiler" check "$input" --library-dir library --no-store --debug-assertions "$mode" \
             > "$work/output" 2> "$work/error"; then
             printf 'FAIL %s/%s accepted refused source\n' "$name" "$mode" >&2
@@ -64,7 +64,7 @@ if [[ $# == 2 ]]; then
     for debug in no yes; do
         for opt in 0 3; do
             values=0 refusals=0
-            for input in "$cases"/*.lkj; do
+            for input in "$cases"/*.vva; do
                 name=${input##*/}
                 { cat "$input"; printf '\nfn main() { println!("{}", probe()); }\n'; } > "$work/probe.rs"
                 if "$rustc" --edition=2021 -A warnings --error-format=short \
@@ -76,12 +76,12 @@ if [[ $# == 2 ]]; then
                     continue
                 fi
                 case "$name" in
-                    before_generator.lkj) location=4:21; message='cannot find macro `read`' ;;
-                    earlier_module.lkj) location=5:44; message='cannot find macro `answer`' ;;
-                    local_hygiene.lkj) location=4:10; message='error[E0425]: cannot find value `value`' ;;
-                    outer_ambiguity.lkj|sibling_ambiguity.lkj)
+                    before_generator.vva) location=4:21; message='cannot find macro `read`' ;;
+                    earlier_module.vva) location=5:44; message='cannot find macro `answer`' ;;
+                    local_hygiene.vva) location=4:10; message='error[E0425]: cannot find value `value`' ;;
+                    outer_ambiguity.vva|sibling_ambiguity.vva)
                         location=6:21; message='error[E0659]: `read` is ambiguous' ;;
-                    refused_matcher.lkj) location=6:35; message='missing fragment specifier' ;;
+                    refused_matcher.vva) location=6:35; message='missing fragment specifier' ;;
                     *) cat "$work/error" >&2; exit 1 ;;
                 esac
                 if ! grep -F -- "$work/probe.rs:$location: error" "$work/error" | grep -Fq -- "$message"; then
@@ -92,8 +92,8 @@ if [[ $# == 2 ]]; then
             done
             rust_flags=(--edition=2021 -C "opt-level=$opt" -C "debug-assertions=$debug")
             "$rustc" "${rust_flags[@]}" --crate-name provider --crate-type rlib \
-                "$work/provider-case/provider.lkj" -o "$work/libprovider.rlib"
-            { cat "$work/provider-case/main.lkj"; printf '\nfn main() { println!("{}", probe()); }\n'; } > "$work/probe.rs"
+                "$work/provider-case/provider.vva" -o "$work/libprovider.rlib"
+            { cat "$work/provider-case/main.vva"; printf '\nfn main() { println!("{}", probe()); }\n'; } > "$work/probe.rs"
             "$rustc" "${rust_flags[@]}" --extern "provider=$work/libprovider.rlib" "$work/probe.rs" -o "$work/probe"
             [[ $("$work/probe") == 42 ]]
             values=$((values + 1))

@@ -37,7 +37,7 @@
    ],
    "shared_output_recovery" : {
       "artifact" : "artifacts/cf3cd4568e4b7581aefff46cc92f93a6f145d861f46481df76d1e861fd0d0c64.source.tar.gz",
-      "member" : "seed/lkjscript.gz",
+      "member" : "seed/velvalia.gz",
       "member_sha256" : "85b4e70de34dfa759aaf3cfb7e1009ba6b49b57499e01e4a3d49ae9182a6193c",
       "original_bytes" : 16228028,
       "original_sha256" : "8ca3225bebb5738376479d7556cd6d88b666805391fd2477331523ee6c666132",

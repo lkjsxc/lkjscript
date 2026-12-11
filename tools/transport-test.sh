@@ -4,14 +4,14 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 [[ $# == 1 ]] || { printf 'usage: %s COMPILER\n' "$0" >&2; exit 2; }
 compiler=$(realpath "$1")
-out=${LKJSCRIPT_TRANSPORT_OUT:-target/transport-qualification}
+out=${VELVALIA_TRANSPORT_OUT:-target/transport-qualification}
 mkdir -p "$out"
 out=$(realpath "$out")
-limit=${LKJSCRIPT_TRANSPORT_TIMEOUT:-180}
+limit=${VELVALIA_TRANSPORT_TIMEOUT:-180}
 printf 'case\tphase\tstatus\tverdict\n' > "$out/results.tsv"
 fail() { printf 'transport: %s; logs: %s\n' "$*" "$out" >&2; exit 1; }
 # Establish every static refusal before requesting any execution route.
-for source in tests/conformance/transport/*.lkj tests/conformance/transport/*.lkjir; do
+for source in tests/conformance/transport/*.vva tests/conformance/transport/*.vvair; do
     read -r kind expected _ < <(sed -n -E 's@^(//|#) expect: @@p' "$source")
     [[ $kind == reject ]] || continue
     name=${source##*/}
@@ -44,7 +44,7 @@ phase() {
     fi
     printf '%s\t%s\t%s\t%s\n' "$name" "$action" "$status" "$expected" >> "$out/results.tsv"
 }
-for source in tests/conformance/transport/*.lkj tests/conformance/transport/*.lkjir tests/conformance/disjoint_loans/opaque_pair_return.lkj; do
+for source in tests/conformance/transport/*.vva tests/conformance/transport/*.vvair tests/conformance/disjoint_loans/opaque_pair_return.vva; do
     read -r kind expected _ < <(sed -n -E 's@^(//|#) expect: @@p' "$source")
     phase "$source" "$kind" "$expected" check "$compiler" check "$source" --no-store
     phase "$source" "$kind" "$expected" build "$compiler" build "$source" --no-store -o "$out/image"
@@ -58,8 +58,8 @@ for mode in off on; do
         > "$out/optimized-$mode.log" 2>&1 || { cat "$out/optimized-$mode.log" >&2; fail "optimized transport debug=$mode"; }
 done
 mkdir -p "$out/core"
-sh tools/harness-closure.sh tests/fixtures/transport_core.lkj "$out/core"
-"$compiler" build main.lkj --source-dir "$out/core" --library-dir "$PWD/library" --grant out --no-store -o "$out/core-test" > "$out/core-build.log" 2>&1 || { cat "$out/core-build.log" >&2; fail 'real checker fixture build'; }
+sh tools/harness-closure.sh tests/fixtures/transport_core.vva "$out/core"
+"$compiler" build main.vva --source-dir "$out/core" --library-dir "$PWD/library" --grant out --no-store -o "$out/core-test" > "$out/core-build.log" 2>&1 || { cat "$out/core-build.log" >&2; fail 'real checker fixture build'; }
 "$out/core-test" > "$out/core.log" 2>&1 || { cat "$out/core.log" >&2; fail 'real checker fixture'; }
 grep -Fxq 'transport checker and unit controls passed' "$out/core.log" || fail 'real checker fixture oracle'
 bash tools/transport-units-test.sh "$compiler" "$out/units"

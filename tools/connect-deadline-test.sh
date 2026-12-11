@@ -2,7 +2,7 @@
 # Real pending connections, delayed peer bytes and descriptor cleanup, all on loopback.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-compiler=${1:-target/lkjscript}
+compiler=${1:-target/velvalia}
 shift $(( $# > 0 ? 1 : 0 ))
 witness=
 if (($#)); then
@@ -28,7 +28,7 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' HUP TERM
 cc -std=c11 -O2 -Wall -Wextra -Werror tools/connect-deadline-peer.c -o "$work/peer"
-source=$root/tests/fixtures/authority/connect_deadline_boundary.lkj
+source=$root/tests/fixtures/authority/connect_deadline_boundary.vva
 routes=(native interpreter)
 if [[ -n $witness ]]; then
     # Supply the explicit Arguments entry grant inside the optional witness host.
@@ -41,7 +41,7 @@ if [[ -n $witness ]]; then
         printf 'mod specimen { use super::host::{Arguments, Clock, Connector, Stdout}; include!("%s"); }\n' "$source"
         cat <<'RUST'
 fn enter(mut world: host::World) {
-    let port = std::env::var("LKJSCRIPT_CONNECT_DEADLINE_PORT").unwrap().parse::<u16>().unwrap();
+    let port = std::env::var("VELVALIA_CONNECT_DEADLINE_PORT").unwrap().parse::<u16>().unwrap();
     let target = world.connector("127.0.0.1", port).unwrap();
     let clock = world.clock();
     let arguments = host::argument_grant(&mut world);
@@ -65,7 +65,7 @@ for mode in timeout reply; do
     done
     read -r port < "$work/port"
     [[ $port =~ ^[0-9]+$ ]] || exit 1
-    export LKJSCRIPT_CONNECT_DEADLINE_PORT=$port
+    export VELVALIA_CONNECT_DEADLINE_PORT=$port
     grants=(--grant "target=127.0.0.1:$port" --grant clock --grant arguments --grant out)
     "$compiler" build "$source" --library-dir "$root/library" --no-store "${grants[@]}" -o "$work/native" >"$work/build.out" 2>"$work/build.err"
     "$compiler" authority "$source" --library-dir "$root/library" >"$work/authority" 2>>"$work/build.err"
@@ -91,18 +91,18 @@ done
 # A separately checked object must retain the platform feature through cold/warm linkage.
 mkdir "$work/unit-source" "$work/unit-store"
 unit_key=$(XDG_STATE_HOME="$work/unit-key" sh tools/store-key.sh)
-cat > "$work/unit-source/units.lkj" <<'SOURCE'
-const UNITS: &[&str] = &["app=app.lkj"];
+cat > "$work/unit-source/units.vva" <<'SOURCE'
+const UNITS: &[&str] = &["app=app.vva"];
 const DEPENDS: &[&str] = &[];
 const ENTRY: &str = "app::main";
 SOURCE
-cat > "$work/unit-source/app.lkj" <<'SOURCE'
+cat > "$work/unit-source/app.vva" <<'SOURCE'
 pub fn main(mut target: Connector, mut out: Stdout) {
     match target.connect_deadline(0usize) { Err(error) => assert_eq!(error, 110), Ok(_) => panic!("expired connection") }
     out.write(b"unit deadline ok\n");
 }
 SOURCE
-unit_options=(units.lkj --source-dir "$work/unit-source" --library-dir "$root/library"
+unit_options=(units.vva --source-dir "$work/unit-source" --library-dir "$root/library"
     --store "$work/unit-store" --store-key "$unit_key" --grant target=127.0.0.1:9 --grant out)
 "$compiler" build-units "${unit_options[@]}" -o "$work/unit-cold" >"$work/build.out" 2>"$work/build.err"
 [[ $("$work/unit-cold") == 'unit deadline ok' ]]

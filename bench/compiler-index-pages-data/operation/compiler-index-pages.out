@@ -1,7 +1,7 @@
 "semantic_store::Entry" level=source-claim operation-target
 "semantic_store::node" level=source-claim operation-target
 "semantic_store::publish_emitted" level=source-claim operation-target
-"/home/coder/workspace/lkjscript-compiler-index-pages-20261116/src/semantic_store.lkj" level=source-claim file before=5cf9b7ed04ddc1c12d5f49f46da760de5d5fa44ecb17612697f5076b5751bb1e after=6e8fe0882e0a3cebb8a480be9231bc0f1393f67d053c9f04a05402f27d304b34
+"/home/coder/workspace/velvalia-compiler-index-pages-20261116/src/semantic_store.vva" level=source-claim file before=5cf9b7ed04ddc1c12d5f49f46da760de5d5fa44ecb17612697f5076b5751bb1e after=6e8fe0882e0a3cebb8a480be9231bc0f1393f67d053c9f04a05402f27d304b34
 transaction sites=3 files=1 identities=3
 "semantic_store::Entry" level=source-claim changed=signature
 "semantic_store::Entry::field:end" level=source-claim changed=added

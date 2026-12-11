@@ -1,8 +1,8 @@
 {
   "version": 1,
   "state": "proposal-only",
-  "owner_worktree": "/home/coder/workspace/lkjscript-compiler-copy-sites-native-20261116",
-  "target_root": "/home/coder/workspace/lkjscript-compiler-copy-sites-native-20261116/target",
+  "owner_worktree": "/home/coder/workspace/velvalia-compiler-copy-sites-native-20261116",
+  "target_root": "/home/coder/workspace/velvalia-compiler-copy-sites-native-20261116/target",
   "retention_pin": "99ac7a6043cd9ee411970e55970634a34506a709",
   "scopes": [
     "compiler-copy-sites-cleanup-20261116",
@@ -40,7 +40,7 @@
   "protected": [
     "the worktree itself, its source and Git metadata",
     "the shared target parent",
-    "all main target paths, including standard target/lkjscript",
+    "all main target paths, including standard target/velvalia",
     "all other worktrees and target scopes",
     "all credentials, services and their data"
   ],

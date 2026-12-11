@@ -34,7 +34,7 @@ The output representatives are:
 | new-100k | 4,468,259 | `42443b75fe211c9f9efa7c0ee26c9233280c38a124ec5e5b514666aab97ce361` |
 | compiler | 21,489,004 | `5ab411b7fb91498adc1453a08d96893f85c1d644a2e050b93b3e9dc850585597` |
 
-A is recovered from `7d0731e99aeaf241c4334fc5ff065a341fb388c8:seed/lkjscript.gz`; its expanded digest is `6cd52308aba91d6f84396e6f999ffba6d97eb7ccbacbb6bec654c31fee7bdacc`. B is recovered from `e5294c339d9aefbbafc2e951c997f4fefabcc9ad:seed/lkjscript.gz`; its expanded digest is `b01eabfa60015ad93d86dd991f5f64a59754811062b578e12737e2feb4e0d5db`. `producer-recovery.json` records the compressed and expanded sizes/digests, exact Git blob identities and recovery commands. No producer binary was recompressed into the archive.
+A is recovered from `7d0731e99aeaf241c4334fc5ff065a341fb388c8:seed/velvalia.gz`; its expanded digest is `6cd52308aba91d6f84396e6f999ffba6d97eb7ccbacbb6bec654c31fee7bdacc`. B is recovered from `e5294c339d9aefbbafc2e951c997f4fefabcc9ad:seed/velvalia.gz`; its expanded digest is `b01eabfa60015ad93d86dd991f5f64a59754811062b578e12737e2feb4e0d5db`. `producer-recovery.json` records the compressed and expanded sizes/digests, exact Git blob identities and recovery commands. No producer binary was recompressed into the archive.
 
 ## Verification and capture
 

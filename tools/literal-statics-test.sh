@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 [[ $# -le 3 ]] || { printf 'usage: %s [compiler [rustc [baseline-compiler]]]\n' "$0" >&2; exit 2; }
-compiler=$(realpath "${1:-target/lkjscript}")
+compiler=$(realpath "${1:-target/velvalia}")
 rustc=${2:-}
 baseline=${3:-}
 [[ -z $rustc ]] || rustc=$(command -v "$rustc")
@@ -26,13 +26,13 @@ printf '%s\n' '{"version":1,"operations":[{"op":"replace-body","id":"probe","sou
 
 admitted=(block documentation empty explicit_lifetime five_tables generated known_attribute nonliteral_block
     ordinary_comments raw_name repeat scalar simple strings trailing visibility)
-lkjscript_only=(doc_name doc_value unknown_attribute)
+velvalia_only=(doc_name doc_value unknown_attribute)
 refused=(implementation interior_mutable malformed malformed_tail mutable nonliteral_call
     nonliteral_path nonstring opaque_macro opaque_type trait_member unsafe_initializer unsafe_qualifier)
 constants=(valid_const valid_array)
 fixtures=tests/fixtures/literal_statics
 if [[ -n $baseline ]]; then
-    "$baseline" build tests/fixtures/literal_statics_verify.lkj --library-dir "$library" --no-store \
+    "$baseline" build tests/fixtures/literal_statics_verify.vva --library-dir "$library" --no-store \
         -o "$work/verify" > "$work/output" 2> "$work/error" || fail 'historical footprint verifier build'
 fi
 
@@ -46,8 +46,8 @@ modes=(on)
 if [[ -n $baseline || -n $rustc ]]; then modes=(off on); fi
 for mode in "${modes[@]}"; do
     flags=(--library-dir "$library" --debug-assertions "$mode" --no-store)
-    for name in "${admitted[@]}" "${lkjscript_only[@]}" "${constants[@]}"; do
-        source=$fixtures/$name.lkj
+    for name in "${admitted[@]}" "${velvalia_only[@]}" "${constants[@]}"; do
+        source=$fixtures/$name.vva
         entry=dependent
         expected=42
         case $name in
@@ -55,15 +55,15 @@ for mode in "${modes[@]}"; do
             five_tables) expected=62 ;;
             valid_*) entry=probe ;;
         esac
-        "$compiler" ir "$source" "${flags[@]}" -o "$work/value.lkjir" 2> "$work/error" || fail "$mode/$name IR"
+        "$compiler" ir "$source" "${flags[@]}" -o "$work/value.vvair" 2> "$work/error" || fail "$mode/$name IR"
         if [[ -n $baseline && $name == valid_* ]]; then
-            "$baseline" ir "$source" "${flags[@]}" -o "$work/baseline.lkjir" 2> "$work/error" || fail "$mode/$name baseline IR"
-            cmp "$work/baseline.lkjir" "$work/value.lkjir" || fail "$mode/$name changed ordinary constant IR"
+            "$baseline" ir "$source" "${flags[@]}" -o "$work/baseline.vvair" 2> "$work/error" || fail "$mode/$name baseline IR"
+            cmp "$work/baseline.vvair" "$work/value.vvair" || fail "$mode/$name changed ordinary constant IR"
         fi
         for engine in native interpreter; do
-            for input in "$source" "$work/value.lkjir"; do
+            for input in "$source" "$work/value.vvair"; do
                 input_flags=(--no-store)
-                [[ $input != *.lkj ]] || input_flags=("${flags[@]}")
+                [[ $input != *.vva ]] || input_flags=("${flags[@]}")
                 value=$("$compiler" run "$input" --entry "$entry" "${input_flags[@]}" --engine "$engine" \
                     2> "$work/error") || fail "$mode/$name/$engine value route"
                 [[ $value == "$expected" ]] || fail "$mode/$name/$engine expected $expected, got $value"
@@ -82,7 +82,7 @@ for mode in "${modes[@]}"; do
         done
     done
     for name in "${refused[@]}" const_storage_boundary; do
-        source=$fixtures/$name.lkj
+        source=$fixtures/$name.vva
         status=0
         "$compiler" check "$source" "${flags[@]}" > "$work/output" 2> "$work/error" || status=$?
         [[ $status == 1 && ! -s $work/output ]] || fail "$mode/$name refusal"
@@ -110,23 +110,23 @@ for mode in "${modes[@]}"; do
             cmp "$work/before" "$work/destination" || fail "$mode/$name/$command replaced its destination"
             refusals=$((refusals + 1))
         done
-        cp "$source" "$work/edit/main.lkj"
+        cp "$source" "$work/edit/main.vva"
         for edit_mode in dry-run apply; do
             edit_flags=()
             [[ $edit_mode == apply ]] || edit_flags=(--dry-run)
             status=0
-            "$compiler" edit main.lkj --source-dir "$work/edit" "${flags[@]}" --store-key "$work/edit-key" \
+            "$compiler" edit main.vva --source-dir "$work/edit" "${flags[@]}" --store-key "$work/edit-key" \
                 --request "$work/edit-request" "${edit_flags[@]}" > "$work/output" 2> "$work/error" || status=$?
             [[ $status == 1 && ! -s $work/output ]] || fail "$mode/$name/$edit_mode edited refused source"
             grep -Fq -- ":${primary#"$source:"}" "$work/error" || fail "$mode/$name/$edit_mode changed its primary refusal"
-            cmp "$source" "$work/edit/main.lkj" || fail "$mode/$name/$edit_mode changed source"
-            [[ ! -e $work/edit/.lkjscript-edit.pending ]] || fail "$mode/$name/$edit_mode left a pending edit"
+            cmp "$source" "$work/edit/main.vva" || fail "$mode/$name/$edit_mode changed source"
+            [[ ! -e $work/edit/.velvalia-edit.pending ]] || fail "$mode/$name/$edit_mode left a pending edit"
             refusals=$((refusals + 1))
         done
     done
     if [[ -n $baseline ]]; then
-        for name in "${admitted[@]}" "${lkjscript_only[@]}" "${refused[@]}"; do
-            source=$fixtures/$name.lkj
+        for name in "${admitted[@]}" "${velvalia_only[@]}" "${refused[@]}"; do
+            source=$fixtures/$name.vva
             status=0
             "$baseline" check "$source" "${flags[@]}" > "$work/output" 2> "$work/error" || status=$?
             [[ $status == 1 && ! -s $work/output ]] || fail "$mode/$name historical refusal"
@@ -139,13 +139,13 @@ done
 
 mkdir "$work/tree"
 cp -a src library "$work/tree/"
-cat tests/fixtures/literal_static_predicate.lkj >> "$work/tree/src/syntax.lkj"
-sed '/^pub fn main(world: World)/,$d' src/main.lkj > "$work/tree/src/literal_static_main.lkj"
-printf '\npub fn main() -> usize { syntax::literal_static_predicate_tests() }\n' >> "$work/tree/src/literal_static_main.lkj"
+cat tests/fixtures/literal_static_predicate.vva >> "$work/tree/src/syntax.vva"
+sed '/^pub fn main(world: World)/,$d' src/main.vva > "$work/tree/src/literal_static_main.vva"
+printf '\npub fn main() -> usize { syntax::literal_static_predicate_tests() }\n' >> "$work/tree/src/literal_static_main.vva"
 engines=(native)
 [[ -z $rustc ]] || engines+=(interpreter)
 for engine in "${engines[@]}"; do
-    count=$("$compiler" run src/literal_static_main.lkj --source-dir "$work/tree" \
+    count=$("$compiler" run src/literal_static_main.vva --source-dir "$work/tree" \
         --library-dir "$work/tree/library" --no-store --engine "$engine" 2> "$work/error") \
         || fail "internal predicate/state $engine"
     [[ $count == 304 ]] || fail "internal predicate count $engine"

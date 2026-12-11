@@ -2,18 +2,18 @@
 # Qualified receivers, trait identities and member spans survive source edits.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-compiler=$(realpath "${1:-target/lkjscript}")
+compiler=$(realpath "${1:-target/velvalia}")
 mkdir -p target
 fixture=$(mktemp -d "$PWD/target/programs-qualified-paths.XXXXXX")
-trap 'if [[ ${LKJSCRIPT_QUALIFIED_PATHS_KEEP:-0} == 1 ]]; then printf "retained_fixture=%s\n" "$fixture" >&2; else rm -rf -- "$fixture"; fi' EXIT HUP INT TERM
+trap 'if [[ ${VELVALIA_QUALIFIED_PATHS_KEEP:-0} == 1 ]]; then printf "retained_fixture=%s\n" "$fixture" >&2; else rm -rf -- "$fixture"; fi' EXIT HUP INT TERM
 umask 077
 mkdir "$fixture/project" "$fixture/store"
 head -c 32 /dev/urandom > "$fixture/key"
 fail() { printf 'qualified-paths: %s\n' "$*" >&2; exit 1; }
-common=(main.lkj --source-dir "$fixture/project" --no-library --store "$fixture/store" --store-key "$fixture/key")
+common=(main.vva --source-dir "$fixture/project" --no-library --store "$fixture/store" --store-key "$fixture/key")
 publish() {
     "$compiler" build "${common[@]}" --index -o "$fixture/image" > "$fixture/index" 2> "$fixture/error" || { cat "$fixture/error" >&2; fail build; }
-    snapshot=$(awk '$1=="LKJSCRIPT_SNAPSHOT" { print $2 }' "$fixture/index")
+    snapshot=$(awk '$1=="VELVALIA_SNAPSHOT" { print $2 }' "$fixture/index")
     [[ ${#snapshot} == 64 ]] || fail 'missing indexed snapshot'
 }
 query() {
@@ -64,8 +64,8 @@ binding() {
 edit() {
     "$compiler" edit "${common[@]}" --request "$fixture/request" > "$fixture/plan" 2> "$fixture/error" || { cat "$fixture/error" >&2; fail 'checked edit'; }
     grep -q 'mode=apply' "$fixture/plan" || fail 'edit did not apply'
-    [[ ! -e $fixture/project/.lkjscript-edit.pending ]] || fail 'edit left a pending transaction'
-    cmp "$fixture/untouched-right" "$fixture/project/right.lkj" || fail 'unrelated same-name trait changed'
+    [[ ! -e $fixture/project/.velvalia-edit.pending ]] || fail 'edit left a pending transaction'
+    cmp "$fixture/untouched-right" "$fixture/project/right.vva" || fail 'unrelated same-name trait changed'
 }
 rename() {
     perl -MJSON::PP -e 'print encode_json({version=>1,operations=>[{op=>"rename",id=>$ARGV[0],name=>$ARGV[1]}]}),"\n"' "$1" "$2" > "$fixture/request"
@@ -74,11 +74,11 @@ rename() {
 value() {
     for engine in native interpreter; do
         local actual
-        actual=$("$compiler" run main.lkj --source-dir "$fixture/project" --no-library --no-store --engine "$engine")
+        actual=$("$compiler" run main.vva --source-dir "$fixture/project" --no-library --no-store --engine "$engine")
         [[ $actual == "$1" ]] || fail "$engine returned $actual, expected $1"
     done
 }
-cat > "$fixture/project/main.lkj" <<'SOURCE'
+cat > "$fixture/project/main.vva" <<'SOURCE'
 mod left;
 mod right;
 use left::Value;
@@ -92,7 +92,7 @@ fn main() -> i64 {
     } else { 0 }
 }
 SOURCE
-cat > "$fixture/project/left.lkj" <<'SOURCE'
+cat > "$fixture/project/left.vva" <<'SOURCE'
 use crate::Number;
 pub trait Source { type Item; fn get() -> <Self as Source>::Item; }
 pub trait Value { fn make() -> Self; fn value(self) -> i64; }
@@ -108,7 +108,7 @@ pub fn chained<T: Source>() -> i64 where <T as Source>::Item: Value {
     <<T as Source>::Item as Value>::value(created)
 }
 SOURCE
-cat > "$fixture/project/right.lkj" <<'SOURCE'
+cat > "$fixture/project/right.vva" <<'SOURCE'
 use crate::Number;
 pub trait Source { type Item; fn get() -> <Self as Source>::Item; }
 pub trait Value { fn make() -> Self; }
@@ -119,7 +119,7 @@ pub fn chained<T: Source>() -> <T as Source>::Item where <T as Source>::Item: Va
     <T as Source>::Item::make()
 }
 SOURCE
-cp "$fixture/project/right.lkj" "$fixture/untouched-right"
+cp "$fixture/project/right.vva" "$fixture/untouched-right"
 publish
 value 42
 
@@ -166,15 +166,15 @@ source_type "$created" inferred-type '<T as left::Source>::Item'
 # trait. The unrelated module is checked byte-for-byte after every transaction.
 rename left::Source::type:Item Output
 value 42
-grep -Fq 'type Output = i64' "$fixture/project/left.lkj" || fail 'associated implementation was not renamed'
-grep -Fq '<Number as left::Source>::Output' "$fixture/project/main.lkj" || fail 'concrete projection was not renamed'
-grep -Fq 'where <T as Source>::Output: Value' "$fixture/project/left.lkj" || fail 'predicate projection was not renamed'
-grep -Fq '<T as Source>::Output::make()' "$fixture/project/left.lkj" || fail 'chained projection was not renamed'
+grep -Fq 'type Output = i64' "$fixture/project/left.vva" || fail 'associated implementation was not renamed'
+grep -Fq '<Number as left::Source>::Output' "$fixture/project/main.vva" || fail 'concrete projection was not renamed'
+grep -Fq 'where <T as Source>::Output: Value' "$fixture/project/left.vva" || fail 'predicate projection was not renamed'
+grep -Fq '<T as Source>::Output::make()' "$fixture/project/left.vva" || fail 'chained projection was not renamed'
 publish
 source_type left::project::param:value declared-type '<T as left::Source>::Output'
 rename left::Source::get fetch
 value 42
-grep -Fq '<T as Source>::fetch()' "$fixture/project/left.lkj" || fail 'qualified value call was not renamed'
+grep -Fq '<T as Source>::fetch()' "$fixture/project/left.vva" || fail 'qualified value call was not renamed'
 publish
 query references left::selected > "$fixture/renamed-references"
 sites "$fixture/renamed-references" type@left::Source::type:Output associated-type Output 3
@@ -183,8 +183,8 @@ sites "$fixture/renamed-references" type@left::Source::type:Item associated-type
 sites "$fixture/renamed-references" left::Source::get associated-call get 0
 rename left::Value::make construct
 value 42
-grep -Fq '<T as Source>::Output::construct()' "$fixture/project/left.lkj" || fail 'generic chained member was not renamed'
-grep -Fq '<Number as left::Source>::Output::construct()' "$fixture/project/main.lkj" || fail 'concrete chained member was not renamed'
+grep -Fq '<T as Source>::Output::construct()' "$fixture/project/left.vva" || fail 'generic chained member was not renamed'
+grep -Fq '<Number as left::Source>::Output::construct()' "$fixture/project/main.vva" || fail 'concrete chained member was not renamed'
 publish
 query references left::chained > "$fixture/renamed-chain-references"
 sites "$fixture/renamed-chain-references" type@left::Source::type:Output associated-type Output 4
@@ -193,12 +193,12 @@ sites "$fixture/renamed-chain-references" left::Value::make associated-call make
 created=$(binding left::chained created)
 source_type "$created" inferred-type '<T as left::Source>::Output'
 
-cp "$fixture/project/main.lkj" "$fixture/unchanged-main"
+cp "$fixture/project/main.vva" "$fixture/unchanged-main"
 cat > "$fixture/request" <<'REQUEST'
 {"version":1,"operations":[{"op":"replace-body","id":"left::selected","source":"{ let held: <T as Source>::Output = <T as Source>::Output::construct(); <<T as Source>::Output as Value>::value(held) + 1 }"}]}
 REQUEST
 edit
-cmp "$fixture/unchanged-main" "$fixture/project/main.lkj" || fail 'body replacement changed its caller'
+cmp "$fixture/unchanged-main" "$fixture/project/main.vva" || fail 'body replacement changed its caller'
 value 43
 publish
 held=$(binding left::selected held)

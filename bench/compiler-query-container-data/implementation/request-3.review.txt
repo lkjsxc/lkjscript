@@ -278,7 +278,7 @@ impl<'a> QueryContainerWriter<'a> {
         if self.file.seek(0i64, 2u8).ok() != Some(self.position) { return false; }
         let mut destination = name.as_bytes().to_vec();
         destination.push(0u8);
-        self.temporary.__lkjscript_rename(b"entry\0", &mut self.store.directory, &destination) == 0i64
+        self.temporary.__velvalia_rename(b"entry\0", &mut self.store.directory, &destination) == 0i64
     }
     pub fn finish(mut self, source: &str, checked_ir: &str, selector: &str,
         facts: usize, root: &QueryExtent) -> Result<QueryManifest, String> {
@@ -506,7 +506,7 @@ fn owned_entry(name: &str, producer: &str) -> bool {
 }
 
 OP 25 replace-item store::query_locator_producer
-fn query_locator_producer() -> [u8; 32] { sha256::digest(b"lkjscript-semantic-locator-3") }
+fn query_locator_producer() -> [u8; 32] { sha256::digest(b"velvalia-semantic-locator-3") }
 
 OP 26 replace-item store::read_query_locator
 fn read_query_locator(directory: &mut Directory, secret: &[u8], capacity: usize,
@@ -525,7 +525,7 @@ fn read_query_locator(directory: &mut Directory, secret: &[u8], capacity: usize,
 
 OP 27 replace-item store::query_cursor_key
 fn query_cursor_key(producer: &[u8], question: &str) -> String {
-    let mut bytes = b"lkjscript-semantic-cursor-question-3"[..].to_vec();
+    let mut bytes = b"velvalia-semantic-cursor-question-3"[..].to_vec();
     push_bytes(&mut bytes, producer);
     push_bytes(&mut bytes, question.as_bytes());
     sha256::hex_digest(&bytes)
@@ -533,13 +533,13 @@ fn query_cursor_key(producer: &[u8], question: &str) -> String {
 
 OP 28 replace-item store::seal_query_cursor
 fn seal_query_cursor(producer: &[u8], secret: &[u8], question: &str, payload: &[u8]) -> Vec<u8> {
-    let protocol = sha256::digest(b"lkjscript-semantic-cursor-3");
+    let protocol = sha256::digest(b"velvalia-semantic-cursor-3");
     reuse::seal(&protocol, secret, "semantic-cursor-3", &query_cursor_key(producer, question), payload)
 }
 
 OP 29 replace-item store::authenticate_query_cursor
 fn authenticate_query_cursor(producer: &[u8], secret: &[u8], question: &str, bytes: &[u8]) -> Option<Vec<u8>> {
-    let protocol = sha256::digest(b"lkjscript-semantic-cursor-3");
+    let protocol = sha256::digest(b"velvalia-semantic-cursor-3");
     reuse::authenticate(&protocol, secret, "semantic-cursor-3", &query_cursor_key(producer, question), bytes)
 }
 
@@ -1071,7 +1071,7 @@ fn value<Q: store::QueryAccess>(&mut self, store: &mut Q, key: &str) -> Result<O
 
 OP 55 replace-item semantic_query::identity
 fn identity(snapshot: &str, options: &Options) -> String {
-    let mut bytes = b"lkjscript-semantic-query-3"[..].to_vec();
+    let mut bytes = b"velvalia-semantic-query-3"[..].to_vec();
     store::push_bytes(&mut bytes, snapshot.as_bytes());
     store::push_bytes(&mut bytes, options.kind.as_bytes()); store::push_bytes(&mut bytes, options.identity.as_bytes());
     store::push_word(&mut bytes, options.depth);
@@ -1267,7 +1267,7 @@ fn execute_source(world: &mut World, options: &Options, stats: &mut Stats, memo:
                         if let Some(store) = memo.store.as_mut() {
                             if let Ok(snapshot) = crate::semantic_store::open(&mut *store, &selector, &Some(identity)) {
                                 if store.query_locator_retained(&snapshot.identity, &selector, &snapshot.root) {
-                                    world.stdout().write(format!("LKJSCRIPT_SNAPSHOT {} source={} checked-ir={}\n", snapshot.identity, snapshot.source, snapshot.checked_ir).as_bytes());
+                                    world.stdout().write(format!("VELVALIA_SNAPSHOT {} source={} checked-ir={}\n", snapshot.identity, snapshot.source, snapshot.checked_ir).as_bytes());
                                     ready = true;
                                 }
                             }
@@ -1354,7 +1354,7 @@ fn execute_source(world: &mut World, options: &Options, stats: &mut Stats, memo:
                 store.invalidate_query_snapshot(&snapshot.identity, &selector);
                 return Err("E_QUERY_STORE index was evicted during memo publication; increase --store-bytes".to_string());
             }
-            world.stdout().write(format!("LKJSCRIPT_SNAPSHOT {} source={} checked-ir={}\n", snapshot.identity, snapshot.source, snapshot.checked_ir).as_bytes());
+            world.stdout().write(format!("VELVALIA_SNAPSHOT {} source={} checked-ir={}\n", snapshot.identity, snapshot.source, snapshot.checked_ir).as_bytes());
             stats.mark("semantic_index")?;
         }
         stats.mark("store_io")?;
@@ -1616,7 +1616,7 @@ impl Store {
     if self.write_state != 1u8 || !self.dirty { return; }
     let outer = self.io_begin();
     let payload = self.budget.encode();
-    let identity = sha256::digest(b"lkjscript-store-size-index-1");
+    let identity = sha256::digest(b"velvalia-store-size-index-1");
     let span = self.io_begin();
     let bytes = reuse::seal(&identity[..], &self.secret, "size-index", "1", &payload);
     let elapsed = self.io_end(span);
@@ -1727,9 +1727,9 @@ impl Store {
         for (_, row) in &io.rows { if row.overflow { overflow = true; } }
         let overflow = if overflow { 1usize } else { 0usize };
         let pending = if self.write_state == 1u8 && self.dirty { 1usize } else { 0usize };
-        output.push_str(&format!("LKJSCRIPT_STORE_IO {{\"category\":\"summary\",\"global_timing_failures\":{},\"global_counter_overflow\":{overflow},\"pending_checkpoint\":{pending},\"accounted_ns\":{}}}\n", io.clock_failures, io.accounted_ns));
+        output.push_str(&format!("VELVALIA_STORE_IO {{\"category\":\"summary\",\"global_timing_failures\":{},\"global_counter_overflow\":{overflow},\"pending_checkpoint\":{pending},\"accounted_ns\":{}}}\n", io.clock_failures, io.accounted_ns));
         for (category, row) in &io.rows {
-            output.push_str(&format!("LKJSCRIPT_STORE_IO {{\"category\":\"{category}\""));
+            output.push_str(&format!("VELVALIA_STORE_IO {{\"category\":\"{category}\""));
             output.push_str(&format!(",\"read_attempts\":{}", row.read_attempts));
             output.push_str(&format!(",\"authenticated_reads\":{}", row.authenticated_reads));
             output.push_str(&format!(",\"authenticated_payload_bytes\":{}", row.authenticated_payload_bytes));
@@ -1778,7 +1778,7 @@ impl Store {
         }
         self.writer = Some(lock);
         self.write_state = 1u8;
-        let identity = sha256::digest(b"lkjscript-store-size-index-1");
+        let identity = sha256::digest(b"velvalia-store-size-index-1");
         let mut valid_index = false;
         let span = self.io_begin();
         let raw = match cache_file(&mut self.directory, ".budget-index") {

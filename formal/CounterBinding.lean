@@ -1,6 +1,6 @@
 import CounterSlots
 
-namespace Lkj.CounterIR
+namespace Vva.CounterIR
 open Calls Sealed.Mutation.Counter
 
 structure Sites where
@@ -230,4 +230,4 @@ theorem refusedClient (hp : decode rows = some p) (bad : clientCheck p claim = f
 #print axioms binding
 #print axioms normalAndTrap
 #print axioms factoryLaw
-end Lkj.CounterIR
+end Vva.CounterIR

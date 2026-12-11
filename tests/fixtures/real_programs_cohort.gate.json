@@ -1,13 +1,13 @@
 {
    "adoption" : {
       "cohort" : {
-         "credited_retained_lkj_lines" : 994,
-         "retained_lkj_lines" : 1102,
+         "credited_retained_vva_lines" : 994,
+         "retained_vva_lines" : 1102,
          "successful_operations" : 41
       },
       "cumulative" : {
-         "credited_retained_lkj_lines" : 1407,
-         "retained_lkj_lines" : 1543,
+         "credited_retained_vva_lines" : 1407,
+         "retained_vva_lines" : 1543,
          "successful_operations" : 62
       },
       "scope" : "Programs adoption totals from the audited cohort. The compiler SDK Context adaptation receives zero Programs credit.",
@@ -45,7 +45,7 @@
          },
          {
             "apparent_bytes_before" : 30530,
-            "path" : "target/unit-native-runtime.lkjir",
+            "path" : "target/unit-native-runtime.vvair",
             "removed" : true
          },
          {
@@ -65,12 +65,12 @@
          },
          {
             "apparent_bytes_before" : 34576115,
-            "path" : "target/lkjscript",
+            "path" : "target/velvalia",
             "removed" : true
          },
          {
             "apparent_bytes_before" : 867651,
-            "path" : "target/lkjscript-site",
+            "path" : "target/velvalia-site",
             "removed" : true
          },
          {
@@ -205,7 +205,7 @@
          },
          "path" : "target/programs-cohort-gate.time",
          "sha256" : "966fd6f3078339eb00eaa18477b941866aea90971f2952abccf81e2db2680b53",
-         "text" : "\tCommand being timed: \"env LKJSCRIPT_GATE_JOBS=4 bash tools/check.sh\"\n\tUser time (seconds): 1883.49\n\tSystem time (seconds): 43.07\n\tPercent of CPU this job got: 255%\n\tElapsed (wall clock) time (h:mm:ss or m:ss): 12:34.21\n\tAverage shared text size (kbytes): 0\n\tAverage unshared data size (kbytes): 0\n\tAverage stack size (kbytes): 0\n\tAverage total size (kbytes): 0\n\tMaximum resident set size (kbytes): 1296976\n\tAverage resident set size (kbytes): 0\n\tMajor (requiring I/O) page faults: 141\n\tMinor (reclaiming a frame) page faults: 27329104\n\tVoluntary context switches: 101375\n\tInvoluntary context switches: 654830\n\tSwaps: 0\n\tFile system inputs: 415488\n\tFile system outputs: 3276728\n\tSocket messages sent: 0\n\tSocket messages received: 0\n\tSignals delivered: 0\n\tPage size (bytes): 4096\n\tExit status: 0\n"
+         "text" : "\tCommand being timed: \"env VELVALIA_GATE_JOBS=4 bash tools/check.sh\"\n\tUser time (seconds): 1883.49\n\tSystem time (seconds): 43.07\n\tPercent of CPU this job got: 255%\n\tElapsed (wall clock) time (h:mm:ss or m:ss): 12:34.21\n\tAverage shared text size (kbytes): 0\n\tAverage unshared data size (kbytes): 0\n\tAverage stack size (kbytes): 0\n\tAverage total size (kbytes): 0\n\tMaximum resident set size (kbytes): 1296976\n\tAverage resident set size (kbytes): 0\n\tMajor (requiring I/O) page faults: 141\n\tMinor (reclaiming a frame) page faults: 27329104\n\tVoluntary context switches: 101375\n\tInvoluntary context switches: 654830\n\tSwaps: 0\n\tFile system inputs: 415488\n\tFile system outputs: 3276728\n\tSocket messages sent: 0\n\tSocket messages received: 0\n\tSignals delivered: 0\n\tPage size (bytes): 4096\n\tExit status: 0\n"
       },
       "metadata" : {
          "normalization" : {
@@ -225,7 +225,7 @@
             "compiler_before_sha256" : "2a76113394bb40ea5612965ed4567ca69f3f43555334bb6874b88588975cee3b",
             "exit_status" : 0,
             "finished_utc" : "2026-11-17T06:44:48Z",
-            "gate_command" : "LKJSCRIPT_GATE_JOBS=4 bash tools/check.sh",
+            "gate_command" : "VELVALIA_GATE_JOBS=4 bash tools/check.sh",
             "load_after" : "8.50 8.86 8.41 6/6012 17891",
             "load_before" : "7.72 7.77 8.09 8/6538 4031850",
             "seed_gzip_sha256" : "b1917fa4e8db0b26d097aeffeccf20e301cf5ad2cf1caa40a7d12ed8ac53cd4c",
@@ -270,7 +270,7 @@
                         "observations_equal" : 2,
                         "observer_label_difference" : null,
                         "package_equal_except_observer_label" : true,
-                        "receipt" : "/home/coder/workspace/lkjscript-specimens/evidence/nom-8.0.0-unmodified.json",
+                        "receipt" : "/home/coder/workspace/velvalia-specimens/evidence/nom-8.0.0-unmodified.json",
                         "receipt_sha256" : "58ce41c96ee849206c7c4f834d5bf5532aa2f064dda6caad8e2a7227ce192082"
                      },
                      {
@@ -280,7 +280,7 @@
                         "observations_equal" : 2,
                         "observer_label_difference" : null,
                         "package_equal_except_observer_label" : true,
-                        "receipt" : "/home/coder/workspace/lkjscript-specimens/evidence/nom-8.0.0-unmodified-units-9db99295.json",
+                        "receipt" : "/home/coder/workspace/velvalia-specimens/evidence/nom-8.0.0-unmodified-units-9db99295.json",
                         "receipt_sha256" : "7755d309853b8de28bd2874a2253110bfaf1784113cbcc627073abb41dc51a97"
                      },
                      {
@@ -290,7 +290,7 @@
                         "observations_equal" : 2,
                         "observer_label_difference" : null,
                         "package_equal_except_observer_label" : true,
-                        "receipt" : "/home/coder/workspace/lkjscript-specimens/evidence/nom-8.0.0-unmodified-units-2a761133.json",
+                        "receipt" : "/home/coder/workspace/velvalia-specimens/evidence/nom-8.0.0-unmodified-units-2a761133.json",
                         "receipt_sha256" : "099ac1a1040c4b66e71ac895cfe5655406376d3b4bf25e4e397bbc967ffc9610"
                      }
                   ],
@@ -316,7 +316,7 @@
                   ],
                   "observation_count" : 2,
                   "projection_manifest_sha256" : "c2c65c9cf50e7d53786f505e70775e175da65b5934bd272698a1dca649d8a0b1",
-                  "receipt" : "/home/coder/workspace/lkjscript-specimens/evidence/nom-8.0.0-unmodified-units-eb08fbaa.json",
+                  "receipt" : "/home/coder/workspace/velvalia-specimens/evidence/nom-8.0.0-unmodified-units-eb08fbaa.json",
                   "receipt_sha256" : "5c61766cf5f33b2bf13e9028686b2d5b938a0be1907ffbab45457f917b74b41c",
                   "specimen" : "nom-8.0.0"
                },
@@ -329,7 +329,7 @@
                         "observations_equal" : 2,
                         "observer_label_difference" : null,
                         "package_equal_except_observer_label" : true,
-                        "receipt" : "/home/coder/workspace/lkjscript-specimens/evidence/dom_query-0.28.0-unmodified.json",
+                        "receipt" : "/home/coder/workspace/velvalia-specimens/evidence/dom_query-0.28.0-unmodified.json",
                         "receipt_sha256" : "0b2c95970214ac8137d440cea09b3f3ca9ef5f3462669458bcdaaebb77b9eb90"
                      },
                      {
@@ -339,7 +339,7 @@
                         "observations_equal" : 2,
                         "observer_label_difference" : null,
                         "package_equal_except_observer_label" : true,
-                        "receipt" : "/home/coder/workspace/lkjscript-specimens/evidence/dom_query-0.28.0-unmodified-units-9db99295.json",
+                        "receipt" : "/home/coder/workspace/velvalia-specimens/evidence/dom_query-0.28.0-unmodified-units-9db99295.json",
                         "receipt_sha256" : "f8b182ec72fd5f610382dca10a4378a3435d911d7ad08866401fcf413cdc7ae2"
                      },
                      {
@@ -349,7 +349,7 @@
                         "observations_equal" : 2,
                         "observer_label_difference" : null,
                         "package_equal_except_observer_label" : true,
-                        "receipt" : "/home/coder/workspace/lkjscript-specimens/evidence/dom_query-0.28.0-unmodified-units-2a761133.json",
+                        "receipt" : "/home/coder/workspace/velvalia-specimens/evidence/dom_query-0.28.0-unmodified-units-2a761133.json",
                         "receipt_sha256" : "685e1805333793254fecc891b6e08b70e7d4fad248d4cfb6852361376e0ef0b0"
                      }
                   ],
@@ -375,7 +375,7 @@
                   ],
                   "observation_count" : 2,
                   "projection_manifest_sha256" : "7eef776218daecb22822d613a609a00039600c34cea05a6047216111148272c9",
-                  "receipt" : "/home/coder/workspace/lkjscript-specimens/evidence/dom_query-0.28.0-unmodified-units-eb08fbaa.json",
+                  "receipt" : "/home/coder/workspace/velvalia-specimens/evidence/dom_query-0.28.0-unmodified-units-eb08fbaa.json",
                   "receipt_sha256" : "1e6e0b9eab83c826e041888e067a4e4029f6f7de733ebec4a93d32da22509abb",
                   "specimen" : "dom_query-0.28.0"
                },
@@ -392,7 +392,7 @@
                            "field" : "package.name"
                         },
                         "package_equal_except_observer_label" : true,
-                        "receipt" : "/home/coder/workspace/lkjscript-specimens/evidence/sozu-1.0.6-unmodified.json",
+                        "receipt" : "/home/coder/workspace/velvalia-specimens/evidence/sozu-1.0.6-unmodified.json",
                         "receipt_sha256" : "f23038b11941f09dddd25bdd358252ed584271371649e4b74e0e55380aab250b"
                      },
                      {
@@ -402,7 +402,7 @@
                         "observations_equal" : 8,
                         "observer_label_difference" : null,
                         "package_equal_except_observer_label" : true,
-                        "receipt" : "/home/coder/workspace/lkjscript-specimens/evidence/sozu-1.0.6-unmodified-units-9db99295.json",
+                        "receipt" : "/home/coder/workspace/velvalia-specimens/evidence/sozu-1.0.6-unmodified-units-9db99295.json",
                         "receipt_sha256" : "d1467ef9c66586c8b11af1c8edb5c61b77c5c231b12f17ae6bd057dd7302a235"
                      },
                      {
@@ -412,7 +412,7 @@
                         "observations_equal" : 8,
                         "observer_label_difference" : null,
                         "package_equal_except_observer_label" : true,
-                        "receipt" : "/home/coder/workspace/lkjscript-specimens/evidence/sozu-1.0.6-unmodified-units-2a761133.json",
+                        "receipt" : "/home/coder/workspace/velvalia-specimens/evidence/sozu-1.0.6-unmodified-units-2a761133.json",
                         "receipt_sha256" : "9d346e3d7dc99c85af786b98dfda7b60438e45d4a25823ee28835a7cb986a8b1"
                      }
                   ],
@@ -486,7 +486,7 @@
                   ],
                   "observation_count" : 8,
                   "projection_manifest_sha256" : "3ad1b9efdc73fb42f61aa3cb5d0dfaf1edea4d5fecf68e4b48e4cedd01db38b0",
-                  "receipt" : "/home/coder/workspace/lkjscript-specimens/evidence/sozu-1.0.6-unmodified-units-eb08fbaa.json",
+                  "receipt" : "/home/coder/workspace/velvalia-specimens/evidence/sozu-1.0.6-unmodified-units-eb08fbaa.json",
                   "receipt_sha256" : "3c203d7b11d97d5faa0310cace27173ba36d4ffe2e800b6dc044f29ebdc10ac4",
                   "specimen" : "sozu-1.0.6"
                }
@@ -507,7 +507,7 @@
             "bytes" : 8864,
             "lines" : 16,
             "path" : "target/gate/details-diagnostic-cases.log",
-            "retained_output" : "ok tests/diagnostics: 81 cases, 114 route checks, 48 pending (13.821 s)\nok target/programs-library-selection.ppGCpC/case.lkj: 1 cases, 2 route checks, 0 pending (0.169 s)\nok mutation --no-store: value-less, order independent, no published store entries\n",
+            "retained_output" : "ok tests/diagnostics: 81 cases, 114 route checks, 48 pending (13.821 s)\nok target/programs-library-selection.ppGCpC/case.vva: 1 cases, 2 route checks, 0 pending (0.169 s)\nok mutation --no-store: value-less, order independent, no published store entries\n",
             "retention" : "All three suite-result lines retained; compiler/store timing traces omitted. Hash covers the complete original log.",
             "sha256" : "64e4e90451aafc846b36dd7feb3fab4e92eb8182ff1fd928d137a86d4e7e3da7",
             "suite" : "diagnostic-cases"
@@ -596,7 +596,7 @@
          },
          "path" : "target/programs-cohort-2a761133-gate.time",
          "sha256" : "9859b178b18ba93e77b1dd949db06bf0b90a43f76b64abc708274af46877cb74",
-         "text" : "\tCommand being timed: \"env LKJSCRIPT_GATE_JOBS=4 bash tools/check.sh\"\n\tUser time (seconds): 2041.56\n\tSystem time (seconds): 38.57\n\tPercent of CPU this job got: 252%\n\tElapsed (wall clock) time (h:mm:ss or m:ss): 13:44.68\n\tAverage shared text size (kbytes): 0\n\tAverage unshared data size (kbytes): 0\n\tAverage stack size (kbytes): 0\n\tAverage total size (kbytes): 0\n\tMaximum resident set size (kbytes): 1305308\n\tAverage resident set size (kbytes): 0\n\tMajor (requiring I/O) page faults: 151\n\tMinor (reclaiming a frame) page faults: 21251638\n\tVoluntary context switches: 94577\n\tInvoluntary context switches: 680657\n\tSwaps: 0\n\tFile system inputs: 174184\n\tFile system outputs: 3156120\n\tSocket messages sent: 0\n\tSocket messages received: 0\n\tSignals delivered: 0\n\tPage size (bytes): 4096\n\tExit status: 0\n"
+         "text" : "\tCommand being timed: \"env VELVALIA_GATE_JOBS=4 bash tools/check.sh\"\n\tUser time (seconds): 2041.56\n\tSystem time (seconds): 38.57\n\tPercent of CPU this job got: 252%\n\tElapsed (wall clock) time (h:mm:ss or m:ss): 13:44.68\n\tAverage shared text size (kbytes): 0\n\tAverage unshared data size (kbytes): 0\n\tAverage stack size (kbytes): 0\n\tAverage total size (kbytes): 0\n\tMaximum resident set size (kbytes): 1305308\n\tAverage resident set size (kbytes): 0\n\tMajor (requiring I/O) page faults: 151\n\tMinor (reclaiming a frame) page faults: 21251638\n\tVoluntary context switches: 94577\n\tInvoluntary context switches: 680657\n\tSwaps: 0\n\tFile system inputs: 174184\n\tFile system outputs: 3156120\n\tSocket messages sent: 0\n\tSocket messages received: 0\n\tSignals delivered: 0\n\tPage size (bytes): 4096\n\tExit status: 0\n"
       },
       "metadata" : {
          "normalization" : {
@@ -622,7 +622,7 @@
             "compiler_before_sha256" : "9db99295e4810a4afc3b622b49cf7f38239915cf0d55d0928c34da3ffa44d7f0",
             "exit_status" : 0,
             "finished_utc" : "2026-11-17T06:26:14Z",
-            "gate_command" : "LKJSCRIPT_GATE_JOBS=4 bash tools/check.sh",
+            "gate_command" : "VELVALIA_GATE_JOBS=4 bash tools/check.sh",
             "load_after" : "7.28 9.40 8.72 8/6127 3958901",
             "load_before" : "6.90 7.41 6.01 24/6393 3766178",
             "seed_gzip_sha256" : "55dc82a4f501d29b2b100179686b1cdae3d5c9bcb1ce972027bb1378806a1412",
@@ -667,7 +667,7 @@
                         "observations_equal" : 2,
                         "observer_label_difference" : null,
                         "package_equal_except_observer_label" : true,
-                        "receipt" : "/home/coder/workspace/lkjscript-specimens/evidence/nom-8.0.0-unmodified.json",
+                        "receipt" : "/home/coder/workspace/velvalia-specimens/evidence/nom-8.0.0-unmodified.json",
                         "receipt_sha256" : "58ce41c96ee849206c7c4f834d5bf5532aa2f064dda6caad8e2a7227ce192082"
                      },
                      {
@@ -677,7 +677,7 @@
                         "observations_equal" : 2,
                         "observer_label_difference" : null,
                         "package_equal_except_observer_label" : true,
-                        "receipt" : "/home/coder/workspace/lkjscript-specimens/evidence/nom-8.0.0-unmodified-units-9db99295.json",
+                        "receipt" : "/home/coder/workspace/velvalia-specimens/evidence/nom-8.0.0-unmodified-units-9db99295.json",
                         "receipt_sha256" : "7755d309853b8de28bd2874a2253110bfaf1784113cbcc627073abb41dc51a97"
                      }
                   ],
@@ -703,7 +703,7 @@
                   ],
                   "observation_count" : 2,
                   "projection_manifest_sha256" : "c2c65c9cf50e7d53786f505e70775e175da65b5934bd272698a1dca649d8a0b1",
-                  "receipt" : "/home/coder/workspace/lkjscript-specimens/evidence/nom-8.0.0-unmodified-units-2a761133.json",
+                  "receipt" : "/home/coder/workspace/velvalia-specimens/evidence/nom-8.0.0-unmodified-units-2a761133.json",
                   "receipt_sha256" : "099ac1a1040c4b66e71ac895cfe5655406376d3b4bf25e4e397bbc967ffc9610",
                   "specimen" : "nom-8.0.0"
                },
@@ -716,7 +716,7 @@
                         "observations_equal" : 2,
                         "observer_label_difference" : null,
                         "package_equal_except_observer_label" : true,
-                        "receipt" : "/home/coder/workspace/lkjscript-specimens/evidence/dom_query-0.28.0-unmodified.json",
+                        "receipt" : "/home/coder/workspace/velvalia-specimens/evidence/dom_query-0.28.0-unmodified.json",
                         "receipt_sha256" : "0b2c95970214ac8137d440cea09b3f3ca9ef5f3462669458bcdaaebb77b9eb90"
                      },
                      {
@@ -726,7 +726,7 @@
                         "observations_equal" : 2,
                         "observer_label_difference" : null,
                         "package_equal_except_observer_label" : true,
-                        "receipt" : "/home/coder/workspace/lkjscript-specimens/evidence/dom_query-0.28.0-unmodified-units-9db99295.json",
+                        "receipt" : "/home/coder/workspace/velvalia-specimens/evidence/dom_query-0.28.0-unmodified-units-9db99295.json",
                         "receipt_sha256" : "f8b182ec72fd5f610382dca10a4378a3435d911d7ad08866401fcf413cdc7ae2"
                      }
                   ],
@@ -752,7 +752,7 @@
                   ],
                   "observation_count" : 2,
                   "projection_manifest_sha256" : "7eef776218daecb22822d613a609a00039600c34cea05a6047216111148272c9",
-                  "receipt" : "/home/coder/workspace/lkjscript-specimens/evidence/dom_query-0.28.0-unmodified-units-2a761133.json",
+                  "receipt" : "/home/coder/workspace/velvalia-specimens/evidence/dom_query-0.28.0-unmodified-units-2a761133.json",
                   "receipt_sha256" : "685e1805333793254fecc891b6e08b70e7d4fad248d4cfb6852361376e0ef0b0",
                   "specimen" : "dom_query-0.28.0"
                },
@@ -769,7 +769,7 @@
                            "field" : "package.name"
                         },
                         "package_equal_except_observer_label" : true,
-                        "receipt" : "/home/coder/workspace/lkjscript-specimens/evidence/sozu-1.0.6-unmodified.json",
+                        "receipt" : "/home/coder/workspace/velvalia-specimens/evidence/sozu-1.0.6-unmodified.json",
                         "receipt_sha256" : "f23038b11941f09dddd25bdd358252ed584271371649e4b74e0e55380aab250b"
                      },
                      {
@@ -779,7 +779,7 @@
                         "observations_equal" : 8,
                         "observer_label_difference" : null,
                         "package_equal_except_observer_label" : true,
-                        "receipt" : "/home/coder/workspace/lkjscript-specimens/evidence/sozu-1.0.6-unmodified-units-9db99295.json",
+                        "receipt" : "/home/coder/workspace/velvalia-specimens/evidence/sozu-1.0.6-unmodified-units-9db99295.json",
                         "receipt_sha256" : "d1467ef9c66586c8b11af1c8edb5c61b77c5c231b12f17ae6bd057dd7302a235"
                      }
                   ],
@@ -853,7 +853,7 @@
                   ],
                   "observation_count" : 8,
                   "projection_manifest_sha256" : "3ad1b9efdc73fb42f61aa3cb5d0dfaf1edea4d5fecf68e4b48e4cedd01db38b0",
-                  "receipt" : "/home/coder/workspace/lkjscript-specimens/evidence/sozu-1.0.6-unmodified-units-2a761133.json",
+                  "receipt" : "/home/coder/workspace/velvalia-specimens/evidence/sozu-1.0.6-unmodified-units-2a761133.json",
                   "receipt_sha256" : "9d346e3d7dc99c85af786b98dfda7b60438e45d4a25823ee28835a7cb986a8b1",
                   "specimen" : "sozu-1.0.6"
                }
@@ -874,7 +874,7 @@
             "bytes" : 8830,
             "lines" : 16,
             "path" : "target/programs-cohort-2a761133-details-diagnostic-cases.log",
-            "retained_output" : "ok tests/diagnostics: 81 cases, 114 route checks, 48 pending (18.112 s)\nok target/programs-library-selection.a8lFo4/case.lkj: 1 cases, 2 route checks, 0 pending (0.180 s)\nok mutation --no-store: value-less, order independent, no published store entries\n",
+            "retained_output" : "ok tests/diagnostics: 81 cases, 114 route checks, 48 pending (18.112 s)\nok target/programs-library-selection.a8lFo4/case.vva: 1 cases, 2 route checks, 0 pending (0.180 s)\nok mutation --no-store: value-less, order independent, no published store entries\n",
             "retention" : "All three suite-result lines retained; compiler/store timing traces omitted. Hash covers the complete original log.",
             "sha256" : "fb2b86c1a6f9c9ffecce5ddbc1e8355801e1f5d2e22157815184980bf3eda5dd",
             "suite" : "diagnostic-cases"

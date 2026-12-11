@@ -24,7 +24,7 @@
   "manifest_loading_verification_and_required_entries_unchanged": true,
   "release_flag_and_exact_revision_argument_checks_unchanged": true,
   "self_pin": "Git blob at supplied bundle revision: bench/compiler-copy-sites-root-cleanup-guard-v2.pl",
-  "fresh_result_directory": "/home/coder/workspace/lkjscript-compiler-copy-sites-native-20261116/target/compiler-copy-sites-root-inventory-20261116/cleanup-results-v2",
+  "fresh_result_directory": "/home/coder/workspace/velvalia-compiler-copy-sites-native-20261116/target/compiler-copy-sites-root-inventory-20261116/cleanup-results-v2",
   "all_other_bytes_including_scope_inventory_recovery_disposal_checks_unchanged": true,
   "syntax_only": true,
   "guard_body_executed": false,

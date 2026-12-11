@@ -14,7 +14,7 @@ for mode in off on; do
             --debug-assertions "$mode" --inline-limit "$limit"
     done
     while IFS='|' read -r name expected; do
-        input="$cases/$name.lkj"
+        input="$cases/$name.vva"
         if "$compiler" check "$input" --library-dir library --no-store --debug-assertions "$mode" \
             > "$work/output" 2> "$work/error"; then
             printf 'unexpected admission for %s/%s\n' "$name" "$mode" >&2
@@ -25,7 +25,7 @@ for mode in off on; do
             exit 1
         fi
         if [[ $name == invalid_output ]]; then
-            catalog=$(sed -n 's/^LKJSCRIPT_ITEMS //p' "$work/error")
+            catalog=$(sed -n 's/^VELVALIA_ITEMS //p' "$work/error")
             [[ $catalog == *'"name":"before"'* && $catalog == *'"name":"after"'* ]]
             [[ $catalog != *'"name":"prefix"'* && $catalog != *'"name":"suffix"'* ]]
         fi
@@ -47,7 +47,7 @@ if [[ $# == 2 ]]; then
     for debug in no yes; do
         for opt in 0 3; do
             values=0 refusals=0
-            for input in "$cases"/*.lkj; do
+            for input in "$cases"/*.vva; do
                 name=${input##*/}
                 { cat "$input"; printf '\nfn main() { println!("{}", probe()); }\n'; } > "$work/probe.rs"
                 if "$rustc" --edition=2021 -A warnings --error-format=short \
@@ -59,14 +59,14 @@ if [[ $# == 2 ]]; then
                     continue
                 fi
                 case "$name" in
-                    braced_semicolon.lkj) expected='5:15: error: non-item in item list' ;;
-                    duplicate_constant.lkj) expected='3:31: error[E0201]: duplicate definitions with name `VALUE`' ;;
-                    duplicate_method.lkj) expected='3:13: error[E0592]: duplicate definitions with name `value`' ;;
-                    duplicate_split_impl.lkj) expected='6:14: error[E0592]: duplicate definitions with name `value`' ;;
-                    duplicate_type.lkj) expected='3:31: error[E0201]: duplicate definitions with name `Item`' ;;
-                    invalid_output.lkj) expected='5:9: error: macro expansion ignores keyword `let`' ;;
-                    missing_semicolon.lkj) expected='5:12: error: macros that expand to items must be delimited with braces or followed by a semicolon' ;;
-                    receiver_hygiene.lkj) expected='3:58: error[E0424]: expected value, found module `self`' ;;
+                    braced_semicolon.vva) expected='5:15: error: non-item in item list' ;;
+                    duplicate_constant.vva) expected='3:31: error[E0201]: duplicate definitions with name `VALUE`' ;;
+                    duplicate_method.vva) expected='3:13: error[E0592]: duplicate definitions with name `value`' ;;
+                    duplicate_split_impl.vva) expected='6:14: error[E0592]: duplicate definitions with name `value`' ;;
+                    duplicate_type.vva) expected='3:31: error[E0201]: duplicate definitions with name `Item`' ;;
+                    invalid_output.vva) expected='5:9: error: macro expansion ignores keyword `let`' ;;
+                    missing_semicolon.vva) expected='5:12: error: macros that expand to items must be delimited with braces or followed by a semicolon' ;;
+                    receiver_hygiene.vva) expected='3:58: error[E0424]: expected value, found module `self`' ;;
                     *) cat "$work/error" >&2; exit 1 ;;
                 esac
                 grep -Fq -- "$work/probe.rs:$expected" "$work/error" || { cat "$work/error" >&2; exit 1; }

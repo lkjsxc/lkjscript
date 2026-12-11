@@ -1,6 +1,6 @@
 "edit::target" level=source-claim operation-target
 "main" level=source-claim operation-target
-"target/semantic-query.nCphJu/library-rename/main.lkj" level=source-claim file before=d7deab02a76ee2f5d6c3d364723d3097ca8fe5452d7af09c27376d3144990eb5 after=54600eca7411e125e7756e8076a43ba118748e585903c90127a738d26288d353
+"target/semantic-query.nCphJu/library-rename/main.vva" level=source-claim file before=d7deab02a76ee2f5d6c3d364723d3097ca8fe5452d7af09c27376d3144990eb5 after=54600eca7411e125e7756e8076a43ba118748e585903c90127a738d26288d353
 transaction sites=2 files=1 identities=2
 "edit" level=source-claim changed=text-only
 "edit::target" level=source-claim changed=removed

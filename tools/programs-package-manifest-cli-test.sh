@@ -5,7 +5,7 @@ set -euo pipefail
 repo=$(cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$repo"
 source tools/programs-package-manifest-build.sh
-compiler=${1:-target/lkjscript}
+compiler=${1:-target/velvalia}
 case "$compiler" in /*) ;; *) compiler="$PWD/$compiler" ;; esac
 parent=${2:-${TMPDIR:-/tmp}}
 work=$(mktemp -d "$parent/package-manifest-cli.XXXXXX")
@@ -79,11 +79,11 @@ produce() {
         check_refusal "$prefix.pin.json" pin
         ((refusals+=1))
     fi
-    if [[ -n ${LKJSCRIPT_MANIFEST_ORACLE:-} ]]; then
+    if [[ -n ${VELVALIA_MANIFEST_ORACLE:-} ]]; then
         clear_outputs
         restore_occupied "$prefix.manifest.json" manifest
         restore_occupied "$prefix.pin.json" pin
-        timeout --kill-after=1s 30s "$LKJSCRIPT_MANIFEST_ORACLE" "${args[@]}" \
+        timeout --kill-after=1s 30s "$VELVALIA_MANIFEST_ORACLE" "${args[@]}" \
             > "$work/oracle.stdout" 2> "$work/oracle.stderr" || old_rc=$?
         if [[ $rc != "$old_rc" ]]; then
             printf 'FAIL differential %s: checked=%s oracle=%s\n' "$label" "$rc" "$old_rc" >&2
@@ -116,9 +116,9 @@ cp "$work/pin.actual" "$work/child.pin"
 bash tools/programs-package-fixture.sh git "$src" "$revision" fixture 1.0 "$work/independent" > "$work/tree"
 cmp "$work/git.manifest" "$work/independent.manifest.json"
 cmp "$work/child.pin" "$work/independent.pin.json"
-printf '923c6e0caca7fed9ed39c2f2bf1646b1d1bc91c85c9d076ca048cc86c76aa007\n' | cmp - "$work/tree"
+printf 'a019ff527623668cf9577dce42ac639a16d3a89b0e227a3fdbcd3f8313ef0c31\n' | cmp - "$work/tree"
 # Real public invocation including its separate build and scratch cleanup.
-LKJSCRIPT_COMPILER="$compiler" bash tools/programs-package-manifest.sh --source "$src" --git --revision "$revision" \
+VELVALIA_COMPILER="$compiler" bash tools/programs-package-manifest.sh --source "$src" --git --revision "$revision" \
     --name fixture --version 1.0 --origin https://example.invalid/fixture --notice LICENSE --output "$work/public" > "$work/public.stdout"
 cmp "$work/public.manifest.json" "$work/git.manifest"
 cmp "$work/public.pin.json" "$work/child.pin"
@@ -267,7 +267,7 @@ rm "$src/src/large.bin" "$work/fixture-1.0/src/large.bin"
     tail -c+11 "$work/original.crate"
 } > "$work/optional.crate"
 gzip -t "$work/optional.crate"
-LKJSCRIPT_MANIFEST_ORACLE= archive_case ok gzip-optional-header-crc "$work/optional.crate"
+VELVALIA_MANIFEST_ORACLE= archive_case ok gzip-optional-header-crc "$work/optional.crate"
 {
     printf "\037\213\010\034"
     tail -c+5 "$work/optional.header"
@@ -349,7 +349,7 @@ strict_tar_case() {
         '{for(i=1;i<=NF;i++){s+=(at>=148&&at<156?32:$i);at++}} END{print s}')
     printf '%06o\0 ' "$sum" | dd of="$raw" bs=1 seek=148 conv=notrunc status=none
     gzip_tar "$raw" "$work/$label.crate"
-    LKJSCRIPT_MANIFEST_ORACLE= archive_case refuse "$label" "$work/$label.crate"
+    VELVALIA_MANIFEST_ORACLE= archive_case refuse "$label" "$work/$label.crate"
 }
 cp "$work/dirs.tar" "$work/gnu-prefix.tar"
 printf 'ustar ' | dd of="$work/gnu-prefix.tar" bs=1 seek=257 conv=notrunc status=none

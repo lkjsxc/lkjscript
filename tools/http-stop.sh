@@ -2,7 +2,7 @@
 # Fixed deadlines and watchdogs here are explicit consumer/test policy.
 set -eu
 cd "$(dirname "$0")/.."
-compiler=target/lkjscript
+compiler=target/velvalia
 engine=native
 while [ "$#" -gt 0 ]; do
     case "$1" in
@@ -55,7 +55,7 @@ printf 'ok\n' > "$stop_work/root/ok.txt"
 if [ "$engine" = native ]; then
     printf '60\n60\n60\n2\n' > "$stop_work/root/.http-policy"
     dd if=/dev/zero of="$stop_work/root/large.bin" bs=1048576 count=32 status=none
-    "$compiler" build examples/http.lkj --library-dir library --grant output --grant root="$stop_work/root" \
+    "$compiler" build examples/http.vva --library-dir library --grant output --grant root="$stop_work/root" \
         --grant listener=127.0.0.1:0 --grant clock --grant ready --grant stop -o "$stop_work/server"
 else
     # The held request must outlast this script's signal and fifo steps on a loaded
@@ -63,13 +63,13 @@ else
     # and http_policy's unit tests own the three-line default.
     printf '60\n60\n60\n60\n' > "$stop_work/root/.http-policy"
 fi
-"$compiler" build tools/http-stop.lkj --library-dir library -o "$stop_work/client"
+"$compiler" build tools/http-stop.vva --library-dir library -o "$stop_work/client"
 : >"$stop_work/server.out"
 : >"$stop_work/server.err"
 if [ "$engine" = native ]; then
     "$stop_work/server" >"$stop_work/server.out" 2>"$stop_work/server.err" &
 else
-    "$compiler" run examples/http.lkj --engine interpreter --library-dir library \
+    "$compiler" run examples/http.vva --engine interpreter --library-dir library \
         --grant output --grant root="$stop_work/root" --grant listener=127.0.0.1:0 \
         --grant clock --grant ready --grant stop >"$stop_work/server.out" 2>"$stop_work/server.err" &
 fi

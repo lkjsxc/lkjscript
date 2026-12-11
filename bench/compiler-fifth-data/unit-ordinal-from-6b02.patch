@@ -1,5 +1,5 @@
---- a/src/driver/units.lkj
-+++ b/src/driver/units.lkj
+--- a/src/driver/units.vva
++++ b/src/driver/units.vva
 @@ -21,6 +21,9 @@
      inputs: Vec<u8>,
      sources: Vec<String>,
@@ -73,8 +73,8 @@
                      }
                  }
              }
---- a/src/native/units.lkj
-+++ b/src/native/units.lkj
+--- a/src/native/units.vva
++++ b/src/native/units.vva
 @@ -3,7 +3,7 @@
  use crate::check::units::{Binding, CheckedUnit, Interface};
  use crate::reuse::{ProofDomain, VerifiedPayload};
@@ -126,8 +126,8 @@
  }
  pub fn namespace() -> &'static str { NAMESPACE }
  pub fn object_key(interface: &Interface, context: &Context<'_>, source_base: usize, sources: &[String]) -> String {
--    let mut bytes = b"lkjscript-unit-native-object-1\0"[..].to_vec();
-+    let mut bytes = b"lkjscript-unit-native-object-2\0"[..].to_vec();
+-    let mut bytes = b"velvalia-unit-native-object-1\0"[..].to_vec();
++    let mut bytes = b"velvalia-unit-native-object-2\0"[..].to_vec();
      string(&mut bytes, interface.name()); string(&mut bytes, interface.identity());
      string(&mut bytes, interface.body_identity()); string(&mut bytes, interface.input_identity());
      string(&mut bytes, &context.identity); word(&mut bytes, source_base);
@@ -196,8 +196,8 @@
          &self.payload[self.code_start..self.code_start + self.code_length]
      }
      pub fn encode(&self) -> Vec<u8> {
--        let mut bytes = b"LKJUNITOBJECT1\n"[..].to_vec();
-+        let mut bytes = b"LKJUNITOBJECT2\n"[..].to_vec();
+-        let mut bytes = b"VVAUNITOBJECT1\n"[..].to_vec();
++        let mut bytes = b"VVAUNITOBJECT2\n"[..].to_vec();
          string(&mut bytes, &self.key); string(&mut bytes, &self.context);
          word(&mut bytes, self.source_base); word(&mut bytes, self.flags as usize);
          word(&mut bytes, self.sources.len());
@@ -235,8 +235,8 @@
          let key = object_key(interface, context, source_base, sources);
          if !payload.matches_domain(domain, NAMESPACE, &key) { return None; }
          let bytes = payload.into_bytes();
--        let magic = b"LKJUNITOBJECT1\n";
-+        let magic = b"LKJUNITOBJECT2\n";
+-        let magic = b"VVAUNITOBJECT1\n";
++        let magic = b"VVAUNITOBJECT2\n";
          if !bytes.starts_with(magic) { return None; }
          let mut at = magic.len();
          if take_string(&bytes, &mut at)? != key { return None; }

@@ -42,7 +42,7 @@ contract in [IR](ir.md).
 
 `neighborhood` combines the existing authenticated file-outline, declaration,
 reference and checked-instance facts into one bounded direct-neighborhood query.
-Use `--kind neighborhood --id src/math.lkj` to start with a source file, or
+Use `--kind neighborhood --id src/math.vva` to start with a source file, or
 `--kind neighborhood --id math::increment` for a canonical declaration. It
 returns the root's authored definition and location, direct dependency/user
 identities with their metadata and source signatures, and independently checked
@@ -57,7 +57,7 @@ For a snapshot built before the file-membership fact existed, a file-neighborhoo
 request refuses; a new indexed build is required.
 
 `file-outline` bridges a source path to authored declaration identities. Use
-`--kind file-outline --id src/math.lkj` with the same snapshot selectors as
+`--kind file-outline --id src/math.vva` with the same snapshot selectors as
 other queries. The path is relative to `--source-dir` when selected. An
 absolute indexed path or a quoted `$std/` library path also works. The reply
 lists signatures for declarations at the top level of that file. An external
@@ -67,7 +67,7 @@ dependencies/users; use `outline` for its children. Navigation replies include
 a short reader hint in the protocol header (not an authenticated source fact). File outlines use the same bounds and
 authenticated continuations as item queries. A missing outline refuses,
 including for a historical index that predates this fact.
-An item query that misses a `.lkj` path points to `neighborhood` and file-outline.
+An item query that misses a `.vva` path points to `neighborhood` and file-outline.
 
 Signature text is trimmed at its ASCII whitespace edges and split at UTF-8
 boundaries into fragments of at most 1,024 bytes. One-fragment signatures retain
@@ -206,7 +206,7 @@ Generated facts carry `origin=generated`, the `definition` identity and
 Signatures describe the generated callable or implementation; `text` returns
 `text-unavailable` instead of the defining declaration's bytes. Generated calls use
 `FUNCTION::derived:EPOCH::call:N`; the epoch hashes the defining identity and
-token-normalized declaration under `lkjscript-derived-default-body-1` for Default or `lkjscript-derive-debug-body-1` for Debug. The `expansion` fact names the producer. It is
+token-normalized declaration under `velvalia-derived-default-body-1` for Default or `velvalia-derive-debug-body-1` for Debug. The `expansion` fact names the producer. It is
 distinct from a source-body epoch. Changing that declaration invalidates these
 call IDs; whitespace and comments do not. There are no aliases for the old
 erroneous source-span call IDs.
@@ -367,9 +367,9 @@ After a successful dry run, repeat the same edit without `--dry-run` to check
 and publish it. Run the next check on the published source.
 
 ```sh
-lkjscript edit src/main.lkj --source-dir . --library-dir library \
+velvalia edit src/main.vva --source-dir . --library-dir library \
   --request changes.json --store-key /private/compiler.key --dry-run
-lkjscript edit src/main.lkj --source-dir . --library-dir library \
+velvalia edit src/main.vva --source-dir . --library-dir library \
   --request changes.json --store-key /private/compiler.key
 ```
 
@@ -448,15 +448,15 @@ module in a `projection`:
   "version": 1,
   "operations": [
     {"op": "add-item", "id": "crate", "source": "pub mod added;",
-     "projection": {"path": "src/added.lkj",
+     "projection": {"path": "src/added.vva",
                     "source": "pub fn value() -> i64 { 42 }"}}
   ]
 }
 ```
 
-Here the entry is `src/main.lkj` and `--source-dir` selects the project root.
+Here the entry is `src/main.vva` and `--source-dir` selects the project root.
 The path is normalized, relative to that root, and must be the loader's actual
-`added.lkj` or `added/mod.lkj` candidate. The selected semantic parent and
+`added.vva` or `added/mod.vva` candidate. The selected semantic parent and
 physical parent directory must already exist. An empty module source is valid;
 absence is distinct from an existing empty file. The declaration must contain
 exactly one enabled external module. Creating directories, deleting source
@@ -608,7 +608,7 @@ The loader records embedded origin before assigning diagnostic paths. A physical
 `include_bytes!` input with the same displayed path cannot turn embedded code
 into editable source, even when its length and all later spans match.
 
-One writer holds `.lkjscript-edit.lock`. Preparation retains the project root
+One writer holds `.velvalia-edit.lock`. Preparation retains the project root
 and each existing output parent as Directory capabilities. A changed slot is the
 parent's observed device/inode pair plus its basename; two path spellings of the
 same slot refuse before any intent. Equal basenames in distinct parents are valid.
@@ -624,10 +624,10 @@ Ordinary build/query source loading is unchanged by this transaction rule.
 Expected-present reads are bounded by the captured length and require exact EOF.
 
 Source inputs cannot occupy a changed leaf `NAME`'s staging basename
-`.NAME.lkjscript-next`, or the root `.lkjscript-edit.lock`,
-`.lkjscript-edit.pending`, `.lkjscript-edit.generation`,
-`..lkjscript-edit.pending.lkjscript-next` and
-`..lkjscript-edit.generation.lkjscript-next` slots.
+`.NAME.velvalia-next`, or the root `.velvalia-edit.lock`,
+`.velvalia-edit.pending`, `.velvalia-edit.generation`,
+`..velvalia-edit.pending.velvalia-next` and
+`..velvalia-edit.generation.velvalia-next` slots.
 `E_EDIT_RESERVED_INPUT` identifies that refusal; differently spelled aliases of
 changed source slots use `E_EDIT_PARENT_ALIAS`. Checks use parent identity as
 well as basename, including inputs discovered only while checking the candidate.
@@ -641,7 +641,7 @@ exact new bytes, as applicable, before writing any projected source. Only
 `ENOENT` beneath an already-held existing parent establishes creation absence.
 
 After checking all source and dependency preconditions, the writer syncs the
-authenticated `.lkjscript-edit.pending` intent. That durable intent is the
+authenticated `.velvalia-edit.pending` intent. That durable intent is the
 commit point. Source staging starts only after it. Each output uses a private
 same-parent temporary and file fsync; the generation stamp is published and
 synced before the first source leaf. Replacements use atomic rename. Creations
@@ -658,7 +658,7 @@ Participating compiler reads reject a pending transaction and bracket compilatio
 with the relevant generation stamps; stored-image publication uses that fence too.
 
 ```sh
-lkjscript edit src/main.lkj --source-dir . --recover \
+velvalia edit src/main.vva --source-dir . --recover \
   --store-key /private/compiler.key
 ```
 
@@ -719,7 +719,7 @@ reuse continue to use their exact domains; a review digest alone never admits
 an untrusted program.
 
 Type/layout queries expose `representation-id` in domain
-`lkjscript-ir-type-identity-linux-x86_64-1`. It binds canonical nominal names,
+`velvalia-ir-type-identity-linux-x86_64-1`. It binds canonical nominal names,
 field/variant order and types, copy rules, actual target layout and cleanup
 requirements. Cyclic type components are encoded once; dependency digests make
 unrelated arena renumbering irrelevant. Equality is a representation contract,
@@ -801,7 +801,7 @@ Use `{"predicate":"contracts-unchanged","id":"FUNCTION"}` in an edit request's
 `certificate CANDIDATE --against PARENT` independently admits both complete
 inputs and emits a review of their checked local instance bodies. Source
 inputs use the same separate source/library selectors as `compare`; absolute
-`.lkjir` inputs are accepted as well and are independently rechecked. Neither
+`.vvair` inputs are accepted as well and are independently rechecked. Neither
 source-catalog associations nor a supplied assertion of validity can supply a
 certificate. No source is published.
 For compiler review, `tools/review-commit.sh PARENT [COMPILER [ROW_LIMIT]]`

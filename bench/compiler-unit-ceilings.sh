@@ -7,9 +7,9 @@ if (($# > 2)); then
     printf 'usage: %s [COMPILER [SOURCE_REVISION]]\n' "$0" >&2
     exit 2
 fi
-compiler=$(realpath -- "${1:-target/lkjscript}")
+compiler=$(realpath -- "${1:-target/velvalia}")
 revision=$(git rev-parse --verify "${2:-HEAD}^{commit}")
-unset LKJSCRIPT_STORE LKJSCRIPT_STORE_KEY
+unset VELVALIA_STORE VELVALIA_STORE_KEY
 umask 077
 work=$(mktemp -d)
 cleanup() {
@@ -18,7 +18,7 @@ cleanup() {
     if ((status)); then
         for log in "$work"/*.err; do [[ ! -s $log ]] || tail -n 30 "$log" >&2; done
     fi
-    if [[ ${LKJSCRIPT_UNIT_CEILING_BENCH_KEEP:-0} == 1 ]]; then
+    if [[ ${VELVALIA_UNIT_CEILING_BENCH_KEEP:-0} == 1 ]]; then
         printf 'retained_fixture=%s\n' "$work" >&2
     else rm -rf -- "$work"; fi
     exit "$status"
@@ -31,21 +31,21 @@ cp "$compiler" "$work/producer"
 compiler=$work/producer
 mkdir "$work/units" "$work/store"
 head -c 32 /dev/urandom > "$work/key"
-document=$work/examples/document_tree/main.lkj
+document=$work/examples/document_tree/main.vva
 [[ $(grep -Fxc 'fn revise() -> String {' "$document") == 1 ]]
 [[ $(grep -Fxc '#[authority()]' "$document") == 1 ]]
 sed -e '/^#\[authority(stdout_write)\]$/,/^}$/d' \
     -e 's/^#\[authority()\]$/#[authority(stdout_write)]/' \
     -e 's/^fn revise() -> String {/pub fn revise(output: \&mut Stdout) -> String { let _ = output;/' \
-    "$document" > "$work/units/revision.lkj"
+    "$document" > "$work/units/revision.vva"
 sed -n '/^#\[authority(stdout_write)\]$/,/^}$/p' "$document" |
-    sed 's/let report = revise();/let report = crate::revision::revise(\&mut output);/' > "$work/units/app.lkj"
-cat > "$work/units/units.lkj" <<'SOURCE'
-const UNITS: &[&str] = &["revision=revision.lkj", "app=app.lkj"];
+    sed 's/let report = revise();/let report = crate::revision::revise(\&mut output);/' > "$work/units/app.vva"
+cat > "$work/units/units.vva" <<'SOURCE'
+const UNITS: &[&str] = &["revision=revision.vva", "app=app.vva"];
 const DEPENDS: &[&str] = &["app=revision"];
 const ENTRY: &str = "app::main";
 SOURCE
-cat > "$work/units/whole.lkj" <<'SOURCE'
+cat > "$work/units/whole.vva" <<'SOURCE'
 mod revision;
 mod app;
 pub fn main(output: Stdout) { app::main(output); }
@@ -57,7 +57,7 @@ measure() {
     local phase=$1 checked=$2 reused=$3 before after wall rss
     before=$(cut -d' ' -f1-3 /proc/loadavg)
     /usr/bin/time -f '%e\t%M' -o "$work/$phase.time" \
-        "$compiler" check-units units.lkj "${common[@]}" --stats > "$work/$phase.out" 2> "$work/$phase.err"
+        "$compiler" check-units units.vva "${common[@]}" --stats > "$work/$phase.out" 2> "$work/$phase.err"
     after=$(cut -d' ' -f1-3 /proc/loadavg)
     grep -Fq "checked=$checked reused=$reused" "$work/$phase.out"
     IFS=$'\t' read -r wall rss < "$work/$phase.time"
@@ -66,11 +66,11 @@ measure() {
 execute() {
     local phase=$1 engine
     for engine in native interpreter; do
-        "$compiler" run whole.lkj "${common[@]}" --grant output --engine "$engine" \
+        "$compiler" run whole.vva "${common[@]}" --grant output --engine "$engine" \
             > "$work/$phase-$engine.out" 2> "$work/$phase-$engine.err"
         cmp "$work/examples/document_tree/expected.txt" "$work/$phase-$engine.out"
     done
-    "$compiler" build-units units.lkj "${common[@]}" --grant output -o "$work/$phase-image" \
+    "$compiler" build-units units.vva "${common[@]}" --grant output -o "$work/$phase-image" \
         > "$work/$phase-link.out" 2> "$work/$phase-link.err"
     "$work/$phase-image" > "$work/$phase-unit.out" 2> "$work/$phase-unit.err"
     cmp "$work/examples/document_tree/expected.txt" "$work/$phase-unit.out"
@@ -78,7 +78,7 @@ execute() {
 measure base-cold 2 0
 measure base-warm 0 2
 execute before
-sed -i 's/let _ = output;/let _ = output.write(b"");/' "$work/units/revision.lkj"
+sed -i 's/let _ = output;/let _ = output.write(b"");/' "$work/units/revision.vva"
 measure body-warm 1 1
 execute after
 printf 'ok document unit ceiling: in-ceiling host edit rechecks revision and reuses app; both engines and linked units match\n'

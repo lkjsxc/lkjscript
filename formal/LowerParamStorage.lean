@@ -3,7 +3,7 @@ import IRStep
 /-! Symbolic scalar storage, independent of instruction decoding and IR lowering.
 Frame distances name distinct bounded slots only after a separate decoder/frame
 contract checks them. Input atoms quantify over arbitrary incoming cell values. -/
-namespace Lkj.LowerParamStorage
+namespace Vva.LowerParamStorage
 open IRStep
 
 inductive Loc where
@@ -187,4 +187,4 @@ theorem protected_restored {actions : List Action}
 #print axioms restores_sound
 #print axioms saved_restored
 #print axioms protected_restored
-end Lkj.LowerParamStorage
+end Vva.LowerParamStorage

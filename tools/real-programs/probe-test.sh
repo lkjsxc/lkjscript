@@ -45,7 +45,7 @@ set -euo pipefail
 source=$2 projection=$3
 dir=${source%/*}
 entry=$(<"$dir/entry")
-alias=${entry%.rs}.lkj
+alias=${entry%.rs}.vva
 commit=$(git -C "$source" rev-parse HEAD)
 [[ $commit == "$(<"$dir/commit")" ]]
 [[ -z $(git -C "$source" status --porcelain --untracked-files=no) ]]
@@ -59,9 +59,9 @@ VERIFIER
 }
 fixture() {
     local tmp=$1 label=$2 entry=$3 unicode=$4
-    local dir="$tmp/$label" suffix='' lib_relative=std/café.lkj
+    local dir="$tmp/$label" suffix='' lib_relative=std/café.vva
     [[ $unicode == no ]] || suffix=-源
-    [[ $label != ascii ]] || lib_relative=std/plain.lkj
+    [[ $label != ascii ]] || lib_relative=std/plain.vva
     local source="$dir/source$suffix" projection="$dir/projection$suffix" library="$dir/library$suffix" commit digest size
     mkdir -p "$source/src" "$projection/src" "$library/std"
     git -c core.hooksPath=/dev/null -C "$source" -c init.defaultBranch=main init --quiet --object-format=sha1
@@ -76,13 +76,13 @@ fixture() {
     git -c core.hooksPath=/dev/null -C "$source" commit --quiet -m fixture
     commit=$(git -C "$source" rev-parse HEAD)
     ln -- "$source/$entry" "$projection/$entry"
-    ln -- "$source/$entry" "$projection/${entry%.rs}.lkj"
+    ln -- "$source/$entry" "$projection/${entry%.rs}.vva"
     digest=$(sha256sum "$source/$entry"); digest=${digest%% *}
     size=$(wc -c < "$source/$entry")
     # Only fields consumed by the probe. The independent verifier checks the
     # actual Git commit, hardlinked bytes and exact frozen manifest digest.
     printf '{"schema":1,"kind":"git_tracked_suffix_projection","source":{"root":"%s","commit":"%s","origin":"https://example.invalid/fixture.git","object_format":"sha1"},"files":[{"path":"%s","bytes":%s,"sha256":"%s"}],"aliases":[{"from":"%s","to":"%s"}]}\n' \
-        "$source" "$commit" "$entry" "$size" "$digest" "$entry" "${entry%.rs}.lkj" > "$projection/projection.json"
+        "$source" "$commit" "$entry" "$size" "$digest" "$entry" "${entry%.rs}.vva" > "$projection/projection.json"
     digest=$(sha256sum "$projection/projection.json"); printf '%s\n' "${digest%% *}" > "$dir/manifest.sha"
     printf '%s\n' "$commit" > "$dir/commit"
     printf '%s\n' "$entry" > "$dir/entry"
@@ -100,14 +100,14 @@ test_probe() (
     source "$repo/tools/real-programs/probe-host.sh"
     sanitize_git
     local tmp work
-    tmp=$(mktemp -d "${TMPDIR:-/tmp}/lkj-probe-unicode.XXXXXX")
+    tmp=$(mktemp -d "${TMPDIR:-/tmp}/vva-probe-unicode.XXXXXX")
     work=$tmp/build; mkdir "$work"
     trap 'rm -rf -- "$tmp"' EXIT
     trap 'exit 130' INT
     trap 'exit 143' HUP TERM
     build_probe "$compiler" "$probe_source" "$repo/library" "$work"
-    "$compiler" build "$repo/tools/real-programs/probe-test.lkj" --library-dir "$repo/library" --no-store \
-        --grant arguments --grant fixture=env:LKJSCRIPT_PROBE_TEST_ROOT --grant output --grant errors --grant status -o "$work/validate"
+    "$compiler" build "$repo/tools/real-programs/probe-test.vva" --library-dir "$repo/library" --no-store \
+        --grant arguments --grant fixture=env:VELVALIA_PROBE_TEST_ROOT --grant output --grant errors --grant status -o "$work/validate"
     fixture_tools "$tmp"
     fixture "$tmp" ascii src/lib.rs no
     fixture "$tmp" utf-entry src/café.rs no
@@ -123,7 +123,7 @@ test_probe() (
         fixture_args "$tmp" "$label" "$entry" "$unicode" "$output"
         invoke "${args[@]}" > "$tmp/stdout" 2> "$tmp/stderr" || { cat "$tmp/stderr" >&2; exit 1; }
         test ! -s "$tmp/stderr"
-        LKJSCRIPT_PROBE_TEST_ROOT=$tmp "$work/validate" "$tmp" "$label" "$entry" "$unicode" "$receipt" "$(cat "$tmp/$label/commit")"
+        VELVALIA_PROBE_TEST_ROOT=$tmp "$work/validate" "$tmp" "$label" "$entry" "$unicode" "$receipt" "$(cat "$tmp/$label/commit")"
         [[ $(stat -c '%a' "$output") == 600 ]]
         checks=$((checks+1))
     done
@@ -151,7 +151,7 @@ test_probe() (
     refuse invalid-compiler 'non-UTF-8 input path' "${good[@]}" --compiler "$tmp/"$'bad\377'
     refuse invalid-library 'non-UTF-8 input path' "${good[@]}" --library "$tmp/"$'bad\377'
     refuse invalid-time 'non-UTF-8 input path' "${good[@]}" --time "$tmp/"$'bad\377'
-    local bad="$tmp/ascii/library/"$'bad\377.lkj'
+    local bad="$tmp/ascii/library/"$'bad\377.vva'
     printf 'invalid path fixture\n' > "$bad"
     refuse invalid-library-member 'non-UTF-8 library path' "${good[@]}"
     rm -- "$bad"
@@ -161,11 +161,11 @@ test_probe() (
     refuse missing-input 'input path does not exist' "${good[@]}" --compiler "$tmp/missing"
     refuse empty-time 'input path does not exist' "${good[@]}" --time ""
     refuse empty-time-equals 'input path does not exist' "${good[@]}" --time=
-    refuse bad-compiler 'compiler is not executable' "${good[@]}" --compiler "$tmp/ascii/library/std/plain.lkj"
-    refuse bad-time 'GNU-time-compatible launcher is not executable' "${good[@]}" --time "$tmp/ascii/library/std/plain.lkj"
+    refuse bad-compiler 'compiler is not executable' "${good[@]}" --compiler "$tmp/ascii/library/std/plain.vva"
+    refuse bad-time 'GNU-time-compatible launcher is not executable' "${good[@]}" --time "$tmp/ascii/library/std/plain.vva"
     refuse duplicate-entry 'entry must be a unique tracked Rust path: src/lib.rs' "${good[@]}" --entry src/lib.rs
     refuse unknown-entry 'entry must be a unique tracked Rust path: src/missing.rs' "${good[@]}" --entry src/missing.rs
-    ln -s std/plain.lkj "$tmp/ascii/library/a-link"
+    ln -s std/plain.vva "$tmp/ascii/library/a-link"
     refuse symlink "symlink in library input: $tmp/ascii/library/a-link" "${good[@]}"
     rm -- "$tmp/ascii/library/a-link"
     mkfifo "$tmp/ascii/library/a-fifo"
@@ -192,7 +192,7 @@ test_probe() (
     [[ ! -e "$tmp/"$'bad\377.json' ]]
     # Reverification and rehashing must happen after the two observations.
     cp "$tmp/compiler" "$tmp/compiler-before"
-    cp "$tmp/ascii/library/std/plain.lkj" "$tmp/library-before"
+    cp "$tmp/ascii/library/std/plain.vva" "$tmp/library-before"
     for target in compiler library; do
         cat > "$tmp/change-$target" <<'CHANGE'
 #!/bin/bash
@@ -202,12 +202,12 @@ status=0; "$@" || status=$?
 printf '4321\n' > "$report"
 CHANGE
         if [[ $target == compiler ]]; then printf '%s\n' 'printf "\\n# changed\\n" >> "$1"' >> "$tmp/change-$target"
-        else printf '%s\n' 'printf "changed\\n" >> "$7/std/plain.lkj"' >> "$tmp/change-$target"; fi
+        else printf '%s\n' 'printf "changed\\n" >> "$7/std/plain.vva"' >> "$tmp/change-$target"; fi
         printf '%s\n' 'exit "$status"' >> "$tmp/change-$target"
         chmod +x "$tmp/change-$target"
         refuse "changed-$target" "$target bytes changed during observations" "${good[@]}" --time "$tmp/change-$target"
         cp "$tmp/compiler-before" "$tmp/compiler"
-        cp "$tmp/library-before" "$tmp/ascii/library/std/plain.lkj"
+        cp "$tmp/library-before" "$tmp/ascii/library/std/plain.vva"
     done
     cp "$tmp/verifier" "$tmp/verifier-before"
     sed -i '/^printf.*operation/i\digest=wrong' "$tmp/verifier"
@@ -243,14 +243,14 @@ CHANGE
 )
 if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
     repo=$(cd -- "$(dirname -- "$0")/../.." && pwd)
-    compiler=${1:-"$repo/target/lkjscript"}
+    compiler=${1:-"$repo/target/velvalia"}
     if [[ $compiler == --help ]]; then
-        printf 'Usage: probe-test.sh [COMPILER] [--probe SOURCE.lkj]\nNo real compiler observation or network is used.\n'
+        printf 'Usage: probe-test.sh [COMPILER] [--probe SOURCE.vva]\nNo real compiler observation or network is used.\n'
         exit 0
     fi
     if (($#)); then shift; fi
     case "$compiler" in /*) ;; *) compiler="$PWD/$compiler" ;; esac
-    probe_source="$repo/tools/real-programs/probe.lkj"
+    probe_source="$repo/tools/real-programs/probe.vva"
     if (($#)); then
         [[ $# == 2 && $1 == --probe ]] || { printf 'unexpected positional arguments\n' >&2; exit 255; }
         probe_source=$2

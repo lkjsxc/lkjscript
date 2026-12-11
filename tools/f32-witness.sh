@@ -10,9 +10,9 @@ work=$(mktemp -d "$PWD/target/f32-witness.XXXXXX")
 trap 'rm -rf -- "$work"' EXIT
 cp -- "$compiler" "$work/compiler"
 compiler=$work/compiler
-cp tests/fixtures/f32/witness.lkj "$work/matrix.lkj"
-cp tests/fixtures/f32/witness.lkj "$work/matrix.rs"
-cat >> "$work/matrix.lkj" <<'SOURCE'
+cp tests/fixtures/f32/witness.vva "$work/matrix.vva"
+cp tests/fixtures/f32/witness.vva "$work/matrix.rs"
+cat >> "$work/matrix.vva" <<'SOURCE'
 fn main(mut out: Stdout) {
     for (raw, other, double, wide) in inputs() {
         out.write(sample(raw, other, double, wide).as_bytes());
@@ -28,11 +28,11 @@ fn main() {
     print!("{}", duration_summary());
 }
 SOURCE
-# Every Rust and IR artifact is made before any lkjscript run starts, so a setup
+# Every Rust and IR artifact is made before any velvalia run starts, so a setup
 # failure never leaves a run behind. The eight runs then share the witness
-# worker budget: at most LKJSCRIPT_WITNESS_JOBS of them run at once.
-workers=${LKJSCRIPT_WITNESS_JOBS:-1}
-[[ $workers =~ ^[1-4]$ ]] || { printf 'LKJSCRIPT_WITNESS_JOBS must be between one and four\n' >&2; exit 2; }
+# worker budget: at most VELVALIA_WITNESS_JOBS of them run at once.
+workers=${VELVALIA_WITNESS_JOBS:-1}
+[[ $workers =~ ^[1-4]$ ]] || { printf 'VELVALIA_WITNESS_JOBS must be between one and four\n' >&2; exit 2; }
 for mode in off on; do
     if [[ $mode == on ]]; then assertion=yes; else assertion=no; fi
     for optimization in 0 3; do
@@ -41,8 +41,8 @@ for mode in off on; do
         "$work/rust" > "$work/rust-$mode-$optimization.out"
     done
     cmp "$work/rust-$mode-0.out" "$work/rust-$mode-3.out"
-    "$compiler" ir "$work/matrix.lkj" --library-dir library --no-store \
-        --debug-assertions "$mode" -o "$work/matrix-$mode.lkjir"
+    "$compiler" ir "$work/matrix.vva" --library-dir library --no-store \
+        --debug-assertions "$mode" -o "$work/matrix-$mode.vvair"
 done
 declare -A running=()
 # Any exit, including a failed run or a signal, stops every run still going.
@@ -74,9 +74,9 @@ reap() {
 runs=()
 for mode in off on; do
     for engine in native interpreter; do
-        for input in "$work/matrix.lkj" "$work/matrix-$mode.lkjir"; do
+        for input in "$work/matrix.vva" "$work/matrix-$mode.vvair"; do
             flags=()
-            [[ $input == *.lkjir ]] || flags=(--debug-assertions "$mode")
+            [[ $input == *.vvair ]] || flags=(--debug-assertions "$mode")
             run=$mode-$engine-${input##*.}
             while ((${#running[@]} >= workers)); do reap; done
             ((failed == 0)) || exit 1

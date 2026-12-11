@@ -8,7 +8,7 @@ set -euo pipefail
 export LC_ALL=C
 umask 077
 root=$(cd -- "$(dirname -- "$0")/../.." && pwd)
-compiler=${1:-"$root/target/lkjscript"}
+compiler=${1:-"$root/target/velvalia"}
 case "$compiler" in /*) ;; *) compiler="$PWD/$compiler" ;; esac
 mkdir -p "$root/target"
 work=$(mktemp -d "$root/target/rerank-test.XXXXXX")
@@ -26,7 +26,7 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' HUP TERM
-(cd "$root" && "$compiler" build tools/real-programs/rerank.lkj --source-dir . --library-dir library --no-store -o "$work/rerank") >"$work/build.out" 2>"$work/build.err"
+(cd "$root" && "$compiler" build tools/real-programs/rerank.vva --source-dir . --library-dir library --no-store -o "$work/rerank") >"$work/build.out" 2>"$work/build.err"
 cd "$work"
 mkdir -p case/source/src
 hash() { sha256sum "$1" | cut -d ' ' -f 1; }
@@ -59,10 +59,10 @@ compiler_sha=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
 bad_sha=ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
 file_entry() { printf '{"bytes":%d,"path":"src/%s.rs","sha256":"%s"}' "$source_bytes" "$1" "$source_sha"; }
 projection() {
-    local aliases='{"from":"src/lib.rs","to":"src/lib.lkj"}' files
+    local aliases='{"from":"src/lib.rs","to":"src/lib.vva"}' files
     files=$(file_entry lib)
     if [[ ${1:-single} == multiple ]]; then
-        aliases+=',{"from":"src/other.rs","to":"src/other.lkj"}'
+        aliases+=',{"from":"src/other.rs","to":"src/other.vva"}'
         files+=",$(file_entry other)"
     fi
     printf '{"aliases":[%s],"files":[%s],"kind":"git_tracked_suffix_projection","schema":1,"source":{"commit":"%s","root":"case/source"}}' "$aliases" "$files" "$commit" > case/projection.json
@@ -71,7 +71,7 @@ projection() {
 projection
 empty=$(captured '')
 time_report=$(captured $'0\n')
-original_stderr=$(captured $'src/lib.rs: E_SOURCE_EXTENSION source files use .lkj\n')
+original_stderr=$(captured $'src/lib.rs: E_SOURCE_EXTENSION source files use .vva\n')
 observation() {
     local route=$1 stderr=$2 entry=$3 cmd=$4 signal=${5:-0}
     printf '{"command":%s,"entry_bytes":%d,"entry_sha256":"%s","exit_status":1,"launcher_signal":%s,"route":"%s","stderr":%s,"stdout":%s,"time_report":%s,"upstream_entry":"src/%s.rs"}' \
@@ -82,7 +82,7 @@ original() {
     observation original_suffix "$original_stderr" "$entry" "[\"/compiler\",\"check\",\"src/$entry.rs\",\"--source-dir\",\"/captured/source\"]"
 }
 projected() {
-    local stream=$1 entry=${2:-lib} cmd=${3:-"[\"/compiler\",\"check\",\"src/${2:-lib}.lkj\",\"--source-dir\",\"/captured/projected\"]"}
+    local stream=$1 entry=${2:-lib} cmd=${3:-"[\"/compiler\",\"check\",\"src/${2:-lib}.vva\",\"--source-dir\",\"/captured/projected\"]"}
     observation suffix_projection "$stream" "$entry" "$cmd" "${4:-0}"
 }
 receipt() {
@@ -90,11 +90,11 @@ receipt() {
     printf '{"compiler":{"path":"/compiler","sha256":"%s"},"kind":"unmodified_real_program_root_observations","observations":[%s],"package":{"commit":"%s"},"projection_manifest_sha256":"%s","schema":1,"verification_after":{"manifest_sha256":"%s"},"verification_before":{"manifest_sha256":"%s"}}' \
         "$compiler_sha" "$*" "$commit" "$manifest_sha" "$manifest_sha" "$manifest_sha"
 }
-d0='src/lib.lkj:1:11: E_UNSUPPORTED unsupported construct: impl'
-d1='src/lib.lkj:2:9: E_PARSE expected an identifier'
-d2='src/lib.lkj:1:16: E_UNSUPPORTED where predicate on a nonparameter'
-d3='src/lib.lkj:1:1: E_BLOCKED remaining semantic analysis: source errors'
-d4='src/lib.lkj:3:1: E_UNSUPPORTED unsupported construct: impl'
+d0='src/lib.vva:1:11: E_UNSUPPORTED unsupported construct: impl'
+d1='src/lib.vva:2:9: E_PARSE expected an identifier'
+d2='src/lib.vva:1:16: E_UNSUPPORTED where predicate on a nonparameter'
+d3='src/lib.vva:1:1: E_BLOCKED remaining semantic analysis: source errors'
+d4='src/lib.vva:3:1: E_UNSUPPORTED unsupported construct: impl'
 diag="$d0"$'\n'"$d1"$'\n'"$d2"$'\n'"$d3"$'\n'
 new_diag="$diag$d4"$'\n'
 nom_receipt() { receipt "$(original)" "$(projected "$(captured "$diag")")"; }
@@ -115,19 +115,19 @@ while read -r id out report; do
     stdout_sha[$id]=$out
     report_sha[$id]=$report
 done <<'GOLDENS'
-0 fb3999f62374c7726aff9e355edcfcac869f96e20d4ad341b36ba26cc0e73226 02e77ae526f0b91d366adb1125cf73800c06938907325fd16c5b81bb18e1e8bf
-1 b7e5b8bebde9740a5e3e774f2c50da569b14d76b1e73bc8c3ac93af885bfc4f3 48c7719ea19b97764fb0c2a84549a1a93c912737622df90f3b25e0717e67b59b
-2 fe5533999c7c8eabe5b9b707a207511cb985b469a2b7307f609373ba10848d4d 8e6887d32c005f25f7a01e994ef5ae7b54fb3151a25b939267f4e5833f67d687
-9 763019c17551402e6b0245d6b49cea203955536aea4f6416f68e12ffdb172ec3 1058c24f5f7fa6218b7117aa74ece8f9d6a14f098d7c4119f02a3e702d26df60
-10 2ef2dd617efacb58e58dd326df5caab4d13f345912b1da5b10cc3c3e98a0fe40 33879a882236ed8bb5837d96dc076a7be553890c116d954ef08fae7f1db3f797
-11 7916452e0b9b943aacecc7fcb10c069af761ed251688af8f847d65bb681d3ecd ae982ce73f862760565e72296e82be85b9d941f3c4ed11c789421aff7edd789c
-12 ac0eaa8d4522b072f2defed2be6c8086004473a748c5aedbd1b195ca02bf1520 6b4f680afb87ca06c97d3f397c6848547e0cbb12f5b695c70394cd3abe0f377b
-13 38ca4fec7201cbb68a54af7824bb4c1abb95b7d6e4cf19b5e4e1f77de8aa0e69 47a432abe9d01f452ee513e112a8d43d033b29d2ef7be5a3a374ff1763ac8d30
-14 6678e5040a1b090cb361edc9f25387bf2c64201d0200b3ad9e29903731c49517 5ea0234c73f1b33ba4754be0f51a38f41f3c40f0e16137b10fe5a1839dbb8e3b
-27 8dc4ef33e0c30d19f1e20e4586413b9efe03cef4e6cb9dac480b5e9aea2e4736 94ddf9e7f3dcf60f5e919bf6ad6e26451df0787fd9fad1f0631fd65bb2741f59
-28 5484818efec9811c55efd9766c7f8496ba3ebaefa57da5db2de463a6e4e34ae2 4e0ceda46d05fd0d478a188d3db8795e063196e4737d5314a338d73c2ccee99d
-29 6e776701f2d91fbafe0b9555428e0552aad0aad46fea239af388c974528fa2c1 209ab5d52ebf672e15f4461bbfe3dd29161a4145b105b32f0fd0f4797b35035b
-30 0ba64046424f294bb8f9924f0bf2325753be39d7ef172002850991461fe15a90 02e77ae526f0b91d366adb1125cf73800c06938907325fd16c5b81bb18e1e8bf
+0 fb3999f62374c7726aff9e355edcfcac869f96e20d4ad341b36ba26cc0e73226 2c8f887fba4ff9f017f973139b4a427ab977396b8676ebbd4f3113f4ed5f9ce7
+1 b7e5b8bebde9740a5e3e774f2c50da569b14d76b1e73bc8c3ac93af885bfc4f3 10ff10503d56b33c4b3404bf5ed3c957759b9f939677127543409b4c99112d76
+2 fe5533999c7c8eabe5b9b707a207511cb985b469a2b7307f609373ba10848d4d 53523d9d8b56e2be22dd444106eb8780d4a8b89e83d1e6d1c10ac7b04d6fdf2e
+9 763019c17551402e6b0245d6b49cea203955536aea4f6416f68e12ffdb172ec3 a3fc93454aec169836d07bf29049f067ebd44d59e3ccecb3c89c09e9edac923a
+10 2ef2dd617efacb58e58dd326df5caab4d13f345912b1da5b10cc3c3e98a0fe40 409e284b90fcf1cf8f70c0587278a1d0dd2219a4c9df0606f4ff1e563dedec75
+11 7916452e0b9b943aacecc7fcb10c069af761ed251688af8f847d65bb681d3ecd ff331e33d5fd9594bf1647ad076334af0b86a86546c9793c4f5c3abb43878454
+12 ac0eaa8d4522b072f2defed2be6c8086004473a748c5aedbd1b195ca02bf1520 66c48974b6c5721f3cd9f0f6ab26e17dccfa4709f3af415585985c90ecd791e5
+13 38ca4fec7201cbb68a54af7824bb4c1abb95b7d6e4cf19b5e4e1f77de8aa0e69 a4b0c89aa27cad68d9d2ad145b5b478df1bbdb96ad6472e4f0165287b7583f04
+14 6678e5040a1b090cb361edc9f25387bf2c64201d0200b3ad9e29903731c49517 5eea3239a6e3f9100f179a290365c1811a9ce73d9256de4349031384b8d91c0c
+27 8dc4ef33e0c30d19f1e20e4586413b9efe03cef4e6cb9dac480b5e9aea2e4736 40ec9af228e727e0f7a8d289a139bbc3b38bdaf46f1b02ce393fea1aa3d1bbc3
+28 5484818efec9811c55efd9766c7f8496ba3ebaefa57da5db2de463a6e4e34ae2 c20d0ff611d8fd58f8560b149c92bb50b3f0b6a3b4a2f7b963804c2712acdf9e
+29 6e776701f2d91fbafe0b9555428e0552aad0aad46fea239af388c974528fa2c1 1462bb1ead87a2e8b8ce473a163ec4a5aa2b2dd91b647f8bfe9c29db4115c838
+30 0ba64046424f294bb8f9924f0bf2325753be39d7ef172002850991461fe15a90 2c8f887fba4ff9f017f973139b4a427ab977396b8676ebbd4f3113f4ed5f9ce7
 GOLDENS
 count=0
 invoke() {
@@ -153,35 +153,35 @@ invoke() {
 cp case/before.json case/after.json
 invoke 0 'unchanged nom; primary, recovery and E_BLOCKED' pass
 invoke 30 'default manifest source' pass
-make_after "$(captured "$diag"$'src/lib.lkj:3:1: E_PARSE é 🦀\nLKJSCRIPT_EDITS {"x":"é"}\n' base64)"
+make_after "$(captured "$diag"$'src/lib.vva:3:1: E_PARSE é 🦀\nVELVALIA_EDITS {"x":"é"}\n' base64)"
 invoke 1 'non-ASCII source and diagnostics, base64, edit annotation' pass
 absolute=''
 for d in "$d0" "$d1" "$d2" "$d3"; do absolute+="/captured/projected/$d"$'\n'; done
 with_diagnostics "$absolute"
 invoke 2 'authenticated absolute projected aliases' pass
-with_diagnostics '/captured/projected-other/src/lib.lkj:1:11: E_UNSUPPORTED unsupported construct: impl'$'\n'
-invoke 3 'adjacent absolute root' 'diagnostic is outside the tracked original source: /captured/projected-other/src/lib.lkj'
-with_diagnostics '/captured/projected/../projected/src/lib.lkj:1:11: E_UNSUPPORTED unsupported construct: impl'$'\n'
-invoke 4 'traversal' 'diagnostic is outside the tracked original source: ../projected/src/lib.lkj'
+with_diagnostics '/captured/projected-other/src/lib.vva:1:11: E_UNSUPPORTED unsupported construct: impl'$'\n'
+invoke 3 'adjacent absolute root' 'diagnostic is outside the tracked original source: /captured/projected-other/src/lib.vva'
+with_diagnostics '/captured/projected/../projected/src/lib.vva:1:11: E_UNSUPPORTED unsupported construct: impl'$'\n'
+invoke 4 'traversal' 'diagnostic is outside the tracked original source: ../projected/src/lib.vva'
 with_diagnostics '/captured/source/src/lib.rs:1:11: E_UNSUPPORTED unsupported construct: impl'$'\n'
 invoke 5 'absolute original path' 'diagnostic is outside the tracked original source: /captured/source/src/lib.rs'
-with_diagnostics '/captured/projected/src/untracked.lkj:1:11: E_UNSUPPORTED unsupported construct: impl'$'\n'
-invoke 6 'untracked absolute alias' 'diagnostic is outside the tracked original source: src/untracked.lkj'
-make_after "$(captured "$absolute")" lib '["/compiler","check","src/lib.lkj","--source-dir","/captured/forged-projection"]'
+with_diagnostics '/captured/projected/src/untracked.vva:1:11: E_UNSUPPORTED unsupported construct: impl'$'\n'
+invoke 6 'untracked absolute alias' 'diagnostic is outside the tracked original source: src/untracked.vva'
+make_after "$(captured "$absolute")" lib '["/compiler","check","src/lib.vva","--source-dir","/captured/forged-projection"]'
 invoke 7 'after receipt cannot replace authenticated source-dir' 'probe command changed beyond compiler path'
-no_root='["/compiler","check","src/lib.lkj"]'
+no_root='["/compiler","check","src/lib.vva"]'
 make_after "$(captured "$diag")" lib "$no_root"
 cp case/after.json case/before.json
 nom_table
 make_after "$(captured "$absolute")" lib "$no_root"
-invoke 8 'legacy receipt cannot authenticate absolute paths' 'diagnostic is outside the tracked original source: /captured/projected/src/lib.lkj'
+invoke 8 'legacy receipt cannot authenticate absolute paths' 'diagnostic is outside the tracked original source: /captured/projected/src/lib.vva'
 cp original-receipt case/before.json
 cp original-table case/baseline.json
 with_diagnostics "$d1"$'\n'"$d3"$'\n'
 invoke 9 'missing diagnostic is not observed, not admitted' pass
 with_diagnostics "$d1"$'\n'"$d2"$'\n'"$d3"$'\n'
 invoke 10 'recovery without surviving parent is unclassified' pass
-with_diagnostics 'src/lib.lkj:1:11: E_TYPE different frontier'$'\n'"$d1"$'\n'"$d3"$'\n'
+with_diagnostics 'src/lib.vva:1:11: E_TYPE different frontier'$'\n'"$d1"$'\n'"$d3"$'\n'
 invoke 11 'changed diagnostic at old coordinate is unclassified' pass
 with_diagnostics "$new_diag"
 invoke 12 'same words at new site do not inherit cause' pass
@@ -209,23 +209,23 @@ good_stream=$(captured "$diag")
 stream_sha=$(hash_text "$diag")
 make_after "${good_stream/$stream_sha/$bad_sha}"
 invoke 19 'captured stream SHA-256' 'captured stream byte/hash mismatch'
-make_after "$good_stream" lib '["/compiler","check","src/lib.lkj","--source-dir","/captured/projected"]' 9
+make_after "$good_stream" lib '["/compiler","check","src/lib.vva","--source-dir","/captured/projected"]' 9
 invoke 20 'launcher signal' 'root observation ended abnormally'
 receipt "$(original)" > case/after.json
 invoke 21 'missing observation pair' 'incomplete original/projection observation pair: src/lib.rs'
-make_after "$good_stream" lib '["/compiler","check","src/lib.lkj","--source-dir","/captured/projected","--changed"]'
+make_after "$good_stream" lib '["/compiler","check","src/lib.vva","--source-dir","/captured/projected","--changed"]'
 invoke 22 'changed command' 'probe command changed beyond compiler path'
 with_diagnostics $'unknown error\n'
 invoke 23 'unparsed diagnostic' 'unparsed diagnostic line (must be reviewed): unknown error'
-with_diagnostics $'src/lib.lkj:1:999: E_PARSE wrong\n'
+with_diagnostics $'src/lib.vva:1:999: E_PARSE wrong\n'
 invoke 24 'invalid source coordinate' 'diagnostic is outside original source coordinates: src/lib.rs:1:999'
-with_diagnostics $'other.lkj:1:1: E_PARSE wrong\n'
-invoke 25 'untracked relative path' 'diagnostic is outside the tracked original source: other.lkj'
+with_diagnostics $'other.vva:1:1: E_PARSE wrong\n'
+invoke 25 'untracked relative path' 'diagnostic is outside the tracked original source: other.vva'
 cp original-receipt case/after.json
 printf '// changed' >> case/source/src/lib.rs
 invoke 26 'changed original source' 'original source bytes changed: src/lib.rs'
 printf '%s' "$source" > case/source/src/lib.rs
-duplicate='src/lib.lkj:1:11: E_UNSUPPORTED unsupported construct: impl item'
+duplicate='src/lib.vva:1:11: E_UNSUPPORTED unsupported construct: impl item'
 with_diagnostics "$d0"$'\n'"$d1"$'\n'"$duplicate"$'\n'"$d3"$'\n'
 cp case/after.json case/before.json
 printf '{"causes":[{"cause":"impl Trait","id":"impl_trait","owner":"Language","rank":1},{"cause":"Qualified path","id":"qualified","owner":"Language","rank":2}],"counts":{"unique_primary_sites":2},"current_verification":{"receipt_sha256":"%s"},"primary_sites":[["src/lib.rs:1:11","impl_trait","E_UNSUPPORTED","observed_cause"],["src/lib.rs:2:9","qualified","E_PARSE","observed_cause"]],"recovery_duplicate_messages":[{"coordinate":"src/lib.rs:1:11","primary_code":"E_UNSUPPORTED","primary_message":"unsupported construct: impl","secondary_code":"E_UNSUPPORTED","secondary_message":"unsupported construct: impl item"}]}' "$(hash case/before.json)" > case/baseline.json
@@ -274,12 +274,12 @@ for field in projection_manifest_sha256 verification_before verification_after; 
     printf '%s' "${before/"$from"/"$to"}" > case/after.json
     invoke "digest-$field" "$field mismatch" 'receipt/projection identity mismatch'
 done
-make_after "$good_stream" lib '["/compiler","check","src/lib.lkj","--source-dir"]'
+make_after "$good_stream" lib '["/compiler","check","src/lib.vva","--source-dir"]'
 # A malformed command in before must refuse before being used as a prefix.
 cp case/after.json case/before.json
 nom_table
 invoke 40 'missing source-dir value' 'captured source-dir is missing its value'
-make_after "$good_stream" lib '["/compiler","check","src/lib.lkj","--source-dir","/captured/projected","--source-dir","/other"]'
+make_after "$good_stream" lib '["/compiler","check","src/lib.vva","--source-dir","/captured/projected","--source-dir","/other"]'
 cp case/after.json case/before.json
 nom_table
 invoke 41 'ambiguous source-dir' 'ambiguous captured source-dir'
@@ -292,7 +292,7 @@ cp original-table case/baseline.json
 # Reject malformed command/entry identity and authenticate every captured stream.
 make_after "$good_stream"
 after=$(cat case/after.json)
-command='["/compiler","check","src/lib.lkj","--source-dir","/captured/projected"]'
+command='["/compiler","check","src/lib.vva","--source-dir","/captured/projected"]'
 printf '%s' "${after/"\"command\":$command"/"\"command\":{}"}" > case/after.json
 invoke 43 'non-array projected command' 'missing captured probe command'
 printf '%s' "${after/\"entry_bytes\":67/\"entry_bytes\":68}" > case/after.json
@@ -303,10 +303,10 @@ printf '%s' "${after/"\"stdout\":$empty"/"\"stdout\":null"}" > case/after.json
 invoke 46 'missing stdout capture' 'missing captured stream'
 printf '%s' "${after/"\"time_report\":$time_report"/"\"time_report\":{}"}" > case/after.json
 invoke 47 'missing time_report capture' 'captured stream has neither text nor base64'
-with_diagnostics "$diag"$'LKJSCRIPT_EDITS []\n'
+with_diagnostics "$diag"$'VELVALIA_EDITS []\n'
 invoke 48 'array edit annotation' 'malformed diagnostic edit annotation'
-with_diagnostics $'src/lib.lkj:1:+11: E_PARSE wrong\n'
-invoke 49 'non-decimal coordinate' 'unparsed diagnostic line (must be reviewed): src/lib.lkj:1:+11: E_PARSE wrong'
+with_diagnostics $'src/lib.vva:1:+11: E_PARSE wrong\n'
+invoke 49 'non-decimal coordinate' 'unparsed diagnostic line (must be reviewed): src/lib.vva:1:+11: E_PARSE wrong'
 # A before-receipt digest mismatch must refuse even if the table binds it.
 cp original-receipt case/after.json
 before=$(cat original-receipt)

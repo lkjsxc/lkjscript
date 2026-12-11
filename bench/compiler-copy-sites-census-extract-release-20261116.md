@@ -36,7 +36,7 @@ is an unassessed result. Partial output never establishes a complete body.
 ## Exact command
 
 Gateway request: `compiler-copy-sites-census-extract-20261116-once`.
-Working directory: `/home/coder/workspace/lkjscript`.
+Working directory: `/home/coder/workspace/velvalia`.
 
 ```sh
 bash bench/compiler-copy-sites-census-extract-release-20261116.sh
@@ -58,13 +58,13 @@ These are source d461c2d9 and its IR contract, not newly inferred facts.
 No named source path from the companion will be read.
 
 ```text
-af4c78b51063bce8a24e2a35bd364a48cbb3a888d01c1fd6219faa3d5983d4f8  src/ir_text.lkj
-40f7ae357e53524e0e2e89aa5e0b697613705b7342fef10346f78673679c9655  src/ir.lkj
-f88d1ff9a50ce796d2fc10bfa04cd4e8d73a30d8284d5a9b3bcd3488f724daf0  src/native/layout.lkj
-71a23af143af92e8134f8453f34dd53f934b41d25736419f296c7458f5016e78  src/check.lkj
-961d59858c83afd8c5e8e2f9ec00d0f3a90cc91953ba8903528589f41a9da705  src/optimizer.lkj
-333d6ec927416917fa32269730a9a507fcfe31072a2191403a24161b5cf6c412  src/driver.lkj
-4a42f7705edf85ad31641b0afec6f89192585b18ff0eca9e75b835ae623b64e3  src/reuse.lkj
+af4c78b51063bce8a24e2a35bd364a48cbb3a888d01c1fd6219faa3d5983d4f8  src/ir_text.vva
+40f7ae357e53524e0e2e89aa5e0b697613705b7342fef10346f78673679c9655  src/ir.vva
+f88d1ff9a50ce796d2fc10bfa04cd4e8d73a30d8284d5a9b3bcd3488f724daf0  src/native/layout.vva
+71a23af143af92e8134f8453f34dd53f934b41d25736419f296c7458f5016e78  src/check.vva
+961d59858c83afd8c5e8e2f9ec00d0f3a90cc91953ba8903528589f41a9da705  src/optimizer.vva
+333d6ec927416917fa32269730a9a507fcfe31072a2191403a24161b5cf6c412  src/driver.vva
+4a42f7705edf85ad31641b0afec6f89192585b18ff0eca9e75b835ae623b64e3  src/reuse.vva
 029b2ebc01b3aa7fe87c06b663c51ff9f7533fd95d687c0ad10f3c37f844fd26  docs/ir.md
 ```
 

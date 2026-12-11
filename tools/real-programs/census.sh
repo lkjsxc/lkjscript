@@ -39,21 +39,21 @@ fi
 defaults=''
 [[ ! -d $package/src ]] || defaults=s
 [[ ! -d $package/tests ]] || defaults+=t
-export LKJSCRIPT_CENSUS_ROOT="$package" LKJSCRIPT_CENSUS_DEFAULTS="$defaults"
+export VELVALIA_CENSUS_ROOT="$package" VELVALIA_CENSUS_DEFAULTS="$defaults"
 
 # Tests may reuse a checked executable they just built in a private directory.
-if [[ -n ${LKJSCRIPT_CENSUS_BINARY:-} ]]; then
-    exec "$LKJSCRIPT_CENSUS_BINARY" "$@"
+if [[ -n ${VELVALIA_CENSUS_BINARY:-} ]]; then
+    exec "$VELVALIA_CENSUS_BINARY" "$@"
 fi
 
 repo=$(cd -- "$(dirname -- "$0")/../.." && pwd)
-compiler=${LKJSCRIPT_COMPILER:-"$repo/target/lkjscript"}
+compiler=${VELVALIA_COMPILER:-"$repo/target/velvalia"}
 case "$compiler" in /*) ;; *) compiler="$PWD/$compiler" ;; esac
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
-(cd "$repo"; "$compiler" build tools/real-programs/census.lkj \
+(cd "$repo"; "$compiler" build tools/real-programs/census.vva \
     --library-dir "$repo/library" --no-store \
-    --grant arguments --grant root=env:LKJSCRIPT_CENSUS_ROOT --grant package=LKJSCRIPT_CENSUS_ROOT \
-    --grant defaults=LKJSCRIPT_CENSUS_DEFAULTS --grant output --grant errors --grant status \
+    --grant arguments --grant root=env:VELVALIA_CENSUS_ROOT --grant package=VELVALIA_CENSUS_ROOT \
+    --grant defaults=VELVALIA_CENSUS_DEFAULTS --grant output --grant errors --grant status \
     -o "$work/census")
 "$work/census" "$@"

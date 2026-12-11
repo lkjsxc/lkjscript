@@ -328,7 +328,7 @@ is used for syntax delimiters, comma ownership and fresh-name hygiene, never
 to guess a symbol's target. Missing typed members, ambiguous pattern origins,
 associated-function gaps and other unresolved references remain decision sites.
 
-The focused executable `src/structure_refactor_cases.lkj` constructs typed
+The focused executable `src/structure_refactor_cases.vva` constructs typed
 catalogs from source, runs the production planner, independently elaborates and
 checks each candidate, and interprets checked candidates against concrete
 expected results. Its cases cover argument and initializer evaluation order,
@@ -344,7 +344,7 @@ whole-tree atomicity are the transaction driver's separate contract.
 
 Run `bash tools/structure-refactor-test.sh PATH_TO_COMPILER` from the repository
 root to build and execute the focused native harness. The compiler argument
-defaults to `target/lkjscript`.
+defaults to `target/velvalia`.
 
 
 ## Rename and relocation postcondition

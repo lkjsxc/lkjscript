@@ -9,15 +9,15 @@ cd "$(dirname "$0")/.."
 mkdir -p target
 work=$(mktemp -d "$PWD/target/ir-effects-referee.XXXXXX")
 trap 'rm -rf "$work"' EXIT
-(cd tools/fixtures/ir-effects && "$compiler" ir roles.lkj --no-store -o "$work/roles.lkjir")
-"$compiler" check "$work/roles.lkjir" --no-store
-inputs=("$work/roles.lkjir"
-    tests/conformance/cells/ir_callable_cell.lkjir
-    tools/fixtures/ir-effects/invoke_args.lkjir
-    tests/conformance/ir/drop_if_owned.lkjir
-    tests/conformance/ir/enum_alternative_join.lkjir
-    tests/conformance/ir/range_full_extent.lkjir
-    tests/semantics/values/source_carriers_can_die_after_their_stored_references_are_returned_0.lkjir)
+(cd tools/fixtures/ir-effects && "$compiler" ir roles.vva --no-store -o "$work/roles.vvair")
+"$compiler" check "$work/roles.vvair" --no-store
+inputs=("$work/roles.vvair"
+    tests/conformance/cells/ir_callable_cell.vvair
+    tools/fixtures/ir-effects/invoke_args.vvair
+    tests/conformance/ir/drop_if_owned.vvair
+    tests/conformance/ir/enum_alternative_join.vvair
+    tests/conformance/ir/range_full_extent.vvair
+    tests/semantics/values/source_carriers_can_die_after_their_stored_references_are_returned_0.vvair)
 # Every operand field these inputs exercise, so a field with no instance
 # cannot pass unjudged; immediates-only and terminator rows have nothing to
 # observe.
@@ -30,8 +30,8 @@ required+=,tag-test-place:dst,tag-test-place:place,tag-test:dst,tag-test:place,t
 required+=,unary:src,unit:dst,variant:dst,variant:fields,view-range:dst,view-range:end
 required+=,view-range:place,view-range:start
 referee() {
-    LKJSCRIPT_REFEREE_TABLE="$1" LKJSCRIPT_REFEREE_COMPILER="$compiler" LKJSCRIPT_REFEREE_WORK="$2" \
-        LKJSCRIPT_REFEREE_COMPILER_ID="$compiler_id" \
+    VELVALIA_REFEREE_TABLE="$1" VELVALIA_REFEREE_COMPILER="$compiler" VELVALIA_REFEREE_WORK="$2" \
+        VELVALIA_REFEREE_COMPILER_ID="$compiler_id" \
         awk -v required="$required" -f tools/ir-effects-referee.awk "${inputs[@]}"
 }
 compiler_id=$(sha256sum "$compiler" | cut -d " " -f1)

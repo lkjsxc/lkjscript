@@ -5,7 +5,7 @@
       "dev" : 144,
       "ino" : 37081203,
       "mode" : "0755",
-      "path" : "target/lkjscript",
+      "path" : "target/velvalia",
       "sha256" : "6cd52308aba91d6f84396e6f999ffba6d97eb7ccbacbb6bec654c31fee7bdacc"
    },
    "commit" : "0b0b27803d27b932a5b91cde2d766bd3c8bb82b9",
@@ -150,15 +150,15 @@
       {
          "dev" : 144,
          "ino" : 54169,
-         "path" : "/home/coder/workspace/lkjscript"
+         "path" : "/home/coder/workspace/velvalia"
       },
       {
          "dev" : 144,
          "ino" : 17172529,
-         "path" : "/home/coder/workspace/lkjscript/target"
+         "path" : "/home/coder/workspace/velvalia/target"
       }
    ],
-   "repo" : "/home/coder/workspace/lkjscript",
+   "repo" : "/home/coder/workspace/velvalia",
    "roots" : [
       "target/compiler-scalar-simplify.20261116-1",
       "target/compiler-scalar-trial-capture.20261116-1"

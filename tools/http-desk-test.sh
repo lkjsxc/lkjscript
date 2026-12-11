@@ -2,7 +2,7 @@
 # Isolated CLI and HTTP regression; --oracle adds the recorded Python session.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-compiler=target/lkjscript
+compiler=target/velvalia
 oracle=
 measure=no
 while (($#)); do
@@ -46,11 +46,11 @@ desk_started_ns=$(date +%s%N)
 mkdir "$desk_work/native" "$desk_work/python" "$desk_work/board" "$desk_work/handoff"
 bash tools/http-desk-wrapper-test.sh
 bash tools/http-desk-capabilities.sh --compiler "$compiler"
-"$compiler" build examples/desk/main.lkj --library-dir library --no-store \
+"$compiler" build examples/desk/main.vva --library-dir library --no-store \
     --grant args --grant state=env:DESK_STATE --grant state_env=DESK_STATE \
     --grant timezone=TZ --grant output --grant errors --grant input --grant clock \
     --grant entropy --grant exit --stats -o "$desk_work/desk" 2>"$desk_work/build.err"
-"$compiler" build examples/desk/main.lkj --entry serve --library-dir library --no-store \
+"$compiler" build examples/desk/main.vva --entry serve --library-dir library --no-store \
     --grant output --grant state=env:DESK_STATE --grant board=env:DESK_BOARD --grant handoff=env:DESK_HANDOFF --grant clock --grant id_clock \
     --grant entropy --grant listener=127.0.0.1:0 --grant ready --grant stop \
     --stats -o "$desk_work/server" 2>"$desk_work/service-build.err"
@@ -237,7 +237,7 @@ for ((attempt=0;attempt<6000;attempt++)); do
     sleep 0.01
 done
 test -n "$port"
-"$compiler" build tools/http-desk-cases.lkj --library-dir library --no-store \
+"$compiler" build tools/http-desk-cases.vva --library-dir library --no-store \
     --grant output --grant input --grant target=127.0.0.1:"$port" \
     --grant page=examples/desk -o "$desk_work/client"
 printf '%s\n' "$question" | timeout --kill-after=5s 60s "$desk_work/client"
@@ -249,7 +249,7 @@ test "$(wc -l <"$desk_work/native/inbox.jsonl")" = 4
 mkdir "$desk_work/handoff/handoff-directory.md"
 printf 'must not appear in handoff\n' >"$desk_work/outside-handoff"
 ln -s "$desk_work/outside-handoff" "$desk_work/handoff/handoff-escape.md"
-"$compiler" build tools/http-desk-composition.lkj --library-dir library --no-store \
+"$compiler" build tools/http-desk-composition.vva --library-dir library --no-store \
     --grant output --grant input --grant target=127.0.0.1:"$port" \
     --grant fixture="$desk_work" --grant clock -o "$desk_work/composition"
 timeout --kill-after=5s 60s "$desk_work/composition" </dev/null
@@ -285,7 +285,7 @@ if [[ "$measure" = yes ]]; then
     test -n "$oracle"
     printf 'Desk short proofs before optional measurements: %s ms; load %s -> %s\n' \
         "$((($(date +%s%N)-desk_started_ns)/1000000))" "$desk_load_before" "$(cat /proc/loadavg)"
-    sed "s|^image=/home/coder/.local/libexec/lkjscript/desk$|image=$desk_work/desk|" \
+    sed "s|^image=/home/coder/.local/libexec/velvalia/desk$|image=$desk_work/desk|" \
         examples/desk-command > "$desk_work/desk-command"
     chmod 700 "$desk_work/desk-command"
     # Launch/control includes the delivered shell's setup/exec but no note storage.

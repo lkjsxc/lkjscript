@@ -1,13 +1,13 @@
 # Runtime code admission: the process form
 
-The first specimen is a running compiler producer that receives lkjscript IR,
+The first specimen is a running compiler producer that receives velvalia IR,
 checks an empty authority ceiling, emits native code and calls it in an attached
 child. It is not a JIT, an in-image loader or a compiler for another language.
 The request is delivered only after the producer announces readiness.
 
 ## Authority and trust
 
-`src/programs_admission_main.lkj` carries the same parser, IR checker and native
+`src/programs_admission_main.vva` carries the same parser, IR checker and native
 backend as the build-time compiler. Its entry honestly declares **World**,
 including broad Process. The startup line names the exact producer SHA-256,
 that host authority, the empty admitted authority and process execution.
@@ -55,7 +55,7 @@ valid request is admitted and executed normally.
 `bash tools/programs-admission-test.sh [COMPILER]` creates fresh FIFOs/state,
 starts the producer, waits for readiness and only then supplies IR. It proves
 value 42, refusal of a requested output capability, a trap at
-`runtime-trap.lkjir:41`, nontermination under a deadline, and subsequent recovery.
+`runtime-trap.vvair:41`, nontermination under a deadline, and subsequent recovery.
 Six direct IR mutants are separately refused by the build-time checker and the
 already-running producer. All test-owned processes are reaped and files removed.
 

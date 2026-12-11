@@ -70,7 +70,7 @@ reason for the seal refusals. A future group admission rule would have to
 preserve distinct principals; this observation does not rule out that design.
 
 The current rigid verification program is not an executable certificate.
-`src/elaborate/generic_check.lkj` uses empty affine placeholders, source-side
+`src/elaborate/generic_check.vva` uses empty affine placeholders, source-side
 trait assumptions and, for assumed calls, trap stubs. Those artifacts are
 discarded. A checked concrete instance must account for actual Copy,
 destruction, loans and effects. The controls remove Copy from a client
@@ -214,13 +214,13 @@ parametricity, universal law scaling or native observational equivalence.
 
 ```sh
 sh tools/bootstrap.sh
-LKJSCRIPT_GATE_JOBS=4 bash tools/generic-owner-probe.sh target/lkjscript
+VELVALIA_GATE_JOBS=4 bash tools/generic-owner-probe.sh target/velvalia
 LEAN=/path/to/lean-4.19.0-linux/bin/lean bash formal/check-generic-owners.sh
 ```
 
 The execution harness prints its retained evidence directory. Source/raw
 inputs are in `tests/fixtures/generic-owners`; the pure checker/import controls
-are in `src/generic_owners_main.lkj`. The existing scoped unit suites and
+are in `src/generic_owners_main.vva`. The existing scoped unit suites and
 eight formal/obligation gates remain independent qualifications.
 
 1. Specify and review the bounded type-parameter/package judgment inside the

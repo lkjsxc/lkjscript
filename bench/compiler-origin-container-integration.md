@@ -22,8 +22,8 @@ proofs retain their original identities; none is retroactively replaced.
 | Compressed seed SHA-256 | 0f2b0b0f0d62dc31e625eea80cfb37e317f007f6fcb4a7e8ecf6ef5249d51522 |
 | Compressed seed bytes | 6,466,085 |
 
-The versioned bootstrap recipe uses relative `src/main.lkj`,
-`--library-dir library`, `--runtime-source library/runtime.lkj`,
+The versioned bootstrap recipe uses relative `src/main.vva`,
+`--library-dir library`, `--runtime-source library/runtime.vva`,
 inline limit 64 and no source-directory prefix, from the main repository.
 Two consecutive current-emitter generations compare byte-for-byte; no bridge
 was needed. The copied bootstrap script and its successful detail log are
@@ -38,7 +38,7 @@ run a new performance experiment.
 
 ## Complete local gate
 
-The command was `LKJSCRIPT_GATE_JOBS=4 bash tools/check.sh`, with an explicitly
+The command was `VELVALIA_GATE_JOBS=4 bash tools/check.sh`, with an explicitly
 new empty authenticated store, the existing private compiler key outside source
 grants, a 4 GiB inherited address-space ceiling and a 2,400-second watchdog
 with ten-second termination grace. Available disk before launch was
@@ -71,7 +71,7 @@ The ordinary and inline64 conformance/generated suites both reran their cases.
 The new generated-source suite also passes in the integrated v3 store context.
 
 All 114 fresh suite/detail logs, outer status, metadata and timings are retained
-under [integration-data/local](https://github.com/lkjsxc/lkjscript/tree/589e11b5a5ede874d05917c2c8b9227c7af62fc5/bench/compiler-origin-container-integration-data/local).
+under [integration-data/local](https://github.com/lkjsxc/velvalia/tree/589e11b5a5ede874d05917c2c8b9227c7af62fc5/bench/compiler-origin-container-integration-data/local).
 The complete gate log SHA-256 is
 `2aeaa17467a5fe6019efac9073b79e0d4f8520e9d5e88c87a5ed615dd53cedf7`.
 The new gate store held 318,819,150 apparent bytes at completion. It is a
@@ -93,7 +93,7 @@ under a predeclared ceiling while preserving the old incomplete observation.
 
 ## Published CI
 
-Both jobs in [CI43853670261](https://github.com/lkjsxc/lkjscript/actions/runs/43853670261)
+Both jobs in [CI43853670261](https://github.com/lkjsxc/velvalia/actions/runs/43853670261)
 passed at head `535c4db0746c95742a44c83222f7de81fdd2243e`.
 The source/library/tools/tests inventory is unchanged from gated `62fa76f4`;
 the published seed is the independently reproduced `72a259e8` artifact above.
@@ -114,7 +114,7 @@ identity. Its completed job log is evidence of those outcomes; no extra
 benchmark timing is inferred from the job timestamps.
 
 Raw gate/witness logs and the final run/head/job metadata are retained in
-[ci43853670261](https://github.com/lkjsxc/lkjscript/tree/589e11b5a5ede874d05917c2c8b9227c7af62fc5/bench/compiler-origin-container-integration-data/ci43853670261).
+[ci43853670261](https://github.com/lkjsxc/velvalia/tree/589e11b5a5ede874d05917c2c8b9227c7af62fc5/bench/compiler-origin-container-integration-data/ci43853670261).
 Their SHA-256 digests are respectively
 `d3b8ee7ff610b9188934234ff93fa1430c036cecd4b67c139f1429bdb15ee84f`,
 `b1e671c877c4f3e9afb20559ea176be12a09d5fd5cce563090ff597d74f6dbbd`

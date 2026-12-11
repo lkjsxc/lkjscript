@@ -4,7 +4,7 @@ import VectorBinding
     trace runner selects decoded successors; reference allocations are
     checked against the finite heap before a moving success. No fixture
     supplies a list of edge constructors or a transfer function. -/
-namespace Lkj.IRStepTrace
+namespace Vva.IRStepTrace
 open PointFacts VectorPoint MovingVec AllocatorRefinement
 
 private theorem header_key {p : Nat} {rows : List (Nat × Option Header)} {a : Header}
@@ -282,4 +282,4 @@ theorem witness_exists {p runtime text test selectTrap}
 #print axioms effect_sound
 #print axioms step_sound
 #print axioms witness_sound
-end Lkj.IRStepTrace
+end Vva.IRStepTrace

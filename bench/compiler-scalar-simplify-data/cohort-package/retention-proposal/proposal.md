@@ -30,7 +30,7 @@ Retain the two actual A/B native binaries as separate content-addressed gzip -n 
 
 The copied E emitter maps to the already byte-verified existing preparation artifact bench/compiler-scalar-simplify-data/preparation/artifacts/f85624e3cc694f6a3a3e10c33f822789ae6084e2d5a5b41c3b1fc8fcc9bd2d64.compiler.gz (gzip SHA ec4d686eb3a296c97757c479ce308a7c6388f3da8d30dca0079af9cb5684e7c2). Do not make another E gzip or remove that committed artifact. This proposal references its existing verification; it did not read another scope to reverify it.
 
-All six outputs and fixture/expected are 8ca3225bebb5738376479d7556cd6d88b666805391fd2477331523ee6c666132, 16228028 bytes each. Their one shared recoverable representation is the exact frozen seed/lkjscript.gz member (85b4e70de34dfa759aaf3cfb7e1009ba6b49b57499e01e4a3d49ae9182a6193c) already inside the retained source archive. There is no need for seven output gzips or a second seed gzip. The independent acceptance proves their complete byte equality to the exact Git seed; this inventory additionally checks each current size/hash.
+All six outputs and fixture/expected are 8ca3225bebb5738376479d7556cd6d88b666805391fd2477331523ee6c666132, 16228028 bytes each. Their one shared recoverable representation is the exact frozen seed/velvalia.gz member (85b4e70de34dfa759aaf3cfb7e1009ba6b49b57499e01e4a3d49ae9182a6193c) already inside the retained source archive. There is no need for seven output gzips or a second seed gzip. The independent acceptance proves their complete byte equality to the exact Git seed; this inventory additionally checks each current size/hash.
 
 ## Acceptance and boundaries
 

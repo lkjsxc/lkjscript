@@ -1,8 +1,8 @@
 #!/bin/sh
-# Duration and watchdogs are test policy. The clients are native lkjscript.
+# Duration and watchdogs are test policy. The clients are native velvalia.
 set -eu
 cd "$(dirname "$0")/.."
-compiler=target/lkjscript
+compiler=target/velvalia
 seconds=3600
 engine=native
 pipeline=32
@@ -33,16 +33,16 @@ case "$verification" in full|framing) ;; *) echo "verification must be full or f
 # Reuse closed compiler inputs and pure case results only. Listener/file traffic
 # below still executes against fresh state on every invocation.
 compile_request() {
-    if [ -n "${LKJSCRIPT_STORE_KEY:-}" ]; then
-        "$compiler" "$@" --store "${LKJSCRIPT_STORE:-target/store}" --store-key "$LKJSCRIPT_STORE_KEY"
+    if [ -n "${VELVALIA_STORE_KEY:-}" ]; then
+        "$compiler" "$@" --store "${VELVALIA_STORE:-target/store}" --store-key "$VELVALIA_STORE_KEY"
     else
         "$compiler" "$@"
     fi
 }
 # Background jobs must replace their shell so $! owns the real compiler/broker.
 exec_request() {
-    if [ -n "${LKJSCRIPT_STORE_KEY:-}" ]; then
-        exec "$compiler" "$@" --store "${LKJSCRIPT_STORE:-target/store}" --store-key "$LKJSCRIPT_STORE_KEY"
+    if [ -n "${VELVALIA_STORE_KEY:-}" ]; then
+        exec "$compiler" "$@" --store "${VELVALIA_STORE:-target/store}" --store-key "$VELVALIA_STORE_KEY"
     else
         exec "$compiler" "$@"
     fi
@@ -77,7 +77,7 @@ trap 'exit 143' HUP TERM
 
 mkdir "$http_work/docs"
 cp docs/*.md "$http_work/docs/"
-printf 'lkjscript\n' > "$http_work/docs/small.txt"
+printf 'velvalia\n' > "$http_work/docs/small.txt"
 : > "$http_work/docs/empty.bin"
 awk 'BEGIN { for (i=0; i<8192; i++) printf "%c", 33+i%94 }' > "$http_work/docs/chunk.bin"
 cp "$http_work/docs/chunk.bin" "$http_work/docs/chunk-tail.bin"
@@ -90,15 +90,15 @@ ln -s ../outside.txt "$http_work/docs/link-outside"
 if [ "$engine" = interpreter ]; then
     printf '60\n120\n120\n' > "$http_work/docs/.http-policy"
 fi
-bash tools/programs-unit-cases.sh "$compiler" library/http_protocol.lkj
-bash tools/programs-unit-cases.sh "$compiler" library/http_policy.lkj
-bash tools/programs-unit-cases.sh "$compiler" tools/http_client.lkj
+bash tools/programs-unit-cases.sh "$compiler" library/http_protocol.vva
+bash tools/programs-unit-cases.sh "$compiler" library/http_policy.vva
+bash tools/programs-unit-cases.sh "$compiler" tools/http_client.vva
 if [ "$engine" = native ]; then
-    compile_request build examples/http.lkj --profile \
+    compile_request build examples/http.vva --profile \
         --grant output --grant "root=$http_work/docs" \
         --grant listener=127.0.0.1:0 --grant clock --grant ready --grant stop -o "$http_work/server"
 fi
-compile_request build tools/http-test.lkj -o "$http_work/client"
+compile_request build tools/http-test.vva -o "$http_work/client"
 : > "$http_work/server.out"
 : > "$http_work/server.err"
 : > "$http_work/client.out"
@@ -108,7 +108,7 @@ compile_request build tools/http-test.lkj -o "$http_work/client"
 if [ "$engine" = native ]; then
     "$http_work/server" <&- >"$http_work/server.out" 2>"$http_work/server.err" &
 else
-    exec_request run examples/http.lkj --engine interpreter \
+    exec_request run examples/http.vva --engine interpreter \
         --grant output --grant "root=$http_work/docs" \
         --grant listener=127.0.0.1:0 --grant clock --grant ready --grant stop \
         <&- >"$http_work/server.out" 2>"$http_work/server.err" &
@@ -170,13 +170,13 @@ await_client
 cat "$http_work/client.out"
 : > "$http_work/client.out"
 # Exercise the reusable functional client on both routes against the same server.
-compile_request build tools/http-get.lkj --grant output --grant input --grant "target=127.0.0.1:$port" -o "$http_work/get"
+compile_request build tools/http-get.vva --grant output --grant input --grant "target=127.0.0.1:$port" -o "$http_work/get"
 printf 'HEAD /language.md HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' > "$http_work/request"
 "$http_work/get" <"$http_work/request" >"$http_work/client.out" 2>"$http_work/client.err" &
 client_pid=$!
 await_client
 grep -q '^HTTP/1.1 200 ' "$http_work/client.out"
-exec_request run tools/http-get.lkj --engine interpreter \
+exec_request run tools/http-get.vva --engine interpreter \
     --grant output --grant input --grant "target=127.0.0.1:$port" \
     <"$http_work/request" >"$http_work/client.out" 2>"$http_work/client.err" &
 client_pid=$!
@@ -185,7 +185,7 @@ grep -q '^HTTP/1.1 200 ' "$http_work/client.out"
 printf 'ok http-get native and interpreter\n'
 : > "$http_work/client.out"
 if [ "$seconds" -gt 0 ]; then
-    compile_request build tools/http-load.lkj --grant output --grant input --grant clock \
+    compile_request build tools/http-load.vva --grant output --grant input --grant clock \
         --grant "root=$http_work/docs" --grant "target=127.0.0.1:$port" -o "$http_work/load"
     printf '%s\n%s\n%s\n%s\n' "$seconds" "$pipeline" "$load_path" "$verification" > "$http_work/config"
     "$http_work/load" <"$http_work/config" >"$http_work/client.out" 2>"$http_work/client.err" &

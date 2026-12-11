@@ -45,8 +45,8 @@ sub assert_pin {
     die "$label size mismatch\n" if defined($pin->{bytes}) && length($bytes) != $pin->{bytes};
 }
 my $config = decode_json(read_regular($config_path));
-die "wrong scope\n" unless $root eq '/home/coder/workspace/lkjscript/target/compiler-reference-capture-measurement-1'
-    && $config->{run_root} eq $root && $config->{repository} eq '/home/coder/workspace/lkjscript';
+die "wrong scope\n" unless $root eq '/home/coder/workspace/velvalia/target/compiler-reference-capture-measurement-1'
+    && $config->{run_root} eq $root && $config->{repository} eq '/home/coder/workspace/velvalia';
 my $repo = $config->{repository};
 my @root_st = lstat $root;
 die "unsafe owned root\n" unless @root_st && S_ISDIR($root_st[2]) && $root_st[4] == $> && abs_path($root) eq $root;
@@ -247,14 +247,14 @@ if ($mode eq 'recover') {
     new_file("$art/compiler-source.tar", $source);
     my $generator = git_blob($config->{generator_source}{revision}, $config->{generator_source}{path});
     assert_pin($generator, $config->{generator_source}, 'generator source');
-    new_file("$art/scale-generator-source.lkj", $generator);
+    new_file("$art/scale-generator-source.vva", $generator);
     my $shape = git_blob($config->{shape}{revision}, $config->{shape}{path});
     assert_pin($shape, $config->{shape}, 'shape');
     new_file("$art/shape", $shape);
     my $members = source_extract("$root/compiler-input");
     write_json("$art/compiler-archive-members.json", $members);
     write_json("$art/compiler-inputs.json", tree_inventory("$root/compiler-input"));
-    assert_pin(read_regular("$root/compiler-input/library/runtime.lkj"),
+    assert_pin(read_regular("$root/compiler-input/library/runtime.vva"),
         { sha256 => $config->{compiler_input}{runtime_sha256} }, 'frozen runtime');
     mkdir("$root/generated-100k", 0700) or die $!;
     write_json("$art/recovery.json", { baseline => digest_record($baseline), source_archive => digest_record($source), source_files => scalar(@$members), extraction => 'content matches exact Git blobs; private owner-only modes' });
@@ -264,11 +264,11 @@ if ($mode eq 'recover') {
     write_json("$art/factory-archive-members.json", $members);
     my $before = tree_inventory("$root/factory");
     write_json("$art/factory-before.json", $before);
-    my $original = read_regular("$root/factory/src/main.lkj");
-    new_file("$art/factory-main.original.lkj", $original);
-    my $generator = read_regular("$art/scale-generator-source.lkj");
+    my $original = read_regular("$root/factory/src/main.vva");
+    new_file("$art/factory-main.original.vva", $original);
+    my $generator = read_regular("$art/scale-generator-source.vva");
     assert_pin($generator, $config->{generator_source}, 'generator source');
-    sysopen my $main, "$root/factory/src/main.lkj", O_WRONLY | O_TRUNC | O_NOFOLLOW or die $!;
+    sysopen my $main, "$root/factory/src/main.vva", O_WRONLY | O_TRUNC | O_NOFOLLOW or die $!;
     binmode $main;
     print {$main} $generator or die $!;
     close $main or die $!;
@@ -281,18 +281,18 @@ if ($mode eq 'recover') {
         die "factory path/mode changed\n" unless $a->{path} eq $b->{path} && $a->{mode} == $b->{mode};
         push @changed, $a->{path} if $a->{sha256} ne $b->{sha256} || $a->{bytes} != $b->{bytes};
     }
-    die "factory overlay is not exactly src/main.lkj\n" unless @changed == 1 && $changed[0] eq 'src/main.lkj';
+    die "factory overlay is not exactly src/main.vva\n" unless @changed == 1 && $changed[0] eq 'src/main.vva';
     write_json("$art/factory-after.json", $after);
-    my $diff = capture(1, 'diff', '-u', '--label', 'src/main.lkj', '--label', 'src/main.lkj', "$art/factory-main.original.lkj", "$art/scale-generator-source.lkj");
+    my $diff = capture(1, 'diff', '-u', '--label', 'src/main.vva', '--label', 'src/main.vva', "$art/factory-main.original.vva", "$art/scale-generator-source.vva");
     new_file("$art/factory-main.diff", $diff);
-    print "Factory differs from exact source only at src/main.lkj; no compiler executed.\n";
+    print "Factory differs from exact source only at src/main.vva; no compiler executed.\n";
 } else {
     equal_inventory(tree_inventory("$root/compiler-input"), decode_json(read_regular("$art/compiler-inputs.json")), 'compiler input');
     equal_inventory(tree_inventory("$root/factory"), decode_json(read_regular("$art/factory-after.json")), 'factory');
     assert_pin(read_regular("$root/producer-A"), $config->{baseline}, 'baseline A after setup');
     assert_pin(read_regular("$art/shape"), $config->{shape}, 'shape after setup');
     my $build_log = read_regular("$root/records/generator-build/stderr");
-    my @stats = $build_log =~ /^LKJSCRIPT_STATS (.+)$/mg;
+    my @stats = $build_log =~ /^VELVALIA_STATS (.+)$/mg;
     die "missing/repeated generator build stats\n" unless @stats == 1;
     my $stats = decode_json($stats[0]);
     die "generator build not complete\n" unless $stats->{route} eq 'compiler' && $stats->{stopped_stage} eq 'done';
@@ -316,7 +316,7 @@ if ($mode eq 'recover') {
     my ($lines, $bytes, $files) = (0, 0, 0);
     for my $file (@{$inventory->{files}}) {
         next if $file->{path} eq 'workload.txt';
-        die "unexpected generated file\n" unless $file->{path} =~ /\.lkj\z/;
+        die "unexpected generated file\n" unless $file->{path} =~ /\.vva\z/;
         my $source = read_regular("$root/generated-100k/$file->{path}");
         $lines += ($source =~ tr/\n/\n/);
         ++$lines if length($source) && $source !~ /\n\z/;
@@ -371,7 +371,7 @@ if ($mode eq 'recover') {
         generated => { lines => $lines, source_bytes => $bytes, source_files => $files, total_regular_members => scalar(@{$inventory->{files}}) },
         source_revision => $config->{compiler_input}{revision},
         archive_member_equality => 'all generated regular member bytes and directory names verified',
-        factory_recovery => 'compiler-source.tar plus exact scale-generator-source.lkj; only src/main.lkj differs; full before/after manifests and diff retained',
+        factory_recovery => 'compiler-source.tar plus exact scale-generator-source.vva; only src/main.vva differs; full before/after manifests and diff retained',
         candidate => 'not used or authorized by setup',
         artifacts => \@artifact_files
     });

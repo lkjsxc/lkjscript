@@ -33,7 +33,7 @@ function compile(name,body) {
 function head(name,imports=['ParamRows','LowerParamValidate']) {
   return imports.map(x=>'import '+x).join('\n')+
     '\nset_option maxRecDepth 65536\nset_option maxHeartbeats 40000000\n'+
-    'open Lkj Lkj.IRStep Lkj.LowerParamStorage Lkj.LowerParamValidate\nnamespace '+name+'\n';
+    'open Vva Vva.IRStep Vva.LowerParamStorage Vva.LowerParamValidate\nnamespace '+name+'\n';
 }
 function foot(name,names) { return names.map(x=>'#print axioms '+x).join('\n')+'\nend '+name+'\n'; }
 function quote(region) {
@@ -52,8 +52,8 @@ function functions(text) {
     return {name:match[1],params:Number(match[2]),result:Number(match[3]),lines:lines.slice(0,lines.indexOf('endfn'))};
   });
 }
-const source=join(out,'parameters.lkj'),ir=join(out,'parameters.lkjir');
-copyFileSync('formal/lower-param/parameters.lkj',source);
+const source=join(out,'parameters.vva'),ir=join(out,'parameters.vvair');
+copyFileSync('formal/lower-param/parameters.vva',source);
 run('source-ir',compiler,['ir',source,'--no-store','-o',ir]);
 run('check-ir',compiler,['check',ir,'--no-store']);
 run('quote-ir',lean,['--run','formal/QuoteIR.lean',ir,join(out,'ParamRows.lean'),'Init'],0,true);
@@ -152,7 +152,7 @@ const rowIndex=irLines.indexOf(readRow);
 ensure(rowIndex>=0&&irLines.lastIndexOf(readRow)===rowIndex,'ambiguous selected row');
 const changedRow=readRow.replace(/ \d+$/,' '+firstLocal);
 ensure(changedRow!==readRow,'IR mutant did not change the return operand');
-const mutatedIR=join(out,'mutated-return.lkjir');
+const mutatedIR=join(out,'mutated-return.vvair');
 irLines[rowIndex]=changedRow;
 writeFileSync(mutatedIR,irLines.join('\n'));
 run('check-mutated-ir',compiler,['check',mutatedIR,'--no-store']);

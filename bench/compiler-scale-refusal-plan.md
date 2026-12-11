@@ -23,7 +23,7 @@ The original 1M observation used source population 1f48bd24 and producer
 944d5e663bc6f7f703b8a399656f774a785966af4029ac56294e4b4c0fc2d2e7.
 Its committed record is bench/scale.md, SHA256
 962777da3bf071323cca0c1726eedacbd54aa28a14f0e787da737eb50fb3ecb6.
-It reports library/runtime.lkj:13: R0006 heap allocation failed under an 8192 MiB
+It reports library/runtime.vva:13: R0006 heap allocation failed under an 8192 MiB
 address-space limit. The native supervisor disappeared; completed wall/CPU/RSS,
 exit and completion load are unavailable. The 3,999,252 KiB observation after
 77 seconds is not a peak. No host OOM kill was established. Original metadata and
@@ -34,7 +34,7 @@ missing historical fields.
 ## Frozen specimen and factory
 
 The generator source has remained byte-identical since f960f684:
-bench/scale.lkj, SHA256
+bench/scale.vva, SHA256
 557d6b124fe739f17c678c77b92e5f6259d87ebca69c2a56aca411071c5ff1e9.
 
 Use the accepted shape file from
@@ -47,14 +47,14 @@ function/type/module observations. The complete distribution is the input;
 it is not replaced by an average, padded lines or the evolving compiler source.
 
 The generator factory is an archive of src/library at
-a0da7d7fd98e0897856d7c94fe5622f949509c7f with src/main.lkj replaced by the exact
-generator source. Build it using the decompressed 13c4e6fd:seed/lkjscript.gz,
+a0da7d7fd98e0897856d7c94fe5622f949509c7f with src/main.vva replaced by the exact
+generator source. Build it using the decompressed 13c4e6fd:seed/velvalia.gz,
 whose raw SHA256 must be
 adc0b26f2c6db38710971b48ca88a6598078537959e04accbaae60a07a82ccc7.
 The factory command, executed from the factory directory, is:
 
-    FACTORY_PRODUCER build src/main.lkj --source-dir FACTORY \
-      --library-dir FACTORY/library --runtime-source FACTORY/library/runtime.lkj \
+    FACTORY_PRODUCER build src/main.vva --source-dir FACTORY \
+      --library-dir FACTORY/library --runtime-source FACTORY/library/runtime.vva \
       --inline-limit 0 --no-store -o RUN/generator
 
 Both rungs use seed 20261116 and exactly these generator arguments:
@@ -117,13 +117,13 @@ the old, differently shaped 1M specimen.
 All compiler commands use a copied, read-only executable with the exact released
 raw SHA256. The producer was built at inline limit 64; specimen output uses
 inline limit 0. The harness refuses an unreleased template. It never uses the
-mutable target/lkjscript implicitly.
+mutable target/velvalia implicitly.
 
 From the corresponding source directory, each primary command is:
 
-    env LKJSCRIPT_STORE_IO=1 PRODUCER build main.lkj --source-dir SOURCE \
+    env VELVALIA_STORE_IO=1 PRODUCER build main.vva --source-dir SOURCE \
       --library-dir RUN/frozen/library \
-      --runtime-source RUN/frozen/library/runtime.lkj \
+      --runtime-source RUN/frozen/library/runtime.vva \
       --store FRESH_BUILD_STORE --store-key EXTERNAL_KEY \
       --store-bytes 2147483648 --inline-limit 0 --stats -o IMAGE
 
@@ -196,7 +196,7 @@ failed at the same allocation.
 Stats::mark records phase values in memory; Stats::finish emits them after
 normal completion. A runtime allocation trap can bypass finish. Preserve any
 actual statistics and the full located diagnostic, but never describe
-runtime.lkj:13 as an allocation call site in the frontend or as an identified
+runtime.vva:13 as an allocation call site in the frontend or as an identified
 compiler phase. This protocol introduces no phase instrumentation, profiler,
 syscall/race observer or process sampler.
 

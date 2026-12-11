@@ -4,7 +4,7 @@
       {
          "image" : {
             "bytes" : 1568827,
-            "path" : "/home/coder/workspace/lkjscript/target/compiler-fingerprint-index-golden-1/bin/fingerprint-golden",
+            "path" : "/home/coder/workspace/velvalia/target/compiler-fingerprint-index-golden-1/bin/fingerprint-golden",
             "sha256" : "99a179be5fd5f6cd9c8e7d3e4466468ff4b519a406303e77e935c1d27dcade89"
          },
          "phase" : "build",

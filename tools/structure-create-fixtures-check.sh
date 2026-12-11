@@ -28,16 +28,16 @@ request() {
     printf '{"operations":['
     for index in {0..15}; do
         printf '{"id":"old%d::value","op":"replace-body","source":"{ %di64 }"},' "$index" "$((1000+index))"
-        printf '{"id":"crate","op":"add-item","projection":{"path":"fresh%d.lkj","source":"// %s\\npub fn value() -> i64 { %di64 }\\n"},"source":"mod fresh%d;"},' \
+        printf '{"id":"crate","op":"add-item","projection":{"path":"fresh%d.vva","source":"// %s\\npub fn value() -> i64 { %di64 }\\n"},"source":"mod fresh%d;"},' \
             "$index" "$new_padding" "$((2000+index))" "$index"
     done
     printf '{"id":"main","op":"replace-body","source":"{ old0::value() + fresh0::value() }"}],"version":1}\n'
 }
 
 for index in {0..15}; do
-    compare "old/old$index.lkj" <(printf '// %s\npub fn value() -> i64 { %di64 }\n' "$old_padding" "$index")
+    compare "old/old$index.vva" <(printf '// %s\npub fn value() -> i64 { %di64 }\n' "$old_padding" "$index")
 done
-compare old/main.lkj <(main_source)
+compare old/main.vva <(main_source)
 compare request.json <(request)
 
 # Every expected name has passed its byte check. Count all entries to detect extras.

@@ -38,7 +38,7 @@
       },
       {
          "bytes" : 1039,
-         "path" : "compiler-reference-capture-measurement-2/artifacts/factory-main.original.lkj"
+         "path" : "compiler-reference-capture-measurement-2/artifacts/factory-main.original.vva"
       },
       {
          "bytes" : 4055040,
@@ -70,7 +70,7 @@
       },
       {
          "bytes" : 20625,
-         "path" : "compiler-reference-capture-measurement-2/artifacts/scale-generator-source.lkj"
+         "path" : "compiler-reference-capture-measurement-2/artifacts/scale-generator-source.vva"
       },
       {
          "bytes" : 68884,
@@ -1775,7 +1775,7 @@
                "count" : 3,
                "first" : {
                   "bytes" : 10123821,
-                  "destination" : "/home/coder/workspace/lkjscript/bench/compiler-reference-capture-data/preliminary",
+                  "destination" : "/home/coder/workspace/velvalia/bench/compiler-reference-capture-data/preliminary",
                   "files" : 34,
                   "rows" : [
                      {
@@ -1983,7 +1983,7 @@
                         "sha256" : "8736cbf695c9bb3e1c99860460ad2ba7bd0c6d0dd96bc916fb92fd0dc8f29463"
                      }
                   ],
-                  "source" : "/home/coder/workspace/lkjscript/target/compiler-reference-capture-preliminary-retention-1"
+                  "source" : "/home/coder/workspace/velvalia/target/compiler-reference-capture-preliminary-retention-1"
                },
                "type" : "array"
             },

@@ -3,7 +3,7 @@ import IRStepRefine
 /-! Safety of every finite concrete execution prefix, not only those
 selected by the abstract worklist. The predicates inspect concrete
 descriptors, words, loan holders, stamps and backing elements. -/
-namespace Lkj.IRStepConcrete
+namespace Vva.IRStepConcrete
 open IRStep PointFacts
 
 theorem get_inverse {mode cut s a v} (h : (erase mode cut s).get a = some v) :
@@ -313,4 +313,4 @@ theorem terminal_outcome {p pc s c} (finished : s.outcome ≠ .running) :
 #print axioms vector_index_word
 #print axioms slice_index_word
 #print axioms terminal_outcome
-end Lkj.IRStepConcrete
+end Vva.IRStepConcrete

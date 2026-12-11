@@ -31,7 +31,7 @@ function quote(region) {
 function header(imports, name) {
   return imports.map(m => 'import ' + m).join('\n') +
     '\nset_option maxRecDepth 65536\nset_option maxHeartbeats 40000000\n' +
-    'open Lkj Lkj.IRStepConcrete Lkj.LowerMachine Lkj.LowerValidate\nnamespace ' + name + '\n';
+    'open Vva Vva.IRStepConcrete Vva.LowerMachine Vva.LowerValidate\nnamespace ' + name + '\n';
 }
 function footer(name, theorems) {
   return theorems.map(t => '#print axioms ' + t).join('\n') + '\nend ' + name + '\n';
@@ -63,8 +63,8 @@ function replay(compiler, lean, out) {
     const source=join(out,name+'.lean'); writeFileSync(source,text);
     return run('lean-'+name,lean,['-DwarningAsError=true','-o',join(out,name+'.olean'),source],0,true);
   }
-  const source=join(out,'scalars.lkj'), ir=join(out,'scalars.lkjir');
-  copyFileSync(join(repo,'formal/lower-refine/scalars.lkj'),source);
+  const source=join(out,'scalars.vva'), ir=join(out,'scalars.vvair');
+  copyFileSync(join(repo,'formal/lower-refine/scalars.vva'),source);
   run('source-ir',compiler,['ir',source,'--no-store','-o',ir]);
   run('check-ir',compiler,['check',ir,'--no-store']);
   run('quote-ir',lean,['--run',join(repo,'formal/QuoteIR.lean'),ir,join(out,'ScalarRows.lean'),'Init'],0,true);

@@ -4,7 +4,7 @@ This cleanup is limited to accepted result commit `6a834248a3b5e28912a034343de56
 
 ## Exact scope
 
-All paths except the private key directory are beneath `/home/coder/workspace/lkjscript-compiler-query-container-20261116/`. These metadata-only counts were observed before deletion; the guard requires the same owner, device/inode, counts and logical byte totals.
+All paths except the private key directory are beneath `/home/coder/workspace/velvalia-compiler-query-container-20261116/`. These metadata-only counts were observed before deletion; the guard requires the same owner, device/inode, counts and logical byte totals.
 
 | Path | Files | Directories | Logical file bytes | Device / inode |
 | --- | ---: | ---: | ---: | --- |

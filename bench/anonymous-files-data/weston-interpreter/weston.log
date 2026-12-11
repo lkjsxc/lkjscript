@@ -3,7 +3,7 @@ Date: 2026-11-18 UTC
                https://wayland.freedesktop.org
                Bug reports to: https://gitlab.freedesktop.org/wayland/weston/issues/
                Build: 13.0.0
-[12:35:20.411] Command line: /home/coder/workspace/lkjbrowser/.deps/root/usr/bin/weston --backend=headless --renderer=pixman --width=320 --height=240 --shell=/home/coder/workspace/lkjbrowser/.deps/root/usr/lib/x86_64-linux-gnu/weston/kiosk-shell.so --modules=/tmp/lkjscript-anonymous-frame.lqc60c/weston-input.so --socket=anonymous-frame --idle-time=0 --no-config --debug --log=/home/coder/workspace/lkjscript-programs-anonymous-20261118/bench/anonymous-files-data/weston-interpreter/weston.log
+[12:35:20.411] Command line: /home/coder/workspace/lkjbrowser/.deps/root/usr/bin/weston --backend=headless --renderer=pixman --width=320 --height=240 --shell=/home/coder/workspace/lkjbrowser/.deps/root/usr/lib/x86_64-linux-gnu/weston/kiosk-shell.so --modules=/tmp/velvalia-anonymous-frame.lqc60c/weston-input.so --socket=anonymous-frame --idle-time=0 --no-config --debug --log=/home/coder/workspace/velvalia-programs-anonymous-20261118/bench/anonymous-files-data/weston-interpreter/weston.log
 [12:35:20.411] OS: Linux, 7.3.4-arch1-1, #1 SMP PREEMPT_DYNAMIC Wed, 11 Nov 2026 19:02:39 +0000, x86_64
 [12:35:20.411] Flight recorder: enabled
 [12:35:20.411] Starting with no config file.
@@ -26,6 +26,6 @@ Date: 2026-11-18 UTC
                presentation clock: CLOCK_MONOTONIC_RAW, id 4
                presentation clock resolution: 0.000000001 s
 [12:35:20.413] Loading module '/home/coder/workspace/lkjbrowser/.deps/root/usr/lib/x86_64-linux-gnu/weston/kiosk-shell.so'
-[12:35:20.413] Loading module '/tmp/lkjscript-anonymous-frame.lqc60c/weston-input.so'
+[12:35:20.413] Loading module '/tmp/velvalia-anonymous-frame.lqc60c/weston-input.so'
 [12:35:20.413] Detected a monitor change on head 'headless', not bothering to do anything about it.
 [12:35:30.426] caught signal 15

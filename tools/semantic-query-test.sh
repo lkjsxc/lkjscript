@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-compiler=${1:-target/lkjscript}
+compiler=${1:-target/velvalia}
 compiler=$(realpath "$compiler")
 fixture=$(mktemp -d target/semantic-query.XXXXXX)
 finish() {
     local result=$?
     trap - EXIT HUP INT TERM
-    if [[ -n "${LKJSCRIPT_QUERY_EVIDENCE:-}" ]]; then
-        mkdir -p "$LKJSCRIPT_QUERY_EVIDENCE"
+    if [[ -n "${VELVALIA_QUERY_EVIDENCE:-}" ]]; then
+        mkdir -p "$VELVALIA_QUERY_EVIDENCE"
         while IFS= read -r -d '' evidence; do
             [[ $(basename "$evidence") == key ]] && continue
             if [[ ! -s "$evidence" ]] || LC_ALL=C grep -Iq '' "$evidence"; then
-                cp "$evidence" "$LKJSCRIPT_QUERY_EVIDENCE/"
+                cp "$evidence" "$VELVALIA_QUERY_EVIDENCE/"
             fi
         done < <(find "$fixture" -maxdepth 1 -type f -print0)
     fi
@@ -23,7 +23,7 @@ trap finish EXIT HUP INT TERM
 umask 077
 mkdir "$fixture/source" "$fixture/store"
 head -c 32 /dev/urandom > "$fixture/key"
-cat > "$fixture/source/main.lkj" <<'SOURCE'
+cat > "$fixture/source/main.vva" <<'SOURCE'
 mod helpers;
 use helpers::square as times;
 use helpers::{Counter as CounterAlias, Color as ColorAlias};
@@ -96,7 +96,7 @@ mod visibility {
     pub(in crate::visibility) fn hidden() -> i64 { 1 }
 }
 SOURCE
-cat > "$fixture/source/helpers.lkj" <<'SOURCE'
+cat > "$fixture/source/helpers.vva" <<'SOURCE'
 pub struct Counter { pub value: i64 }
 pub enum Color { Red, Blue(i64) }
 pub trait Apply { fn apply(&self, value: i64) -> i64; }
@@ -116,10 +116,10 @@ pub fn local_generic<T>(value: T) -> T { let held = value; held }
 
 SOURCE
 fail() { printf 'semantic-query: %s\n' "$*" >&2; exit 1; }
-common=(main.lkj --source-dir "$fixture/source" --no-library --store "$fixture/store" --store-key "$fixture/key")
+common=(main.vva --source-dir "$fixture/source" --no-library --store "$fixture/store" --store-key "$fixture/key")
 build() {
     "$compiler" build "${common[@]}" --index -o "$fixture/program" > "$fixture/build.log" 2>&1 || { cat "$fixture/build.log" >&2; fail build; }
-    snapshot=$(sed -n 's/^LKJSCRIPT_SNAPSHOT \([0-9a-f]*\) .*/\1/p' "$fixture/build.log")
+    snapshot=$(sed -n 's/^VELVALIA_SNAPSHOT \([0-9a-f]*\) .*/\1/p' "$fixture/build.log")
     [[ ${#snapshot} == 64 ]] || fail 'build did not return snapshot identity'
 }
 query() { "$compiler" query "${common[@]}" --snapshot "$snapshot" --kind "$1" --id "$2" "${@:3}"; }
@@ -160,13 +160,13 @@ grep -Eq "version=3 producer=$producer_a validation=authenticated-producing-comp
 "$reader" query "${common[@]}" --snapshot "$first" --kind meta --id crate > "$fixture/cross-reader"
 cmp "$fixture/producer-a" "$fixture/cross-reader" || fail 'cross-reader changed the pinned answer'
 refuse "$reader" query "${common[@]}" --kind meta --id crate
-refuse "$reader" query main.lkj --source-dir "$fixture/not-selected" --no-library --store "$fixture/store" --store-key "$fixture/key" --snapshot "$first" --kind meta --id crate
+refuse "$reader" query main.vva --source-dir "$fixture/not-selected" --no-library --store "$fixture/store" --store-key "$fixture/key" --snapshot "$first" --kind meta --id crate
 query outline helpers --limit 1 > "$fixture/producer-a-cursor"
 producer_a_cursor=$(sed -n 's/.*cursor=\([0-9a-f]*\) facts=.*/\1/p' "$fixture/producer-a-cursor")
 [[ -n "$producer_a_cursor" ]] || fail 'missing producer A cursor'
 "$reader" query "${common[@]}" --snapshot "$first" --kind outline --id helpers --limit 1 --cursor "$producer_a_cursor" > "$fixture/cross-reader-cursor"
 "$reader" build "${common[@]}" --index --stats -o "$fixture/producer-b-program" > "$fixture/producer-b-build.log" 2>&1 || { cat "$fixture/producer-b-build.log" >&2; fail 'producer B build'; }
-second=$(sed -n 's/^LKJSCRIPT_SNAPSHOT \([0-9a-f]*\) .*/\1/p' "$fixture/producer-b-build.log")
+second=$(sed -n 's/^VELVALIA_SNAPSHOT \([0-9a-f]*\) .*/\1/p' "$fixture/producer-b-build.log")
 [[ ${#second} == 64 && "$second" != "$first" ]] || fail 'snapshot identity did not bind producer'
 for statistic in checked_reused build_reused; do
     count=$(sed -n "s/.*\"$statistic\":\([0-9][0-9]*\).*/\1/p" "$fixture/producer-b-build.log")
@@ -184,8 +184,8 @@ tail -c 32 "$fixture/store/semantic-locator-v3-$second" > "$fixture/root-b"
 cmp "$fixture/root-a" "$fixture/root-b" || fail 'unchanged cross-producer fact root mismatch'
 refuse "$reader" query "${common[@]}" --snapshot "$second" --kind outline --id helpers --limit 1 --cursor "$producer_a_cursor"
 mkdir "$fixture/small-store"
-refuse "$compiler" build main.lkj --source-dir "$fixture/source" --no-library --store "$fixture/small-store" --store-key "$fixture/key" --store-bytes 32768 --index -o "$fixture/small-program"
-refuse "$compiler" query main.lkj --source-dir "$fixture/source" --no-library --store "$fixture/small-store" --store-key "$fixture/key" --kind outline
+refuse "$compiler" build main.vva --source-dir "$fixture/source" --no-library --store "$fixture/small-store" --store-key "$fixture/key" --store-bytes 32768 --index -o "$fixture/small-program"
+refuse "$compiler" query main.vva --source-dir "$fixture/source" --no-library --store "$fixture/small-store" --store-key "$fixture/key" --kind outline
 query outline helpers --depth 2 --limit 80 > "$fixture/outline"
 grep -Eq '"value@helpers::square".*level=source-claim.*fact=signature' "$fixture/outline" || fail outline
 query item helpers::square > "$fixture/item"
@@ -247,7 +247,7 @@ for identity in self_function self_terminal self_transparent self_sibling self_r
     query references "$identity" > "$fixture/self-import"
     grep -Eq '^"value@helpers::square".*kind=import( |$)' "$fixture/self-import" || fail "missing exact self import: $identity"
     if grep -Eq 'unresolved-reference' "$fixture/self-import"; then fail "self import retained a false namespace gap: $identity"; fi
-    perl - "$fixture/source/main.lkj" "$fixture/self-import" <<'PERL'
+    perl - "$fixture/source/main.vva" "$fixture/self-import" <<'PERL'
 use strict;
 use warnings;
 open my $source_file, '<:raw', shift @ARGV or die $!;
@@ -336,8 +336,8 @@ before_body=$(sed -n 's/.*body=\([^ ]*\).*/\1/p' "$fixture/before")
 latest=$(find "$fixture/store" -maxdepth 1 -type f -name "semantic-latest-v3-$producer_a_slot-*" -print -quit)
 cp "$latest" "$fixture/old-latest"
 mkdir "$fixture/source/helpers"
-mv "$fixture/source/helpers.lkj" "$fixture/source/helpers/mod.lkj"
-sed -i 's/value \* value/value  *  value/' "$fixture/source/helpers/mod.lkj"
+mv "$fixture/source/helpers.vva" "$fixture/source/helpers/mod.vva"
+sed -i 's/value \* value/value  *  value/' "$fixture/source/helpers/mod.vva"
 build
 [[ "$snapshot" != "$first" ]] || fail 'changed source did not change snapshot'
 query meta helpers::square > "$fixture/after"
@@ -429,10 +429,10 @@ query authority writes > "$fixture/repaired"
 grep -Eq stdout_write "$fixture/repaired" || fail 'indexed rebuild did not repair the missing page'
 # Library definitions remain undemanded: lexical evidence must not invent types.
 mkdir "$fixture/untyped" "$fixture/untyped-library" "$fixture/untyped-store"
-cat > "$fixture/untyped/main.lkj" <<'SOURCE'
+cat > "$fixture/untyped/main.vva" <<'SOURCE'
 fn main() -> i64 { 0i64 }
 SOURCE
-cat > "$fixture/untyped-library/lib.lkj" <<'SOURCE'
+cat > "$fixture/untyped-library/lib.vva" <<'SOURCE'
 pub mod scope {
     pub fn target() -> i64 { 7i64 }
     pub fn unshadowed(target: i64) -> i64 { target }
@@ -450,9 +450,9 @@ pub mod scope {
     pub fn latent_capture(source: i64) -> i64 { const CAPTURED: i64 = source; CAPTURED }
 }
 SOURCE
-untyped_common=(main.lkj --source-dir "$fixture/untyped" --library-dir "$fixture/untyped-library" --store "$fixture/untyped-store" --store-key "$fixture/key")
+untyped_common=(main.vva --source-dir "$fixture/untyped" --library-dir "$fixture/untyped-library" --store "$fixture/untyped-store" --store-key "$fixture/key")
 "$compiler" build "${untyped_common[@]}" --index -o "$fixture/untyped-image" > "$fixture/untyped-build.log" 2>&1 || { cat "$fixture/untyped-build.log" >&2; fail 'untyped library build'; }
-untyped_snapshot=$(sed -n 's/^LKJSCRIPT_SNAPSHOT \([0-9a-f]*\) .*/\1/p' "$fixture/untyped-build.log")
+untyped_snapshot=$(sed -n 's/^VELVALIA_SNAPSHOT \([0-9a-f]*\) .*/\1/p' "$fixture/untyped-build.log")
 [[ ${#untyped_snapshot} == 64 ]] || fail 'untyped library snapshot'
 untyped_query() { "$compiler" query "${untyped_common[@]}" --snapshot "$untyped_snapshot" --kind "$1" --id "$2" --limit 80; }
 untyped_query references std::scope::unshadowed > "$fixture/untyped-param"
@@ -473,8 +473,8 @@ untyped_query uses std::scope::target > "$fixture/untyped-inner"
 grep -Eq 'inner".*kind=value' "$fixture/untyped-inner" || fail 'nested function captured the outer parameter'
 untyped_query uses std::scope::SOURCE > "$fixture/untyped-item"
 grep -Eq '::N".*kind=value' "$fixture/untyped-item" || fail 'nested constant captured the outer parameter'
-printf '%s\n' 'fn main() -> i64 { std::scope::latent_capture(42i64) }' > "$fixture/untyped/demanded.lkj"
-if "$compiler" check demanded.lkj --source-dir "$fixture/untyped" --library-dir "$fixture/untyped-library" \
+printf '%s\n' 'fn main() -> i64 { std::scope::latent_capture(42i64) }' > "$fixture/untyped/demanded.vva"
+if "$compiler" check demanded.vva --source-dir "$fixture/untyped" --library-dir "$fixture/untyped-library" \
       --no-store > "$fixture/untyped-demanded.out" 2> "$fixture/untyped-demanded.err"; then
     fail 'a demanded block constant captured the outer parameter'
 fi
@@ -483,53 +483,53 @@ grep -Fq 'E_NAME a block item cannot capture local source' "$fixture/untyped-dem
 cat > "$fixture/untyped-refuse.json" <<'REQUEST'
 {"version":1,"operations":[{"op":"rename","id":"std::scope::target","name":"renamed"}]}
 REQUEST
-if "$compiler" edit main.lkj --source-dir "$fixture/untyped" --library-dir "$fixture/untyped-library" --no-store --store-key "$fixture/key" --dry-run --request "$fixture/untyped-refuse.json" > "$fixture/untyped-refuse.out" 2> "$fixture/untyped-refuse.err"; then
+if "$compiler" edit main.vva --source-dir "$fixture/untyped" --library-dir "$fixture/untyped-library" --no-store --store-key "$fixture/key" --dry-run --request "$fixture/untyped-refuse.json" > "$fixture/untyped-refuse.out" 2> "$fixture/untyped-refuse.err"; then
     fail 'rename ignored an unproved library lexical use'
 fi
 grep -Eq 'E_EDIT_REFERENCES' "$fixture/untyped-refuse.err" || { cat "$fixture/untyped-refuse.err" >&2; fail 'missing lexical rename refusal'; }
 mkdir "$fixture/library-rename"
-cat > "$fixture/library-rename/main.lkj" <<'SOURCE'
+cat > "$fixture/library-rename/main.vva" <<'SOURCE'
 mod edit { pub fn target(value: u64) -> u64 { value ^ 1u64 } }
 fn main() -> u64 { edit::target(41u64) }
 SOURCE
 cat > "$fixture/library-rename.json" <<'REQUEST'
 {"version":1,"operations":[{"op":"rename","id":"edit::target","name":"target_renamed"}]}
 REQUEST
-"$compiler" edit main.lkj --source-dir "$fixture/library-rename" --library-dir "$PWD/library" --no-store --store-key "$fixture/key" --dry-run --request "$fixture/library-rename.json" > "$fixture/library-rename.out" 2> "$fixture/library-rename.err" || { cat "$fixture/library-rename.err" >&2; fail 'real-library free-function rename'; }
+"$compiler" edit main.vva --source-dir "$fixture/library-rename" --library-dir "$PWD/library" --no-store --store-key "$fixture/key" --dry-run --request "$fixture/library-rename.json" > "$fixture/library-rename.out" 2> "$fixture/library-rename.err" || { cat "$fixture/library-rename.err" >&2; fail 'real-library free-function rename'; }
 grep -Eq 'mode=dry-run' "$fixture/library-rename.out" || fail 'missing checked real-library rename plan'
 
 # Self record constructors follow the resolved implementation owner and keep
 # their spelling under rename; generic target arguments remain in type claims.
 mkdir "$fixture/self-source" "$fixture/self-store"
-cat > "$fixture/self-source/main.lkj" <<'SOURCE'
+cat > "$fixture/self-source/main.vva" <<'SOURCE'
 mod types { pub struct Item { pub value: i64 } impl Item { pub fn new() -> Self { Self { value: 21i64 } } } }
 mod generic { pub struct Record<T> { pub value: T } impl<T> Record<T> { pub fn new(value: T) -> Self { Self { value } } } }
 use types::Item as Alias;
 fn main() -> i64 { (types::Item { value: 21i64 }).value + (Alias { value: 21i64 }).value + (generic::Record { value: 5i64 }).value }
 SOURCE
-self_common=(main.lkj --source-dir "$fixture/self-source" --no-library --store "$fixture/self-store" --store-key "$fixture/key")
+self_common=(main.vva --source-dir "$fixture/self-source" --no-library --store "$fixture/self-store" --store-key "$fixture/key")
 "$compiler" build "${self_common[@]}" --index -o "$fixture/self-image" > "$fixture/self-build.log" 2>&1 || { cat "$fixture/self-build.log" >&2; fail 'Self record index'; }
-self_snapshot=$(sed -n 's/^LKJSCRIPT_SNAPSHOT \([0-9a-f]*\) .*/\1/p' "$fixture/self-build.log")
+self_snapshot=$(sed -n 's/^VELVALIA_SNAPSHOT \([0-9a-f]*\) .*/\1/p' "$fixture/self-build.log")
 self_query() { "$compiler" query "${self_common[@]}" --snapshot "$self_snapshot" --kind "$1" --id "$2" --limit 80; }
 self_query references types::Item::new > "$fixture/self-references"
 grep -Eq '^"type@types::Item".*kind=alias-constructor$' "$fixture/self-references" || fail 'Self nominal constructor identity missing'
 grep -Eq '^"type@types::Item::field:value".*kind=constructor-field$' "$fixture/self-references" || fail 'Self field identity missing'
 read -r self_start self_end <<< "$(sed -n 's/^"type@types::Item".*start=\([0-9]*\) end=\([0-9]*\) kind=alias-constructor$/\1 \2/p' "$fixture/self-references")"
-[[ $(dd if="$fixture/self-source/main.lkj" bs=1 skip="$self_start" count="$((self_end - self_start))" status=none) == Self ]] || fail 'Self constructor span was not the exact token'
+[[ $(dd if="$fixture/self-source/main.vva" bs=1 skip="$self_start" count="$((self_end - self_start))" status=none) == Self ]] || fail 'Self constructor span was not the exact token'
 self_query references 'generic::Record<T>::new' > "$fixture/self-generic"
 grep -Eq '^"type@generic::Record".*kind=alias-constructor$' "$fixture/self-generic" || fail 'generic Self nominal identity missing'
 printf '%s\n' '{"version":1,"operations":[{"op":"rename","id":"types::Item","name":"Renamed"}]}' > "$fixture/self-request"
-"$compiler" edit main.lkj --source-dir "$fixture/self-source" --no-library --no-store --store-key "$fixture/key" --request "$fixture/self-request" > "$fixture/self-plan" 2> "$fixture/self-error" || { cat "$fixture/self-error" >&2; fail 'Self nominal rename'; }
-grep -Fq 'Self { value: 21i64 }' "$fixture/self-source/main.lkj" || fail 'nominal rename changed Self spelling'
-test "$("$compiler" run "$fixture/self-source/main.lkj" --no-library --no-store)" = 47
+"$compiler" edit main.vva --source-dir "$fixture/self-source" --no-library --no-store --store-key "$fixture/key" --request "$fixture/self-request" > "$fixture/self-plan" 2> "$fixture/self-error" || { cat "$fixture/self-error" >&2; fail 'Self nominal rename'; }
+grep -Fq 'Self { value: 21i64 }' "$fixture/self-source/main.vva" || fail 'nominal rename changed Self spelling'
+test "$("$compiler" run "$fixture/self-source/main.vva" --no-library --no-store)" = 47
 printf '%s\n' '{"version":1,"operations":[{"op":"add-field","id":"generic::Record","source":"pub tag: i64","value":"0i64"}]}' > "$fixture/self-request"
-"$compiler" edit main.lkj --source-dir "$fixture/self-source" --no-library --no-store --store-key "$fixture/key" --request "$fixture/self-request" > "$fixture/self-plan" 2> "$fixture/self-error" || { cat "$fixture/self-error" >&2; fail 'generic Self field propagation'; }
-test "$("$compiler" run "$fixture/self-source/main.lkj" --no-library --no-store)" = 47
+"$compiler" edit main.vva --source-dir "$fixture/self-source" --no-library --no-store --store-key "$fixture/key" --request "$fixture/self-request" > "$fixture/self-plan" 2> "$fixture/self-error" || { cat "$fixture/self-error" >&2; fail 'generic Self field propagation'; }
+test "$("$compiler" run "$fixture/self-source/main.vva" --no-library --no-store)" = 47
 # Undemanded library bodies expose source claims without inventing the owner
 # of Self inside a nested free function or an abstract trait default.
 mkdir "$fixture/self-untyped" "$fixture/self-library" "$fixture/self-untyped-store"
-printf '%s\n' 'fn main() -> i64 { 0i64 }' > "$fixture/self-untyped/main.lkj"
-cat > "$fixture/self-library/lib.lkj" <<'SOURCE'
+printf '%s\n' 'fn main() -> i64 { 0i64 }' > "$fixture/self-untyped/main.vva"
+cat > "$fixture/self-library/lib.vva" <<'SOURCE'
 pub struct Actual { pub value: i64 }
 impl Actual {
     pub fn construct() -> Self { Self { value: 1i64 } }
@@ -537,16 +537,16 @@ impl Actual {
 }
 pub trait Abstract { fn make() -> Self { Self { value: 3i64 } } }
 SOURCE
-self_untyped_common=(main.lkj --source-dir "$fixture/self-untyped" --library-dir "$fixture/self-library" --store "$fixture/self-untyped-store" --store-key "$fixture/key")
+self_untyped_common=(main.vva --source-dir "$fixture/self-untyped" --library-dir "$fixture/self-library" --store "$fixture/self-untyped-store" --store-key "$fixture/key")
 "$compiler" build "${self_untyped_common[@]}" --index -o "$fixture/self-untyped-image" > "$fixture/self-untyped-build.log" 2>&1 || { cat "$fixture/self-untyped-build.log" >&2; fail 'undemanded Self index'; }
-self_untyped_snapshot=$(sed -n 's/^LKJSCRIPT_SNAPSHOT \([0-9a-f]*\) .*/\1/p' "$fixture/self-untyped-build.log")
+self_untyped_snapshot=$(sed -n 's/^VELVALIA_SNAPSHOT \([0-9a-f]*\) .*/\1/p' "$fixture/self-untyped-build.log")
 for identity in 'std::$block0::nested_self_constructor' std::Abstract::make; do
     "$compiler" query "${self_untyped_common[@]}" --snapshot "$self_untyped_snapshot" --kind references --id "$identity" > "$fixture/self-unresolved"
     grep -Eq 'kind=constructor claim=partial' "$fixture/self-unresolved" || fail "Self borrowed an unproved nominal owner: $identity"
     if grep -Eq 'kind=alias-constructor' "$fixture/self-unresolved"; then fail "Self acquired an enclosing implementation: $identity"; fi
 done
-printf '%s\n' 'fn main() -> i64 { std::Actual::outer() }' > "$fixture/self-untyped/demanded.lkj"
-if "$compiler" check demanded.lkj --source-dir "$fixture/self-untyped" --library-dir "$fixture/self-library" \
+printf '%s\n' 'fn main() -> i64 { std::Actual::outer() }' > "$fixture/self-untyped/demanded.vva"
+if "$compiler" check demanded.vva --source-dir "$fixture/self-untyped" --library-dir "$fixture/self-library" \
       --no-store > "$fixture/self-demanded.out" 2> "$fixture/self-demanded.err"; then
     fail 'a demanded block function captured the enclosing Self'
 fi
@@ -565,13 +565,13 @@ capture_checkpoint_regression() {
     local -a common=()
     local snapshot= first_snapshot= changed_snapshot=
     mkdir "$source_root" "$warm_store" "$cold_before" "$cold_after"
-    cat > "$source_root/main.lkj" <<'SOURCE'
+    cat > "$source_root/main.vva" <<'SOURCE'
 pub fn main() -> i64 { shadowed() }
 pub fn scalar(value: i64) -> i64 { value + 1 }
 pub fn shadowed() -> i64 { let before = scalar(1); { let scalar = before; let _ = scalar; } scalar(before) }
 pub fn local_generic<T>(value: T) -> T { let held = value; held }
 SOURCE
-    cp "$source_root/main.lkj" "$fixture/capture-before.lkj"
+    cp "$source_root/main.vva" "$fixture/capture-before.vva"
     capture_stat() {
         local value
         value=$(sed -n "s/.*\"$2\":\\([0-9][0-9]*\\).*/\\1/p" "$1")
@@ -581,7 +581,7 @@ SOURCE
     capture_build() {
         local phase=$1 store=$2
         shift 2
-        common=(main.lkj --source-dir "$source_root" --no-library --store "$store" --store-key "$fixture/key")
+        common=(main.vva --source-dir "$source_root" --no-library --store "$store" --store-key "$fixture/key")
         "$compiler" build "${common[@]}" "$@" --stats -o "$fixture/capture-program" \
             > "$fixture/capture-$phase.log" 2>&1 || {
                 cat "$fixture/capture-$phase.log" >&2
@@ -591,7 +591,7 @@ SOURCE
     capture_index() {
         local phase=$1
         capture_build "$@" --index
-        snapshot=$(sed -n 's/^LKJSCRIPT_SNAPSHOT \([0-9a-f]*\) .*/\1/p' "$fixture/capture-$phase.log")
+        snapshot=$(sed -n 's/^VELVALIA_SNAPSHOT \([0-9a-f]*\) .*/\1/p' "$fixture/capture-$phase.log")
         [[ ${#snapshot} == 64 ]] || fail "capture snapshot $phase"
     }
     capture_facts() {
@@ -665,9 +665,9 @@ SOURCE
     capture_facts unchanged
     capture_same_facts from-ordinary unchanged
 
-    sed -i 's/let before = scalar(1);/let before = scalar(2);/' "$source_root/main.lkj"
-    grep -Fq 'let before = scalar(2);' "$source_root/main.lkj" || fail 'capture body edit missing'
-    cp "$source_root/main.lkj" "$fixture/capture-after.lkj"
+    sed -i 's/let before = scalar(1);/let before = scalar(2);/' "$source_root/main.vva"
+    grep -Fq 'let before = scalar(2);' "$source_root/main.vva" || fail 'capture body edit missing'
+    cp "$source_root/main.vva" "$fixture/capture-after.vva"
     capture_build body-ordinary "$warm_store"
     [[ $(capture_stat "$fixture/capture-body-ordinary.log" build_reused) == 0 ]] ||
         fail 'capture body edit replayed the old image'

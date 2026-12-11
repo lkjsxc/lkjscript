@@ -2,7 +2,7 @@
 +++ bench/compiler-fingerprint-index-data/golden-acceptance-1/audit-v2.pl	2026-11-16 20:09:48.876611496 +0000
 @@ -14,7 +14,7 @@
  
- my $repo='/home/coder/workspace/lkjscript';
+ my $repo='/home/coder/workspace/velvalia';
  my $root="$repo/target/compiler-fingerprint-index-golden-1";
 -my $out="$repo/bench/compiler-fingerprint-index-data/golden-acceptance-1";
 +my $out="$repo/bench/compiler-fingerprint-index-data/golden-acceptance-1/results-v2";

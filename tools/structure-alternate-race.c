@@ -69,7 +69,7 @@ static int same_parent(pid_t pid, uint64_t descriptor, const struct stat *parent
     return S_ISDIR(actual.st_mode) && actual.st_dev==parent->st_dev && actual.st_ino==parent->st_ino;
 }
 static struct stat inject(int parent) {
-    int fd=openat(parent,"mod.lkj",O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW|O_CLOEXEC,0600);
+    int fd=openat(parent,"mod.vva",O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW|O_CLOEXEC,0600);
     if (fd<0) die("create competing nested module");
     size_t at=0;
     while (at<sizeof(competitor)-1) {
@@ -85,10 +85,10 @@ static struct stat inject(int parent) {
 }
 static void preserved(int parent, const struct stat *identity) {
     struct stat actual;
-    if (fstatat(parent,"mod.lkj",&actual,AT_SYMLINK_NOFOLLOW)<0) die("inspect competitor");
+    if (fstatat(parent,"mod.vva",&actual,AT_SYMLINK_NOFOLLOW)<0) die("inspect competitor");
     need(S_ISREG(actual.st_mode) && actual.st_dev==identity->st_dev && actual.st_ino==identity->st_ino,
         "competing module was replaced");
-    int fd=openat(parent,"mod.lkj",O_RDONLY|O_NOFOLLOW|O_CLOEXEC);
+    int fd=openat(parent,"mod.vva",O_RDONLY|O_NOFOLLOW|O_CLOEXEC);
     if (fd<0) die("open competitor");
     char bytes[sizeof(competitor)]; size_t at=0;
     while (at<sizeof(bytes)) {
@@ -108,7 +108,7 @@ int main(int argc, char **argv) {
     struct stat parent_identity, competitor_identity={0}, existing;
     if (fstat(parent,&parent_identity)<0) die("identify alternate parent");
     errno=0;
-    need(fstatat(parent,"mod.lkj",&existing,AT_SYMLINK_NOFOLLOW)<0 && errno==ENOENT,
+    need(fstatat(parent,"mod.vva",&existing,AT_SYMLINK_NOFOLLOW)<0 && errno==ENOENT,
         "alternate must be absent before tracing");
     atexit(cleanup);
     struct sigaction action={.sa_handler=stop};
@@ -160,7 +160,7 @@ int main(int argc, char **argv) {
                 owned[index].pending=0;
                 if (!triggers && info.entry.nr==SYS_openat &&
                     (info.entry.args[2] & (O_PATH|O_NOFOLLOW))==(O_PATH|O_NOFOLLOW) &&
-                    basename_is(who,info.entry.args[1],"mod.lkj") &&
+                    basename_is(who,info.entry.args[1],"mod.vva") &&
                     same_parent(who,info.entry.args[0],&parent_identity)) {
                     owned[index].pending=1;
                 }

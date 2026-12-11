@@ -80,7 +80,7 @@ measure() {
     after=$(load)
     printf '%s\t%s\t%s\t%s\t%s\n' "$status" "$started" "$finished" "$before" "$after" > "$results.raw/$tag.capture"
 }
-query_common=(query src/main.lkj --source-dir "$source_root" --library-dir "$library_root"
+query_common=(query src/main.vva --source-dir "$source_root" --library-dir "$library_root"
     --store "$store" --store-key "$key" --store-bytes 2147483648
     --snapshot "$snapshot" --depth 2 --limit 96 --bytes 32768 --stats)
 ordinal=0
@@ -97,7 +97,7 @@ sub read_text { open my $f,'<:raw',shift or die $!; local $/; return <$f>; }
 my ($status,$start,$finish,$before,$after)=split /\t/,read_text("$results.raw/$tag.capture");
 chomp $after; $before=~s/ /\//g; $after=~s/ /\//g;
 my $answer=read_text("$results.raw/$tag.stdout"); my $err=read_text("$results.raw/$tag.stderr");
-my ($json)=$err=~/LKJSCRIPT_STATS (\{[^\n]*\})/; my $stats=defined($json)?decode_json($json):{};
+my ($json)=$err=~/VELVALIA_STATS (\{[^\n]*\})/; my $stats=defined($json)?decode_json($json):{};
 my ($wall,$user,$kernel,$rss)=read_text("$results.raw/$tag.time")=~/([\d.]+) ([\d.]+) ([\d.]+) (\d+)\n?\z/;
 my ($header)=$answer=~/\A([^\n]*)\n/; $header//='';
 my ($producer)=$header=~/\bproducer=([0-9a-f]{64})(?: |$)/;

@@ -2,7 +2,7 @@
 # Namespace identity, exact selection and checked source publication.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-compiler=$(realpath "${1:-target/lkjscript}")
+compiler=$(realpath "${1:-target/velvalia}")
 baseline=${2:-}
 mkdir -p target
 fixture=$(mktemp -d "$PWD/target/catalog-namespace.XXXXXX")
@@ -21,11 +21,11 @@ fail() { printf 'namespace: %s\n' "$*" >&2; exit 1; }
 setup() {
     project="$fixture/$1"
     mkdir -p "$project"
-    common=(main.lkj --source-dir "$project" --no-library)
+    common=(main.vva --source-dir "$project" --no-library)
 }
 index() {
     "$compiler" build "${common[@]}" --index --store "$fixture/store" --store-key "$fixture/key" -o "$fixture/image" > "$fixture/index" 2> "$fixture/error"
-    pin=$(awk '$1=="LKJSCRIPT_SNAPSHOT" {print $2}' "$fixture/index")
+    pin=$(awk '$1=="VELVALIA_SNAPSHOT" {print $2}' "$fixture/index")
     [[ ${#pin} == 64 ]] || fail 'no authenticated pin'
 }
 query() {
@@ -42,7 +42,7 @@ edit() {
     "$compiler" edit "${common[@]}" --no-store --store-key "$fixture/key" --request "$fixture/request.json" "$@" > "$fixture/plan" 2> "$fixture/error"
 }
 snapshot() {
-    (cd "$project"; find . -type f \( -name '*.lkj' -o -name '.lkjscript-edit.generation' \) -print0 | sort -z | xargs -0 sha256sum) > "$1"
+    (cd "$project"; find . -type f \( -name '*.vva' -o -name '.velvalia-edit.generation' \) -print0 | sort -z | xargs -0 sha256sum) > "$1"
 }
 refuse() {
     local code=$1 status=0
@@ -52,12 +52,12 @@ refuse() {
     grep -Fq "$code" "$fixture/error" || fail "edit missed $code"
     snapshot "$fixture/after"
     cmp "$fixture/before" "$fixture/after"
-    [[ ! -e "$project/.lkjscript-edit.pending" ]] || fail 'refusal left intent'
+    [[ ! -e "$project/.velvalia-edit.pending" ]] || fail 'refusal left intent'
 }
 apply() {
     edit
     grep -q 'mode=apply' "$fixture/plan" || fail 'missing apply report'
-    [[ ! -e "$project/.lkjscript-edit.pending" ]] || fail 'apply left intent'
+    [[ ! -e "$project/.velvalia-edit.pending" ]] || fail 'apply left intent'
 }
 value() {
     local engine actual
@@ -71,7 +71,7 @@ metadata_digest() {
     sed -n 's/.* item-sha256=\([0-9a-f]*\).*/\1/p' "$fixture/meta"
 }
 write_pair() {
-    cat > "$project/main.lkj" <<'SOURCE'
+    cat > "$project/main.vva" <<'SOURCE'
 mod shared { pub fn value() -> i64 { 42i64 } }
 fn shared() -> i64 { shared::value() }
 pub fn probe() -> i64 { shared() }
@@ -93,7 +93,7 @@ query_refuse E_QUERY_AMBIGUOUS item shared
 query_refuse E_QUERY_AMBIGUOUS layout shared
 for id in shared type@probe fn@probe; do
     status=0
-    "$compiler" compare "${common[@]}" --against main.lkj --against-source-dir "$project" --id "$id" > "$fixture/plan" 2> "$fixture/error" || status=$?
+    "$compiler" compare "${common[@]}" --against main.vva --against-source-dir "$project" --id "$id" > "$fixture/plan" 2> "$fixture/error" || status=$?
     [[ $status == 1 && ! -s "$fixture/plan" ]] || fail "compare accepted $id"
     case "$id" in
         shared) grep -q E_COMPARE_AMBIGUOUS "$fixture/error";;
@@ -124,13 +124,13 @@ request '{"op":"replace-body","id":"type@probe","source":"{ 44i64 }"}'
 refuse E_EDIT_IDENTITY
 request '{"op":"move","id":"value@probe","parent":"shared"}'
 refuse E_EDIT_AMBIGUOUS
-cp "$project/main.lkj" "$fixture/pair-before"
+cp "$project/main.vva" "$fixture/pair-before"
 request "{\"op\":\"replace-body\",\"id\":\"value@shared\",\"source\":\"{ shared::value() + 2i64 }\",\"expect\":\"$expected\"}"
 edit --dry-run
-cmp "$fixture/pair-before" "$project/main.lkj"
+cmp "$fixture/pair-before" "$project/main.vva"
 apply
 perl -e 'local $/;my $old=<>; $old =~ s/fn shared\(\) -> i64 \{ shared::value\(\) \}/fn shared() -> i64 { shared::value() + 2i64 }/ or die; print $old' "$fixture/pair-before" > "$fixture/pair-desired"
-cmp "$fixture/pair-desired" "$project/main.lkj"
+cmp "$fixture/pair-desired" "$project/main.vva"
 value 44
 refuse E_EDIT_STALE
 request '{"op":"replace-body","id":"probe","source":"{ shared() + 1i64 }"}'
@@ -166,9 +166,9 @@ done
 for which in value type; do
     setup "move-$which"
     write_pair
-    sed -i 's/^mod shared/pub mod shared/; s/^fn shared/pub fn shared/' "$project/main.lkj"
+    sed -i 's/^mod shared/pub mod shared/; s/^fn shared/pub fn shared/' "$project/main.vva"
     # Preserve function order: the existing checked-meaning proof is order-sensitive.
-    sed -i '1a mod destination {}' "$project/main.lkj"
+    sed -i '1a mod destination {}' "$project/main.vva"
     request "{\"op\":\"move\",\"id\":\"$which@shared\",\"parent\":\"destination\"}"
     apply
     value 42
@@ -183,7 +183,7 @@ for which in value type; do
 done
 
 setup shared_import
-cat > "$project/main.lkj" <<'SOURCE'
+cat > "$project/main.vva" <<'SOURCE'
 mod names {
     pub mod shared { pub fn value() -> i64 { 21i64 } }
     pub fn shared() -> i64 { shared::value() }
@@ -198,7 +198,7 @@ for which in type value; do
 done
 
 setup generic_pair
-cat > "$project/main.lkj" <<'SOURCE'
+cat > "$project/main.vva" <<'SOURCE'
 struct Pair<T> { a: T }
 fn Pair<T>(value: T) -> T { value }
 impl<T> Pair<T> { fn take(self) -> T { self.a } }
@@ -231,7 +231,7 @@ refuse E_EDIT_CHECK
 
 # An enum and its same-spelled variant remain distinct import targets.
 setup enum_import
-cat > "$project/main.lkj" <<'SOURCE'
+cat > "$project/main.vva" <<'SOURCE'
 enum E { E }
 use crate::E as Alias;
 use crate::E::E as Variant;
@@ -250,9 +250,9 @@ value 42
 # Structural intrinsic types keep their own evidence beside source names.
 for declaration in 'mod Vec {}'; do
     setup "structural-${declaration%% *}"
-    common=(main.lkj --source-dir "$project" --library-dir "$PWD/library")
-    printf '%s\n' "$declaration" > "$project/main.lkj"
-    cat >> "$project/main.lkj" <<'SOURCE'
+    common=(main.vva --source-dir "$project" --library-dir "$PWD/library")
+    printf '%s\n' "$declaration" > "$project/main.vva"
+    cat >> "$project/main.vva" <<'SOURCE'
 trait Count { fn count(&self) -> usize; }
 impl Count for std::vec::Vec<i64> { fn count(&self) -> usize { self.len() } }
 pub fn probe() -> i64 {
@@ -274,7 +274,7 @@ SOURCE
 done
 
 setup alias_constant
-cat > "$project/main.lkj" <<'SOURCE'
+cat > "$project/main.vva" <<'SOURCE'
 type Shared = i64;
 const Shared: Shared = 41i64;
 pub fn probe() -> i64 { let value: Shared = Shared; value + 1i64 }
@@ -290,7 +290,7 @@ apply
 value 43
 
 setup constructor
-cat > "$project/main.lkj" <<'SOURCE'
+cat > "$project/main.vva" <<'SOURCE'
 struct S(i64);
 pub fn probe() -> i64 { S(42i64).0 }
 SOURCE
@@ -309,33 +309,33 @@ for source in 'fn probe() -> i64 { 0i64 }' 'const probe: i64 = 0i64;' 'type S = 
 done
 
 setup replay
-cat > "$project/main.lkj" <<'SOURCE'
+cat > "$project/main.vva" <<'SOURCE'
 mod shared { pub fn value() -> i64 { 42i64 } }
 pub fn probe() -> i64 { shared::value() }
 SOURCE
 desired="$fixture/replay-desired"
 mkdir "$desired"
-cat > "$desired/main.lkj" <<'SOURCE'
+cat > "$desired/main.vva" <<'SOURCE'
 mod shared { pub fn value() -> i64 { 42i64 } }
 
 fn shared() -> i64 { shared::value() }
 pub fn probe() -> i64 { shared() }
 SOURCE
-"$compiler" edit "${common[@]}" --no-store --store-key "$fixture/key" --against main.lkj --against-source-dir "$desired" > "$fixture/plan" 2> "$fixture/error"
-cmp "$project/main.lkj" "$desired/main.lkj"
+"$compiler" edit "${common[@]}" --no-store --store-key "$fixture/key" --against main.vva --against-source-dir "$desired" > "$fixture/plan" 2> "$fixture/error"
+cmp "$project/main.vva" "$desired/main.vva"
 grep -q 'verified=true' "$fixture/plan"
 value 42
-"$compiler" compare "${common[@]}" --against main.lkj --against-source-dir "$desired" > "$fixture/compare"
+"$compiler" compare "${common[@]}" --against main.vva --against-source-dir "$desired" > "$fixture/compare"
 grep -q 'text identical, checked IR identical' "$fixture/compare"
 
 setup projection
-cat > "$project/main.lkj" <<'SOURCE'
+cat > "$project/main.vva" <<'SOURCE'
 fn shared() -> i64 { 42i64 }
 pub fn probe() -> i64 { shared() }
 SOURCE
-request '{"op":"add-item","id":"crate","source":"mod shared;","projection":{"path":"shared.lkj","source":"pub fn value() -> i64 { 7i64 }"}}'
+request '{"op":"add-item","id":"crate","source":"mod shared;","projection":{"path":"shared.vva","source":"pub fn value() -> i64 { 7i64 }"}}'
 apply
-[[ -f "$project/shared.lkj" ]]
+[[ -f "$project/shared.vva" ]]
 value 42
 index
 query item type@shared > "$fixture/projected-module"
@@ -344,9 +344,9 @@ query item value@shared > "$fixture/projected-function"
 if [[ -n $baseline ]]; then
     baseline=$(realpath "$baseline")
     setup historical
-    printf 'pub fn probe() -> i64 { 42i64 }\n' > "$project/main.lkj"
+    printf 'pub fn probe() -> i64 { 42i64 }\n' > "$project/main.vva"
     "$baseline" build "${common[@]}" --index --store "$fixture/store" --store-key "$fixture/key" -o "$fixture/historical-image" > "$fixture/index"
-    pin=$(awk '$1=="LKJSCRIPT_SNAPSHOT" {print $2}' "$fixture/index")
+    pin=$(awk '$1=="VELVALIA_SNAPSHOT" {print $2}' "$fixture/index")
     "$baseline" query "${common[@]}" --store "$fixture/store" --store-key "$fixture/key" --snapshot "$pin" --kind item --id probe > "$fixture/historical-before"
     query item probe > "$fixture/historical-after"
     sed -n '/level=source-claim/p' "$fixture/historical-before" > "$fixture/old-facts"

@@ -10,11 +10,11 @@ pub fn get() -> Result<&'static Runtime, String> {
         .get_or_init(|| {
             let bundle = SourceBundle {
                 configuration: crate::ast::BuildConfiguration::default(),
-                root: "$runtime/runtime.lkj".to_string(),
+                root: "$runtime/runtime.vva".to_string(),
                 library: None,
                 files: vec![SourceInput {
-                    path: "$runtime/runtime.lkj".to_string(),
-                    text: include_str!("../../library/runtime.lkj").to_string(),
+                    path: "$runtime/runtime.vva".to_string(),
+                    text: include_str!("../../library/runtime.vva").to_string(),
                 }],
             };
             runtime::prepare(&bundle).map_err(|error| {

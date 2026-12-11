@@ -14,7 +14,7 @@ use IO::Select;
 use Symbol qw(gensym);
 my $json=JSON::PP->new->canonical->utf8;
 my $harness=abs_path("$FindBin::Bin/compiler-stranger.pl");
-my $fixture=tempdir('lkjscript-stranger-gates.XXXXXX',TMPDIR=>1,CLEANUP=>1);
+my $fixture=tempdir('velvalia-stranger-gates.XXXXXX',TMPDIR=>1,CLEANUP=>1);
 sub bytes {open my $f,'<:raw',$_[0] or die $!;local $/;return <$f>;}
 sub write_bytes {open my $f,'>:raw',$_[0] or die $!;print $f $_[1];close $f or die $!;}
 sub put {write_bytes($_[0],$json->encode($_[1])."\n");}
@@ -38,25 +38,25 @@ make_path("$repository/src","$repository/library","$repository/tools","$reposito
 ok('git','init','-q',$repository);
 ok('git','-C',$repository,'config','user.name','Stranger gate fixture');
 ok('git','-C',$repository,'config','user.email','stranger-gate-fixture@example.invalid');
-write_bytes("$repository/src/main.lkj","parent\n");
-write_bytes("$repository/library/core.lkj","parent library\n");
+write_bytes("$repository/src/main.vva","parent\n");
+write_bytes("$repository/library/core.vva","parent library\n");
 write_bytes("$repository/tools/check.sh", "#!/bin/sh\nexit 99\n");
 ok('git','-C',$repository,'add','.');
 ok('git','-C',$repository,'commit','-q','-m','Fixture parent');
 my $parent=ok('git','-C',$repository,'rev-parse','HEAD');chomp $parent;
-write_bytes("$repository/src/main.lkj","target\n");
-write_bytes("$repository/src/target-only.lkj","must be removed by parent restoration\n");
-write_bytes("$repository/library/core.lkj","target library\n");
+write_bytes("$repository/src/main.vva","target\n");
+write_bytes("$repository/src/target-only.vva","must be removed by parent restoration\n");
+write_bytes("$repository/library/core.vva","target library\n");
 write_bytes("$repository/fixtures/expected-source","first proposal\n");
 write_bytes("$repository/fixtures/expected-library","parent library\n");
 write_bytes("$repository/tools/check.sh", <<'GATE');
 #!/bin/sh
 set -eu
-printf 'visit\n' >> "$LKJSCRIPT_STORE/visits"
-test "$LKJSCRIPT_GATE_JOBS" = 4
-test ! -e src/target-only.lkj
-cmp library/core.lkj fixtures/expected-library
-cmp src/main.lkj fixtures/expected-source
+printf 'visit\n' >> "$VELVALIA_STORE/visits"
+test "$VELVALIA_GATE_JOBS" = 4
+test ! -e src/target-only.vva
+cmp library/core.vva fixtures/expected-library
+cmp src/main.vva fixtures/expected-source
 printf 'ok synthetic historical gate\n'
 GATE
 ok('git','-C',$repository,'add','.');
@@ -69,7 +69,7 @@ for my $index (0..$#arms) {
         mode=>$index==1?'commands':'files',model=>'synthetic-gate-control',
         wall_seconds=>3,calls=>7,payload_bytes=>123,gates=>[{checker_pass=>JSON::PP::true}],
         full_repository_gate=>'not-run'});
-    my $candidate={'src/main.lkj'=>$index==2?"wrong proposal\n":"first proposal\n"};
+    my $candidate={'src/main.vva'=>$index==2?"wrong proposal\n":"first proposal\n"};
     put("$run/gate-01-files.json",$candidate);
     # Distinct serialized snapshots can describe exactly the same source input.
     if ($index==1) {write_bytes("$run/gate-01-files.json",$json->pretty->encode($candidate));$json->pretty(0);}
@@ -101,7 +101,7 @@ ok($^X,$harness,'full-gates',$repository,$plan_path,$output,$store,$key);
 require_true(bytes("$store/visits") eq "visit\nvisit\n",'resume repeated an already complete gate');
 require_true(get($summary)->{new_executions}==0 && get($summary)->{reused_proofs}==2,'resume proof accounting');
 my $before=bytes("$cohort/01-files/gate-01-files.json");
-put("$cohort/01-files/gate-01-files.json",{'src/main.lkj'=>"changed later\n"});
+put("$cohort/01-files/gate-01-files.json",{'src/main.vva'=>"changed later\n"});
 my $result=run($^X,$harness,'full-gates',$repository,$plan_path,$output,$store,$key);
 require_true($result->{exit} && $result->{output}=~/first candidate snapshot changed/,'stale plan accepted');
 write_bytes("$cohort/01-files/gate-01-files.json",$before);

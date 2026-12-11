@@ -46,7 +46,7 @@ The only released entry point will be the absolute main path, with one full
 40-character release commit:
 
 ```sh
-bash /home/coder/workspace/lkjscript/bench/compiler-completed-evidence-closure-data/run.sh EXACT_RELEASE_COMMIT
+bash /home/coder/workspace/velvalia/bench/compiler-completed-evidence-closure-data/run.sh EXACT_RELEASE_COMMIT
 ```
 
 The runner exclusively claims

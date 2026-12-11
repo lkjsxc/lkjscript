@@ -53,7 +53,7 @@ These five roots are hard exclusions even if their later activities finish:
 - `compiler-reference-capture-comparison-2`
 - `compiler-reference-capture-comparison-launch-2`
 
-The new preparation/execution roots, all other names, canonical `target/lkjscript`, `target/gate`, global or foreign credentials, and unrelated worktrees are outside the literal removal set. No process/FD observer, syscall experiment, kill/race test or workload is involved.
+The new preparation/execution roots, all other names, canonical `target/velvalia`, `target/gate`, global or foreign credentials, and unrelated worktrees are outside the literal removal set. No process/FD observer, syscall experiment, kill/race test or workload is involved.
 
 ## Preserved no-Python violation
 
@@ -63,13 +63,13 @@ This guard and its preparation use Perl/shell only. The guard verifies the prese
 
 ## Direct execution contract after release
 
-Run from exactly `/home/coder/workspace/lkjscript`, with the separately reviewed release file installed. The command body is:
+Run from exactly `/home/coder/workspace/velvalia`, with the separately reviewed release file installed. The command body is:
 
 ```sh
 /usr/bin/timeout --signal=TERM --kill-after=10s 900s \
   /usr/bin/prlimit --as=4294967296 -- \
   /usr/bin/perl target/compiler-reference-capture-cleanup-preparation-2/guard.pl \
-  --release /home/coder/workspace/lkjscript/target/compiler-reference-capture-cleanup-preparation-2/release.json \
+  --release /home/coder/workspace/velvalia/target/compiler-reference-capture-cleanup-preparation-2/release.json \
   --execute-after-root-release
 ```
 

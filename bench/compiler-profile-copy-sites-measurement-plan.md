@@ -32,19 +32,19 @@ The frozen computation is unchanged:
 | Git commit | 26bf2c3c021dd79810a81fa1d9054d59f3768b06 |
 | src tree | 3431671024d0a550b3130f2401bde067026d9bd3 |
 | library tree | e442fb3920db7eda2377f92fde0d92761f0562be |
-| library/runtime.lkj SHA-256 | eeeb173d23c597d7b666aca949a32ba171fa5407be4173ad4626abe1ad295d14 |
-| src/optimizer.lkj SHA-256 | 961d59858c83afd8c5e8e2f9ec00d0f3a90cc91953ba8903528589f41a9da705 |
-| seed/lkjscript.gz, 3,145,429 bytes | 85b4e70de34dfa759aaf3cfb7e1009ba6b49b57499e01e4a3d49ae9182a6193c |
+| library/runtime.vva SHA-256 | eeeb173d23c597d7b666aca949a32ba171fa5407be4173ad4626abe1ad295d14 |
+| src/optimizer.vva SHA-256 | 961d59858c83afd8c5e8e2f9ec00d0f3a90cc91953ba8903528589f41a9da705 |
+| seed/velvalia.gz, 3,145,429 bytes | 85b4e70de34dfa759aaf3cfb7e1009ba6b49b57499e01e4a3d49ae9182a6193c |
 | Decompressed expected image, 16,228,028 bytes | 8ca3225bebb5738376479d7556cd6d88b666805391fd2477331523ee6c666132 |
 
-All 172 paths selected by Git archive of src, library and seed/lkjscript.gz
+All 172 paths selected by Git archive of src, library and seed/velvalia.gz
 exist in the repository's frozen tree. Preparation must archive exactly this
 set, record and check its path/content inventory, and decompress the expected
 seed only as data. Both physical source-library and runtime selectors point
-inside that archive. The source argument stays literally src/main.lkj.
+inside that archive. The source argument stays literally src/main.vva.
 
 The old inline64 profile fixture, constructed images, measured outputs and
-binary LKJPROF3 samples were explicitly removed after acceptance. Its sample
+binary VVAPROF3 samples were explicitly removed after acceptance. Its sample
 hashes and textual counters remain; they cannot recover a joint table. The old
 emitter is recoverable as the seed archive at c4b62ce6, whose compressed digest
 is 6c4b72837d4982c1c90c24ee8212c0934f6a5b836bb7d06194f5a894be3cf306;
@@ -56,12 +56,12 @@ The old shell harnesses remain unchanged. They are recipe evidence, not a
 launcher for this new format: compiler_profile_inline64.sh pins the old emitter
 and constructs both 0/64 profiles. Its Perl decoder
 compiler_profile_tables.pl (04f8fb4ebc0404159f7ac93382c151d54560593317b98aa252b21a657fa655e3)
-expects LKJPROF3 and must not be applied to LKJPROF4 or quietly modified.
+expects VVAPROF3 and must not be applied to VVAPROF4 or quietly modified.
 
 ## Required prelaunch release, presently unfilled
 
 The release must bind the exact future gated current producer, not a moving
-target/lkjscript, the old 34491766 producer, or an ungated candidate. Record:
+target/velvalia, the old 34491766 producer, or an ungated candidate. Record:
 
 - producer path, byte size and SHA-256; producer source commit and src/library/
   runtime identities; its seed and bootstrap recipe identity;
@@ -92,10 +92,10 @@ Each logical line below is one argv array; P/S/O/Q/I/U/V are resolved by the
 committed release, never by shell globbing or an unpinned current path.
 
 ~~~text
-1. P build src/main.lkj --source-dir S --library-dir S/library --runtime-source S/library/runtime.lkj --no-store --inline-limit 64 --stats -o O
-2. P build src/main.lkj --source-dir S --library-dir S/library --runtime-source S/library/runtime.lkj --no-store --inline-limit 64 --profile --profile-ir I --stats -o Q
-3. O build src/main.lkj --source-dir S --library-dir S/library --runtime-source S/library/runtime.lkj --no-store --inline-limit 0 -o U
-4. Q build src/main.lkj --source-dir S --library-dir S/library --runtime-source S/library/runtime.lkj --no-store --inline-limit 0 -o V
+1. P build src/main.vva --source-dir S --library-dir S/library --runtime-source S/library/runtime.vva --no-store --inline-limit 64 --stats -o O
+2. P build src/main.vva --source-dir S --library-dir S/library --runtime-source S/library/runtime.vva --no-store --inline-limit 64 --profile --profile-ir I --stats -o Q
+3. O build src/main.vva --source-dir S --library-dir S/library --runtime-source S/library/runtime.vva --no-store --inline-limit 0 -o U
+4. Q build src/main.vva --source-dir S --library-dir S/library --runtime-source S/library/runtime.vva --no-store --inline-limit 0 -o V
 ~~~
 
 Construction inlining is 64 in both images; execution output inlining is
@@ -193,7 +193,7 @@ automatically released; a bound refusal is retained. Two hundred displayed rows
 are not a census, and omitted rows are not treated as zero. The complete raw
 table remains available for a separately scoped eligibility review.
 
-The durable evidence must retain the complete raw LKJPROF4 file, exact I bytes
+The durable evidence must retain the complete raw VVAPROF4 file, exact I bytes
 and the embedded selected-function-to-symbol map, including zero-count sites.
 Keep content-addressed gzip -n copies of SAMPLE and I with manifests giving
 both compressed and original lengths/digests; verify that decompression yields
@@ -234,15 +234,15 @@ The prelaunch bundle must include a separately reviewed read-only binary
 accounting helper for C/F, exact table offsets/bytes, full integer marginals
 and width/role buckets from that retained file, without executing the measured
 image. Freeze its code/hash before launch and run it once after the official
-reports. It must check LKJPROF4 section bounds, checked-size arithmetic and
+reports. It must check VVAPROF4 section bounds, checked-size arithmetic and
 counter consistency, cross-check the official header/accounting, and keep
-unknown/unmapped/in-flight counts explicit. Do not repurpose the old LKJPROF3
+unknown/unmapped/in-flight counts explicit. Do not repurpose the old VVAPROF3
 decoder or let this helper replace the official companion/IR check. Its own
 failure stops derivation while preserving the accepted raw observations.
 Any static SROA eligibility decision still requires complete selected bodies,
 including freshness, escape, ownership/destructors and control-flow joins.
 
-The expected encoded increment over an otherwise equal LKJPROF3 schema is
+The expected encoded increment over an otherwise equal VVAPROF3 schema is
 72*C + 16*F + 80 bytes plus stated alignment; calculate it from measured C/F.
 It is a format calculation, not a measured same-producer old/new file delta.
 Approximate construction vectors/serialization explain possible memory demand;

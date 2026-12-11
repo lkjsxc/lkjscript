@@ -290,7 +290,7 @@
   "compiler_sha256": "60149069984ecfe491e322eba406238555c13acc90375c5468e5d5d4954a83ca",
   "configuration": {
     "no_cargo_configuration_selected": true,
-    "projection_root": "src/lib.lkj",
+    "projection_root": "src/lib.vva",
     "root": "src/lib.rs",
     "semantic_phase_basis": "Receipt ends with E_BLOCKED semantic phase: source errors prevent complete name resolution and semantic checking.",
     "semantic_phase_reached": false,
@@ -301,7 +301,7 @@
       "feature_basis": "default = [\"std\"]; std = [\"alloc\", \"memchr/std\"]",
       "features": ["std","alloc"],
       "manifest": "Cargo.toml",
-      "qualification": "Source-membership classification for the upstream default library build, not a claim that lkjscript selected or compiled that Cargo configuration.",
+      "qualification": "Source-membership classification for the upstream default library build, not a claim that velvalia selected or compiled that Cargo configuration.",
       "test": false
     }
   },
@@ -332,7 +332,7 @@
         "observations_equal": 2,
         "observer_label_difference": null,
         "package_equal_except_observer_label": true,
-        "receipt": "/home/coder/workspace/lkjscript-specimens/evidence/nom-8.0.0-unmodified.json",
+        "receipt": "/home/coder/workspace/velvalia-specimens/evidence/nom-8.0.0-unmodified.json",
         "receipt_sha256": "58ce41c96ee849206c7c4f834d5bf5532aa2f064dda6caad8e2a7227ce192082"
       },
       {
@@ -342,7 +342,7 @@
         "observations_equal": 2,
         "observer_label_difference": null,
         "package_equal_except_observer_label": true,
-        "receipt": "/home/coder/workspace/lkjscript-specimens/evidence/nom-8.0.0-unmodified-units-9db99295.json",
+        "receipt": "/home/coder/workspace/velvalia-specimens/evidence/nom-8.0.0-unmodified-units-9db99295.json",
         "receipt_sha256": "7755d309853b8de28bd2874a2253110bfaf1784113cbcc627073abb41dc51a97"
       },
       {
@@ -352,7 +352,7 @@
         "observations_equal": 2,
         "observer_label_difference": null,
         "package_equal_except_observer_label": true,
-        "receipt": "/home/coder/workspace/lkjscript-specimens/evidence/nom-8.0.0-unmodified-units-2a761133.json",
+        "receipt": "/home/coder/workspace/velvalia-specimens/evidence/nom-8.0.0-unmodified-units-2a761133.json",
         "receipt_sha256": "099ac1a1040c4b66e71ac895cfe5655406376d3b4bf25e4e397bbc967ffc9610"
       }
     ],
@@ -368,7 +368,7 @@
     "probe_sha256": "afc7174933a0e67862e43d2f5d0f991a093609b86bb08c6e42ff39d6ccb9cbff",
     "projection_manifest_sha256": "c2c65c9cf50e7d53786f505e70775e175da65b5934bd272698a1dca649d8a0b1",
     "projector_sha256": "622f63b9d22c23beb6db3f3dd77ef2cc6a1a0aa20d8620ac36a6730baafa0f95",
-    "receipt": "/home/coder/workspace/lkjscript-specimens/evidence/nom-8.0.0-unmodified-units-eb08fbaa.json",
+    "receipt": "/home/coder/workspace/velvalia-specimens/evidence/nom-8.0.0-unmodified-units-eb08fbaa.json",
     "receipt_sha256": "5c61766cf5f33b2bf13e9028686b2d5b938a0be1907ffbab45457f917b74b41c",
     "source_commit": "20412b9a49a726e48273b0a07943bb77d1117058",
     "timing_and_rss_are_identity_fields": false
@@ -380,11 +380,11 @@
   "line_count_rule": "Cause file coverage overlaps. Exact dependency-blocked lines are unknown; 21397 source lines is the overlapping whole-library upper bound.",
   "measurement": {
     "compiler": {
-      "path": "/home/coder/workspace/lkjscript-programs-20261115/target/lkjscript",
+      "path": "/home/coder/workspace/velvalia-programs-20261115/target/velvalia",
       "sha256": "60149069984ecfe491e322eba406238555c13acc90375c5468e5d5d4954a83ca"
     },
     "library_manifest_sha256": "333337f6c197f86907c9dc3d2e6ee002883d80fc562cfdd0fb4b52ede1898ac9",
-    "path": "/home/coder/workspace/lkjscript-specimens/evidence/nom-8.0.0-unmodified.json",
+    "path": "/home/coder/workspace/velvalia-specimens/evidence/nom-8.0.0-unmodified.json",
     "projection_manifest_sha256": "c2c65c9cf50e7d53786f505e70775e175da65b5934bd272698a1dca649d8a0b1",
     "sha256": "58ce41c96ee849206c7c4f834d5bf5532aa2f064dda6caad8e2a7227ce192082",
     "timestamp_utc": "2026-11-17T00:53:33Z"
@@ -395,7 +395,7 @@
     "name": "nom",
     "object_format": "sha1",
     "origin": "https://github.com/rust-bakery/nom.git",
-    "root": "/home/coder/workspace/lkjscript-specimens/nom-8.0.0",
+    "root": "/home/coder/workspace/velvalia-specimens/nom-8.0.0",
     "version": "8.0.0"
   },
   "recovery_exclusions": [
@@ -446,7 +446,7 @@
       "probe_sha256": "afc7174933a0e67862e43d2f5d0f991a093609b86bb08c6e42ff39d6ccb9cbff",
       "projection_manifest_sha256": "c2c65c9cf50e7d53786f505e70775e175da65b5934bd272698a1dca649d8a0b1",
       "projector_sha256": "622f63b9d22c23beb6db3f3dd77ef2cc6a1a0aa20d8620ac36a6730baafa0f95",
-      "receipt": "/home/coder/workspace/lkjscript-specimens/evidence/nom-8.0.0-unmodified-units-9db99295.json",
+      "receipt": "/home/coder/workspace/velvalia-specimens/evidence/nom-8.0.0-unmodified-units-9db99295.json",
       "receipt_sha256": "7755d309853b8de28bd2874a2253110bfaf1784113cbcc627073abb41dc51a97",
       "source_commit": "d095ba7cd32a44bea7e7964767f02fa5195c3462"
     },
@@ -477,7 +477,7 @@
           "observations_equal": 2,
           "observer_label_difference": null,
           "package_equal_except_observer_label": true,
-          "receipt": "/home/coder/workspace/lkjscript-specimens/evidence/nom-8.0.0-unmodified.json",
+          "receipt": "/home/coder/workspace/velvalia-specimens/evidence/nom-8.0.0-unmodified.json",
           "receipt_sha256": "58ce41c96ee849206c7c4f834d5bf5532aa2f064dda6caad8e2a7227ce192082"
         },
         {
@@ -487,7 +487,7 @@
           "observations_equal": 2,
           "observer_label_difference": null,
           "package_equal_except_observer_label": true,
-          "receipt": "/home/coder/workspace/lkjscript-specimens/evidence/nom-8.0.0-unmodified-units-9db99295.json",
+          "receipt": "/home/coder/workspace/velvalia-specimens/evidence/nom-8.0.0-unmodified-units-9db99295.json",
           "receipt_sha256": "7755d309853b8de28bd2874a2253110bfaf1784113cbcc627073abb41dc51a97"
         }
       ],
@@ -503,7 +503,7 @@
       "probe_sha256": "afc7174933a0e67862e43d2f5d0f991a093609b86bb08c6e42ff39d6ccb9cbff",
       "projection_manifest_sha256": "c2c65c9cf50e7d53786f505e70775e175da65b5934bd272698a1dca649d8a0b1",
       "projector_sha256": "622f63b9d22c23beb6db3f3dd77ef2cc6a1a0aa20d8620ac36a6730baafa0f95",
-      "receipt": "/home/coder/workspace/lkjscript-specimens/evidence/nom-8.0.0-unmodified-units-2a761133.json",
+      "receipt": "/home/coder/workspace/velvalia-specimens/evidence/nom-8.0.0-unmodified-units-2a761133.json",
       "receipt_sha256": "099ac1a1040c4b66e71ac895cfe5655406376d3b4bf25e4e397bbc967ffc9610",
       "source_commit": "8ddb023f804d511799cdf9b9f007e14f53f61639",
       "timing_and_rss_are_identity_fields": false

@@ -1,6 +1,6 @@
 import CounterGood
 import CounterBinding
-open Lkj Lkj.CounterIR Good
+open Vva Vva.CounterIR Good
 set_option maxRecDepth 16384
 set_option maxHeartbeats 0
 

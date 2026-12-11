@@ -9,7 +9,7 @@ Target identity: `elaborate::incremental::fingerprint`.
 ## Implementation and order invariants
 
 The existing library BTreeMap is an AVL tree in an indexed arena
-(`library/ordered_map.lkj`, SHA-256 c307dfaf987976ce401a8404f5ddc23dbfd44f07f94d81eb627b95ce8bb339cb).
+(`library/ordered_map.vva`, SHA-256 c307dfaf987976ce401a8404f5ddc23dbfd44f07f94d81eb627b95ce8bb339cb).
 Its find_node/get/contains_key follow logarithmic tree height; insert balances ancestors.
 The proposal uses existing contains_key/get/insert and Option::copied forms, with explicit
 owned String keys and usize values. Only unique path strings are cloned; raw input bytes

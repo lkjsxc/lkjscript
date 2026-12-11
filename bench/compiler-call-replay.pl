@@ -38,7 +38,7 @@ die "existing output requires inspection: $output\n" if -e $output || -l $output
 my $script = abs_path($0);
 (my $repository = $script) =~ s{/bench/[^/]+$}{};
 my $adapter = "$repository/bench/compiler-stranger.pl";
-my $specimen = "$repository/tests/conformance/pass/const_function_calls.lkj";
+my $specimen = "$repository/tests/conformance/pass/const_function_calls.vva";
 my $started_setup = time;
 umask 0077;
 make_path(map {"$output/$_"} qw(agent source/src source/library desired/src desired/library store logs));
@@ -52,11 +52,11 @@ my $original = read_bytes($specimen);
 my $desired = $original;
 my $changed = $desired =~ s/add\(self\.get\(\), self\.get\(\)\)/add(self.get(), add(self.get(), 1i64))/g;
 die "specimen must contain exactly one selected pair\n" unless $changed == 1;
-write_bytes("$run/source/src/main.lkj", $original);
-write_bytes("$run/desired/src/main.lkj", $desired);
-write_bytes("$run/source/library/lib.lkj", '');
-write_bytes("$run/desired/library/lib.lkj", '');
-save_json("$run/initial-files.json", {'src/main.lkj'=>text($original), 'library/lib.lkj'=>''});
+write_bytes("$run/source/src/main.vva", $original);
+write_bytes("$run/desired/src/main.vva", $desired);
+write_bytes("$run/source/library/lib.vva", '');
+write_bytes("$run/desired/library/lib.vva", '');
+save_json("$run/initial-files.json", {'src/main.vva'=>text($original), 'library/lib.vva'=>''});
 open my $random, '<:raw', '/dev/urandom' or die $!;
 read($random, my $key, 32) == 32 or die "short entropy read\n";
 close $random;
@@ -65,20 +65,20 @@ undef $key;
 
 my $task = "In Number::doubled, pass the result of the second self.get() call, together with 1i64, to the existing add function. Leave the first self.get() call and all other declarations unchanged. Choose the smallest supported checked edit.";
 my $state = {
-    version=>1, case=>{id=>'call-expression', paths=>['src/main.lkj'], task=>$task,
+    version=>1, case=>{id=>'call-expression', paths=>['src/main.vva'], task=>$task,
         scope=>'one source fixture; complete selected root', population=>'one focused unfamiliar-agent attempt'},
     mode=>'commands', model=>$model, reasoning_effort=>'medium', parent=>'fixed-specimen',
     binary=>$frozen, binary_sha256=>$producer, harness_sha256=>sha256_hex(read_bytes($adapter)),
     runner_sha256=>sha256_hex(read_bytes($script)),
     fixture_sha256=>sha256_hex($original), desired_sha256=>sha256_hex($desired),
     calls=>0, payload_bytes=>0, response_bytes=>0, gates=>[], max_calls=>24,
-    setup_started=>$started_setup, baseline=>{'src/main.lkj'=>sha256_hex($original), 'library/lib.lkj'=>sha256_hex('')},
+    setup_started=>$started_setup, baseline=>{'src/main.vva'=>sha256_hex($original), 'library/lib.vva'=>sha256_hex('')},
     full_repository_gate=>'not-run',
 };
 save_json("$run/state.json", $state);
 
 # These selectors are identical to compiler-stranger.pl::selector.
-my @index = ($frozen, 'build', 'src/main.lkj', '--source-dir', "$run/source",
+my @index = ($frozen, 'build', 'src/main.vva', '--source-dir', "$run/source",
     '--library-dir', "$run/source/library", '--store', "$run/store",
     '--store-key', "$run/key", '--store-bytes', '2147483648',
     '--index', '-o', "$run/index-image", '--stats');
@@ -93,7 +93,7 @@ waitpid($pid, 0);
 my $setup = {exit=>exit_code($?), stdout=>text(read_bytes("$run/logs/setup-index.stdout")),
     stderr=>text(read_bytes("$run/logs/setup-index.stderr"))};
 save_json("$run/logs/setup-index.json", $setup);
-if (!$setup->{exit} && $setup->{stdout} =~ /LKJSCRIPT_SNAPSHOT ([0-9a-f]{64})/) {
+if (!$setup->{exit} && $setup->{stdout} =~ /VELVALIA_SNAPSHOT ([0-9a-f]{64})/) {
     $state->{initial_snapshot} = $1;
 } else {
     $state->{setup_error} = 'index failed';
@@ -101,7 +101,7 @@ if (!$setup->{exit} && $setup->{stdout} =~ /LKJSCRIPT_SNAPSHOT ([0-9a-f]{64})/) 
 $state->{setup_seconds} = time - $started_setup;
 $state->{preparation_seconds} = $state->{setup_seconds};
 
-my $prompt = "You are an independent programmer seeing this program and language for the first time.\n\nTASK: $task\nLikely affected file: src/main.lkj\n\nOnly the compiler MCP tool is available for reading and changing the program. Learn from what the binary itself prints. No documentation or source filesystem tools are available. Initial indexed snapshot: ".($state->{initial_snapshot}//'unavailable').".\nThe source tree and library have already been selected. Their configuration is infrastructure, not a hint about the edit. No desired implementation is visible.\nUse the common gate tool when your first complete proposal is ready, then finish with a concise reason. The checker result and exact checked-meaning equality to the hidden desired program are separate measurements; equality is stricter than behavioral equivalence. The full tools/check.sh repository gate is a separate not-run metric.\nUse only this experiment's MCP tools: compiler help, query, edit, gate and finish. Do not use filesystem, shell, web, other agents, prior project instructions or external documentation. Do not ask for hints. You have at most 24 tool calls and an external 900-second allowance. A blocked attempt is useful evidence; do not invent success.\n";
+my $prompt = "You are an independent programmer seeing this program and language for the first time.\n\nTASK: $task\nLikely affected file: src/main.vva\n\nOnly the compiler MCP tool is available for reading and changing the program. Learn from what the binary itself prints. No documentation or source filesystem tools are available. Initial indexed snapshot: ".($state->{initial_snapshot}//'unavailable').".\nThe source tree and library have already been selected. Their configuration is infrastructure, not a hint about the edit. No desired implementation is visible.\nUse the common gate tool when your first complete proposal is ready, then finish with a concise reason. The checker result and exact checked-meaning equality to the hidden desired program are separate measurements; equality is stricter than behavioral equivalence. The full tools/check.sh repository gate is a separate not-run metric.\nUse only this experiment's MCP tools: compiler help, query, edit, gate and finish. Do not use filesystem, shell, web, other agents, prior project instructions or external documentation. Do not ask for hints. You have at most 24 tool calls and an external 900-second allowance. A blocked attempt is useful evidence; do not invent success.\n";
 write_bytes("$run/prompt.txt", bytes($prompt));
 $state->{task_bytes} = length(bytes($prompt));
 $state->{agent_allowance_seconds} = 900;

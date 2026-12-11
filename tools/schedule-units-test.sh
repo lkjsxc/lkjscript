@@ -2,14 +2,14 @@
 # Eight independently checked units, whole-program parity, incremental review.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-compiler=$(realpath "${1:-target/lkjscript}")
+compiler=$(realpath "${1:-target/velvalia}")
 library=$PWD/library
 umask 077
 mkdir -p target
 work=$(mktemp -d "$PWD/target/schedule-units.XXXXXX")
 cleanup() {
     local status=$?
-    if ((status)) || [[ ${LKJSCRIPT_SCHEDULE_UNITS_KEEP:-0} == 1 ]]; then
+    if ((status)) || [[ ${VELVALIA_SCHEDULE_UNITS_KEEP:-0} == 1 ]]; then
         printf 'schedule-units fixture: %s\n' "$work" >&2
         if ((status)); then
             for log in "$work"/*.err; do
@@ -23,8 +23,8 @@ cleanup() {
 trap cleanup EXIT
 fail() { printf 'schedule-units: %s\n' "$*" >&2; exit 1; }
 mkdir "$work/source" "$work/parent" "$work/store"
-cp examples/schedule_units/*.lkj "$work/source/"
-cp "$work/source/"*.lkj "$work/parent/"
+cp examples/schedule_units/*.vva "$work/source/"
+cp "$work/source/"*.vva "$work/parent/"
 cp examples/schedule_units/expected.txt "$work/expected"
 head -c 32 /dev/urandom > "$work/key"
 common=(--source-dir "$work/source" --library-dir "$library")
@@ -32,10 +32,10 @@ store=(--store "$work/store" --store-key "$work/key")
 build() {
     local phase=$1 counts=$2
     /usr/bin/time -f '%e' -o "$work/$phase.time" \
-        "$compiler" build-units units.lkj "${common[@]}" "${store[@]}" --grant output \
+        "$compiler" build-units units.vva "${common[@]}" "${store[@]}" --grant output \
         -o "$work/$phase" --stats > "$work/$phase.stats" 2> "$work/$phase.err" \
         || fail "$phase unit build"
-    grep -Fx "LKJSCRIPT_UNITS $counts total=8" "$work/$phase.stats" || fail "$phase reuse counts"
+    grep -Fx "VELVALIA_UNITS $counts total=8" "$work/$phase.stats" || fail "$phase reuse counts"
     printf '%s wall_seconds=%s\n' "$phase" "$(cat "$work/$phase.time")"
 }
 image_value() {
@@ -46,11 +46,11 @@ image_value() {
 }
 whole_values() {
     local phase=$1 expected=$2
-    "$compiler" build whole.lkj "${common[@]}" --no-store --grant output \
+    "$compiler" build whole.vva "${common[@]}" --no-store --grant output \
         -o "$work/$phase.whole" > "$work/$phase.whole.out" 2> "$work/$phase.whole.err" \
         || fail "$phase whole native build"
     image_value "$work/$phase.whole" "$expected"
-    "$compiler" run whole.lkj "${common[@]}" --no-store --grant output --engine interpreter \
+    "$compiler" run whole.vva "${common[@]}" --no-store --grant output --engine interpreter \
         > "$work/$phase.interpreted" 2> "$work/$phase.interpreter.err" \
         || fail "$phase whole interpreter"
     [[ ! -s "$work/$phase.interpreter.err" ]] || fail "$phase interpreter stderr"
@@ -65,15 +65,15 @@ cmp "$work/cold" "$work/warm" || fail 'unchanged build bytes'
 image_value "$work/warm" "$work/expected"
 
 # An actual observable body edit in the pure core (same-line, same signature).
-sed -i 's/{} days/{} DAYS/' "$work/source/core.lkj"
+sed -i 's/{} days/{} DAYS/' "$work/source/core.vva"
 sed 's/Horizon: 12 days/Horizon: 12 DAYS/' "$work/expected" > "$work/edited-expected"
 build edited 'checked=1 reused=7 emitted=1'
 image_value "$work/edited" "$work/edited-expected"
 whole_values edited "$work/edited-expected"
 
-"$compiler" certificate whole.lkj --against whole.lkj "${common[@]}" \
+"$compiler" certificate whole.vva --against whole.vva "${common[@]}" \
     --against-source-dir "$work/parent" --against-library-dir "$library" \
-    --units units.lkj --against-units units.lkj "${store[@]}" \
+    --units units.vva --against-units units.vva "${store[@]}" \
     --format json --limit 100000 > "$work/certificate.json" 2> "$work/certificate.err" \
     || fail 'checked certificate'
 jq -e '.all_other_instances_identical and .counts.omitted == 0
@@ -87,10 +87,10 @@ jq -c '{counts: .counts, changes: [.changes[] | {kind, identity}]}' "$work/certi
 
 # A widened advertised pure-core ceiling must be refused by its pure consumer.
 cp "$work/edited" "$work/published"
-sed -i '/^#\[authority()\]$/{N;/pub fn days(/s/authority()/authority(stdout_write)/;P;D;}' "$work/source/core.lkj"
-grep -A1 -Fx '#[authority(stdout_write)]' "$work/source/core.lkj" | grep -Fq 'pub fn days(' \
+sed -i '/^#\[authority()\]$/{N;/pub fn days(/s/authority()/authority(stdout_write)/;P;D;}' "$work/source/core.vva"
+grep -A1 -Fx '#[authority(stdout_write)]' "$work/source/core.vva" | grep -Fq 'pub fn days(' \
     || fail 'authority mutation missing'
-if "$compiler" build-units units.lkj "${common[@]}" "${store[@]}" --grant output \
+if "$compiler" build-units units.vva "${common[@]}" "${store[@]}" --grant output \
     -o "$work/edited" > "$work/widened.out" 2> "$work/widened.err"; then
     fail 'pure import admitted widened authority'
 fi

@@ -2,7 +2,7 @@
 set -eu
 cd "$(dirname "$0")/.."
 lean=${LEAN:-lean}
-compiler=${LKJSCRIPT_COMPILER:-target/lkjscript}
+compiler=${VELVALIA_COMPILER:-target/velvalia}
 case "$("$lean" --version)" in "Lean (version 4.19.0,"*) ;; *) echo 'expected Lean 4.19.0' >&2; exit 1;; esac
 mkdir -p target
 tmp=$(mktemp -d "$PWD/target/sealed-binding.XXXXXX")
@@ -29,32 +29,32 @@ for module in Scalar Native Input Calls Bundle CallInput CallRules SealedOwners 
     compile "$module" "formal/$module.lean"
 done
 
-src=formal/examples/sealed/mutable-counter.lkj
-sed 's/Counter::make(255i64)/Counter::make(256i64)/' "$src" > "$tmp/full.lkj"
+src=formal/examples/sealed/mutable-counter.vva
+sed 's/Counter::make(255i64)/Counter::make(256i64)/' "$src" > "$tmp/full.vva"
 sed 's/let next = Self::make(s.cache + 1i64);/let n = s.cache + 1i64;\
-    let next = Counter { low: n as u8, carry: s.carry, cache: n };/' "$src" > "$tmp/lost.lkj"
+    let next = Counter { low: n as u8, carry: s.carry, cache: n };/' "$src" > "$tmp/lost.vva"
 sed 's/if s.cache == 256i64 { panic!("counter full"); }/if s.cache == 256i64 {\
         s.low = 1u8;\
         panic!("counter full");\
-    }/' "$tmp/full.lkj" > "$tmp/partial.lkj"
+    }/' "$tmp/full.vva" > "$tmp/partial.vva"
 
-sed '/^pub fn increment(/,/^}/c\pub fn increment(s: &mut Counter) { }' "$src" > "$tmp/noop.lkj"
-sed 's/s.low = 1u8;/s.low = s.low;/' "$tmp/partial.lkj" > "$tmp/touch.lkj"
+sed '/^pub fn increment(/,/^}/c\pub fn increment(s: &mut Counter) { }' "$src" > "$tmp/noop.vva"
+sed 's/s.low = 1u8;/s.low = s.low;/' "$tmp/partial.vva" > "$tmp/touch.vva"
 
 for scenario in Good Full Lost Partial Noop Touch; do
     case $scenario in
         Good) file=$src; result=1; line=0;;
-        Full) file=$tmp/full.lkj; result=0; line=10;;
-        Lost) file=$tmp/lost.lkj; result=-255; line=0;;
-        Partial) file=$tmp/partial.lkj; result=0; line=12;;
-        Noop) file=$tmp/noop.lkj; result=0; line=0;;
-        Touch) file=$tmp/touch.lkj; result=0; line=12;;
+        Full) file=$tmp/full.vva; result=0; line=10;;
+        Lost) file=$tmp/lost.vva; result=-255; line=0;;
+        Partial) file=$tmp/partial.vva; result=0; line=12;;
+        Noop) file=$tmp/noop.vva; result=0; line=0;;
+        Touch) file=$tmp/touch.vva; result=0; line=12;;
     esac
-    ir="$tmp/$scenario.lkjir"
+    ir="$tmp/$scenario.vvair"
     "$compiler" ir "$file" --no-store -o "$ir"
     "$compiler" check "$ir" --no-store
-    "$compiler" build "$ir" --profile --profile-ir "$tmp/selected.lkjir" --no-store -o "$tmp/profile"
-    cmp "$ir" "$tmp/selected.lkjir"
+    "$compiler" build "$ir" --profile --profile-ir "$tmp/selected.vvair" --no-store -o "$tmp/profile"
+    cmp "$ir" "$tmp/selected.vvair"
     test "$(sed -n '2p' "$ir")" = "source \"$file\""
     mod="Counter$scenario"
     "$lean" --run formal/QuoteIR.lean "$ir" "$tmp/$mod.lean" CounterBinding "$scenario"
@@ -82,7 +82,7 @@ done
 compile CounterRange formal/CounterRange.lean
 # Independent kernel proofs over contiguous ranges of low-byte values. Their
 # conjunction is reassembled by CounterControls. Limit concurrent Lean jobs.
-jobs=${LKJSCRIPT_GATE_JOBS:-4}
+jobs=${VELVALIA_GATE_JOBS:-4}
 case $jobs in 1|2|3|4) ;; *) jobs=4;; esac
 pids=''
 active=0
@@ -97,7 +97,7 @@ for q in 0 1 2 3; do
     module="CounterQuarter$q"
     cat > "$tmp/$module.lean" <<EOF
 import CounterGood
-open Lkj.CounterIR
+open Vva.CounterIR
 set_option maxRecDepth 32768
 set_option maxHeartbeats 0
 theorem q$q : Cover (point Good.program ⟨⟨incrementSlot,22,"@12:5"⟩,⟨incrementSlot,6,"@10:28"⟩⟩) $((64*q)) 6 := by

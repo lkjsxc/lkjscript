@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 [[ $# == 1 ]] || { echo "usage: $0 COMPILER" >&2; exit 2; }
 compiler=$(realpath "$1")
 library=$PWD/library
-fixture=$PWD/tests/fixtures/proved_requires.lkj
+fixture=$PWD/tests/fixtures/proved_requires.vva
 mkdir -p target
 work=$(mktemp -d "$PWD/target/proved-requires.XXXXXX")
 cleanup() {
@@ -15,7 +15,7 @@ cleanup() {
             [[ ! -s $log ]] || tail -n 30 "$log" >&2
         done
     fi
-    if [[ ${LKJSCRIPT_SPEC_KEEP:-0} == 1 ]]; then echo "retained_fixture=$work" >&2; else rm -rf "$work"; fi
+    if [[ ${VELVALIA_SPEC_KEEP:-0} == 1 ]]; then echo "retained_fixture=$work" >&2; else rm -rf "$work"; fi
     exit "$status"
 }
 trap cleanup EXIT
@@ -27,14 +27,14 @@ mkdir "$work/source" "$work/store"
 head -c 32 /dev/urandom > "$work/key"
 options=(--source-dir "$work/source" --library-dir "$library" --store "$work/store" --store-key "$work/key")
 query() {
-    "$compiler" query main.lkj "${options[@]}" --kind contracts --id "$1" > "$work/query" 2> "$work/build.err" || fail "query $1"
+    "$compiler" query main.vva "${options[@]}" --kind contracts --id "$1" > "$work/query" 2> "$work/build.err" || fail "query $1"
 }
-replace_main() { sed -i "/^fn main()/d" "$work/source/main.lkj"; printf "fn main() -> i64 { %s }\n" "$1" >> "$work/source/main.lkj"; }
+replace_main() { sed -i "/^fn main()/d" "$work/source/main.vva"; printf "fn main() -> i64 { %s }\n" "$1" >> "$work/source/main.vva"; }
 routes=0
 guard_cases=0
 absent_cases=0
 for variant in positive upper upper-redirect upper-false below mutable address computed unproved forged-provider forged-requires weak dyn-good dyn-bad guard-true guard-false guard-reversed-true guard-reversed-false guard-stronger guard-merge guard-copy guard-loop guard-mutable guard-loan guard-capture guard-one-merge guard-prior-iteration guard-implicit-backedge guard-post-loop guard-inverted guard-other guard-signed guard-narrow guard-wrapped guard-declared guard-strict guard-bounds guard-projected ; do
-    cp "$fixture" "$work/source/main.lkj"
+    cp "$fixture" "$work/source/main.vva"
     trap_code=R0009
     query_id=main
     guard_count=0
@@ -49,16 +49,16 @@ for variant in positive upper upper-redirect upper-false below mutable address c
         address) replace_main 'let value = 1usize; let borrowed = &value; accept(*borrowed)' ;;
         computed) replace_main 'let value = 1usize; accept(value + 0usize)' ;;
         unproved)
-            sed -i 's/ensures(result >= 3usize)/ensures(result >= 1usize)/; s/usize { 3usize }/usize { input }/' "$work/source/main.lkj"
+            sed -i 's/ensures(result >= 3usize)/ensures(result >= 1usize)/; s/usize { 3usize }/usize { input }/' "$work/source/main.vva"
             replace_main 'accept(Provider.provide(1usize))' ;;
         forged-provider)
-            sed -i 's/usize { 3usize }/usize { 1usize }/' "$work/source/main.lkj"
+            sed -i 's/usize { 3usize }/usize { 1usize }/' "$work/source/main.vva"
             replace_main 'accept(Provider.provide(1usize))'; trap_code=R0010 ;;
         forged-requires)
-            sed -i 's/requires(input >= 2usize)/requires(input >= 4usize)/' "$work/source/main.lkj"
+            sed -i 's/requires(input >= 2usize)/requires(input >= 4usize)/' "$work/source/main.vva"
             replace_main 'accept(2usize)' ;;
         weak)
-            sed -i 's/ensures(result >= 3usize)/ensures(result >= 1usize)/' "$work/source/main.lkj"
+            sed -i 's/ensures(result >= 3usize)/ensures(result >= 1usize)/' "$work/source/main.vva"
             replace_main 'accept(Provider.provide(1usize))'; trap_code=none ;;
         dyn-good) replace_main 'let item = Provider; let erased: &dyn Dynamic = &item; erased.accept(2usize)'; trap_code=none ;;
         dyn-bad) replace_main 'let item = Provider; let erased: &dyn Dynamic = &item; erased.accept(1usize)' ;;
@@ -89,17 +89,17 @@ for variant in positive upper upper-redirect upper-false below mutable address c
     esac
     case "$variant" in
         below|upper-false|mutable|address|computed|unproved|forged-requires|weak)
-            if "$compiler" check main.lkj "${options[@]}" > "$work/build.out" 2> "$work/build.err"; then
+            if "$compiler" check main.vva "${options[@]}" > "$work/build.out" 2> "$work/build.err"; then
                 fail "$variant unconditional call accepted"
             fi
             grep -Eq ':[0-9]+:[0-9]+: E_CONTRACT cannot prove precondition' "$work/build.err" || fail "$variant refusal"
             # Exercise both paths of a conditional consumer. The enabled path
             # still runs the original call and its checked proof-absence query.
-            sed -i 's/^fn main() -> i64 {/fn attempt(enabled: bool) -> i64 { if !enabled { return 42i64; }/' "$work/source/main.lkj"
-            echo 'fn main() -> i64 { attempt(false) + attempt(true) - 42i64 }' >> "$work/source/main.lkj"
+            sed -i 's/^fn main() -> i64 {/fn attempt(enabled: bool) -> i64 { if !enabled { return 42i64; }/' "$work/source/main.vva"
+            echo 'fn main() -> i64 { attempt(false) + attempt(true) - 42i64 }' >> "$work/source/main.vva"
             query_id=attempt ;;
     esac
-    "$compiler" build main.lkj "${options[@]}" --index -o "$work/image" > "$work/build.out" 2> "$work/build.err" || fail "$variant index build"
+    "$compiler" build main.vva "${options[@]}" --index -o "$work/image" > "$work/build.out" 2> "$work/build.err" || fail "$variant index build"
     query "$query_id"
     if [[ $variant == positive ]]; then
         [[ $(grep -c 'scope=checked-call-site' "$work/query") == 2 ]] || fail 'expected two call-site proofs'
@@ -127,7 +127,7 @@ for variant in positive upper upper-redirect upper-false below mutable address c
     fi
     for engine in native interpreter; do
         status=0
-        "$compiler" run main.lkj "${options[@]}" --engine "$engine" > "$work/$engine.out" 2> "$work/$engine.err" || status=$?
+        "$compiler" run main.vva "${options[@]}" --engine "$engine" > "$work/$engine.out" 2> "$work/$engine.err" || status=$?
         if [[ $trap_code == none ]]; then
             [[ $status == 0 && $(< "$work/$engine.out") == 42 && ! -s "$work/$engine.err" ]] || fail "$variant/$engine output"
         else
@@ -140,25 +140,25 @@ for variant in positive upper upper-redirect upper-false below mutable address c
     cmp "$work/native.err" "$work/interpreter.err" || fail "$variant engine diagnostic disagreement"
 done
 for variant in lawful redirected-constructor redirected-getter unsealed; do
-    cp tests/fixtures/proved_requires_sealed.lkj "$work/source/main.lkj"
+    cp tests/fixtures/proved_requires_sealed.vva "$work/source/main.vva"
     trap_line=
     case "$variant" in
         redirected-constructor)
-            sed -i 's/let selected = Percent::lawful()/let selected = Percent::faulty()/' "$work/source/main.lkj"
+            sed -i 's/let selected = Percent::lawful()/let selected = Percent::faulty()/' "$work/source/main.vva"
             trap_line=7 ;;
         redirected-getter)
-            sed -i 's/draw(selected.get())/draw(selected.faulty_get())/' "$work/source/main.lkj"
+            sed -i 's/draw(selected.get())/draw(selected.faulty_get())/' "$work/source/main.vva"
             trap_line=10 ;;
-        unsealed) sed -i 's/^sealed struct /struct /' "$work/source/main.lkj" ;;
+        unsealed) sed -i 's/^sealed struct /struct /' "$work/source/main.vva" ;;
     esac
     for engine in native interpreter; do
         status=0
-        "$compiler" run main.lkj "${options[@]}" --engine "$engine" > "$work/$engine.out" 2> "$work/$engine.err" || status=$?
+        "$compiler" run main.vva "${options[@]}" --engine "$engine" > "$work/$engine.out" 2> "$work/$engine.err" || status=$?
         if [[ -z $trap_line ]]; then
             [[ $status == 0 && $(< "$work/$engine.out") == 100 && ! -s "$work/$engine.err" ]] || fail "sealed $variant/$engine output"
         else
             [[ $status == 1 && ! -s "$work/$engine.out" ]] || fail "sealed $variant/$engine trap status/output"
-            grep -Fq "main.lkj:$trap_line: R0010 postcondition failed" "$work/$engine.err" || fail "sealed $variant/$engine located trap"
+            grep -Fq "main.vva:$trap_line: R0010 postcondition failed" "$work/$engine.err" || fail "sealed $variant/$engine located trap"
         fi
     done
     cmp "$work/native.out" "$work/interpreter.out" || fail "sealed $variant engine output disagreement"
@@ -166,9 +166,9 @@ for variant in lawful redirected-constructor redirected-getter unsealed; do
 done
 echo 'ok sealed getter guards: selected constructor, redirected constructor and getter, unsealed control, both engines'
 mkdir "$work/core"
-sh tools/harness-closure.sh tests/fixtures/proved_requires_core.lkj "$work/core"
+sh tools/harness-closure.sh tests/fixtures/proved_requires_core.vva "$work/core"
 for engine in native interpreter; do
-    "$compiler" run main.lkj --source-dir "$work/core" --library-dir "$library" --grant out --engine "$engine" --no-store > "$work/core.out" 2> "$work/core.err" || fail "raw checker $engine"
+    "$compiler" run main.vva --source-dir "$work/core" --library-dir "$library" --grant out --engine "$engine" --no-store > "$work/core.out" 2> "$work/core.err" || fail "raw checker $engine"
     grep -Fxq 'upper bounds: 6 positive and 15 proof-absence routes passed' "$work/core.out" || fail "raw upper bounds $engine output"
     grep -Fxq 'sealed field guards: 18 runtime controls passed' "$work/core.out" || fail "raw sealed field guards $engine output"
     grep -Fxq "proved requires core: 24 positive, 66 unsupported, 6 rejected checker routes; text and 3 binary proof forgeries refused" "$work/core.out" || fail "raw checker $engine output"
@@ -179,20 +179,20 @@ echo "ok proved requires: $routes engine routes, two direct proofs, $guard_cases
 # Use separate authenticated stores so the first warm indexed build must
 # project fresh proof facts from reused checked admission, not a cached image.
 mkdir "$work/reuse-cold" "$work/reuse-warm"
-cp "$fixture" "$work/source/main.lkj"
-sed -i '/^fn main()/d' "$work/source/main.lkj"
-cat >> "$work/source/main.lkj" <<'SOURCE'
+cp "$fixture" "$work/source/main.vva"
+sed -i '/^fn main()/d' "$work/source/main.vva"
+cat >> "$work/source/main.vva" <<'SOURCE'
 pub fn main(mut out: Stdout) {
     let answer = guard_false(4usize);
     let _ = out.write(format!("{answer}\n").as_bytes());
 }
 SOURCE
 reuse_options=(--source-dir "$work/source" --library-dir "$library" --store-key "$work/key")
-"$compiler" check main.lkj "${reuse_options[@]}" --store "$work/reuse-warm" --stats > "$work/reuse-prime.out" 2> "$work/reuse-prime.err" || fail 'prime checked admission'
+"$compiler" check main.vva "${reuse_options[@]}" --store "$work/reuse-warm" --stats > "$work/reuse-prime.out" 2> "$work/reuse-prime.err" || fail 'prime checked admission'
 for phase in cold warm; do
     reuse_store=("${reuse_options[@]}" --store "$work/reuse-$phase")
-    "$compiler" build main.lkj "${reuse_store[@]}" --grant out --index --stats -o "$work/reuse-image-$phase" > "$work/reuse-$phase.out" 2> "$work/reuse-$phase.err" || fail "$phase fresh indexed build"
-    "$compiler" query main.lkj "${reuse_store[@]}" --kind contracts --id guard_false > "$work/reuse-$phase.query" 2> "$work/build.err" || fail "$phase guard query"
+    "$compiler" build main.vva "${reuse_store[@]}" --grant out --index --stats -o "$work/reuse-image-$phase" > "$work/reuse-$phase.out" 2> "$work/reuse-$phase.err" || fail "$phase fresh indexed build"
+    "$compiler" query main.vva "${reuse_store[@]}" --kind contracts --id guard_false > "$work/reuse-$phase.query" 2> "$work/build.err" || fail "$phase guard query"
     grep 'scope=checked-call-site' "$work/reuse-$phase.query" > "$work/reuse-$phase.proofs" || fail "$phase guard proof missing"
     [[ $(wc -l < "$work/reuse-$phase.proofs") == 1 ]] || fail "$phase guard proof count"
     grep -Eq 'bound=4 minimum=4 rule=guard-refined-lower-bound enforcement=runtime' "$work/reuse-$phase.proofs" || fail "$phase guard proof rule"
@@ -208,12 +208,12 @@ cmp -s "$work/reuse-image-cold" "$work/reuse-image-warm" || fail 'warm whole-pro
 # Checked-unit reuse is a separate boundary. No serialized or imported proof
 # summary is asserted here; check image identity and the ordinary runtime guard.
 mkdir "$work/unit-source" "$work/unit-store" "$work/unit-whole-store"
-cat > "$work/unit-source/units.lkj" <<'SOURCE'
-const UNITS: &[&str] = &["provider=provider.lkj", "app=app.lkj"];
+cat > "$work/unit-source/units.vva" <<'SOURCE'
+const UNITS: &[&str] = &["provider=provider.vva", "app=app.vva"];
 const DEPENDS: &[&str] = &["app=provider"];
 const ENTRY: &str = "app::main";
 SOURCE
-cat > "$work/unit-source/provider.lkj" <<'SOURCE'
+cat > "$work/unit-source/provider.vva" <<'SOURCE'
 #[authority()]
 #[requires(input >= 4usize)]
 pub fn accept_four(input: usize) -> i64 { 42i64 }
@@ -221,7 +221,7 @@ pub fn accept_four(input: usize) -> i64 { 42i64 }
 #[ensures(result >= 4usize)]
 pub fn provide() -> usize { 4usize }
 SOURCE
-cat > "$work/unit-source/app.lkj" <<'SOURCE'
+cat > "$work/unit-source/app.vva" <<'SOURCE'
 fn guarded(input: usize) -> i64 {
     if input < 4usize { return 42i64; }
     crate::provider::accept_four(input)
@@ -231,14 +231,14 @@ pub fn main(mut out: Stdout) {
     let _ = out.write(format!("{answer}\n").as_bytes());
 }
 SOURCE
-cat > "$work/unit-source/whole.lkj" <<'SOURCE'
+cat > "$work/unit-source/whole.vva" <<'SOURCE'
 mod provider;
 mod app;
 pub fn main(out: Stdout) { app::main(out); }
 SOURCE
 unit_common=(--source-dir "$work/unit-source" --library-dir "$library" --store-key "$work/key" --grant out)
 for phase in cold warm; do
-    "$compiler" build-units units.lkj "${unit_common[@]}" --store "$work/unit-store" --stats -o "$work/unit-$phase" > "$work/unit-$phase.out" 2> "$work/unit-$phase.err" || fail "$phase unit build"
+    "$compiler" build-units units.vva "${unit_common[@]}" --store "$work/unit-store" --stats -o "$work/unit-$phase" > "$work/unit-$phase.out" 2> "$work/unit-$phase.err" || fail "$phase unit build"
     "$work/unit-$phase" > "$work/unit-$phase.value" 2> "$work/build.err" || fail "$phase unit image execution"
     [[ $(< "$work/unit-$phase.value") == 42 && ! -s "$work/build.err" ]] || fail "$phase unit image value"
 done
@@ -246,13 +246,13 @@ grep -Fq 'checked=2 reused=0' "$work/unit-cold.out" || fail 'cold unit admission
 grep -Fq 'checked=0 reused=2 emitted=0' "$work/unit-warm.out" || fail 'warm unit reuse'
 cmp -s "$work/unit-cold" "$work/unit-warm" || fail 'warm unit image differs'
 for engine in native interpreter; do
-    "$compiler" run whole.lkj "${unit_common[@]}" --store "$work/unit-whole-store" --engine "$engine" > "$work/$engine.out" 2> "$work/$engine.err" || fail "unit whole $engine"
+    "$compiler" run whole.vva "${unit_common[@]}" --store "$work/unit-whole-store" --engine "$engine" > "$work/$engine.out" 2> "$work/$engine.err" || fail "unit whole $engine"
     cmp -s "$work/unit-cold.value" "$work/$engine.out" && [[ ! -s "$work/$engine.err" ]] || fail "unit whole $engine output"
 done
 # Weaken the provider's contract without editing the guarded caller. No stale
 # authenticated import is acceptable, even if this particular runtime is safe.
-sed -i 's/ensures(result >= 4usize)/ensures(result >= 2usize)/' "$work/unit-source/provider.lkj"
-"$compiler" build-units units.lkj "${unit_common[@]}" --store "$work/unit-store" --stats -o "$work/unit-weakened" > "$work/unit-weakened.out" 2> "$work/unit-weakened.err" || fail 'weakened unit interface build'
+sed -i 's/ensures(result >= 4usize)/ensures(result >= 2usize)/' "$work/unit-source/provider.vva"
+"$compiler" build-units units.vva "${unit_common[@]}" --store "$work/unit-store" --stats -o "$work/unit-weakened" > "$work/unit-weakened.out" 2> "$work/unit-weakened.err" || fail 'weakened unit interface build'
 grep -Fq 'checked=2 reused=0' "$work/unit-weakened.out" || fail 'weakened interface reused stale consumer'
 "$work/unit-weakened" > "$work/unit-weakened.value" 2> "$work/build.err" || fail 'weakened unit image execution'
 cmp -s "$work/unit-cold.value" "$work/unit-weakened.value" && [[ ! -s "$work/build.err" ]] || fail 'weakened unit image value'

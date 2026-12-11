@@ -2,7 +2,7 @@
 set -eu
 cd "$(dirname "$0")/.."
 lean=${LEAN:-lean}
-compiler=${LKJSCRIPT_COMPILER:-target/lkjscript}
+compiler=${VELVALIA_COMPILER:-target/velvalia}
 sh formal/check-safety.sh
 mkdir -p target
 tmp=$(mktemp -d "$PWD/target/formal-pairs.XXXXXX")
@@ -43,15 +43,15 @@ for name in literal mixed reuse wide; do
         wide) expected=1152921504606846976 ;;
     esac
     base="$tmp/$name"
-    "$compiler" ir "formal/examples/$name.lkj" -o "$base.lkjir"
-    "$compiler" check "$base.lkjir"
-    "$compiler" build "$base.lkjir" -o "$base.elf"
-    "$compiler" run "$base.lkjir" >"$base.native"
-    "$compiler" run "$base.lkjir" --engine interpreter >"$base.interpreter"
+    "$compiler" ir "formal/examples/$name.vva" -o "$base.vvair"
+    "$compiler" check "$base.vvair"
+    "$compiler" build "$base.vvair" -o "$base.elf"
+    "$compiler" run "$base.vvair" >"$base.native"
+    "$compiler" run "$base.vvair" --engine interpreter >"$base.interpreter"
     printf '%s\n' "$expected" > "$base.expected"
     cmp "$base.expected" "$base.native"
     cmp "$base.native" "$base.interpreter"
-    project pair "$base.lkjir" "$base.elf" "$tmp/Witness.lean"
+    project pair "$base.vvair" "$base.elf" "$tmp/Witness.lean"
     printf '%s\n' "example : ((parseEntry entryText).bind fun ⟨_, p⟩ => denote p) = some ($expected : Word) := by decide" >> "$tmp/Witness.lean"
     "$lean" -DwarningAsError=true "$tmp/Witness.lean"
     echo "ok $name: IR, ELF, native and interpreter = $expected"
@@ -64,29 +64,29 @@ awk '/^fn / {p=($0=="fn \"probe\" 0 3")}
      }
      {print}
      p && /^local / {print "local \"moved\" 3 let"}
-     END {if(n!=1)exit 1}' "$tmp/literal.lkjir" > "$tmp/move.lkjir"
-"$compiler" check "$tmp/move.lkjir"
-"$compiler" run "$tmp/move.lkjir" > "$tmp/move.native"
-"$compiler" run "$tmp/move.lkjir" --engine interpreter > "$tmp/move.interpreter"
+     END {if(n!=1)exit 1}' "$tmp/literal.vvair" > "$tmp/move.vvair"
+"$compiler" check "$tmp/move.vvair"
+"$compiler" run "$tmp/move.vvair" > "$tmp/move.native"
+"$compiler" run "$tmp/move.vvair" --engine interpreter > "$tmp/move.interpreter"
 cmp "$tmp/literal.expected" "$tmp/move.native"
 cmp "$tmp/move.native" "$tmp/move.interpreter"
-project entry "$tmp/move.lkjir" "$tmp/Move.lean"
+project entry "$tmp/move.vvair" "$tmp/Move.lean"
 echo 'example : acceptedText entryText = true := by decide' >> "$tmp/Move.lean"
 "$lean" -DwarningAsError=true "$tmp/Move.lean"
 
 awk '/^fn / {p=($0=="fn \"probe\" 0 3")}
      p && / return 1$/ {sub(/1$/,0); n++}
-     {print} END {if(n!=1)exit 1}' "$tmp/move.lkjir" > "$tmp/moved.lkjir"
-expect_refusal "$tmp/moved.lkjir" 'is uninitialized or moved on a reachable path'
+     {print} END {if(n!=1)exit 1}' "$tmp/move.vvair" > "$tmp/moved.vvair"
+expect_refusal "$tmp/moved.vvair" 'is uninitialized or moved on a reachable path'
 grep -F 'E_MOVE' "$tmp/refusal" >/dev/null
 
 awk '/^fn / {p=($0=="fn \"probe\" 0 3")}
      p && / drop 3$/ {n++; next}
-     {print} END {if(n!=1)exit 1}' "$tmp/mixed.lkjir" > "$tmp/leftover.lkjir"
-expect_refusal "$tmp/leftover.lkjir" 'E_IR return leaves a value without an explicit drop'
+     {print} END {if(n!=1)exit 1}' "$tmp/mixed.vvair" > "$tmp/leftover.vvair"
+expect_refusal "$tmp/leftover.vvair" 'E_IR return leaves a value without an explicit drop'
 
 project mutate "$tmp/mixed.elf" "$tmp/wrong.elf"
-project pair "$tmp/mixed.lkjir" "$tmp/wrong.elf" "$tmp/Wrong.lean"
+project pair "$tmp/mixed.vvair" "$tmp/wrong.elf" "$tmp/Wrong.lean"
 # Establish an in-fragment value-changing translation, then require the
 # false positive claim to fail for its intended reason.
 sed '/^theorem acceptedPair/,$d' "$tmp/Wrong.lean" > "$tmp/Different.lean"
@@ -99,14 +99,14 @@ EOF
 expect_false_proof "$tmp/Wrong.lean" 'validatesText entryText regionBytes = true'
 echo 'ok wrong lowering: decoded XOR-to-AND mutant returns 1, IR returns 47; equality proof rejected'
 
-project pair "$tmp/mixed.lkjir" "$tmp/literal.elf" "$tmp/Swapped.lean"
+project pair "$tmp/mixed.vvair" "$tmp/literal.elf" "$tmp/Swapped.lean"
 expect_false_proof "$tmp/Swapped.lean" 'validatesText entryText regionBytes = true'
 
 # Shift the low byte of ELF e_entry by one in this compiler's aligned image.
 # The identical arithmetic body is still present; its dispatch binding must fail.
 cp "$tmp/mixed.elf" "$tmp/shifted.elf"
 printf '\001' | dd of="$tmp/shifted.elf" bs=1 seek=24 count=1 conv=notrunc status=none
-if project pair "$tmp/mixed.lkjir" "$tmp/shifted.elf" "$tmp/Shifted.lean" > "$tmp/location" 2>&1; then
+if project pair "$tmp/mixed.vvair" "$tmp/shifted.elf" "$tmp/Shifted.lean" > "$tmp/location" 2>&1; then
     echo "unexpected acceptance of shifted ELF entry" >&2; exit 1
 fi
 grep -F 'unrecognized entry dispatch' "$tmp/location" >/dev/null

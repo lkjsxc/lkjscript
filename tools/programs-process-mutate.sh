@@ -2,7 +2,7 @@
 # Independent direct-IR constructors exercise the checker, never frontend verdicts.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-compiler=target/lkjscript
+compiler=target/velvalia
 if [[ ${1:-} == --compiler ]]; then compiler=$2; shift 2; fi
 (($# == 0)) || exit 2
 work=$(mktemp -d "$PWD/target/programs-process-mutate.XXXXXX")
@@ -21,10 +21,10 @@ trap cleanup EXIT
 trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 143' TERM
-"$compiler" build src/programs_process_mutation.lkj --library-dir library --no-store --grant output -o "$work/mutation" >"$work/output" 2>"$work/error"
+"$compiler" build src/programs_process_mutation.vva --library-dir library --no-store --grant output -o "$work/mutation" >"$work/output" 2>"$work/error"
 timeout --kill-after=2s 60s "$work/mutation" >"$work/output" 2>"$work/error"
 cat "$work/output"
-for file in tests/fixtures/process/region_ir_*control.lkjir; do
+for file in tests/fixtures/process/region_ir_*control.vvair; do
     "$compiler" check "$file" --no-library --no-store >"$work/output" 2>"$work/error"
 done
 for file in tests/fixtures/process/region_fail_*; do

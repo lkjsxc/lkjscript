@@ -1,6 +1,6 @@
 started_utc=2026-11-17T02:19:24Z
-repository=/home/coder/workspace/lkjscript
-compiler=/home/coder/workspace/lkjscript/target/unit-reuse-current
+repository=/home/coder/workspace/velvalia
+compiler=/home/coder/workspace/velvalia/target/unit-reuse-current
 rungs=100000,1000000
 compiler_sha256=672ce5ee1383e0edc115588ac27a865b610eac9ac4b9c244a1d8c03471e89b66
 source_commit=a6be3deed64ffde9a05ae8e655649dac67511336

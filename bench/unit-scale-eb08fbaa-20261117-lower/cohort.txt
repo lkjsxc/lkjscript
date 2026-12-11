@@ -1,6 +1,6 @@
 started_utc=2026-11-17T05:55:18Z
-repository=/home/coder/workspace/lkjscript
-compiler=/home/coder/workspace/lkjscript/target/unit-packets-decoder-current
+repository=/home/coder/workspace/velvalia
+compiler=/home/coder/workspace/velvalia/target/unit-packets-decoder-current
 rungs=100000,1000000
 compiler_sha256=eb08fbaa3532b3255f2f8d5ff12a5052db1ec449b55f7c99c4251ce231dc938f
 source_commit=5989f48817108d62263e097959573c9b81d1946d

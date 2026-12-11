@@ -1,4 +1,0 @@
-const UNITS: &[&str] = &["counter=counter.lkj", "client=client.lkj"];
-const DEPENDS: &[&str] = &["client=counter"];
-const ENTRY: &str = "client::main";
-const TRANSITION_LAW: &str = "v1 client::initial client::next 256 counter::make counter::read counter::increment counter::represent full";

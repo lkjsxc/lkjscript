@@ -36,9 +36,9 @@ replace_once() {
     rm -- "$changed"
 }
 
-law=src/driver/units/law.lkj
-model=src/driver/units/law/model.lkj
-transition=src/driver/units/law/transition.lkj
+law=src/driver/units/law.vva
+model=src/driver/units/law/model.vva
+transition=src/driver/units/law/transition.vva
 harness=tools/witness-law-test.sh
 
 cat >> "$law" <<'MUTANT'
@@ -71,4 +71,4 @@ replace_once "$transition" \
             super::selected_mutant(program, "witness-law-payload."))'
 replace_once "$transition" 'if !supported {' \
     'if !supported && !(f.name == "witness::index" && super::selected_mutant(program, "witness-law-shallow.")) {'
-replace_once "$harness" 'witness-law.XXXXXX' 'witness-law-${LKJSCRIPT_WITNESS_MUTANT}.XXXXXX'
+replace_once "$harness" 'witness-law.XXXXXX' 'witness-law-${VELVALIA_WITNESS_MUTANT}.XXXXXX'

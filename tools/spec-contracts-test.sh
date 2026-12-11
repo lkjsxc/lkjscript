@@ -27,7 +27,7 @@ cleanup() {
             [[ ! -s $log ]] || tail -n 60 "$log" >&2
         done
     fi
-    if [[ ${LKJSCRIPT_SPEC_KEEP:-0} == 1 ]]; then
+    if [[ ${VELVALIA_SPEC_KEEP:-0} == 1 ]]; then
         printf 'retained_fixture=%s\n' "$work" >&2
     else rm -rf -- "$work"; fi
     exit "$status"
@@ -62,8 +62,8 @@ core_lane() {
     # These independently authored IR programs run the ordinary checker and raw
     # interpreter directly. A successful text/binary parse is never an admission.
     mkdir "$work/core"
-    sh tools/harness-closure.sh tests/fixtures/spec_contracts_core.lkj "$work/core"
-    "$compiler" build main.lkj --source-dir "$work/core" --library-dir "$library" --grant out --no-store \
+    sh tools/harness-closure.sh tests/fixtures/spec_contracts_core.vva "$work/core"
+    "$compiler" build main.vva --source-dir "$work/core" --library-dir "$library" --grant out --no-store \
         -o "$work/core-program" > "$work/core.out" 2> "$work/core.build.err" || fail 'independent core build'
     "$work/core-program" > "$work/core.out" 2> "$work/core.err" || fail 'independent core execution'
     grep -Fxq 'specification-core: 66 scalar, 75 length, 72 owned-length, 18 arithmetic and 24 dyn malformed routes, runtime truths/traps, encodings and authenticated units passed' \
@@ -71,7 +71,7 @@ core_lane() {
     grep -Fxq "constant-return proof: 3 positive, 12 forged or unsupported checker routes passed" "$work/core.out" || fail "independent core proof result"
     grep -Fxq "signed result range: 3 clamped and 3 bypass checker routes passed" "$work/core.out" || fail "independent signed range result"
     cat "$work/core.out"
-    "$compiler" run main.lkj --source-dir "$work/core" --library-dir "$library" --grant out \
+    "$compiler" run main.vva --source-dir "$work/core" --library-dir "$library" --grant out \
         --engine interpreter --no-store > "$work/core.out" 2> "$work/core.build.err" || fail 'independent core interpreted execution'
     grep -Fxq 'specification-core: 66 scalar, 75 length, 72 owned-length, 18 arithmetic and 24 dyn malformed routes, runtime truths/traps, encodings and authenticated units passed' \
         "$work/core.out" || fail 'independent core interpreted result'
@@ -88,7 +88,7 @@ for name in values extra owned lengths generic methods methods_views traits cont
     for debug in on off; do
         for inline in 0 64; do
             for engine in native interpreter; do
-                "$compiler" run "$fixtures/spec_contracts_$name.lkj" --library-dir "$library" --no-store \
+                "$compiler" run "$fixtures/spec_contracts_$name.vva" --library-dir "$library" --no-store \
                     --engine "$engine" --debug-assertions "$debug" --inline-limit "$inline" \
                     > "$work/output" 2> "$work/error" || fail "$name/$engine/$debug/$inline"
                 [[ $(< "$work/output") == 42 && ! -s $work/error ]] || fail "$name result"
@@ -96,16 +96,16 @@ for name in values extra owned lengths generic methods methods_views traits cont
             done
         done
     done
-    "$compiler" ir "$fixtures/spec_contracts_$name.lkj" --library-dir "$library" --no-store \
-        -o "$work/$name.lkjir" > "$work/output" 2> "$work/error" || fail "$name IR export"
-    grep -q '^requires ' "$work/$name.lkjir" || fail 'text IR lost preconditions'
-    grep -q '^ensures ' "$work/$name.lkjir" || fail 'text IR lost postconditions'
+    "$compiler" ir "$fixtures/spec_contracts_$name.vva" --library-dir "$library" --no-store \
+        -o "$work/$name.vvair" > "$work/output" 2> "$work/error" || fail "$name IR export"
+    grep -q '^requires ' "$work/$name.vvair" || fail 'text IR lost preconditions'
+    grep -q '^ensures ' "$work/$name.vvair" || fail 'text IR lost postconditions'
     if [[ $name == traits ]]; then
-        grep -q '^slot-requires @0/1:1 ' "$work/$name.lkjir" || fail "trait slot lost precondition graph"
-        grep -q '^slot-ensures @0/1:1 ' "$work/$name.lkjir" || fail "trait slot lost postcondition graph"
+        grep -q '^slot-requires @0/1:1 ' "$work/$name.vvair" || fail "trait slot lost precondition graph"
+        grep -q '^slot-ensures @0/1:1 ' "$work/$name.vvair" || fail "trait slot lost postcondition graph"
     fi
     for engine in native interpreter; do
-        "$compiler" run "$work/$name.lkjir" --no-store --engine "$engine" \
+        "$compiler" run "$work/$name.vvair" --no-store --engine "$engine" \
             > "$work/output" 2> "$work/error" || fail "$name/$engine text IR"
         [[ $(< "$work/output") == 42 && ! -s $work/error ]] || fail "$name IR result"
         values=$((values + 1))
@@ -115,12 +115,12 @@ done
 while IFS='|' read -r name code line message expected grants; do
     options=()
     [[ $grants != out ]] || options=(--grant out)
-    path="$fixtures/spec_contracts_$name.lkj"
+    path="$fixtures/spec_contracts_$name.vva"
     "$compiler" ir "$path" --library-dir "$library" --no-store \
-        -o "$work/$name.lkjir" > "$work/output" 2> "$work/error" || fail "$name trap IR export"
+        -o "$work/$name.vvair" > "$work/output" 2> "$work/error" || fail "$name trap IR export"
     for route in source ir; do
         input=$path
-        [[ $route == source ]] || input="$work/$name.lkjir"
+        [[ $route == source ]] || input="$work/$name.vvair"
         for debug in on off; do
             [[ $route == source || $debug == on ]] || continue
             source_options=()
@@ -173,7 +173,7 @@ CASES
 
 for engine in native interpreter; do
     status=0
-    "$compiler" run "$fixtures/spec_contracts_lengths_body_trap.lkj" --library-dir "$library" --no-store \
+    "$compiler" run "$fixtures/spec_contracts_lengths_body_trap.vva" --library-dir "$library" --no-store \
         --engine "$engine" > "$work/output" 2> "$work/error" || status=$?
     [[ $status == 1 && ! -s $work/output ]] || fail "length body trap/$engine status"
     grep -Fq "length body trap" "$work/error" || fail "length body trap/$engine missing"
@@ -182,7 +182,7 @@ done
 
 for engine in native interpreter; do
     status=0
-    "$compiler" run "$fixtures/spec_contracts_containers_body_trap.lkj" --library-dir "$library" --no-store \
+    "$compiler" run "$fixtures/spec_contracts_containers_body_trap.vva" --library-dir "$library" --no-store \
         --engine "$engine" > "$work/output" 2> "$work/error" || status=$?
     [[ $status == 1 && ! -s $work/output ]] || fail "owned container body trap/$engine status"
     grep -Fq "owned length body trap" "$work/error" || fail "owned container body trap/$engine missing"
@@ -191,7 +191,7 @@ done
 
 for engine in native interpreter; do
     status=0
-    "$compiler" run "$fixtures/spec_contracts_traits_body_trap.lkj" --library-dir "$library" --no-store \
+    "$compiler" run "$fixtures/spec_contracts_traits_body_trap.vva" --library-dir "$library" --no-store \
         --engine "$engine" > "$work/output" 2> "$work/error" || status=$?
     [[ $status == 1 && ! -s $work/output ]] || fail "trait body trap/$engine status"
     grep -Fq "trait body trap" "$work/error" || fail "trait body trap/$engine missing"
@@ -211,17 +211,17 @@ while IFS='|' read -r name location reason code; do
     refusals=$((refusals + 1))
 done < "$fixtures/spec_contracts_refused/expected.tsv"
 for expression in 'x + 1 > 0' 'helper(x)' 'result == 0' 'x / 0 == 1' 'x as bool'; do
-    cat > "$work/refused.lkj" <<SOURCE
+    cat > "$work/refused.vva" <<SOURCE
 #[requires($expression)]
 fn restricted(x: i64) -> i64 { x }
 fn helper(x: i64) -> bool { x > 0 }
 fn main() -> i64 { restricted(42) }
 SOURCE
     status=0
-    "$compiler" check "$work/refused.lkj" --library-dir "$library" --no-store \
+    "$compiler" check "$work/refused.vva" --library-dir "$library" --no-store \
         > "$work/output" 2> "$work/error" || status=$?
     [[ $status == 1 && ! -s $work/output ]] || fail "non-fragment $expression admitted"
-    grep -Eq "^$work/refused.lkj:1:[0-9]+: E_CONTRACT " "$work/error" || fail "non-fragment $expression location"
+    grep -Eq "^$work/refused.vva:1:[0-9]+: E_CONTRACT " "$work/error" || fail "non-fragment $expression location"
     refusals=$((refusals + 1))
 done
 

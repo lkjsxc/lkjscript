@@ -1,5 +1,5 @@
 producer_source=62fa76f4f863a169b906094f0dd9998c8421e77a
-path=src/structure_write.lkj
+path=src/structure_write.vva
 sha256=96408572b6a687d3906abd946b9644fb11175f03b354c65cc1ec67f94fd26afc
 
 excerpt=67..105
@@ -17,14 +17,14 @@ excerpt=67..105
 78:        if at != 32usize { return Err(failure("private key must contain exactly 32 bytes")); }
 79:        secret.pop();
 80:        let mut root = io(world.directory(scope), "open transaction root")?;
-81:        let mut lock = io(root.open_append(".lkjscript-edit.lock"), "open transaction lock")?;
+81:        let mut lock = io(root.open_append(".velvalia-edit.lock"), "open transaction lock")?;
 82:        io(lock.lock_wait(), "lock source transaction")?;
 83:        Ok(Self { root, scope: scope.to_string(), secret, entropy: world.entropy(), lock })
 84:    }
 85:    pub fn private_source_digest(&self) -> [u8; 32] { sha256::digest(&self.secret) }
 86:    fn key(&self) -> String { sha256::hex_digest(self.scope.as_bytes()) }
 87:    fn pending(&mut self) -> Result<Option<Intent>, String> {
-88:        let mut file = match self.root.open_regular(".lkjscript-edit.pending") {
+88:        let mut file = match self.root.open_regular(".velvalia-edit.pending") {
 89:            Ok(file) => file,
 90:            Err(2i64) => return Ok(None),
 91:            Err(errno) => return Err(format!("transaction E_EDIT_IO open regular transaction intent: errno {errno}")),
@@ -48,8 +48,8 @@ excerpt=144..199
 145:        let intent = match self.pending()? {
 146:            Some(intent) => intent,
 147:            None => {
-148:                remove(&mut self.root, "..lkjscript-edit.pending.lkjscript-next")?;
-149:                remove(&mut self.root, "..lkjscript-edit.generation.lkjscript-next")?;
+148:                remove(&mut self.root, "..velvalia-edit.pending.velvalia-next")?;
+149:                remove(&mut self.root, "..velvalia-edit.generation.velvalia-next")?;
 150:                return Ok(0usize);
 151:            }
 152:        };
@@ -80,7 +80,7 @@ excerpt=144..199
 177:    if has_pending(&mut root)? {
 178:        return Err(format!("{} E_EDIT_RECOVERY interrupted publication; recover with edit --recover and its private key", scope));
 179:    }
-180:    let value = match root.open_regular(".lkjscript-edit.generation") {
+180:    let value = match root.open_regular(".velvalia-edit.generation") {
 181:        Ok(mut file) => {
 182:            let mut bytes = [0u8; 65];
 183:            let mut at = 0usize;
@@ -117,7 +117,7 @@ excerpt=431..479
 443:        let envelope = reuse::seal(&producer, &self.secret, "source-transaction", &self.key(), payload.as_bytes());
 444:        // No per-source temporary is created until the durable intent names it.
 445:        // An error syncing this atomic publication can leave its commit uncertain.
-446:        atomic(&mut self.root, ".lkjscript-edit.pending", &envelope)
+446:        atomic(&mut self.root, ".velvalia-edit.pending", &envelope)
 447:            .map_err(|problem| -> String { format!("{problem}; intent publication may be committed; run edit --recover") })?;
 448:        let intent = Intent { changes: draft.changes.clone(), generation };
 449:        self.complete(&intent, prepared)
@@ -132,7 +132,7 @@ excerpt=431..479
 458:        // Validate every old/absent/exact-new leaf before even the first write.
 459:        let needed = verify_changes(&mut prepared.slots, &intent.changes, true)?;
 460:        stage_changes(&mut prepared.slots, &intent.changes, &needed)?;
-461:        atomic(&mut self.root, ".lkjscript-edit.generation", intent.generation.as_bytes())?;
+461:        atomic(&mut self.root, ".velvalia-edit.generation", intent.generation.as_bytes())?;
 462:        for index in 0usize..intent.changes.len() {
 463:            let slot = &mut prepared.slots[index];
 464:            if needed[index] {
@@ -147,7 +147,7 @@ excerpt=431..479
 473:            io(slot.owner.sync(), "sync pinned projection parent")?;
 474:        }
 475:        clear_stages(&mut prepared.slots)?;
-476:        remove(&mut self.root, ".lkjscript-edit.pending")?;
+476:        remove(&mut self.root, ".velvalia-edit.pending")?;
 477:        io(self.root.sync(), "sync completed transaction")?;
 478:        Ok(intent.changes.len())
 479:    }

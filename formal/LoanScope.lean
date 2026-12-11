@@ -3,7 +3,7 @@ import LendingInput
 /-! A post-call trace for one returned descriptor and the caller-owned storage
     found by following its actual argument. Alias creation in this suffix is
     outside the trace grammar. All file instructions after the call must match. -/
-namespace Lkj.Lending.Scope
+namespace Vva.Lending.Scope
 open Input Calls
 
 inductive Phase where
@@ -159,4 +159,4 @@ theorem scoped_origin (lines : List String) (caller pc : Nat) (ownerAt : Nat →
 
 #print axioms scoped_origin
 
-end Lkj.Lending.Scope
+end Vva.Lending.Scope

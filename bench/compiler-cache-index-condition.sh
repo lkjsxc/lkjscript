@@ -16,7 +16,7 @@ if [[ $# == 2 && $1 == --cleanup ]]; then
         echo 'a process still references this run' >&2; exit 2
     fi
     key_directory=$(cat "$run/key-directory")
-    [[ $key_directory == /tmp/lkjscript-cache-index-key.* && ! -L $key_directory ]] || exit 2
+    [[ $key_directory == /tmp/velvalia-cache-index-key.* && ! -L $key_directory ]] || exit 2
     [[ $(cat "$key_directory/owner") == "$run" ]] || exit 2
     rm -rf -- "$run" "$key_directory"
     exit 0
@@ -38,7 +38,7 @@ umask 077
 mkdir -p "$(dirname "$prefix")"
 mkdir "$prefix.raw"
 run=$(mktemp -d "$repository/target/compiler-cache-index-run.XXXXXX")
-key_directory=$(mktemp -d /tmp/lkjscript-cache-index-key.XXXXXX)
+key_directory=$(mktemp -d /tmp/velvalia-cache-index-key.XXXXXX)
 printf '%s\n' "$repository" > "$run/owner"
 printf '%s\n' "$$" > "$run/pid"
 printf '%s\n' "$key_directory" > "$run/key-directory"
@@ -106,20 +106,20 @@ measure() {
 }
 source_manifest() {
     local destination=$1
-    (cd "$tree"; rg --files --hidden --no-ignore -g '*.lkj' | LC_ALL=C sort | xargs -r -d '\n' sha256sum) > "$destination"
+    (cd "$tree"; rg --files --hidden --no-ignore -g '*.vva' | LC_ALL=C sort | xargs -r -d '\n' sha256sum) > "$destination"
     source_digest=$(sha256sum "$destination" | awk '{print $1}')
 }
 mkdir "$run/frozen"
 git archive "$frozen_commit" src library | tar -xf - -C "$run/frozen"
 printf 'source_tree=%s\nlibrary_tree=%s\nruntime_sha256=%s\n' \
     "$(git rev-parse "$frozen_commit:src")" "$(git rev-parse "$frozen_commit:library")" \
-    "$(sha256sum "$run/frozen/library/runtime.lkj" | awk '{print $1}')" >> "$prefix.meta"
+    "$(sha256sum "$run/frozen/library/runtime.vva" | awk '{print $1}')" >> "$prefix.meta"
 cp -R "$run/frozen/src" "$run/analysis"
-git show "$frozen_commit:bench/scale.lkj" > "$run/analysis/main.lkj"
-printf 'generator_source_sha256=%s\n' "$(sha256sum "$run/analysis/main.lkj" | awk '{print $1}')" >> "$prefix.meta"
+git show "$frozen_commit:bench/scale.vva" > "$run/analysis/main.vva"
+printf 'generator_source_sha256=%s\n' "$(sha256sum "$run/analysis/main.vva" | awk '{print $1}')" >> "$prefix.meta"
 image="$run/scale"
-measure generator_build "$emitter" build analysis/main.lkj --source-dir "$run" \
-    --library-dir "$run/frozen/library" --runtime-source "$run/frozen/library/runtime.lkj" \
+measure generator_build "$emitter" build analysis/main.vva --source-dir "$run" \
+    --library-dir "$run/frozen/library" --runtime-source "$run/frozen/library/runtime.vva" \
     --inline-limit 0 --no-store --stats -o "$image"
 producer_digest=$(sha256sum "$image" | awk '{print $1}')
 image=
@@ -209,7 +209,7 @@ for rung in 10000 100000; do
     source_digest=- image= store= store_scope=none
     measure generate "$run/scale" generate "$tree" "$rung" 20261116 < "$prefix.shape"
     cp "$prefix.raw/$last_stem.stdout" "$prefix.$rung.workload"
-    actual_lines=$(find "$tree" -name '*.lkj' -type f -exec cat {} + | wc -l)
+    actual_lines=$(find "$tree" -name '*.vva' -type f -exec cat {} + | wc -l)
     ((actual_lines == rung)) || { echo 'generated line count differs' >&2; exit 1; }
     source_manifest "$prefix.$rung.pristine.sha256"
     pristine_digest=$source_digest
@@ -222,8 +222,8 @@ for rung in 10000 100000; do
     store=$store_a store_scope=ordinary-A image="$run/image"
     build() {
         local phase=$1; shift
-        measure "$phase" "$instrumented" build main.lkj --source-dir "$tree" \
-            --library-dir "$run/frozen/library" --runtime-source "$run/frozen/library/runtime.lkj" \
+        measure "$phase" "$instrumented" build main.vva --source-dir "$tree" \
+            --library-dir "$run/frozen/library" --runtime-source "$run/frozen/library/runtime.vva" \
             --inline-limit 0 --stats --store "$store" --store-key "$key_directory/key" \
             --store-bytes 2147483648 -o "$image" "$@"
     }
@@ -248,8 +248,8 @@ for rung in 10000 100000; do
     fi
     image= store=$operation_store store_scope=operation producer_digest=$expected_emitter
     role=preparation
-    measure body_transaction "$emitter" edit main.lkj --source-dir "$tree" \
-        --library-dir "$run/frozen/library" --runtime-source "$run/frozen/library/runtime.lkj" \
+    measure body_transaction "$emitter" edit main.vva --source-dir "$tree" \
+        --library-dir "$run/frozen/library" --runtime-source "$run/frozen/library/runtime.vva" \
         --inline-limit 0 --stats --store "$operation_store" --store-key "$key_directory/key" \
         --store-bytes 2147483648 --request "$run/body.json"
     source_manifest "$prefix.$rung.body.sha256"
@@ -265,8 +265,8 @@ for rung in 10000 100000; do
     cmp "$run/body-expected" "$image"
     printf '%s\tinstrumented\tbody_B\t%s\t%s\texact\n' "$rung" "$(sha256sum "$image" | awk '{print $1}')" "$source_digest" >> "$prefix.parity.tsv"
     store= store_scope=none
-    measure body_control "$instrumented" build main.lkj --source-dir "$tree" \
-        --library-dir "$run/frozen/library" --runtime-source "$run/frozen/library/runtime.lkj" \
+    measure body_control "$instrumented" build main.vva --source-dir "$tree" \
+        --library-dir "$run/frozen/library" --runtime-source "$run/frozen/library/runtime.vva" \
         --inline-limit 0 --stats --no-store -o "$image"
     cmp "$run/body-expected" "$image"
     printf '%s\tinstrumented\tbody_control\t%s\t%s\texact\n' "$rung" "$(sha256sum "$image" | awk '{print $1}')" "$source_digest" >> "$prefix.parity.tsv"

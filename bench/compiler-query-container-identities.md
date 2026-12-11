@@ -18,19 +18,19 @@ any measured rung. Historical benchmark observations are unchanged.
 
 The baseline was materialized into the owned
 target/compiler-container-baseline from the exact retained Git blob
-13c4e6fd:seed/lkjscript.gz. This is the provenance correction for the earlier
+13c4e6fd:seed/velvalia.gz. This is the provenance correction for the earlier
 plan to copy the live main executable: main had already refreshed that path,
 so it was not used. The decompressed bytes match the previously pinned ADC
 digest. No main seed or executable was changed.
 
-The candidate factory used the ADC executable, the owned worktree's src/main.lkj,
+The candidate factory used the ADC executable, the owned worktree's src/main.vva,
 explicit library and runtime source, no store and inline limit 64. Generation 1
 then built generation 2 with the same arguments. Both commands ran from the
 owned repository with relative source paths; private operation keys were outside
 that grant. The commands were:
 
-    target/compiler-container-baseline build src/main.lkj --library-dir library --runtime-source library/runtime.lkj --inline-limit 64 --no-store -o target/compiler-container-inline64-g1
-    target/compiler-container-inline64-g1 build src/main.lkj --library-dir library --runtime-source library/runtime.lkj --inline-limit 64 --no-store -o target/compiler-container-inline64-g2
+    target/compiler-container-baseline build src/main.vva --library-dir library --runtime-source library/runtime.vva --inline-limit 64 --no-store -o target/compiler-container-inline64-g1
+    target/compiler-container-inline64-g1 build src/main.vva --library-dir library --runtime-source library/runtime.vva --inline-limit 64 --no-store -o target/compiler-container-inline64-g2
 
 The two output files were compared byte for byte. Generation 2 is the fixed
 candidate copied for the measurement. The factory manifest
@@ -72,18 +72,18 @@ The four production files are frozen at:
 
 | File | SHA256 |
 | --- | --- |
-| src/store.lkj | 40a9f63ee6c9f60563c3e2de25eab19a78dc7308c8104d59f68cce9319932bbe |
-| src/semantic_store.lkj | b906e93b08a4375133ef56875d2782c5ddd1315c133bf4d0009977f1ca027bdf |
-| src/semantic_query.lkj | 6db89d85392bed48974928dc2949a0a184005f3cfe599dd443889d1b0d948908 |
-| src/driver.lkj | d2a33614d1949052de50cf94e0dea11ff9fed97ef9bf1dd83943b5e687014e96 |
+| src/store.vva | 40a9f63ee6c9f60563c3e2de25eab19a78dc7308c8104d59f68cce9319932bbe |
+| src/semantic_store.vva | b906e93b08a4375133ef56875d2782c5ddd1315c133bf4d0009977f1ca027bdf |
+| src/semantic_query.vva | 6db89d85392bed48974928dc2949a0a184005f3cfe599dd443889d1b0d948908 |
+| src/driver.vva | d2a33614d1949052de50cf94e0dea11ff9fed97ef9bf1dd83943b5e687014e96 |
 
-The main transaction audit credits all 802 retained production .lkj lines:
+The main transaction audit credits all 802 retained production .vva lines:
 671 Store, 117 semantic Store, 8 query and 6 driver lines. There were 62
 successful requested operations. The separate standalone case migration adds
 143 retained lines (109 added, 34 removed), independently reconstructed from
 five case operations and one later case correction. Its repeated 47 Store
 operations validate the standalone dependency closure and earn no duplicate
-source credit. The combined retained src .lkj delta is 945/945 operation-backed
+source credit. The combined retained src .vva delta is 945/945 operation-backed
 lines, subject to no subsequent source change.
 
 The failed first main apply and first standalone apply are retained with
@@ -98,7 +98,7 @@ and successful requests, exact transfer bytes and the final correction.
 
 The initial migrated test built a v2-shaped cursor using a wrongly framed
 semantic-cursor-question-2 key prefix. The actual historical derivation starts
-with the raw bytes lkjscript-semantic-cursor-question-2, then length-frames the
+with the raw bytes velvalia-semantic-cursor-question-2, then length-frames the
 raw producer digest and question identity. Request
 93aae9a9624f01f554415dfb8866292de252f8fb1d03572b857add7fa0c2345e
 corrected only this standalone fixture.
@@ -158,11 +158,11 @@ ordinary S1 body build and indexed S1 once, in the interleaved order specified
 by the protocol. All four stores are retained. S0 and S1 native images and
 snapshot IDs are retained separately.
 
-The generator source is bench/scale.lkj at the declared base, SHA256
+The generator source is bench/scale.vva at the declared base, SHA256
 557d6b124fe739f17c678c77b92e5f6259d87ebca69c2a56aca411071c5ff1e9.
 Its compilation closure is a Git archive of src/library at a0da7d7f with
-src/main.lkj replaced by that exact generator source. It uses the archived
-factory library/runtime and a relative src/main.lkj under an explicit factory
+src/main.vva replaced by that exact generator source. It uses the archived
+factory library/runtime and a relative src/main.vva under an explicit factory
 root, so legitimate sibling library includes remain inside the grant.
 The source-shape archive and specimen library/runtime are the separately frozen
 0b30ca8987bd4ba343ab45ab01751b6721c7151a tree.
@@ -171,7 +171,7 @@ The expected shape digest remains
 0457f8f9424882d2e3160a568f280193d49b9b046a5fae2d6e2d0b6da047072c.
 
 Both producing compilers use inline 64. Generated images use inline 0.
-Every measured build explicitly enables LKJSCRIPT_STORE_IO=1 and must emit
+Every measured build explicitly enables VELVALIA_STORE_IO=1 and must emit
 the summary plus category records. A missing attribution record is a failed
 control, not a zero. Explicit-pinned correctness queries may omit Store I/O
 records, but must report producer_bytes_hashed=0.

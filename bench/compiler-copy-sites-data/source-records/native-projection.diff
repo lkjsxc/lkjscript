@@ -1,7 +1,7 @@
-diff --git a/target/compiler-copy-sites-integrated/src/native.lkj b/src/native.lkj
+diff --git a/target/compiler-copy-sites-integrated/src/native.vva b/src/native.vva
 index 5a4d072f..00b7edca 100644
---- a/target/compiler-copy-sites-integrated/src/native.lkj
-+++ b/src/native.lkj
+--- a/target/compiler-copy-sites-integrated/src/native.vva
++++ b/src/native.vva
 @@ -271,8 +271,7 @@ fn copy_bytes(a: &mut Assembler, _p: platform::Platform, bytes: u64) {
      }
      a.scope_kind(kind);

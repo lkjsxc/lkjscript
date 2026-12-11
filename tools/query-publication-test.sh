@@ -2,15 +2,15 @@
 # A final memo write must not advertise a snapshot it evicted.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-compiler=$(realpath "${1:-target/lkjscript}")
+compiler=$(realpath "${1:-target/velvalia}")
 fixture=$(mktemp -d target/query-publication.XXXXXX)
 finish() {
     local result=$?
     trap - EXIT HUP INT TERM
-    if [[ -n "${LKJSCRIPT_QUERY_PUBLICATION_EVIDENCE:-}" ]]; then
-        mkdir -p "$LKJSCRIPT_QUERY_PUBLICATION_EVIDENCE"
+    if [[ -n "${VELVALIA_QUERY_PUBLICATION_EVIDENCE:-}" ]]; then
+        mkdir -p "$VELVALIA_QUERY_PUBLICATION_EVIDENCE"
         for evidence in "$fixture"/*.out "$fixture"/*.err "$fixture"/*.tsv; do
-            [[ ! -f "$evidence" ]] || cp "$evidence" "$LKJSCRIPT_QUERY_PUBLICATION_EVIDENCE/"
+            [[ ! -f "$evidence" ]] || cp "$evidence" "$VELVALIA_QUERY_PUBLICATION_EVIDENCE/"
         done
     fi
     rm -rf "$fixture"
@@ -20,7 +20,7 @@ trap finish EXIT HUP INT TERM
 umask 077
 mkdir "$fixture/source" "$fixture/roomy" "$fixture/tight"
 head -c 32 /dev/urandom > "$fixture/key"
-cat > "$fixture/source/main.lkj" <<'SOURCE'
+cat > "$fixture/source/main.vva" <<'SOURCE'
 pub fn main() -> u64 { 42u64 }
 SOURCE
 fail() { printf 'query-publication: %s\n' "$*" >&2; exit 1; }
@@ -31,7 +31,7 @@ timed() {
     printf '%s\tload-before\t%s\n' "$label" "$(cat /proc/loadavg)" >> "$fixture/timing.tsv"
     # Minimal CI images need no separate time package. The explicit switch
     # exercises exactly the same fallback without changing the host.
-    if [[ -x /usr/bin/time && ${LKJSCRIPT_QUERY_PUBLICATION_NO_TIME:-0} != 1 ]]; then
+    if [[ -x /usr/bin/time && ${VELVALIA_QUERY_PUBLICATION_NO_TIME:-0} != 1 ]]; then
         if /usr/bin/time -f 'wall=%e user=%U sys=%S peak-kib=%M' -o "$fixture/$label.time" \
             "$@" > "$fixture/$label.out" 2> "$fixture/$label.err"; then
             status=0
@@ -57,11 +57,11 @@ timed() {
 inventory() {
     find "$1" -maxdepth 1 -type f ! -name '.budget-lock' -printf '%f\t%s\n' | LC_ALL=C sort
 }
-common=(main.lkj --source-dir "$fixture/source" --no-library --store-key "$fixture/key")
+common=(main.vva --source-dir "$fixture/source" --no-library --store-key "$fixture/key")
 printf 'compiler-sha256\t%s\n' "$(sha256sum "$compiler" | cut -d' ' -f1)" > "$fixture/boundary.tsv"
 timed roomy-build "$compiler" build "${common[@]}" --store "$fixture/roomy" \
     --store-bytes 67108864 --index -o "$fixture/program" || fail 'roomy indexed build failed'
-snapshot=$(sed -n 's/^LKJSCRIPT_SNAPSHOT \([0-9a-f]*\) .*/\1/p' "$fixture/roomy-build.out")
+snapshot=$(sed -n 's/^VELVALIA_SNAPSHOT \([0-9a-f]*\) .*/\1/p' "$fixture/roomy-build.out")
 [[ ${#snapshot} == 64 ]] || fail 'roomy build omitted its snapshot'
 timed roomy-query "$compiler" query "${common[@]}" --store "$fixture/roomy" \
     --snapshot "$snapshot" --kind meta --id crate || fail 'roomy snapshot was unusable'
@@ -95,7 +95,7 @@ inventory "$fixture/tight" > "$fixture/tight-inventory.tsv"
 [[ -f "$fixture/tight/$plan" ]] || fail 'tight build stopped before the final semantic memo write'
 [[ $(stat -c '%s' "$fixture/tight/$plan") == "$plan_bytes" ]] || fail 'final semantic memo shape changed'
 if [[ $status == 0 ]]; then
-    advertised=$(sed -n 's/^LKJSCRIPT_SNAPSHOT \([0-9a-f]*\) .*/\1/p' "$fixture/tight-build.out")
+    advertised=$(sed -n 's/^VELVALIA_SNAPSHOT \([0-9a-f]*\) .*/\1/p' "$fixture/tight-build.out")
     [[ ${#advertised} == 64 ]] || fail 'tight build succeeded without a snapshot or refusal'
     if timed lost-query "$compiler" query "${common[@]}" --store "$fixture/tight" \
         --snapshot "$advertised" --kind meta --id crate; then

@@ -31,7 +31,7 @@ index 1176b716..8b95feea 100644
 +/// Parse text into unchecked IR. Only check::check may grant backend access.
  pub fn read(text: &str) -> Result<Program> {
 +    if text.is_empty() {
-+        return Err(error(1, "expected lkjscript-ir 1 header"));
++        return Err(error(1, "expected velvalia-ir 1 header"));
 +    }
      let mut program = Program {
          destructors: Vec::new(),
@@ -41,8 +41,8 @@ index 1176b716..8b95feea 100644
          let line = offset + 1;
          last_line = line;
 +        if offset == 0 {
-+            if line_text != "lkjscript-ir 1" {
-+                return Err(error(1, "expected lkjscript-ir 1 header"));
++            if line_text != "velvalia-ir 1" {
++                return Err(error(1, "expected velvalia-ir 1 header"));
 +            }
 +            continue;
 +        }
@@ -54,7 +54,7 @@ index 1176b716..8b95feea 100644
  
  pub fn write(program: &Program) -> String {
 -    let mut text = String::new();
-+    let mut text = "lkjscript-ir 1\n".to_string();
++    let mut text = "velvalia-ir 1\n".to_string();
      for ty in &program.types {
          text.push_str(&format!("type {} ", quoted(&ty.name)));
          match &ty.kind {
@@ -83,18 +83,18 @@ index 1176b716..8b95feea 100644
 +        for text in [
 +            "",
 +            "type x unit\n",
-+            "lkjscript-ir 0\n",
-+            "lkjscript-ir 2\n",
-+            "\nlkjscript-ir 1\n",
-+            "lkjscript-ir 1 extra\n",
++            "velvalia-ir 0\n",
++            "velvalia-ir 2\n",
++            "\nvelvalia-ir 1\n",
++            "velvalia-ir 1 extra\n",
 +        ] {
 +            let problem = read(text).err().unwrap();
 +            assert_eq!(problem.code, "E_IR_TEXT");
 +            assert_eq!(problem.line, 1);
 +        }
-+        let program = read("lkjscript-ir 1\n").unwrap();
-+        assert_eq!(write(&program), "lkjscript-ir 1\n");
-+        let problem = read("lkjscript-ir 1\ntype\n").err().unwrap();
++        let program = read("velvalia-ir 1\n").unwrap();
++        assert_eq!(write(&program), "velvalia-ir 1\n");
++        let problem = read("velvalia-ir 1\ntype\n").err().unwrap();
 +        assert_eq!(problem.line, 2);
 +    }
 +
@@ -115,7 +115,7 @@ index 1176b716..8b95feea 100644
      #[test]
      fn no_allocation_uses_declared_parameter_count() {
 -        let text = "fn \"bad\" 18446744073709551615 3\nendfn\n";
-+        let text = "lkjscript-ir 1\nfn \"bad\" 18446744073709551615 3\nendfn\n";
++        let text = "velvalia-ir 1\nfn \"bad\" 18446744073709551615 3\nendfn\n";
          let mut decoded = read(text).unwrap();
          decoded.types = primitives();
 -        assert_eq!(crate::check::check(decoded).err().unwrap().code, "E_K");
@@ -129,7 +129,7 @@ index 1176b716..8b95feea 100644
          ] {
 -            assert_eq!(read(text).err().unwrap().code, "E_K_TEXT", "{text}");
 +            assert_eq!(
-+                read(&format!("lkjscript-ir 1\n{text}")).err().unwrap().code,
++                read(&format!("velvalia-ir 1\n{text}")).err().unwrap().code,
 +                "E_IR_TEXT",
 +                "{text}"
 +            );
@@ -141,7 +141,7 @@ index 1176b716..8b95feea 100644
          };
          assert_same_program(&read(&write(&p)).unwrap(), &p);
 -        let decoded = read("type \"\\uD83D\\uDE00\" world\n").unwrap();
-+        let decoded = read("lkjscript-ir 1\ntype \"\\uD83D\\uDE00\" world\n").unwrap();
++        let decoded = read("velvalia-ir 1\ntype \"\\uD83D\\uDE00\" world\n").unwrap();
          assert_eq!(decoded.types[0].name, "😀");
      }
  

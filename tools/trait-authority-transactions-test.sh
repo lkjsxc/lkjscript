@@ -17,7 +17,7 @@ cleanup() {
             [[ ! -s $log ]] || tail -n 60 "$log" >&2
         done
     fi
-    if [[ ${LKJSCRIPT_TRAIT_AUTHORITY_KEEP:-0} == 1 ]]; then
+    if [[ ${VELVALIA_TRAIT_AUTHORITY_KEEP:-0} == 1 ]]; then
         printf 'retained_fixture=%s\n' "$work" >&2
     else
         rm -rf -- "$work"
@@ -32,12 +32,12 @@ values=0 refusals=0 meanings=0 facts=0
 head -c 32 /dev/urandom > "$work/key"
 mkdir "$work/source" "$work/store"
 
-cat > "$work/source/units.lkj" <<'SOURCE'
-const UNITS: &[&str] = &["provider=provider.lkj", "app=app.lkj"];
+cat > "$work/source/units.vva" <<'SOURCE'
+const UNITS: &[&str] = &["provider=provider.vva", "app=app.vva"];
 const DEPENDS: &[&str] = &["app=provider"];
 const ENTRY: &str = "app::main";
 SOURCE
-cat > "$work/source/provider.lkj" <<'SOURCE'
+cat > "$work/source/provider.vva" <<'SOURCE'
 #[drop_authority(file_close)]
 pub trait Action {
     #[authority(stdout_write)]
@@ -75,7 +75,7 @@ impl<T> Release<T> for Disposer {
 }
 pub fn release<T>(value: T) { Disposer {}.release(value); }
 SOURCE
-cat > "$work/source/app.lkj" <<'SOURCE'
+cat > "$work/source/app.vva" <<'SOURCE'
 use crate::provider::{Action, Quiet};
 #[authority(stdout_write)]
 pub fn selected(value: &Quiet, out: &mut Stdout) -> i64 { crate::provider::generic(value, out) }
@@ -99,7 +99,7 @@ pub fn main(mut world: World) {
     let _ = out.write(format!("{answer}\n").as_bytes());
 }
 SOURCE
-cat > "$work/source/whole.lkj" <<'SOURCE'
+cat > "$work/source/whole.vva" <<'SOURCE'
 mod provider;
 mod app;
 pub fn main(world: World) { app::main(world); }
@@ -113,33 +113,33 @@ observe_image() {
 observe_whole() {
     local engine
     for engine in native interpreter; do
-        "$compiler" run whole.lkj "${common[@]}" --engine "$engine" > "$work/output" 2> "$work/error" \
+        "$compiler" run whole.vva "${common[@]}" --engine "$engine" > "$work/output" 2> "$work/error" \
             || fail "$1 whole/$engine"
         [[ $(< "$work/output") == 42 && ! -s $work/error ]] || fail "$1 whole/$engine value"
         values=$((values + 1))
     done
 }
 for phase in cold warm; do
-    "$compiler" build-units units.lkj "${common[@]}" -o "$work/$phase" \
+    "$compiler" build-units units.vva "${common[@]}" -o "$work/$phase" \
         > "$work/$phase.stats" 2> "$work/error" || fail "$phase independent units"
     observe_image "$work/$phase" "$phase"
 done
 grep -Fq 'checked=2 reused=0' "$work/cold.stats" || fail 'cold unit admission count'
 grep -Fq 'checked=0 reused=2' "$work/warm.stats" || fail 'warm authenticated interface reuse'
 cmp -s "$work/cold" "$work/warm" || fail 'warm unit image differs'
-# Only provider.lkj constructs the owning dyn witness. The app's cleanup must
+# Only provider.vva constructs the owning dyn witness. The app's cleanup must
 # consume its imported drop promise, without enumerating local concrete owners.
-[[ $(grep -c 'Box::new' "$work/source/provider.lkj") == 1 ]] || fail 'owning witness provider control'
-! grep -Fq 'Box::new' "$work/source/app.lkj" || fail 'consumer unexpectedly constructs an owning witness'
+[[ $(grep -c 'Box::new' "$work/source/provider.vva") == 1 ]] || fail 'owning witness provider control'
+! grep -Fq 'Box::new' "$work/source/app.vva" || fail 'consumer unexpectedly constructs an owning witness'
 observe_whole initial
 
 index_whole() {
-    "$compiler" build whole.lkj "${common[@]}" --index -o "$work/whole" \
+    "$compiler" build whole.vva "${common[@]}" --index -o "$work/whole" \
         > "$work/output" 2> "$work/error" || fail "$1 whole index"
 }
 authority_fact() {
     local id=$1 expected=$2 output=$3
-    "$compiler" query whole.lkj "${common[@]}" --kind authority --id "$id" \
+    "$compiler" query whole.vva "${common[@]}" --kind authority --id "$id" \
         > "$work/query" 2> "$work/error" || fail "$id authority query"
     grep -Fq "reachable-effects=\"$expected\" declared-bound=\"$expected\" ownership-cleanup=included" "$work/query" \
         || fail "$id advertised authority fact"
@@ -153,14 +153,14 @@ authority_fact app::owned 'file_close,stdout_write' "$work/owned.before"
 authority_fact provider::dynamic stdout_write "$work/dynamic.before"
 # Selecting the trait declaration exposes its promise adapter; selecting the
 # implementation exposes the narrower concrete declaration as a separate fact.
-"$compiler" query whole.lkj "${common[@]}" --kind authority --id provider::Action::value \
+"$compiler" query whole.vva "${common[@]}" --kind authority --id provider::Action::value \
     > "$work/query" 2> "$work/error" || fail 'selected trait declaration authority query'
 grep 'fact=authority' "$work/query" > "$work/promise.fact"
 grep -F 'ir:trait-authority:provider::Action::value=><provider::Quiet as provider::Action>::value<' \
     "$work/promise.fact" > "$work/quiet-promise.fact" || fail 'selected trait promise lost adapter identity'
 grep -Fq 'reachable-effects="" declared-bound="stdout_write" ownership-cleanup=included' "$work/quiet-promise.fact" \
     || fail 'selected trait promise was narrowed to its concrete body'
-"$compiler" query whole.lkj "${common[@]}" --kind authority --id '<provider::Quiet as provider::Action>::value' \
+"$compiler" query whole.vva "${common[@]}" --kind authority --id '<provider::Quiet as provider::Action>::value' \
     > "$work/query" 2> "$work/error" || fail 'concrete implementation authority query'
 grep 'fact=authority' "$work/query" > "$work/concrete.fact"
 grep -Fq 'ir:<provider::Quiet as provider::Action>::value<' "$work/concrete.fact" \
@@ -168,12 +168,12 @@ grep -Fq 'ir:<provider::Quiet as provider::Action>::value<' "$work/concrete.fact
 grep -Fq 'reachable-effects="" declared-bound="" ownership-cleanup=included' "$work/concrete.fact" \
     || fail 'concrete declaration was overwritten by the trait promise'
 ! grep -Fq 'ir:trait-authority:' "$work/concrete.fact" || fail 'adapter was associated with the concrete declaration'
-cp "$work/source/provider.lkj" "$work/provider.before"
+cp "$work/source/provider.vva" "$work/provider.before"
 # The explicit narrow Quiet implementation is unchanged. Device gains a real
 # stdout operation within the same method promise by changing only its leaf.
-sed -i 's/fn leaf(out: \&mut Stdout) -> i64 { let _ = out; 42i64 }/fn leaf(out: \&mut Stdout) -> i64 { let _ = out.write(b""); 42i64 }/' "$work/source/provider.lkj"
-! cmp -s "$work/provider.before" "$work/source/provider.lkj" || fail 'within-promise body mutation did not apply'
-"$compiler" build-units units.lkj "${common[@]}" -o "$work/changed" \
+sed -i 's/fn leaf(out: \&mut Stdout) -> i64 { let _ = out; 42i64 }/fn leaf(out: \&mut Stdout) -> i64 { let _ = out.write(b""); 42i64 }/' "$work/source/provider.vva"
+! cmp -s "$work/provider.before" "$work/source/provider.vva" || fail 'within-promise body mutation did not apply'
+"$compiler" build-units units.vva "${common[@]}" -o "$work/changed" \
     > "$work/changed.stats" 2> "$work/error" || fail 'within-promise independent rebuild'
 observe_image "$work/changed" changed
 observe_whole changed
@@ -187,17 +187,17 @@ done
 
 # A downstream use instantiates the provider's bounded generic trait implementation
 # with an owning File. A failed rebuild must leave the previously emitted image.
-cp "$work/source/app.lkj" "$work/app.before"
+cp "$work/source/app.vva" "$work/app.before"
 cp "$work/changed" "$work/published.before"
-cat >> "$work/source/app.lkj" <<'SOURCE'
+cat >> "$work/source/app.vva" <<'SOURCE'
 pub fn consume_file(file: File) { crate::provider::release(file); }
 SOURCE
 for route in whole units; do
     status=0
     if [[ $route == whole ]]; then
-        "$compiler" check whole.lkj "${common[@]}" > "$work/output" 2> "$work/$route.error" || status=$?
+        "$compiler" check whole.vva "${common[@]}" > "$work/output" 2> "$work/$route.error" || status=$?
     else
-        "$compiler" build-units units.lkj "${common[@]}" -o "$work/changed" \
+        "$compiler" build-units units.vva "${common[@]}" -o "$work/changed" \
             > "$work/output" 2> "$work/$route.error" || status=$?
     fi
     [[ $status == 1 && ! -s $work/output ]] || fail "$route admitted an empty-promised File disposal"
@@ -207,10 +207,10 @@ for route in whole units; do
     refusals=$((refusals + 1))
 done
 cmp -s "$work/published.before" "$work/changed" || fail 'refused rebuild replaced the published image'
-cp "$work/app.before" "$work/source/app.lkj"
+cp "$work/app.before" "$work/source/app.vva"
 
 mkdir "$work/edit-refuse" "$work/edit-accept" "$work/edit-refuse-store" "$work/edit-accept-store"
-cat > "$work/edit-refuse/main.lkj" <<'SOURCE'
+cat > "$work/edit-refuse/main.vva" <<'SOURCE'
 fn leaf(out: &mut Stdout) -> i64 { let _ = out; 42i64 }
 trait Contract {
     #[authority()]
@@ -227,7 +227,7 @@ pub fn main(mut world: World) -> i64 {
     caller(&mut out)
 }
 SOURCE
-cat > "$work/edit-accept/main.lkj" <<'SOURCE'
+cat > "$work/edit-accept/main.vva" <<'SOURCE'
 fn leaf(out: &mut Stdout) -> i64 { let _ = out; 42i64 }
 trait Contract {
     #[authority(stdout_write)]
@@ -256,7 +256,7 @@ writer_state() {
         && find . -type f -exec sha256sum {} + | LC_ALL=C sort)
 }
 for verdict in refuse accept; do
-    edit_common=(main.lkj --source-dir "$work/edit-$verdict" --library-dir "$library" --store "$work/edit-$verdict-store" --store-key "$work/key")
+    edit_common=(main.vva --source-dir "$work/edit-$verdict" --library-dir "$library" --store "$work/edit-$verdict-store" --store-key "$work/key")
     "$compiler" edit "${edit_common[@]}" --recover > "$work/output" 2> "$work/error" || fail "$verdict writer initialization"
     if [[ $verdict == accept ]]; then
         "$compiler" build "${edit_common[@]}" --index -o "$work/edit-image" > "$work/output" 2> "$work/error" \
@@ -280,7 +280,7 @@ for verdict in refuse accept; do
     else
         [[ $status == 0 ]] || fail 'honest edit within trait promise'
         ! cmp -s "$work/edit-accept.before" "$work/edit-accept.after" || fail 'accepted edit did not publish'
-        grep -Fq 'out.write(b"")' "$work/edit-accept/main.lkj" || fail 'accepted edit body is missing'
+        grep -Fq 'out.write(b"")' "$work/edit-accept/main.vva" || fail 'accepted edit body is missing'
         "$compiler" build "${edit_common[@]}" --index -o "$work/edit-image" > "$work/output" 2> "$work/error" \
             || fail 'accepted-edit changed index'
         "$compiler" query "${edit_common[@]}" --kind authority --id caller > "$work/query" 2> "$work/error" \
@@ -300,31 +300,31 @@ done
 mkdir "$work/old" "$work/new"
 compare_meaning() {
     local expected=$1 label=$2
-    "$compiler" compare "$work/new/main.lkj" --against "$work/old/main.lkj" --library-dir "$library" --no-store \
+    "$compiler" compare "$work/new/main.vva" --against "$work/old/main.vva" --library-dir "$library" --no-store \
         > "$work/output" 2> "$work/error" || fail "$label meaning comparison"
     grep -Fq "verdict=\"$expected\"" "$work/output" || fail "$label meaning verdict"
     meanings=$((meanings + 1))
 }
-cat > "$work/old/main.lkj" <<'SOURCE'
+cat > "$work/old/main.vva" <<'SOURCE'
 fn invoke(value: &fn[stdout_write]() -> i64) -> i64 { value() }
 pub fn main() -> i64 { let value = || 42i64; invoke(&value) }
 SOURCE
-sed 's/fn\[stdout_write\]/fn[clock_read]/' "$work/old/main.lkj" > "$work/new/main.lkj"
+sed 's/fn\[stdout_write\]/fn[clock_read]/' "$work/old/main.vva" > "$work/new/main.vva"
 compare_meaning 'checked IR differs' 'callable operation change'
 grep -Eq '"ir:main".*changed=authority' "$work/output" || fail 'callable operation change omitted comparison authority'
-sed 's/fn\[stdout_write\]/fn[stdout_write,clock_read]/' "$work/old/main.lkj" > "$work/callable-ordered"
-cp "$work/callable-ordered" "$work/old/main.lkj"
+sed 's/fn\[stdout_write\]/fn[stdout_write,clock_read]/' "$work/old/main.vva" > "$work/callable-ordered"
+cp "$work/callable-ordered" "$work/old/main.vva"
 {
     printf '\n// source position and canonical set presentation\n'
-    sed 's/fn\[stdout_write,clock_read\]/fn[clock_read,stdout_write,stdout_write,]/' "$work/old/main.lkj"
-} > "$work/new/main.lkj"
+    sed 's/fn\[stdout_write,clock_read\]/fn[clock_read,stdout_write,stdout_write,]/' "$work/old/main.vva"
+} > "$work/new/main.vva"
 compare_meaning 'text differs, checked IR identical' 'callable canonical set and location'
-sed 's/fn\[stdout_write,clock_read\]/fn/' "$work/old/main.lkj" > "$work/callable-empty"
-cp "$work/callable-empty" "$work/old/main.lkj"
-sed 's/\&fn()/\&fn[]()/' "$work/old/main.lkj" > "$work/new/main.lkj"
+sed 's/fn\[stdout_write,clock_read\]/fn/' "$work/old/main.vva" > "$work/callable-empty"
+cp "$work/callable-empty" "$work/old/main.vva"
+sed 's/\&fn()/\&fn[]()/' "$work/old/main.vva" > "$work/new/main.vva"
 compare_meaning 'text differs, checked IR identical' 'callable omitted versus empty contract'
 
-cat > "$work/old/main.lkj" <<'SOURCE'
+cat > "$work/old/main.vva" <<'SOURCE'
 #[drop_authority(file_close)]
 trait Contract {
     #[authority(stdout_write)]
@@ -341,27 +341,27 @@ pub fn main() -> i64 {
     contract.value()
 }
 SOURCE
-sed 's/authority(stdout_write)/authority(clock_read)/' "$work/old/main.lkj" > "$work/new/main.lkj"
+sed 's/authority(stdout_write)/authority(clock_read)/' "$work/old/main.vva" > "$work/new/main.vva"
 compare_meaning 'checked IR differs' 'dyn method operation change'
 grep -Eq '"ir:main".*changed=authority' "$work/output" || fail 'dyn operation change omitted comparison authority'
-sed 's/drop_authority(file_close)/drop_authority(directory_close)/' "$work/old/main.lkj" > "$work/new/main.lkj"
+sed 's/drop_authority(file_close)/drop_authority(directory_close)/' "$work/old/main.vva" > "$work/new/main.vva"
 compare_meaning 'checked IR differs' 'dyn drop operation change'
 sed -e 's/drop_authority(file_close)/drop_authority(file_close,directory_close)/' \
-    -e 's/authority(stdout_write)/authority(stdout_write,clock_read)/' "$work/old/main.lkj" > "$work/dyn-ordered"
-cp "$work/dyn-ordered" "$work/old/main.lkj"
+    -e 's/authority(stdout_write)/authority(stdout_write,clock_read)/' "$work/old/main.vva" > "$work/dyn-ordered"
+cp "$work/dyn-ordered" "$work/old/main.vva"
 {
     printf '\n// contract locations are diagnostic metadata\n\n'
     sed -e 's/drop_authority(file_close,directory_close)/drop_authority(directory_close,file_close,file_close)/' \
-        -e 's/authority(stdout_write,clock_read)/authority(clock_read,stdout_write,stdout_write)/' "$work/old/main.lkj"
-} > "$work/new/main.lkj"
+        -e 's/authority(stdout_write,clock_read)/authority(clock_read,stdout_write,stdout_write)/' "$work/old/main.vva"
+} > "$work/new/main.vva"
 compare_meaning 'text differs, checked IR identical' 'dyn canonical method/drop sets and locations'
 
 # Comparison authority facts must use the same conservative contracts as queries.
 # World main has an entry authority row even though the ordinary consume helpers
 # do not themselves have a host entry signature.
 for surface in trait dyn callable; do
-    "$compiler" compare "tests/fixtures/trait_authority/${surface}_stable_effect.lkj" \
-        --against "tests/fixtures/trait_authority/${surface}_stable_empty.lkj" \
+    "$compiler" compare "tests/fixtures/trait_authority/${surface}_stable_effect.vva" \
+        --against "tests/fixtures/trait_authority/${surface}_stable_empty.vva" \
         --library-dir "$library" --no-store --id ir:main > "$work/output" 2> "$work/error" \
         || fail "$surface stable comparison"
     grep -Fq 'verdict="checked IR differs"' "$work/output" || fail "$surface body edit comparison control"

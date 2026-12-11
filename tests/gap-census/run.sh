@@ -3,10 +3,10 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 root=tests/gap-census
-compiler=${LKJSCRIPT_CENSUS_COMPILER:-target/lkjscript}
-jobs=${LKJSCRIPT_GATE_JOBS:-4}
-limit=${LKJSCRIPT_CENSUS_TIMEOUT:-120}
-out=${LKJSCRIPT_CENSUS_OUT:-target/gap-census}
+compiler=${VELVALIA_CENSUS_COMPILER:-target/velvalia}
+jobs=${VELVALIA_GATE_JOBS:-4}
+limit=${VELVALIA_CENSUS_TIMEOUT:-120}
+out=${VELVALIA_CENSUS_OUT:-target/gap-census}
 mode=${1:-corpus}
 [[ $jobs =~ ^[1-4]$ ]] || { echo "jobs must be 1..4" >&2; exit 2; }
 [[ $mode == corpus || $mode == minimal || $mode == check ]] || exit 2
@@ -54,15 +54,15 @@ one() {
     local name=$1 expected=$2 gap=$3 note=$4
     local a b lines1 lines2 source
     if [[ $mode == minimal ]]; then
-        a=$(measure "$name" minimal "$expected" "$root/minimal/$name.lkj")
+        a=$(measure "$name" minimal "$expected" "$root/minimal/$name.vva")
         printf '%s\t%s\t%s\n' "$name" "$a" "$gap" >"$out/$name.row"
         return
     fi
-    source="$root/current/$name.lkj"
+    source="$root/current/$name.vva"
     a=$(measure "$name" current "$expected" "$source")
     lines1=$(wc -l <"$source")
-    if [[ -f "$root/desired/$name.lkj" ]]; then
-        source="$root/desired/$name.lkj"
+    if [[ -f "$root/desired/$name.vva" ]]; then
+        source="$root/desired/$name.vva"
         b=$(measure "$name" desired "$expected" "$source")
         lines2=$(wc -l <"$source")
     else

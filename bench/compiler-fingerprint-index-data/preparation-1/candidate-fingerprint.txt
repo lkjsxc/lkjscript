@@ -1,5 +1,5 @@
 pub fn fingerprint(source: &a::Program, inputs: &[(String, Vec<u8>)]) -> Option<Fingerprint> {
-    let mut data = b"lkjscript-front-topology-2"[..].to_vec();
+    let mut data = b"velvalia-front-topology-2"[..].to_vec();
     let mut bodies = vec![String::new(); source.functions.len()];
     // Locate each path once without changing the first-match input contract.
     let mut first_input: BTreeMap<String, usize> = BTreeMap::new();

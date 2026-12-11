@@ -1,6 +1,6 @@
 # An editable web app from one binary
 
-**Creation boundary:** public v0.1.47. `lkjscript capabilities new` must
+**Creation boundary:** public v0.1.47. `velvalia capabilities new` must
 advertise `web`. This is not a retroactive addition to the immutable public
 v0.1.46 executable. [Current status](../status.md) owns publication
 state; the [campaign](../campaigns/202609251450.md) owns exact evidence.
@@ -20,11 +20,11 @@ secret setup; this `web` template retains its original requirements and behavior
 From an owned working directory with the selected binary on `PATH`:
 
 ```sh
-lkjscript new my-app --template web --name my-app
+velvalia new my-app --template web --name my-app
 cd my-app
-lkjscript check
-lkjscript build --output generated/application.lkja
-lkjscript serve --deployment service.deployment.json
+velvalia check
+velvalia build --output generated/application.vvaa
+velvalia serve --deployment service.deployment.json
 ```
 
 Use the actual loopback address reported by the `ready` event. The starter uses
@@ -50,9 +50,9 @@ used by public native requests:
 
 | Source | Created local module | Responsibility |
 | --- | --- | --- |
-| [ui.lkjc](examples/ui.lkjc) | `ui` | Typed controls, layout, themes, escaping and fixed HTML/CSS rendering. |
-| [ui-tests.lkjc](examples/ui-tests.lkjc) | `ui-tests` | The same 19 shared UI tests used by the independent library example. |
-| [web-starter.lkjc](examples/web-starter.lkjc) | `web` | Page structure, query interpretation, response headers, one HTTP route and 13 app tests. |
+| [ui.vvac](examples/ui.vvac) | `ui` | Typed controls, layout, themes, escaping and fixed HTML/CSS rendering. |
+| [ui-tests.vvac](examples/ui-tests.vvac) | `ui-tests` | The same 19 shared UI tests used by the independent library example. |
+| [web-starter.vvac](examples/web-starter.vvac) | `web` | Page structure, query interpretation, response headers, one HTTP route and 13 app tests. |
 
 The only package dependency is the selected executable's exact built-in standard.
 UI code is **vendored at creation**, not a hidden compiler intrinsic or a separately
@@ -70,21 +70,21 @@ validation to bootstrap the application.
 ## Edit native declarations, not generated browser code
 
 The accepted graph is the program authority. An original recipe file or an
-exported `.lkjc` draft is a proposal, not an automatically synchronized second
+exported `.vvac` draft is a proposal, not an automatically synchronized second
 source. Inspect the accepted names and export a targeted draft:
 
 ```sh
-lkjscript query find module web
-lkjscript query find declaration page-title --parent MODULE_ID
-lkjscript change draft --owner TITLE_ID --output title.lkjc
+velvalia query find module web
+velvalia query find declaration page-title --parent MODULE_ID
+velvalia change draft --owner TITLE_ID --output title.vvac
 ```
 
 Copy the returned module and declaration identities into the corresponding
 commands. Development v0.1.51 additionally provides a one-command route when
-`lkjscript capabilities change` advertises `--declaration`:
+`velvalia capabilities change` advertises `--declaration`:
 
 ```sh
-lkjscript change draft --declaration web::page-title --output title.lkjc
+velvalia change draft --declaration web::page-title --output title.vvac
 ```
 
 Choose one route, not both: drafts do not overwrite an existing file. The named
@@ -94,24 +94,24 @@ ID-bound canonical draft as `--owner`. It is not in the v0.1.50 executable. Use
 target; inspect actual target names rather than assuming a different app has `serve`.
 Names do not weaken plan review or silently rebase stale drafts after a rename.
 
-In `title.lkjc`, change the text in the `page-title` function body, then:
+In `title.vvac`, change the text in the `page-title` function body, then:
 
 ```sh
-lkjscript change plan --input-file title.lkjc
-lkjscript change apply --input-file title.lkjc --plan PLAN_TOKEN
-lkjscript check
-lkjscript build --deployment service.deployment.json
+velvalia change plan --input-file title.vvac
+velvalia change apply --input-file title.vvac --plan PLAN_TOKEN
+velvalia check
+velvalia build --deployment service.deployment.json
 ```
 
 Review the plan and use its returned token. The deployment-build selector requires
-public v0.1.48 or later; discover it with `lkjscript capabilities build`.
+public v0.1.48 or later; discover it with `velvalia capabilities build`.
 It removes the manual artifact-name and copied-descriptor edits from repeated builds.
 The `output.path` record names the complete content-addressed bundle in `generated/`;
 `deployment.path` names a complete descriptor beside `service.deployment.json`.
 Copy that returned deployment path into the next command:
 
 ```sh
-lkjscript serve --deployment DEPLOYMENT_PATH
+velvalia serve --deployment DEPLOYMENT_PATH
 ```
 
 New deployment descriptors are owner-only. Sharing one with another runtime account
@@ -142,7 +142,7 @@ Public v0.1.50 also preserves the function's internal expression and binding ide
 proved same-structure literal edits. For example, draft `web::controls` and change only the label
 `Apply dark theme` to `Use the dark theme`. The reviewed change updates one existing expression,
 not all sixteen expressions in that function. Complete before/after identity and impact evidence remains available
-with `change plan --input-file controls.lkjc --output controls.lkjplan`; it is not hidden to make
+with `change plan --input-file controls.vvac --output controls.vvaplan`; it is not hidden to make
 the summary look smaller. Edits to control structure, referenced declarations, bindings or scalar
 kinds use ordinary complete body replacement and validation. Re-plan an older reviewed input
 before applying it with a runtime that normalizes the edit differently.
@@ -153,13 +153,13 @@ comparison and negative tests. The feature was first included in the withheld v0
 then published with the corrected shared runtime in v0.1.50; it is not in v0.1.48.
 
 The normal plan summary reports counts and commitments, not a literal before/after diff.
-The complete `.lkjplan` records exact owner-object digests, validation and impact evidence;
+The complete `.vvaplan` records exact owner-object digests, validation and impact evidence;
 it is not a copy of the old and new function text. Preserve the freshly exported unchanged
 draft separately before editing, compare that proposal with the edited draft, and review both
 the intended text change and its exact plan. A small owner count alone is not approval.
 An altered input or a changed base requires a new plan; do not replace the draft's base to
 make an old review appear current. Review also binds executable capabilities: after upgrading
-`lkjscript`, plan the original proposal again rather than reusing an incompatible review token.
+`velvalia`, plan the original proposal again rather than reusing an incompatible review token.
 The plan's selected-test count is not a passing-test count; `check` supplies execution evidence.
 
 To change the layout, draft `web::screen` using the same module/declaration lookup.
@@ -173,26 +173,26 @@ are not silently injected by the compiler.
 Keep one compatible executable and this layout in a separate deployment directory:
 
 ```text
-lkjscript
+velvalia
 service.deployment.json
 generated/
-  application.lkja
+  application.vvaa
 ```
 
 The generated descriptor resolves the bundle relative to itself, so it needs no
 path edits when the directory moves. Execute the copied binary's `serve` command
 with that descriptor. The authoring graph, original native files, compiler checkout
 and package transports are unnecessary at runtime. A bundle is not itself a native
-executable; it still needs a compatible lkjscript runtime.
+executable; it still needs a compatible velvalia runtime.
 
 For `build --deployment`, retain the returned `build-….deployment.json` and its
-referenced `generated/build-….lkja` instead of renaming them to the example names.
+referenced `generated/build-….vvaa` instead of renaming them to the example names.
 Move the containing directory as a unit, preserving that relative layout and the
 owner-only descriptor permissions. Invocation from a different working directory
 does not rebase its artifact or local-data paths. An unchanged rebuild at the new
 location reuses the same filenames and bytes; the location is not program identity.
 
-A stateful application's declared data directory, such as `state.lkjdata/`, is a
+A stateful application's declared data directory, such as `state.vvadata/`, is a
 separate required resource. Moving only configuration and code does not migrate,
 restore or initialize it. Stop its writers and follow that application's storage
 transfer/recovery procedure before moving data. A same-filesystem, stopped command

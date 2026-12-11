@@ -3,7 +3,7 @@
 # The expensive full interpreted corpus is an explicit milestone rerun only.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-compiler=target/lkjscript
+compiler=target/velvalia
 full_interpreter=no
 if (($#)) && [[ $1 != --* ]]; then compiler=$1; shift; fi
 while (($#)); do
@@ -16,7 +16,7 @@ case "$compiler" in /*) ;; *) compiler="$PWD/$compiler" ;; esac
 [[ -x "$compiler" ]] || { printf 'compiler is not executable: %s\n' "$compiler" >&2; exit 1; }
 bash tools/real-programs/rerank-test.sh "$compiler"
 source=examples/real_programs/levenshtein
-entry="$source/main.lkj"
+entry="$source/main.vva"
 golden=tests/fixtures/real_programs_levenshtein.output.gz
 [[ -f "$golden" ]] || { printf 'missing checked corpus: %s\n' "$golden" >&2; exit 1; }
 mkdir -p target
@@ -35,12 +35,12 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' HUP TERM
-"$compiler" build tools/real-programs/levenshtein-provenance.lkj --library-dir library --no-store \
-    --grant source=env:LKJSCRIPT_PROVENANCE_SOURCE --grant output --grant errors --grant status \
+"$compiler" build tools/real-programs/levenshtein-provenance.vva --library-dir library --no-store \
+    --grant source=env:VELVALIA_PROVENANCE_SOURCE --grant output --grant errors --grant status \
     -o "$work/provenance" > "$work/provenance-build.out" 2> "$work/provenance-build.err"
-LKJSCRIPT_PROVENANCE_SOURCE="$PWD/$source" "$work/provenance" > "$work/provenance.json" 2> "$work/provenance.err"
+VELVALIA_PROVENANCE_SOURCE="$PWD/$source" "$work/provenance" > "$work/provenance.json" 2> "$work/provenance.err"
 test ! -s "$work/provenance.err"
-"$compiler" build tools/real-programs/levenshtein-checksums.lkj --library-dir library --no-store \
+"$compiler" build tools/real-programs/levenshtein-checksums.vva --library-dir library --no-store \
     --grant report --grant output --grant errors --grant status -o "$work/checksums" \
     > "$work/checksums-build.out" 2> "$work/checksums-build.err"
 "$work/checksums" < "$work/provenance.json" > "$work/restored.sha256" 2> "$work/checksums.err"
@@ -58,51 +58,51 @@ test ! -s "$work/checksums-refused.out"
 printf 'levenshtein-checksums: invalid SHA-256 for tests/lib.rs\n' | cmp - "$work/checksums-refused.err"
 mkdir "$work/changed"
 cp "$source/upstream.json" "$source/LICENSE" "$work/changed/"
-{ printf ' '; cat "$source/upstream.lkj"; } > "$work/changed/upstream.lkj"
+{ printf ' '; cat "$source/upstream.vva"; } > "$work/changed/upstream.vva"
 provenance_status=0
-LKJSCRIPT_PROVENANCE_SOURCE="$work/changed" "$work/provenance" \
+VELVALIA_PROVENANCE_SOURCE="$work/changed" "$work/provenance" \
     > "$work/provenance-refused.out" 2> "$work/provenance-refused.reason" || provenance_status=$?
 test "$provenance_status" -eq 255
 test ! -s "$work/provenance-refused.out"
 printf 'provenance refusal: upstream bytes differ: src/lib.rs\n' | cmp - "$work/provenance-refused.reason"
 # Keep the checked import and its normalization receipt intact. The executed
 # specimen restores the original range syntax, then authenticates both complete
-# upstream sections before the compiler reads the temporary .lkj projection.
+# upstream sections before the compiler reads the temporary .vva projection.
 restored="$work/restored"
 mkdir "$restored"
-"$compiler" build tools/real-programs/restore-levenshtein.lkj --library-dir library --no-store \
-    --grant arguments --grant source=env:LKJSCRIPT_RESTORE_SOURCE --grant output=env:LKJSCRIPT_RESTORE_OUTPUT \
+"$compiler" build tools/real-programs/restore-levenshtein.vva --library-dir library --no-store \
+    --grant arguments --grant source=env:VELVALIA_RESTORE_SOURCE --grant output=env:VELVALIA_RESTORE_OUTPUT \
     --grant errors --grant status -o "$work/restore" > "$work/restore-build.out" 2> "$work/restore-build.err"
-LKJSCRIPT_RESTORE_SOURCE="$PWD/$source" LKJSCRIPT_RESTORE_OUTPUT="$restored" "$work/restore"
+VELVALIA_RESTORE_SOURCE="$PWD/$source" VELVALIA_RESTORE_OUTPUT="$restored" "$work/restore"
 original="$work/original"
 mkdir "$original"
-mv "$restored/upstream.lkj" "$original/upstream.lkj"
-cp "$source/main.lkj" "$source/corpus.lkj" "$original/"
-# The importer itself is now lkjscript: exercise both routes against the exact
+mv "$restored/upstream.vva" "$original/upstream.vva"
+cp "$source/main.vva" "$source/corpus.vva" "$original/"
+# The importer itself is now velvalia: exercise both routes against the exact
 # restored upstream tree and refuse a changed digest before writing a request.
 import_source="$work/import-upstream"
 mkdir -p "$import_source/src" "$import_source/tests"
-LKJSCRIPT_RESTORE_SOURCE="$PWD/$source" LKJSCRIPT_RESTORE_OUTPUT="$restored" "$work/restore" --rust
+VELVALIA_RESTORE_SOURCE="$PWD/$source" VELVALIA_RESTORE_OUTPUT="$restored" "$work/restore" --rust
 mv "$restored/upstream.rs" "$import_source/src/lib.rs"
 mv "$restored/upstream_tests.rs" "$import_source/tests/lib.rs"
 # The compiler under test builds the restorer; foreign tools check every byte.
 (cd "$import_source" && sha256sum --check --strict --quiet "$work/restored.sha256")
 { cat "$import_source/src/lib.rs"
   printf '\n// UPSTREAM INTEGRATION TESTS: exact bodies, package header removed.\n'
-  tail -n +3 "$import_source/tests/lib.rs"; } | cmp - "$original/upstream.lkj"
+  tail -n +3 "$import_source/tests/lib.rs"; } | cmp - "$original/upstream.vva"
 # A refusal must precede publication of either restored file.
 mkdir "$work/refused"
 restore_status=0
-LKJSCRIPT_RESTORE_SOURCE="$work/changed" LKJSCRIPT_RESTORE_OUTPUT="$work/refused" \
+VELVALIA_RESTORE_SOURCE="$work/changed" VELVALIA_RESTORE_OUTPUT="$work/refused" \
     "$work/restore" --rust > "$work/refused.out" 2> "$work/refused.reason" || restore_status=$?
 test "$restore_status" -eq 1
 test ! -s "$work/refused.out"
 test -z "$(ls -A "$work/refused")"
 printf 'restore-levenshtein: original library bytes differ\n' | cmp - "$work/refused.reason"
 cp "$source/LICENSE" "$import_source/license"
-"$compiler" build tools/real-programs/levenshtein-import.lkj --source-dir . --library-dir library --no-store -o "$work/importer" > "$work/import-build.out" 2> "$work/import-build.err"
+"$compiler" build tools/real-programs/levenshtein-import.vva --source-dir . --library-dir library --no-store -o "$work/importer" > "$work/import-build.out" 2> "$work/import-build.err"
 "$work/importer" "$import_source" "$source/upstream.json" "$work/import-native.json" > "$work/import-native.out" 2> "$work/import-native.err"
-"$compiler" run tools/real-programs/levenshtein-import.lkj --source-dir . --library-dir library --no-store --engine interpreter -- "$import_source" "$source/upstream.json" "$work/import-interpreter.json" > "$work/import-interpreter.out" 2> "$work/import-interpreter.err"
+"$compiler" run tools/real-programs/levenshtein-import.vva --source-dir . --library-dir library --no-store --engine interpreter -- "$import_source" "$source/upstream.json" "$work/import-interpreter.json" > "$work/import-interpreter.out" 2> "$work/import-interpreter.err"
 cmp "$work/import-native.out" "$work/import-interpreter.out"
 test ! -s "$work/import-native.err"
 test ! -s "$work/import-interpreter.err"
@@ -118,7 +118,7 @@ else
 fi
 test ! -e "$work/import-refused.json"
 grep -Fq 'upstream digest mismatch: license' "$work/import-refused.err"
-entry="${original#"$PWD/"}"/main.lkj
+entry="${original#"$PWD/"}"/main.vva
 gzip -dc "$golden" > "$work/expected.out"
 awk -F: 'NF != 2 || $1 != NR-1 || $2 !~ /^[0-9]+$/ { exit 1 } END { if (NR != 7239) exit 1 }' "$work/expected.out"
 printf 'ok 8 tests\n' > "$work/expected-tests.out"

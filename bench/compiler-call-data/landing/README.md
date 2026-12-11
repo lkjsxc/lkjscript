@@ -17,11 +17,11 @@ repair are included here.
 
 | Artifact | Review scope |
 | --- | --- |
-| [Production patch](production-source.patch.gz) | Exact diff from the published parent to tested code in `src/driver/help.lkj`, `src/structure_edit.lkj` and `src/syntax.lkj`; no library change. |
+| [Production patch](production-source.patch.gz) | Exact diff from the published parent to tested code in `src/driver/help.vva`, `src/structure_edit.vva` and `src/syntax.vva`; no library change. |
 | [Tests and gate patch](tests-and-gate.patch.gz) | One `tools/check.sh` registration and the focused `tools/structure-call-test.sh`; no conformance or witness-source change. |
 | [Documentation patch](documentation.patch.gz) | Current `docs/status.md` and `docs/structure.md` delta from the published parent; Programs status text preserved. |
 | [Source delta](source-delta.txt) | Five source/test files, 451 insertions and three deletions in total. |
-| [Manifest](https://github.com/lkjsxc/lkjscript/blob/589e11b5a5ede874d05917c2c8b9227c7af62fc5/bench/compiler-call-data/landing/manifest.json) | Exact hashes, scope, proof outcomes and unapplied seed proposal. |
+| [Manifest](https://github.com/lkjsxc/velvalia/blob/589e11b5a5ede874d05917c2c8b9227c7af62fc5/bench/compiler-call-data/landing/manifest.json) | Exact hashes, scope, proof outcomes and unapplied seed proposal. |
 
 The patches are gzip encodings of exact Git diffs; decompression preserves their
 required blank context lines. Production and test patches target the named parent.
@@ -41,13 +41,13 @@ The subsequently requested [standalone real-program check](standalone.log) passe
 in **4.02 seconds**, including exact source/provenance controls, eight tests on
 each engine and 7,239 native corpus rows.
 
-The complete documented [Rust witness](https://github.com/lkjsxc/lkjscript/blob/589e11b5a5ede874d05917c2c8b9227c7af62fc5/bench/compiler-call-data/landing/witness.log) passed in **156.87 seconds**:
+The complete documented [Rust witness](https://github.com/lkjsxc/velvalia/blob/589e11b5a5ede874d05917c2c8b9227c7af62fc5/bench/compiler-call-data/landing/witness.log) passed in **156.87 seconds**:
 499 values/output cases and 652 verdicts, plus its directory, network, macro,
 TemporaryFiles and original-program checks. Its Rust-built compiler emitted
 exactly the native bytes above. The Rust-host compiler itself has SHA-256
 `fbebd08a32c9823642625e240164c2590ce4fdb443b8f886230b963ab36f4ac6`.
-[Output identities](https://github.com/lkjsxc/lkjscript/blob/589e11b5a5ede874d05917c2c8b9227c7af62fc5/bench/compiler-call-data/landing/witness-output.sha256), [toolchain](toolchain.txt) and both
-[standalone](standalone.time) and [witness](https://github.com/lkjsxc/lkjscript/blob/589e11b5a5ede874d05917c2c8b9227c7af62fc5/bench/compiler-call-data/landing/witness.time) time records are retained.
+[Output identities](https://github.com/lkjsxc/velvalia/blob/589e11b5a5ede874d05917c2c8b9227c7af62fc5/bench/compiler-call-data/landing/witness-output.sha256), [toolchain](toolchain.txt) and both
+[standalone](standalone.time) and [witness](https://github.com/lkjsxc/velvalia/blob/589e11b5a5ede874d05917c2c8b9227c7af62fc5/bench/compiler-call-data/landing/witness.time) time records are retained.
 Cargo used one build worker and one release code-generation unit; the native
 witness coordinator used its one-worker default. These are script observations,
 not comparative performance claims. There is no CI result for this unpublished
@@ -55,7 +55,7 @@ compiler slice.
 
 ## Proposed separate compiler-owned seed step
 
-Only `seed/lkjscript.gz` would change. The proposal is not applied to that path
+Only `seed/velvalia.gz` would change. The proposal is not applied to that path
 and is not a seed commit. `docs/direction.md` assigns seed refresh to the compiler
 in its own commit.
 
@@ -68,7 +68,7 @@ in its own commit.
 
 The prepared artifact is:
 
-`/home/coder/workspace/lkjscript-semantic-operations-20261118/target/semantic-operations/landing/proposed-lkjscript.gz`
+`/home/coder/workspace/velvalia-semantic-operations-20261118/target/semantic-operations/landing/proposed-velvalia.gz`
 
 It was created with `gzip -n -9` from the reviewed native producer and decoded
 byte-for-byte against that producer. Its compressed size increase is 12,039 bytes.
@@ -76,7 +76,7 @@ The deterministic bytes are reproducible from the tested compiler; the large
 proposal artifact is kept outside the source/evidence commit.
 
 After lead's integration decision, the separate seed step would copy that exact
-artifact to `seed/lkjscript.gz` and commit only that file. This proposal assumes
+artifact to `seed/velvalia.gz` and commit only that file. This proposal assumes
 compiler and library sources remain identical to the tested inputs. No proposed
 seed bootstrap/full-gate run or publication has been performed; a new full-gate
 slot and publication remain lead's decisions. The already completed gate receipt

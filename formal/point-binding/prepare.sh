@@ -5,7 +5,7 @@ cd "$(dirname "$0")/../.."
 root=$PWD
 out=$(realpath -m "${1:-target/point-binding}")
 stack=$root/target/stack
-compiler=$stack/target/lkjscript
+compiler=$stack/target/velvalia
 lean=${LEAN:-lean}
 export LEAN_PATH="$out/lean"
 mkdir -p "$LEAN_PATH" "$out/cases"
@@ -29,16 +29,16 @@ if LEAN_PATH="$out/mutant:$LEAN_PATH" "$lean" -DwarningAsError=true "$out/Decode
 fi
 grep -q 'decodedAudit \["assign", "12", "11"\]' "$out/mutant.log"
 cd "$out/cases"
-cp "$root/formal/examples/points/range-base.lkj" base.lkj
-sed '/    let mut s/i\    let n = n + 1usize;' base.lkj > shadow.lkj
-sed '/    let mut s/i\    let input = \&input[0usize..1usize];' base.lkj > descriptor.lkj
-sed 's/while k < n/while k <= n/' base.lkj > branch.lkj
-sed '/s += input/i\        k = n;' base.lkj > overwrite.lkj
-sed -e 's/, n: usize/, mut n: usize/' -e '/k += 1usize;/a\        n += 1usize;' base.lkj > backedge.lkj
+cp "$root/formal/examples/points/range-base.vva" base.vva
+sed '/    let mut s/i\    let n = n + 1usize;' base.vva > shadow.vva
+sed '/    let mut s/i\    let input = \&input[0usize..1usize];' base.vva > descriptor.vva
+sed 's/while k < n/while k <= n/' base.vva > branch.vva
+sed '/s += input/i\        k = n;' base.vva > overwrite.vva
+sed -e 's/, n: usize/, mut n: usize/' -e '/k += 1usize;/a\        n += 1usize;' base.vva > backedge.vva
 # Same image with a second, unsafe read in a different function and entries
 # exercising count 0, count 1, the complete slice, and an entry-contract trap.
-cp base.lkj matrix.lkj
-cat >> matrix.lkj <<'SRC'
+cp base.vva matrix.vva
+cat >> matrix.vva <<'SRC'
 pub fn zero() -> i64 { total(&[20i64, 22i64], 0usize) }
 pub fn one() -> i64 { total(&[20i64, 22i64], 1usize) }
 pub fn many() -> i64 { total(&[10i64, -2i64, 34i64], 3usize) }
@@ -76,15 +76,15 @@ quote() {
 # Distinct original and post-selection images in the matrix control: the
 # unrelated tiny identity call is inlined, not the bounded loop.
 for case in base shadow descriptor branch overwrite backedge matrix; do
-    "$compiler" ir "$case.lkj" --no-store -o "$case.original.lkjir"
+    "$compiler" ir "$case.vva" --no-store -o "$case.original.vvair"
     opts=(); if [[ $case == matrix ]]; then opts=(--inline-limit 12); fi
-    "$compiler" build "$case.original.lkjir" --entry probe --no-store --profile --profile-ir "$case.selected.lkjir" -o "$case.profile" "${opts[@]}"
-    "$compiler" check "$case.selected.lkjir" --no-store
-    site "$case.selected.lkjir" total > "$case.site"
-    quote "${case^}" "$case.selected.lkjir"
+    "$compiler" build "$case.original.vvair" --entry probe --no-store --profile --profile-ir "$case.selected.vvair" -o "$case.profile" "${opts[@]}"
+    "$compiler" check "$case.selected.vvair" --no-store
+    site "$case.selected.vvair" total > "$case.site"
+    quote "${case^}" "$case.selected.vvair"
 done
-site matrix.selected.lkjir wrong > matrix.retarget.site
-quote MatrixOriginal matrix.original.lkjir
+site matrix.selected.vvair wrong > matrix.retarget.site
+quote MatrixOriginal matrix.original.vvair
 printf 'case\tseconds\trss_kib\n' > "$out/replay.tsv"
 prove() {
     local name=$1 proof=$2
@@ -99,7 +99,7 @@ import ${name}IR
 import PointBinding
 set_option maxRecDepth 65536
 set_option maxHeartbeats 30000000
-open Lkj.PointBinding
+open Vva.PointBinding
 namespace ${name}Proof
 def site : Site := $loc
 def cert : Certificate := ⟨$name.rows, site⟩
@@ -135,7 +135,7 @@ import BaseProof
 import ${name}IR
 set_option maxRecDepth 65536
 set_option maxHeartbeats 30000000
-open Lkj.Bounds Lkj.PointBinding
+open Vva.Bounds Vva.PointBinding
 def site : Site := $loc
 theorem stale : bind BaseProof.cert $name.rows site = false := by decide
 theorem own : bind ⟨$name.rows, site⟩ $name.rows site = false := by decide
@@ -144,15 +144,15 @@ theorem own : bind ⟨$name.rows, site⟩ $name.rows site = false := by decide
 PROOF
     if [[ $case == descriptor ]]; then
         cat >> "$out/$name.lean" <<PROOF
-theorem unsupportedView : Lkj.IRStep.decodeProgram $name.rows site.function = none := by decide
+theorem unsupportedView : Vva.IRStep.decodeProgram $name.rows site.function = none := by decide
 #print axioms unsupportedView
 PROOF
     else
         cat >> "$out/$name.lean" <<PROOF
-def program : Lkj.IRStep.Program := (Lkj.IRStep.decodeProgram $name.rows site.function).getD ⟨.point,[],[]⟩
-theorem decoded : Lkj.IRStep.decodeProgram $name.rows site.function = some program := by decide
-theorem rejectedAtRead : Lkj.IRStep.unsafeAt program site.pc = true := by decide
-def reachedUnsafe := Lkj.IRStep.unsafe_witness rejectedAtRead
+def program : Vva.IRStep.Program := (Vva.IRStep.decodeProgram $name.rows site.function).getD ⟨.point,[],[]⟩
+theorem decoded : Vva.IRStep.decodeProgram $name.rows site.function = some program := by decide
+theorem rejectedAtRead : Vva.IRStep.unsafeAt program site.pc = true := by decide
+def reachedUnsafe := Vva.IRStep.unsafe_witness rejectedAtRead
 #print axioms reachedUnsafe
 PROOF
     fi
@@ -164,12 +164,12 @@ import MatrixProof
 import MatrixOriginalIR
 set_option maxRecDepth 65536
 set_option maxHeartbeats 30000000
-open Lkj.Bounds Lkj.PointBinding
+open Vva.Bounds Vva.PointBinding
 def wrongSite : Site := $wrong
-def wrongProgram : Lkj.IRStep.Program := (Lkj.IRStep.decodeProgram Matrix.rows wrongSite.function).getD ⟨.point,[],[]⟩
-theorem decoded : Lkj.IRStep.decodeProgram Matrix.rows wrongSite.function = some wrongProgram := by decide
-theorem rejectedAtRead : Lkj.IRStep.unsafeAt wrongProgram wrongSite.pc = true := by decide
-def reachedUnsafe := Lkj.IRStep.unsafe_witness rejectedAtRead
+def wrongProgram : Vva.IRStep.Program := (Vva.IRStep.decodeProgram Matrix.rows wrongSite.function).getD ⟨.point,[],[]⟩
+theorem decoded : Vva.IRStep.decodeProgram Matrix.rows wrongSite.function = some wrongProgram := by decide
+theorem rejectedAtRead : Vva.IRStep.unsafeAt wrongProgram wrongSite.pc = true := by decide
+def reachedUnsafe := Vva.IRStep.unsafe_witness rejectedAtRead
 #print axioms reachedUnsafe
 example : bind MatrixProof.cert Matrix.rows wrongSite = false := by decide
 example : bind ⟨Matrix.rows, wrongSite⟩ Matrix.rows wrongSite = false := by decide

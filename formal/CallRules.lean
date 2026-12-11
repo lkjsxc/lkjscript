@@ -1,6 +1,6 @@
 import CallInput
 
-namespace Lkj.Calls
+namespace Vva.Calls
 
 /-! An unfuelled big-step specification. A call derivation contains a fresh
     callee derivation and the continuation on the suspended caller. -/
@@ -168,4 +168,4 @@ theorem certified_checked_result (lines : List String) (idx : Nat) (xs : List Ex
 #print axioms certified_located_result
 #print axioms certified_checked_result
 #print axioms certified_return
-end Lkj.Calls
+end Vva.Calls

@@ -10,7 +10,7 @@ The replacement constructs a first-path map, a FileId-to-input-index vector and 
 
 This does not make a one-body edit independent of total program size. The historical 100k edit's 897.889 ms aggregate key/hash interval is not a measurement of this helper alone. The closed conditional-capture comparison used `--no-store` and never exercised this driver path; none of its twelve observations is reused as evidence for this change.
 
-The [frozen implementation and plan](compiler-fingerprint-index-data/preparation-1/PLAN.md) retain both complete function bodies and the brace-delimited replacement. The single production item keeps its signature and the `lkjscript-front-topology-2` domain. No store format, authentication contract, checked-IR rule or optimizer changes.
+The [frozen implementation and plan](compiler-fingerprint-index-data/preparation-1/PLAN.md) retain both complete function bodies and the brace-delimited replacement. The single production item keeps its signature and the `velvalia-front-topology-2` domain. No store format, authentication contract, checked-IR rule or optimizer changes.
 
 ## Preserved behavior
 
@@ -18,7 +18,7 @@ The first-path map keeps the first matching input, including a truncated first d
 
 Regions still sort by `(start, end, function index)`. Raw gaps and suffixes, body hashes and their original vector slots, extra input order, type spellings, expanded include literals, all arena/scoping coordinates and the local-item refusal retain their exact encoding order. Duplicate unparsed inputs are still encoded individually in their original order.
 
-Index construction adds allocations before the old failure points, so resource behavior is not identical. A malformed type FileId still bounds-traps, now at the input-index vector instead of the source-file vector. The static review does not claim identical trap locations for malformed internal coordinates. These qualifications are recorded in the [root review](https://github.com/lkjsxc/lkjscript/blob/589e11b5a5ede874d05917c2c8b9227c7af62fc5/bench/compiler-fingerprint-index-data/root-integration-review-1.json).
+Index construction adds allocations before the old failure points, so resource behavior is not identical. A malformed type FileId still bounds-traps, now at the input-index vector instead of the source-file vector. The static review does not claim identical trap locations for malformed internal coordinates. These qualifications are recorded in the [root review](https://github.com/lkjsxc/velvalia/blob/589e11b5a5ede874d05917c2c8b9227c7af62fc5/bench/compiler-fingerprint-index-data/root-integration-review-1.json).
 
 ## Original implementation as the oracle
 
@@ -51,7 +51,7 @@ The [independent acceptance](compiler-fingerprint-index-data/golden-acceptance-1
 
 ## One structural transaction
 
-The [four-operation request](compiler-fingerprint-index-data/integration-preparation-1/request.json), SHA-256 `47ceb4ed8e8e7fdc3746537d325ae48da9520142f3845b0527baecfe61d3927c`, is rooted at `src/semantic_main.lkj`. It replaces the fingerprint body, adds the explicit external fixture module beneath `semantic_tests`, registers its four closed groups, and changes `closed_core` from 192 to 196. The source declaration and projected file are one checked transaction.
+The [four-operation request](compiler-fingerprint-index-data/integration-preparation-1/request.json), SHA-256 `47ceb4ed8e8e7fdc3746537d325ae48da9520142f3845b0527baecfe61d3927c`, is rooted at `src/semantic_main.vva`. It replaces the fingerprint body, adds the explicit external fixture module beneath `semantic_tests`, registers its four closed groups, and changes `closed_core` from 192 to 196. The source declaration and projected file are one checked transaction.
 
 Root independently decoded all seventeen expected strings and rejoined the complete original dump. All fixture bytes outside `expected(case)` match the frozen source, including the binary and UTF-8 include cases. The fingerprint body payload differs from its frozen brace-delimited source only by the removed terminal LF. A full 1,221-file tracked-language guard and 1,743-file source/library/test guard precede the compiler's own staleness, candidate and publication checks; no item or snapshot digest is guessed.
 

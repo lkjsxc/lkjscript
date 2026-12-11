@@ -3,7 +3,7 @@ import BoundsFacts
 /-! The return row of the bounded loop. Standalone row decoding is generated
 from tools/ir-effects.table together with the kernel's invalidation, so no
 second hand-written decoder restates it here. -/
-namespace Lkj.Bounds.Audit
+namespace Vva.Bounds.Audit
 open Input
 
 theorem exitRoles (tys : List Nat) (r : String) :
@@ -13,4 +13,4 @@ theorem exitRoles (tys : List Nat) (r : String) :
           return .forget [result]) := by rfl
 
 #print axioms exitRoles
-end Lkj.Bounds.Audit
+end Vva.Bounds.Audit

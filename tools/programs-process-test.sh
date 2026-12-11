@@ -3,11 +3,11 @@
 # deadlines, transfer/lifetime mutations. --bench is the explicit four-CPU run.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-if [[ "${LKJSCRIPT_PROGRAMS_TEST_REAPER:-0}" != 1 ]]; then
+if [[ "${VELVALIA_PROGRAMS_TEST_REAPER:-0}" != 1 ]]; then
     exec perl -e '
         use strict;use warnings;
         syscall(157,36,1,0,0,0)==0 or die "subreaper: $!";
-        $ENV{LKJSCRIPT_PROGRAMS_TEST_REAPER}=1;
+        $ENV{VELVALIA_PROGRAMS_TEST_REAPER}=1;
         my $child=fork();defined($child) or die "fork: $!";
         if(!$child){exec "bash",@ARGV;die "exec: $!";}
         $SIG{TERM}=sub{kill "TERM",$child;};$SIG{INT}=sub{kill "INT",$child;};$SIG{HUP}=sub{kill "HUP",$child;};
@@ -21,7 +21,7 @@ if [[ "${LKJSCRIPT_PROGRAMS_TEST_REAPER:-0}" != 1 ]]; then
         exit(($status&127)?128+($status&127):$status>>8);
     ' "$0" "$@"
 fi
-compiler=target/lkjscript
+compiler=target/velvalia
 part=contracts
 while (($#)); do
     case "$1" in
@@ -55,13 +55,13 @@ head -c 32 /dev/urandom > "$work/private/key"
 printf 'file payload' > "$work/state/payload"
 build_child() {
     local name=$1
-    "$compiler" build-child "tests/fixtures/process/$name.lkj" --library-dir library --no-store --image-key "$work/private/key" -o "$work/$name" > "$work/$name.authority" 2>"$work/error"
+    "$compiler" build-child "tests/fixtures/process/$name.vva" --library-dir library --no-store --image-key "$work/private/key" -o "$work/$name" > "$work/$name.authority" 2>"$work/error"
 }
 run_case() {
     local fixture=$1 image=$2 expected=$3
     shift 3
     local engine grant
-    local args=("tests/fixtures/process/$fixture.lkj" --library-dir library --no-store)
+    local args=("tests/fixtures/process/$fixture.vva" --library-dir library --no-store)
     if [[ "$image" != none ]]; then args+=(--image-key "$work/private/key" --grant "image=$work/$image");fi
     for grant in "$@";do args+=(--grant "$grant");done
     for engine in native interpreter;do
@@ -85,7 +85,7 @@ if [[ "$part" == bench ]]; then
     build_child pool_worker
     build_child payload_worker
     for fixture in pool payload;do
-        "$compiler" build "tests/fixtures/process/${fixture}_bench.lkj" --library-dir library --no-store --image-key "$work/private/key" --grant "image=$work/${fixture}_worker" --grant clock --grant output -o "$work/$fixture-bench" > "$work/build.out" 2>"$work/error"
+        "$compiler" build "tests/fixtures/process/${fixture}_bench.vva" --library-dir library --no-store --image-key "$work/private/key" --grant "image=$work/${fixture}_worker" --grant clock --grant output -o "$work/$fixture-bench" > "$work/build.out" 2>"$work/error"
     done
     for run in 1 2 3;do measure "pool pair $run" timeout --kill-after=3s 90s "$work/pool-bench";done
     measure '1MiB logical payload, page sample, full-byte control first' timeout --kill-after=3s 30s "$work/payload-bench"
@@ -98,20 +98,20 @@ run_case region worker 42 clock "root=$work/state"
 run_case region_unsealed_errno none 22
 run_case pool pool_worker 42 clock
 run_case lifecycle pool_worker 42 clock
-"$compiler" authority tests/fixtures/process/parent.lkj --library-dir library --no-store --image-key "$work/private/key" --grant "image=$work/worker" --grant clock --grant "root=$work/state" > "$work/parent.authority" 2>"$work/error"
+"$compiler" authority tests/fixtures/process/parent.vva --library-dir library --no-store --image-key "$work/private/key" --grant "image=$work/worker" --grant clock --grant "root=$work/state" > "$work/parent.authority" 2>"$work/error"
 grep -E -q 'Channel\(slot0,owned\)' "$work/parent.authority"
 head -c 32 /dev/urandom > "$work/private/wrong"
-if "$compiler" build tests/fixtures/process/parent.lkj --library-dir library --no-store --image-key "$work/private/wrong" --grant "image=$work/worker" --grant clock --grant "root=$work/state" -o "$work/refused" > "$work/output" 2>"$work/error";then exit 1;fi
+if "$compiler" build tests/fixtures/process/parent.vva --library-dir library --no-store --image-key "$work/private/wrong" --grant "image=$work/worker" --grant clock --grant "root=$work/state" -o "$work/refused" > "$work/output" 2>"$work/error";then exit 1;fi
 build_child unsupported_worker
-if "$compiler" build tests/fixtures/process/parent.lkj --library-dir library --no-store --image-key "$work/private/key" --grant "image=$work/unsupported_worker" --grant clock --grant "root=$work/state" -o "$work/refused" > "$work/output" 2>"$work/error";then exit 1;fi
+if "$compiler" build tests/fixtures/process/parent.vva --library-dir library --no-store --image-key "$work/private/key" --grant "image=$work/unsupported_worker" --grant clock --grant "root=$work/state" -o "$work/refused" > "$work/output" 2>"$work/error";then exit 1;fi
 cp "$work/worker" "$work/altered"
 cp "$work/worker.admission" "$work/altered.admission"
 printf X >> "$work/altered"
-if "$compiler" build tests/fixtures/process/parent.lkj --library-dir library --no-store --image-key "$work/private/key" --grant "image=$work/altered" --grant clock --grant "root=$work/state" -o "$work/refused" > "$work/output" 2>"$work/error";then exit 1;fi
+if "$compiler" build tests/fixtures/process/parent.vva --library-dir library --no-store --image-key "$work/private/key" --grant "image=$work/altered" --grant clock --grant "root=$work/state" -o "$work/refused" > "$work/output" 2>"$work/error";then exit 1;fi
 printf 'ok image wrong key, changed bytes, unsupported File slot refused\n'
 build_child parser_worker
 run_case supervision_bound parser_worker 42 clock "root=$work/state"
-"$compiler" build tests/fixtures/process/supervisor.lkj --library-dir library --no-store --image-key "$work/private/key" --grant "image=$work/parser_worker" --grant listener=127.0.0.1:0 --grant "root=$work/state" --grant clock -o "$work/supervisor" > "$work/build.out" 2>"$work/error"
+"$compiler" build tests/fixtures/process/supervisor.vva --library-dir library --no-store --image-key "$work/private/key" --grant "image=$work/parser_worker" --grant listener=127.0.0.1:0 --grant "root=$work/state" --grant clock -o "$work/supervisor" > "$work/build.out" 2>"$work/error"
 timeout --kill-after=3s 30s "$work/supervisor" > "$work/server.out" 2>"$work/server.err" &
 server_pid=$!
 for _ in {1..200};do test ! -s "$work/state/port" || break;kill -0 "$server_pid";sleep 0.01;done

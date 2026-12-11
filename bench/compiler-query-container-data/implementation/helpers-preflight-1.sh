@@ -42,7 +42,7 @@ printf '%s\n' "$fixture" > "$key_directory/owner-run"
 head -c 32 /dev/urandom > "$key_directory/key"
 key="$key_directory/key"
 mkdir "$fixture/source" "$fixture/store-baseline" "$fixture/store-candidate"
-cat > "$fixture/source/main.lkj" <<'SOURCE'
+cat > "$fixture/source/main.vva" <<'SOURCE'
 mod edit {
     pub fn target(value: u64) -> u64 { value ^ 1u64 }
     pub fn other(value: u64) -> u64 { value + 2u64 }
@@ -57,10 +57,10 @@ for mode in baseline candidate; do
     compiler="$repository/target/compiler-container-baseline"; producer=$a
     if [[ $mode == candidate ]]; then compiler="$repository/target/compiler-container-inline64-g2"; producer=$b; fi
     [[ $(sha256sum "$compiler" | awk '{print $1}') == "$producer" ]]
-    run "$mode-index" "$fixture/source" env LKJSCRIPT_STORE_IO=1 "$compiler" build main.lkj --source-dir "$fixture/source" \
-        --no-library --runtime-source "$fixture/library/runtime.lkj" --store "$fixture/store-$mode" \
+    run "$mode-index" "$fixture/source" env VELVALIA_STORE_IO=1 "$compiler" build main.vva --source-dir "$fixture/source" \
+        --no-library --runtime-source "$fixture/library/runtime.vva" --store "$fixture/store-$mode" \
         --store-key "$key" --store-bytes 67108864 --inline-limit 0 --stats --index -o "$fixture/image-$mode"
-    sed -n 's/^LKJSCRIPT_SNAPSHOT \([0-9a-f]\{64\}\) source=.*$/\1/p' "$evidence/$mode-index.stdout" > "$evidence/$mode.snapshot"
+    sed -n 's/^VELVALIA_SNAPSHOT \([0-9a-f]\{64\}\) source=.*$/\1/p' "$evidence/$mode-index.stdout" > "$evidence/$mode.snapshot"
     [[ $(wc -c < "$evidence/$mode.snapshot") == 65 ]]
     run "$mode-census" "$fixture/source" perl "$repository/bench/compiler-query-container-census.pl" \
         "$fixture/store-$mode" "$key" 67108864
@@ -74,7 +74,7 @@ for limit in 1 96; do
     for mode in baseline candidate; do
         compiler="$repository/target/compiler-container-baseline"; pin=$sa
         if [[ $mode == candidate ]]; then compiler="$repository/target/compiler-container-inline64-g2"; pin=$sb; fi
-        run "$mode-query-$limit" "$fixture/source" "$compiler" query main.lkj --source-dir "$fixture/source" --no-library \
+        run "$mode-query-$limit" "$fixture/source" "$compiler" query main.vva --source-dir "$fixture/source" --no-library \
             --store "$fixture/store-$mode" --store-key "$key" --snapshot "$pin" --kind outline --id edit \
             --depth 1 --limit "$limit" --bytes 32768 --stats
         if [[ $limit == 1 ]]; then

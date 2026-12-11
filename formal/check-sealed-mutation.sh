@@ -2,7 +2,7 @@
 set -eu
 cd "$(dirname "$0")/.."
 lean=${LEAN:-lean}
-compiler=${LKJSCRIPT_COMPILER:-target/lkjscript}
+compiler=${VELVALIA_COMPILER:-target/velvalia}
 case "$("$lean" --version)" in "Lean (version 4.19.0,"*) ;; *) echo 'expected Lean 4.19.0' >&2; exit 1;; esac
 mkdir -p target
 tmp=$(mktemp -d "$PWD/target/sealed-mutation.XXXXXX")
@@ -21,17 +21,17 @@ for module in Scalar Native Input Calls Bundle CallInput CallRules SealedOwners 
     }' "$tmp/lean.log"
 done
 
-src=formal/examples/sealed/mutable-counter.lkj
+src=formal/examples/sealed/mutable-counter.vva
 for scenario in carry full; do
     case $scenario in
-        carry) cp "$src" "$tmp/source.lkj";;
-        full) sed 's/Counter::make(255i64)/Counter::make(256i64)/' "$src" > "$tmp/source.lkj";;
+        carry) cp "$src" "$tmp/source.vva";;
+        full) sed 's/Counter::make(255i64)/Counter::make(256i64)/' "$src" > "$tmp/source.vva";;
     esac
-    "$compiler" ir "$tmp/source.lkj" --no-store -o "$tmp/program.lkjir"
-    "$compiler" check "$tmp/program.lkjir" --no-store
+    "$compiler" ir "$tmp/source.vva" --no-store -o "$tmp/program.vvair"
+    "$compiler" check "$tmp/program.vvair" --no-store
     for engine in native interpreter; do
         status=0
-        "$compiler" run "$tmp/program.lkjir" --engine "$engine" --no-store >"$tmp/out" 2>"$tmp/err" || status=$?
+        "$compiler" run "$tmp/program.vvair" --engine "$engine" --no-store >"$tmp/out" 2>"$tmp/err" || status=$?
         case $scenario in
             carry) printf '1\n' > "$tmp/expected"
                 test "$status" = 0 && cmp "$tmp/expected" "$tmp/out" || { cat "$tmp/err"; exit 1; };;

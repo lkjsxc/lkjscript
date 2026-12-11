@@ -150,7 +150,7 @@ were not implemented or established.
 
 ### One-shot suspension: library now, producer lowering if useful
 
-The 24-line [prototype](../experiments/effects-d5/suspension.lkj) stores an
+The 24-line [prototype](../experiments/effects-d5/suspension.vva) stores an
 `Option<S>`. Both explicit terminal methods take the state before calling its
 consuming disposition; the wrapper's later destructor sees `None`. Abandonment
 takes a still-present state and calls `cancel`.

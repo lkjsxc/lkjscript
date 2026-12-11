@@ -8,9 +8,9 @@ Reader families.pl SHA-256:
 b4f3df6b6ffc443d7b3baf839b4e1dbdbb664a21f8ff366a437f05c5114113a6.
 
 Inputs:
-- /home/coder/workspace/lkjscript/target/compiler-copy-sites-census-output.20261116-1
+- /home/coder/workspace/velvalia/target/compiler-copy-sites-census-output.20261116-1
   manifest 63d59716e15c302d241d9e19ba792a0d715b0a0e25aeda75827b24be0799d480.
-- /home/coder/workspace/lkjscript-compiler-query-container-20261116/target/compiler-copy-sites-census-join-20261116/phase-1/output
+- /home/coder/workspace/velvalia-compiler-query-container-20261116/target/compiler-copy-sites-census-join-20261116/phase-1/output
   manifest b69c1d21e9ac89fde114dda7a0abee592bc16698c94cb902a4de669193ddff31.
 
 The function population/order is identical to the original selection. Every

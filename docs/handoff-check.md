@@ -3,10 +3,10 @@
 Run this from a compiler worktree before handing a change to integration:
 
 ```sh
-LKJSCRIPT_GATE_JOBS=4 tools/handoff-check.sh COMPILER [BASELINE]
+VELVALIA_GATE_JOBS=4 tools/handoff-check.sh COMPILER [BASELINE]
 ```
 
-COMPILER is an executable bootstrap producer, such as target/lkjscript or an
+COMPILER is an executable bootstrap producer, such as target/velvalia or an
 uncompressed stored seed. The command builds the current source, requires two
 consecutive current-emitter generations to be byte-identical, checks the source
 library, and runs the focused suites with the resulting compiler. As in
@@ -96,7 +96,7 @@ invalidation, and contract query/meaning facts. It runs in both the handoff and
 full gate through `tools/spec-contracts-test.sh`. It is charged two gate workers and uses
 exactly two: the proved-requires lane runs beside the fixture loops, and the
 core, units and proof lanes then run one at a time. The optional witness runs
-the eight f32 programs under `LKJSCRIPT_WITNESS_JOBS` (one to four, default one;
+the eight f32 programs under `VELVALIA_WITNESS_JOBS` (one to four, default one;
 hosted CI sets four on its dedicated runner) after all Rust and IR setup.
 `tools/parallel-suites-test.sh` checks both budgets with stub workers, and checks
 that a setup failure, a failed run or a signal leaves no worker running.

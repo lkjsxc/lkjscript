@@ -1,5 +1,5 @@
-src/semantic.lkj
-src/semantic/origins.lkj
-src/semantic_facts.lkj
-src/structure_edit.lkj
-src/structure_replay.lkj
+src/semantic.vva
+src/semantic/origins.vva
+src/semantic_facts.vva
+src/structure_edit.vva
+src/structure_replay.vva

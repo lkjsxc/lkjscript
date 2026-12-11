@@ -15,7 +15,7 @@ All recovery coordinates are pinned to d84cac6edcee59e2c2ad631fb6ca15d63340a1c8 
 
 The generated archive's decoded tar identity and complete 170-member manifest are retained already. No regeneration is proposed. The compiler archive's two PAX pathname records must be handled by the previously reviewed exact-member recovery logic; extraction must verify the complete Git/member sets before release.
 
-A is the existing b01eabfa60015ad93d86dd991f5f64a59754811062b578e12737e2feb4e0d5db compiler, 32,588,975 bytes. Its owned golden-capture copy remains a valid source for a future verified copy; recovery also exists at e5294c339d9aefbbafc2e951c997f4fefabcc9ad:seed/lkjscript.gz. Historical recovery recipe B denotes this new cohort's baseline A. Producer B is the forthcoming gated fixed point; no hash is guessed.
+A is the existing b01eabfa60015ad93d86dd991f5f64a59754811062b578e12737e2feb4e0d5db compiler, 32,588,975 bytes. Its owned golden-capture copy remains a valid source for a future verified copy; recovery also exists at e5294c339d9aefbbafc2e951c997f4fefabcc9ad:seed/velvalia.gz. Historical recovery recipe B denotes this new cohort's baseline A. Producer B is the forthcoming gated fixed point; no hash is guessed.
 
 ## Thirty-six builds, fixed before observations
 
@@ -39,8 +39,8 @@ Both are single-byte substitutions inside one authored body; lengths, signatures
 
 | Input / identity | File | Byte offset, zero based | Change | Complete file SHA before → after |
 | --- | --- | ---: | --- | --- |
-| generated / edit::target | edit.lkj | 43 | value ^ 1u64 → value ^ 2u64 | b580c07ebeb918056105792f08191869adb72a5d7799afa37fd3aaaa1d4e7a0c → 04e1031f9b7e0c7c933ad815f07879694fd7ec33ebf221fa80673bcedead0722 |
-| compiler / driver::usage | src/driver.lkj | 1352 | First help-string l → L | 333d6ec927416917fa32269730a9a507fcfe31072a2191403a24161b5cf6c412 → bd08d844391f953c7ff6a23bf29ece3dd3d02a225244c59c35d78b848e073505 |
+| generated / edit::target | edit.vva | 43 | value ^ 1u64 → value ^ 2u64 | b580c07ebeb918056105792f08191869adb72a5d7799afa37fd3aaaa1d4e7a0c → 04e1031f9b7e0c7c933ad815f07879694fd7ec33ebf221fa80673bcedead0722 |
+| compiler / driver::usage | src/driver.vva | 1352 | First help-string l → L | 333d6ec927416917fa32269730a9a507fcfe31072a2191403a24161b5cf6c412 → bd08d844391f953c7ff6a23bf29ece3dd3d02a225244c59c35d78b848e073505 |
 
 The generated edit is the existing scale/cache-I/O specimen. Its exact 50-byte preimage is a literal in the retained generator source and hashes to the recorded archive member, without decompressing or regenerating it during preparation. Its body is byte range [33,49). The compiler function body is [1345,4781), 3,436 bytes. Its before/after body text and hashes are retained here, derived from the exact Git blob. The compiler change affects an emitted help string and leaves its execution logic intact.
 
@@ -58,7 +58,7 @@ Record and validate actual reuse: cold has no previous row proofs; unchanged mus
 
 Each command has a 4 GiB address-space ceiling, a 900-second watchdog and 10-second TERM grace. Proposed free-space guards are 28 GiB at setup and 2.25 GiB before each build; they do not increase limits or delete prior stores to force later rows. Twelve 2 GiB stores account for 24 GiB of maximum retained payload; the initial guard also reserves 2 GiB for one active staging operation and 2 GiB for images, inputs and records. This is a conservative capacity forecast, not measured usage.
 
-Set LC_ALL=C and TZ=UTC, use /dev/null stdin and unset LKJSCRIPT_STORE_IO. Capture exact argv/cwd/environment, stdout/stderr, raw exit/signal, GNU wall/user/system/RSS, UTC/nanoseconds, all three load averages, image size/hash, store file/directory/byte counts, and every stats field. Retain key_hash_ms as the existing aggregate phase, not as isolated fingerprint time. Keep front_reused and the check/emission/store counters. Missing optional fields remain NA.
+Set LC_ALL=C and TZ=UTC, use /dev/null stdin and unset VELVALIA_STORE_IO. Capture exact argv/cwd/environment, stdout/stderr, raw exit/signal, GNU wall/user/system/RSS, UTC/nanoseconds, all three load averages, image size/hash, store file/directory/byte counts, and every stats field. Retain key_hash_ms as the existing aggregate phase, not as isolated fingerprint time. Keep front_reused and the check/emission/store counters. Missing optional fields remain NA.
 
 Full input checks, patch/restore, output comparisons/retention and store metadata collection are outside compiler timing and separately recorded. These reads can warm OS file pages. Cold describes an empty authenticated store; no disk-cache reset or extra warmup command is performed.
 

@@ -20,19 +20,19 @@ project_fixture() {
 project_extra_controls() {
     local repo=$1 compiler=$2 project_source=$3 built=$4 tmp=$5
     local format expected dest actual extra_checks=0
-    # Pins are derived from the saved original producer; only root and commit
-    # lines are normalized. Every other manifest byte stays in the assertion.
+    # The pins come from the saved original manifests after the suffix
+    # migration. Normalize the root and commit before checking all bytes.
     for format in sha1 sha256; do
         source=$tmp/extra-$format; dest=$tmp/projected-$format
         project_fixture "$source" "$format"
         pass "$source" "$dest"; report "$dest" create 6 2 2
-        expected=a0a388701b624bcca4a83757f93e8f1756ed65d6e9a3dd49ee9a6e1eb7b41457
-        [[ $format != sha256 ]] || expected=525cec9fbc5d55e36417d2a98ca89626c028e63b377b5936f46b49fd9277117e
+        expected=bcca5a573ad48e7a08a8481141cc56bfc8725da45468f0e5410313b97126ff9a
+        [[ $format != sha256 ]] || expected=c2fd8463660ae1a3bbeaa421e17e5b4311a4f5f60b106c530c0c0f745f26b9a8
         validate golden "projected-$format/projection.json" "$expected"
         pass --verify "$source" "$dest"; report "$dest" verify 6 2 2
         [[ $(stat -c %a "$dest") == 700 && $(stat -c %a "$dest/projection.json") == 600 ]]
-        [[ $(stat -c '%d:%i' "$source/src/link.rs") == "$(stat -c '%d:%i' "$dest/src/link.lkj")" ]]
-        [[ -L $dest/src/link.lkj && -L $dest/docs-copy ]]
+        [[ $(stat -c '%d:%i' "$source/src/link.rs") == "$(stat -c '%d:%i' "$dest/src/link.vva")" ]]
+        [[ -L $dest/src/link.vva && -L $dest/docs-copy ]]
         extra_checks=$((extra_checks+1))
         # Exercise empty, multi-block and multi-host-frame Git blob hashing.
         rm -rf "$dest"
@@ -87,7 +87,7 @@ project_extra_controls() {
     extra_refuse copied-original 'not an original-source hardlink: src/lib.rs' --verify "$source" "$dest"
     rm "$dest/src/lib.rs"; ln "$source/src/lib.rs" "$dest/src/lib.rs"
     cp "$source/src/lib.rs" "$tmp/lib-before"; rm "$source/src/lib.rs"; cp "$tmp/lib-before" "$source/src/lib.rs"
-    extra_refuse replaced-source-inode 'not an original-source hardlink: src/lib.lkj' --verify "$source" "$dest"
+    extra_refuse replaced-source-inode 'not an original-source hardlink: src/lib.rs' --verify "$source" "$dest"
     rm "$source/src/lib.rs"; ln "$dest/src/lib.rs" "$source/src/lib.rs"
     pass --verify "$source" "$dest"; report "$dest" verify 6 2 2
     rm -rf "$dest"
@@ -142,9 +142,9 @@ BAD
     printf 'reserved\n' > "$source/projection.json"; commit 'manifest collision'
     extra_refuse manifest-collision 'projection path collision: projection.json' "$source" "$tmp/refused"
     gitp rm --quiet projection.json; commit 'remove manifest collision'
-    mkdir "$source/src/lib.lkj"; printf 'child\n' > "$source/src/lib.lkj/child"; commit 'directory collision'
-    extra_refuse directory-collision 'projection file/directory collision: src/lib.lkj' "$source" "$tmp/refused"
-    gitp rm -r --quiet src/lib.lkj; commit 'remove directory collision'
+    mkdir "$source/src/lib.vva"; printf 'child\n' > "$source/src/lib.vva/child"; commit 'directory collision'
+    extra_refuse directory-collision 'projection file/directory collision: src/lib.vva' "$source" "$tmp/refused"
+    gitp rm -r --quiet src/lib.vva; commit 'remove directory collision'
     # Index stages, empty roots and raw namespace names are independent refusal
     # classes, not variants of dirty payload bytes.
     local blob
@@ -177,7 +177,7 @@ BAD
         if [[ -d $candidate && -w $candidate && $(stat -c %d "$candidate") != "$(stat -c %d "$source")" ]]; then second_root=$candidate; break; fi
     done
     if [[ -n $second_root ]]; then
-        cross=$(mktemp -d "$second_root/lkj-project-test.XXXXXX")
+        cross=$(mktemp -d "$second_root/vva-project-test.XXXXXX")
         rc=0; invoke "$source" "$cross/projection" > "$tmp/stdout" 2> "$tmp/stderr" || rc=$?
         [[ $rc == 255 && ! -s $tmp/stdout ]] && grep -Fq 'EXDEV:' "$tmp/stderr" && grep -Fq 'copy fallback is forbidden' "$tmp/stderr"
         absent "$cross/projection"; rmdir "$cross"; extra_checks=$((extra_checks+1))
@@ -196,26 +196,26 @@ BAD
     printf 'mod child;\nfn main() -> i64 { child::value() }\n' > "$source/src/lib.rs"
     printf 'pub fn value() -> i64 { 42 }\n' > "$source/src/child.rs"
     commit fixture
-    LKJSCRIPT_COMPILER=$compiler "$repo/tools/real-programs/project.sh" "$source" "$production/projection" > "$tmp/stdout" 2> "$tmp/stderr"
+    VELVALIA_COMPILER=$compiler "$repo/tools/real-programs/project.sh" "$source" "$production/projection" > "$tmp/stdout" 2> "$tmp/stderr"
     test ! -s "$tmp/stderr"; report "$production/projection" create 2 2 0
     local compiler_hash
     compiler_hash=$(sha256sum "$compiler"); compiler_hash=${compiler_hash%% *}
-    LKJSCRIPT_COMPILER=$compiler "$repo/tools/real-programs/probe.sh" \
+    VELVALIA_COMPILER=$compiler "$repo/tools/real-programs/probe.sh" \
         --compiler "$compiler" --library "$repo/library" --time /usr/bin/time \
         --source "$source" --projection "$production/projection" --package fixture --version 1.0.0 \
         --entry src/lib.rs --output "$production/receipt.json" > "$tmp/stdout" 2> "$tmp/stderr"
     test ! -s "$tmp/stderr"
     validate probe production/receipt.json production/projection/projection.json "$(gitp rev-parse HEAD)" "$compiler_hash"
     [[ $(field observations) == 2 && $(field source_unchanged) == true ]]
-    [[ $source/src/lib.rs -ef $production/projection/src/lib.lkj && $source/src/child.rs -ef $production/projection/src/child.lkj ]]
+    [[ $source/src/lib.rs -ef $production/projection/src/lib.vva && $source/src/child.rs -ef $production/projection/src/child.vva ]]
     # A real corrupt projection must block the public probe before publication.
-    rm "$production/projection/src/lib.lkj"; cp "$source/src/lib.rs" "$production/projection/src/lib.lkj"
-    rc=0; LKJSCRIPT_COMPILER=$compiler "$repo/tools/real-programs/probe.sh" \
+    rm "$production/projection/src/lib.vva"; cp "$source/src/lib.rs" "$production/projection/src/lib.vva"
+    rc=0; VELVALIA_COMPILER=$compiler "$repo/tools/real-programs/probe.sh" \
         --compiler "$compiler" --library "$repo/library" --time /usr/bin/time \
         --source "$source" --projection "$production/projection" --package fixture --version 1.0.0 \
         --entry src/lib.rs --output "$production/refused.json" > "$tmp/stdout" 2> "$tmp/stderr" || rc=$?
     [[ $rc == 255 && ! -s $tmp/stdout ]] && absent "$production/refused.json"
-    grep -Fq 'not an original-source hardlink: src/lib.lkj' "$tmp/stderr"
+    grep -Fq 'not an original-source hardlink: src/lib.vva' "$tmp/stderr"
     grep -Fq 'projection verification failed: 255' "$tmp/stderr"
     printf 'Projection extended controls: %s; production probe.sh + project.sh: PASS (2 real compiler routes, corrupt-projection refusal)\n' "$extra_checks"
 }
@@ -302,7 +302,7 @@ COMPILER
     chmod +x "$tmp/paused-compiler"
     for signal in INT TERM; do
         rm -f "$tmp/ready" "$tmp/release"
-        PROJECT_LAUNCHER_ROOT=$tmp LKJSCRIPT_COMPILER=$tmp/paused-compiler TMPDIR=$tmp/launcher-tmp \
+        PROJECT_LAUNCHER_ROOT=$tmp VELVALIA_COMPILER=$tmp/paused-compiler TMPDIR=$tmp/launcher-tmp \
             "$tmp/host-faults" --launcher "$repo/tools/real-programs/project.sh" --verify "$source" "$tmp/signal-verify" \
             > "$tmp/stdout" 2> "$tmp/stderr" & pid=$!
         end=$((SECONDS+20))

@@ -2,7 +2,7 @@
 # Narrow anonymous storage, checked authority, entry controls and unit interfaces.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-compiler=${1:-target/lkjscript}
+compiler=${1:-target/velvalia}
 shift $(( $# > 0 ? 1 : 0 ))
 witness= evidence=
 while (($#)); do
@@ -52,7 +52,7 @@ refuse() {
     grep -Fq "$expected" "$evidence/$label.stderr"
     [[ ! -s $evidence/$label.stdout ]]
 }
-source=$root/tests/fixtures/authority/temporary_files_boundary.lkj
+source=$root/tests/fixtures/authority/temporary_files_boundary.vva
 grants=(--grant storage --grant output)
 record native-build "$compiler" build "$source" --library-dir "$root/library" --no-store "${grants[@]}" -o "$work/native"
 record authority "$compiler" authority "$source" --library-dir "$root/library" --no-store
@@ -105,16 +105,16 @@ cmp "$work/sentinel" "$work/preserved"
 printf 'ok temporary files: missing, duplicate, unknown and every defined payload control refuse before execution or publication\n'
 mkdir "$work/unit-source" "$work/unit-store"
 unit_key=$(XDG_STATE_HOME="$work/unit-key" sh tools/store-key.sh)
-cat > "$work/unit-source/units.lkj" <<'SOURCE'
-const UNITS: &[&str] = &["buffers=buffers.lkj", "app=app.lkj"];
+cat > "$work/unit-source/units.vva" <<'SOURCE'
+const UNITS: &[&str] = &["buffers=buffers.vva", "app=app.vva"];
 const DEPENDS: &[&str] = &["app=buffers"];
 const ENTRY: &str = "app::main";
 SOURCE
-cat > "$work/unit-source/buffers.lkj" <<'SOURCE'
+cat > "$work/unit-source/buffers.vva" <<'SOURCE'
 pub fn fresh(storage: &mut TemporaryFiles) -> Result<File, i64> { storage.temporary_file() }
 SOURCE
-sed 's/storage.temporary_file()/crate::buffers::fresh(storage)/' "$source" > "$work/unit-source/app.lkj"
-unit_options=(units.lkj --source-dir "$work/unit-source" --library-dir "$root/library"
+sed 's/storage.temporary_file()/crate::buffers::fresh(storage)/' "$source" > "$work/unit-source/app.vva"
+unit_options=(units.vva --source-dir "$work/unit-source" --library-dir "$root/library"
     --store "$work/unit-store" --store-key "$unit_key" "${grants[@]}")
 record unit-cold-build "$compiler" build-units "${unit_options[@]}" -o "$work/unit-cold"
 record unit-cold "$work/unit-cold"
@@ -126,11 +126,11 @@ for route in unit-cold unit-warm; do
 done
 printf 'ok temporary files: cold/warm authenticated units preserve the narrow grant and returned File\n'
 mkdir "$work/child-source"
-printf 'pub fn child(storage: TemporaryFiles) {}\n' > "$work/child-source/main.lkj"
-refuse child-transfer E_CHILD_IMAGE "$compiler" build-child main.lkj --entry child --source-dir "$work/child-source" --library-dir "$root/library" --no-store --image-key "$unit_key" -o "$work/child"
+printf 'pub fn child(storage: TemporaryFiles) {}\n' > "$work/child-source/main.vva"
+refuse child-transfer E_CHILD_IMAGE "$compiler" build-child main.vva --entry child --source-dir "$work/child-source" --library-dir "$root/library" --no-store --image-key "$unit_key" -o "$work/child"
 [[ ! -e $work/child && ! -e $work/child.admission ]]
 printf 'ok temporary files: unsupported child transfer refuses without image or admission publication\n'
-cat > "$work/world-control.lkj" <<'SOURCE'
+cat > "$work/world-control.vva" <<'SOURCE'
 pub fn main(mut world: World) {
     let mut input = world.stdin_file().unwrap();
     assert_eq!(input.read_to_end().unwrap(), b"input\n"[..].to_vec());
@@ -147,9 +147,9 @@ pub fn main(mut world: World) {
 }
 SOURCE
 printf 'input\n' > "$work/input"
-record world-build "$compiler" build "$work/world-control.lkj" --library-dir "$root/library" --no-store -o "$work/world-control"
+record world-build "$compiler" build "$work/world-control.vva" --library-dir "$root/library" --no-store -o "$work/world-control"
 record world-native "$work/world-control" < "$work/input"
-record world-interpreter "$compiler" run "$work/world-control.lkj" --library-dir "$root/library" --no-store --engine interpreter < "$work/input"
+record world-interpreter "$compiler" run "$work/world-control.vva" --library-dir "$root/library" --no-store --engine interpreter < "$work/input"
 for route in world-native world-interpreter; do
     [[ $(cat "$evidence/$route.stdout") == 'old World modes ok' ]]
     [[ $(cat "$evidence/$route.stderr") == 'old World stderr ok' ]]

@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 repo=$PWD
-compiler=$(realpath "${1:-target/lkjscript}")
+compiler=$(realpath "${1:-target/velvalia}")
 mkdir -p target
 fixture=$(mktemp -d "$PWD/target/catalog-roots.XXXXXX")
 cleanup() {
@@ -28,20 +28,20 @@ setup() {
     project="$fixture/$1"
     library="$project/library"
     mkdir -p "$library" "$project/std"
-    cat > "$project/main.lkj" <<'SOURCE'
+    cat > "$project/main.vva" <<'SOURCE'
 mod std { pub fn answer() -> i64 { 42i64 } }
 pub fn probe() -> i64 { crate::std::answer() }
 SOURCE
-    printf 'pub fn %s() -> i64 { 7i64 }\n' "${2:-answer}" > "$library/lib.lkj"
-    common=(main.lkj --source-dir "$project" --library-dir "$library")
+    printf 'pub fn %s() -> i64 { 7i64 }\n' "${2:-answer}" > "$library/lib.vva"
+    common=(main.vva --source-dir "$project" --library-dir "$library")
 }
 source_state() {
     # The writer lock is operational; every other file and generation must match.
-    (cd "$project"; find . -type f ! -name '.lkjscript-edit.lock' -print0 |
+    (cd "$project"; find . -type f ! -name '.velvalia-edit.lock' -print0 |
         LC_ALL=C sort -z | xargs -0 sha256sum) > "$1"
 }
 source_count() {
-    [[ $(find "$project" -type f -name '*.lkj' | wc -l) == "$1" ]] ||
+    [[ $(find "$project" -type f -name '*.vva' | wc -l) == "$1" ]] ||
         fail "unexpected source-file count in $project"
 }
 value() {
@@ -54,7 +54,7 @@ value() {
 index() {
     "$compiler" build "${common[@]}" --index --store "$fixture/store" --store-bytes 268435456 \
         --store-key "$fixture/key" -o "$fixture/image" > "$fixture/index" 2> "$fixture/error" || return $?
-    pin=$(awk '$1=="LKJSCRIPT_SNAPSHOT" {print $2}' "$fixture/index")
+    pin=$(awk '$1=="VELVALIA_SNAPSHOT" {print $2}' "$fixture/index")
     [[ ${#pin} == 64 ]] || fail 'missing authenticated snapshot'
 }
 index_refuse() {
@@ -65,7 +65,7 @@ index_refuse() {
     grep -Fq "$code" "$fixture/error" || fail "index missed $code"
     source_state "$fixture/after-state"
     cmp "$fixture/before-state" "$fixture/after-state"
-    [[ ! -e "$project/.lkjscript-edit.pending" ]] || fail 'index refusal left intent'
+    [[ ! -e "$project/.velvalia-edit.pending" ]] || fail 'index refusal left intent'
 }
 query() {
     "$compiler" query "${common[@]}" --store "$fixture/store" --store-key "$fixture/key" \
@@ -86,7 +86,7 @@ edit() {
 apply() {
     edit
     grep -q 'mode=apply' "$fixture/plan" || fail 'missing apply report'
-    [[ ! -e "$project/.lkjscript-edit.pending" ]] || fail 'apply left intent'
+    [[ ! -e "$project/.velvalia-edit.pending" ]] || fail 'apply left intent'
 }
 refuse() {
     local code=$1 status=0
@@ -97,7 +97,7 @@ refuse() {
     grep -Fq "$code" "$fixture/error" || fail "edit missed $code"
     source_state "$fixture/after-state"
     cmp "$fixture/before-state" "$fixture/after-state"
-    [[ ! -e "$project/.lkjscript-edit.pending" ]] || fail 'refusal left intent'
+    [[ ! -e "$project/.velvalia-edit.pending" ]] || fail 'refusal left intent'
 }
 meta() {
     query meta "$1" > "$fixture/meta"
@@ -135,9 +135,9 @@ for child in spare answer; do
     index
     root_outline type@crate::std value@crate::std::answer "value@std::$child"
     root_outline type@std "value@std::$child" value@crate::std::answer
-    meta type@crate::std crate "$project/main.lkj"
-    meta value@crate::std::answer type@crate::std "$project/main.lkj"
-    meta "value@std::$child" type@std "$library/lib.lkj"
+    meta type@crate::std crate "$project/main.vva"
+    meta value@crate::std::answer type@crate::std "$project/main.vva"
+    meta "value@std::$child" type@std "$library/lib.vva"
     query outline std > "$fixture/bare-library"
     grep -Fq 'selected="type@std"' "$fixture/bare-library"
     query item crate::std::answer > "$fixture/bare-application"
@@ -151,7 +151,7 @@ done
 
 setup module-identifiers
 mkdir -p "$project/_outer2/default"
-cat > "$project/main.lkj" <<'SOURCE'
+cat > "$project/main.vva" <<'SOURCE'
 mod _outer2 {
     pub mod r;
     pub mod default;
@@ -159,8 +159,8 @@ mod _outer2 {
 }
 pub fn probe() -> i64 { crate::_outer2::answer() }
 SOURCE
-printf '%s\n' 'pub fn value() -> i64 { 20i64 }' > "$project/_outer2/r.lkj"
-printf '%s\n' 'pub fn value() -> i64 { 22i64 }' > "$project/_outer2/default/mod.lkj"
+printf '%s\n' 'pub fn value() -> i64 { 20i64 }' > "$project/_outer2/r.vva"
+printf '%s\n' 'pub fn value() -> i64 { 22i64 }' > "$project/_outer2/default/mod.vva"
 value 42
 
 # Report reserved names at their declaration before loading or catalog admission.
@@ -168,25 +168,25 @@ for form in inline file-backed nested; do
     setup "keyword-$form"
     case "$form" in
         inline)
-            cat > "$project/main.lkj" <<'SOURCE'
+            cat > "$project/main.vva" <<'SOURCE'
 mod std { pub fn answer() -> i64 { 42i64 } }
 mod crate { pub mod std { pub fn answer() -> i64 { 9i64 } } }
 pub fn probe() -> i64 { crate::std::answer() + crate::crate::std::answer() }
 SOURCE
-            location=main.lkj:2:5
+            location=main.vva:2:5
             keyword=crate
             ;;
         file-backed)
-            printf '%s\n' 'mod crate;' 'pub fn probe() -> i64 { crate::crate::answer() }' > "$project/main.lkj"
-            printf '%s\n' 'pub fn answer() -> i64 { 42i64 }' > "$project/crate.lkj"
-            location=main.lkj:1:5
+            printf '%s\n' 'mod crate;' 'pub fn probe() -> i64 { crate::crate::answer() }' > "$project/main.vva"
+            printf '%s\n' 'pub fn answer() -> i64 { 42i64 }' > "$project/crate.vva"
+            location=main.vva:1:5
             keyword=crate
             ;;
         nested)
-            printf '%s\n' 'mod _outer2;' 'pub fn probe() -> i64 { crate::_outer2::answer() }' > "$project/main.lkj"
+            printf '%s\n' 'mod _outer2;' 'pub fn probe() -> i64 { crate::_outer2::answer() }' > "$project/main.vva"
             mkdir "$project/_outer2"
-            printf '%s\n' 'pub mod fn {}' 'pub fn answer() -> i64 { 42i64 }' > "$project/_outer2/mod.lkj"
-            location=_outer2/mod.lkj:1:9
+            printf '%s\n' 'pub mod fn {}' 'pub fn answer() -> i64 { 42i64 }' > "$project/_outer2/mod.vva"
+            location=_outer2/mod.vva:1:9
             keyword=fn
             ;;
     esac
@@ -203,23 +203,23 @@ done
 # A function named crate is allowed and must not become the unmarked root.
 project="$fixture/keyword-function"
 mkdir "$project"
-common=(main.lkj --source-dir "$project" --no-library)
-cat > "$project/main.lkj" <<'SOURCE'
+common=(main.vva --source-dir "$project" --no-library)
+cat > "$project/main.vva" <<'SOURCE'
 pub(crate) fn crate() -> i64 { 42i64 }
 mod destination {}
 pub fn probe() -> i64 { crate::crate() }
 SOURCE
 value 42
 index
-meta value@crate crate "$project/main.lkj"
+meta value@crate crate "$project/main.vva"
 request '{"op":"move","id":"value@crate","parent":"type@destination"}'
 apply
 source_count 1
 index
-meta value@destination::crate type@destination "$project/main.lkj"
+meta value@destination::crate type@destination "$project/main.vva"
 query references value@probe > "$fixture/keyword-function-references"
 [[ $(grep -Ec '^"value@destination::crate".*kind=value( |$)' "$fixture/keyword-function-references") == 1 ]]
-perl -0777 -e 'my $text=<>; my $count=()=$text=~/\bcrate::destination::crate\(\)/g; die "expected one qualified moved call\n" unless $count==1; die "root marker duplicated\n" if $text =~ /crate::destination::crate::crate/;' "$project/main.lkj"
+perl -0777 -e 'my $text=<>; my $count=()=$text=~/\bcrate::destination::crate\(\)/g; die "expected one qualified moved call\n" unless $count==1; die "root marker duplicated\n" if $text =~ /crate::destination::crate::crate/;' "$project/main.vva"
 value 42
 
 # Ordinary additions and anchors use exact semantic parents in each direction.
@@ -227,14 +227,14 @@ for side in application library; do
     setup "insert-$side"
     parent=type@crate::std
     prefix=crate::std
-    changed="$project/main.lkj"
-    untouched="$library/lib.lkj"
+    changed="$project/main.vva"
+    untouched="$library/lib.vva"
     other=value@std::answer
     if [[ $side == library ]]; then
         parent=type@std
         prefix=std
-        changed="$library/lib.lkj"
-        untouched="$project/main.lkj"
+        changed="$library/lib.vva"
+        untouched="$project/main.vva"
         other=value@crate::std::answer
     fi
     cp "$untouched" "$fixture/untouched"
@@ -262,18 +262,18 @@ for side in application library; do
         setup "projection-$side-$placement"
         parent=type@crate::std
         prefix=crate::std
-        relative=std/child.lkj
-        changed="$project/main.lkj"
-        untouched="$library/lib.lkj"
+        relative=std/child.vva
+        changed="$project/main.vva"
+        untouched="$library/lib.vva"
         if [[ $side == library ]]; then
             parent=type@std
             prefix=std
-            relative=library/child.lkj
-            changed="$library/lib.lkj"
-            untouched="$project/main.lkj"
+            relative=library/child.vva
+            changed="$library/lib.vva"
+            untouched="$project/main.vva"
         fi
         if [[ $placement == crossed ]]; then
-            if [[ $side == application ]]; then relative=library/child.lkj; else relative=std/child.lkj; fi
+            if [[ $side == application ]]; then relative=library/child.vva; else relative=std/child.vva; fi
         fi
         cp "$untouched" "$fixture/untouched"
         request "{\"op\":\"add-item\",\"id\":\"$parent\",\"source\":\"pub mod child;\",\"projection\":{\"path\":\"$relative\",\"source\":\"pub fn child_value() -> i64 { 9i64 }\"}}"
@@ -301,28 +301,28 @@ for side in application library both; do
     setup "replay-$side"
     desired="$fixture/replay-$side-desired"
     mkdir -p "$desired/library"
-    cp "$project/main.lkj" "$desired/main.lkj"
-    cp "$library/lib.lkj" "$desired/library/lib.lkj"
-    cp "$project/main.lkj" "$fixture/replay-main-before"
-    cp "$library/lib.lkj" "$fixture/replay-library-before"
+    cp "$project/main.vva" "$desired/main.vva"
+    cp "$library/lib.vva" "$desired/library/lib.vva"
+    cp "$project/main.vva" "$fixture/replay-main-before"
+    cp "$library/lib.vva" "$fixture/replay-library-before"
     if [[ $side != library ]]; then
         printf '%s\n' 'mod std { pub fn answer() -> i64 { 42i64 } pub fn replayed() -> i64 { 9i64 } }' \
-            'pub fn probe() -> i64 { crate::std::answer() }' > "$desired/main.lkj"
+            'pub fn probe() -> i64 { crate::std::answer() }' > "$desired/main.vva"
     fi
     if [[ $side != application ]]; then
-        printf '%s\n' 'pub fn answer() -> i64 { 7i64 }' 'pub fn replayed() -> i64 { 9i64 }' > "$desired/library/lib.lkj"
+        printf '%s\n' 'pub fn answer() -> i64 { 7i64 }' 'pub fn replayed() -> i64 { 9i64 }' > "$desired/library/lib.vva"
     fi
-    "$compiler" edit "${common[@]}" --no-store --store-key "$fixture/key" --against main.lkj \
+    "$compiler" edit "${common[@]}" --no-store --store-key "$fixture/key" --against main.vva \
         --against-source-dir "$desired" --against-library-dir "$desired/library" > "$fixture/plan" 2> "$fixture/error"
     grep -q 'verified=true' "$fixture/plan"
-    [[ ! -e "$project/.lkjscript-edit.pending" ]]
-    if [[ $side == application ]]; then cmp "$fixture/replay-library-before" "$library/lib.lkj"; fi
-    if [[ $side == library ]]; then cmp "$fixture/replay-main-before" "$project/main.lkj"; fi
+    [[ ! -e "$project/.velvalia-edit.pending" ]]
+    if [[ $side == application ]]; then cmp "$fixture/replay-library-before" "$library/lib.vva"; fi
+    if [[ $side == library ]]; then cmp "$fixture/replay-main-before" "$project/main.vva"; fi
     source_count 2
     index
-    if [[ $side != library ]]; then meta value@crate::std::replayed type@crate::std "$project/main.lkj"; fi
-    if [[ $side != application ]]; then meta value@std::replayed type@std "$library/lib.lkj"; fi
-    "$compiler" compare "${common[@]}" --no-store --against main.lkj --against-source-dir "$desired" \
+    if [[ $side != library ]]; then meta value@crate::std::replayed type@crate::std "$project/main.vva"; fi
+    if [[ $side != application ]]; then meta value@std::replayed type@std "$library/lib.vva"; fi
+    "$compiler" compare "${common[@]}" --no-store --against main.vva --against-source-dir "$desired" \
         --against-library-dir "$desired/library" > "$fixture/comparison" 2> "$fixture/error"
     grep -Fq 'checked IR identical' "$fixture/comparison"
     value 42
@@ -330,30 +330,30 @@ done
 
 # Projection replay uses existing external parents, preserving its framing rule.
 setup replay-projections
-printf '%s\n' 'mod std;' 'pub fn probe() -> i64 { crate::std::answer() }' > "$project/main.lkj"
-printf '%s\n' 'pub fn answer() -> i64 { 42i64 }' > "$project/std.lkj"
+printf '%s\n' 'mod std;' 'pub fn probe() -> i64 { crate::std::answer() }' > "$project/main.vva"
+printf '%s\n' 'pub fn answer() -> i64 { 42i64 }' > "$project/std.vva"
 source_count 3
 desired="$fixture/replay-projections-desired"
 mkdir -p "$desired/library" "$desired/std"
-cp "$project/main.lkj" "$desired/main.lkj"
-printf '%s\n' 'pub fn answer() -> i64 { 42i64 }' 'pub mod child;' > "$desired/std.lkj"
-printf '%s\n' 'pub fn answer() -> i64 { 7i64 }' 'pub mod child;' > "$desired/library/lib.lkj"
-printf '%s\n' 'pub fn child_value() -> i64 { 9i64 }' > "$desired/std/child.lkj"
-printf '%s\n' 'pub fn child_value() -> i64 { 8i64 }' > "$desired/library/child.lkj"
-"$compiler" edit "${common[@]}" --no-store --store-key "$fixture/key" --against main.lkj \
+cp "$project/main.vva" "$desired/main.vva"
+printf '%s\n' 'pub fn answer() -> i64 { 42i64 }' 'pub mod child;' > "$desired/std.vva"
+printf '%s\n' 'pub fn answer() -> i64 { 7i64 }' 'pub mod child;' > "$desired/library/lib.vva"
+printf '%s\n' 'pub fn child_value() -> i64 { 9i64 }' > "$desired/std/child.vva"
+printf '%s\n' 'pub fn child_value() -> i64 { 8i64 }' > "$desired/library/child.vva"
+"$compiler" edit "${common[@]}" --no-store --store-key "$fixture/key" --against main.vva \
     --against-source-dir "$desired" --against-library-dir "$desired/library" > "$fixture/plan" 2> "$fixture/error"
 grep -q 'verified=true' "$fixture/plan"
 source_count 5
-cmp "$desired/std/child.lkj" "$project/std/child.lkj"
-cmp "$desired/library/child.lkj" "$library/child.lkj"
+cmp "$desired/std/child.vva" "$project/std/child.vva"
+cmp "$desired/library/child.vva" "$library/child.vva"
 index
-meta value@crate::std::child::child_value type@crate::std::child "$project/std/child.lkj"
-meta value@std::child::child_value type@std::child "$library/child.lkj"
+meta value@crate::std::child::child_value type@crate::std::child "$project/std/child.vva"
+meta value@std::child::child_value type@std::child "$library/child.vva"
 value 42
 
 # Associated and implementation stems must retain the resolver root as well.
 setup associated
-cat > "$project/main.lkj" <<'SOURCE'
+cat > "$project/main.vva" <<'SOURCE'
 mod std {
     pub struct Data { pub value: i64 }
     pub trait Read { type Output; fn read(&self) -> Self::Output; }
@@ -362,20 +362,20 @@ mod std {
 }
 pub fn probe() -> i64 { crate::std::answer() }
 SOURCE
-cat > "$library/lib.lkj" <<'SOURCE'
+cat > "$library/lib.vva" <<'SOURCE'
 pub struct Data { pub value: i64 }
 pub trait Read { type Output; fn read(&self) -> Self::Output; }
 impl Read for Data { type Output = i64; fn read(&self) -> i64 { self.value } }
 pub fn answer() -> i64 { Data { value: 7i64 }.read() }
 SOURCE
 index
-meta type@crate::std::Read::type:Output type@crate::std::Read "$project/main.lkj"
-meta type@std::Read::type:Output type@std::Read "$library/lib.lkj"
+meta type@crate::std::Read::type:Output type@crate::std::Read "$project/main.vva"
+meta type@std::Read::type:Output type@std::Read "$library/lib.vva"
 application_method=$(trait_method type@crate::std::Read)
 library_method=$(trait_method type@std::Read)
 [[ $application_method == crate::std::Read::read && $library_method == std::Read::read ]]
-meta "$application_method" type@crate::std::Read "$project/main.lkj"
-meta "$library_method" type@std::Read "$library/lib.lkj"
+meta "$application_method" type@crate::std::Read "$project/main.vva"
+meta "$library_method" type@std::Read "$library/lib.vva"
 query impls type@crate::std::Read > "$fixture/application-impls"
 query impls type@std::Read > "$fixture/library-impls"
 grep -Fq 'impl:<crate::std::Data as crate::std::Read>' "$fixture/application-impls"
@@ -384,7 +384,7 @@ value 42
 
 # Display types stay readable while references, layouts and refactors use root keys.
 setup display-types
-cat > "$project/main.lkj" <<'SOURCE'
+cat > "$project/main.vva" <<'SOURCE'
 mod std {
     pub struct Data { pub value: i64 }
     pub fn read(data: &Data) -> i64 { data.value }
@@ -420,7 +420,7 @@ grep -Fq $'\tfact=inferred-type\tvalue="std::Choice"' "$fixture/display-binding"
 value 42
 request '{"op":"add-variant","id":"type@crate::std::Choice","source":"B","arm":"crate::std::Choice::B => 7i64"}'
 apply
-[[ $(grep -Fo 'crate::std::Choice::B => 7i64' "$project/main.lkj" | wc -l) == 1 ]] ||
+[[ $(grep -Fo 'crate::std::Choice::B => 7i64' "$project/main.vva" | wc -l) == 1 ]] ||
     fail 'canonical alias/inferred-type join missed the wildcard match'
 value 42
 request '{"op":"replace-body","id":"value@crate::std::make","source":"{ Choice::B }"}'
@@ -431,8 +431,8 @@ value 7
 # Derives and the following Vec group need the full standard library.
 setup derived-root
 library="$repo/library"
-common=(main.lkj --source-dir "$project" --library-dir "$library")
-cat > "$project/main.lkj" <<'SOURCE'
+common=(main.vva --source-dir "$project" --library-dir "$library")
+cat > "$project/main.vva" <<'SOURCE'
 mod std {
     #[derive(Default)]
     pub struct Foo { pub value: i64 }
@@ -441,13 +441,13 @@ mod std {
 pub fn probe() -> i64 { crate::std::answer() }
 SOURCE
 index
-meta type@crate::std::Foo type@crate::std "$project/main.lkj"
+meta type@crate::std::Foo type@crate::std "$project/main.vva"
 generated='<crate::std::Foo as std::prelude::Default>::default'
 query meta "$generated" > "$fixture/derived-meta"
 definitions=$(sed -n 's/.* definition="\([^"]*\)".*/\1/p' "$fixture/derived-meta" | LC_ALL=C sort -u)
 [[ $definitions == type@crate::std::Foo ]] || fail 'derived origin duplicated or changed its root'
 grep -Fq 'expansion=derive-default' "$fixture/derived-meta"
-grep -Fq "file=\"$project/main.lkj\"" "$fixture/derived-meta"
+grep -Fq "file=\"$project/main.vva\"" "$fixture/derived-meta"
 request "{\"op\":\"replace-body\",\"id\":\"$generated\",\"source\":\"{ Self { value: 1i64 } }\"}"
 refuse E_EDIT_GENERATED_SOURCE
 grep -Fq 'edit defining item "type@crate::std::Foo"' "$fixture/error"
@@ -455,8 +455,8 @@ value 42
 
 setup builtin-family
 library="$repo/library"
-common=(main.lkj --source-dir "$project" --library-dir "$library")
-cat > "$project/main.lkj" <<'SOURCE'
+common=(main.vva --source-dir "$project" --library-dir "$library")
+cat > "$project/main.vva" <<'SOURCE'
 trait Count { fn count(&self) -> i64; }
 impl Count for std::vec::Vec<i64> { fn count(&self) -> i64 { self.len() as i64 } }
 impl Count for std::vec::Vec<bool> { fn count(&self) -> i64 { self.len() as i64 } }
@@ -472,7 +472,7 @@ query impls builtin@Vec > "$fixture/family-before"
 grep $'\tfact=impls\t' "$fixture/family-before" > "$fixture/family-before-facts"
 query impls Vec > "$fixture/bare-family"
 grep -Fq 'selected="builtin@Vec"' "$fixture/bare-family"
-printf '%s\n' 'mod Vec {}' >> "$project/main.lkj"
+printf '%s\n' 'mod Vec {}' >> "$project/main.vva"
 index
 query_refuse E_QUERY_AMBIGUOUS impls Vec
 for id in builtin@Vec type@Vec; do grep -Fq "\"$id\"" "$fixture/error"; done
@@ -480,9 +480,9 @@ for id in builtin@Vec type@Vec; do grep -Fq "\"$id\"" "$fixture/error"; done
 # Edits and comparisons see the same two candidates as query, in every selector.
 request '{"op":"add-item","id":"type@Vec","source":"pub fn inserted() -> i64 { 9i64 }"}'
 apply
-[[ -s "$project/.lkjscript-edit.generation" ]] || fail 'canonical addition did not publish a generation'
+[[ -s "$project/.velvalia-edit.generation" ]] || fail 'canonical addition did not publish a generation'
 index
-meta value@Vec::inserted type@Vec "$project/main.lkj"
+meta value@Vec::inserted type@Vec "$project/main.vva"
 for mode in dry-run apply; do
     edit_flags=()
     if [[ $mode == dry-run ]]; then edit_flags=(--dry-run); fi
@@ -501,19 +501,19 @@ for mode in dry-run apply; do
 done
 status=0
 source_state "$fixture/before-state"
-"$compiler" compare "${common[@]}" --against main.lkj --against-source-dir "$project" \
+"$compiler" compare "${common[@]}" --against main.vva --against-source-dir "$project" \
     --against-library-dir "$library" --no-store --id Vec > "$fixture/plan" 2> "$fixture/error" || status=$?
 [[ $status == 1 && ! -s "$fixture/plan" ]] || fail 'compare accepted ambiguous Vec'
 grep -Fq 'E_COMPARE_AMBIGUOUS' "$fixture/error"
 for id in builtin@Vec type@Vec; do grep -Fq "\"$id\"" "$fixture/error"; done
 source_state "$fixture/after-state"
 cmp "$fixture/before-state" "$fixture/after-state"
-[[ ! -e "$project/.lkjscript-edit.pending" ]] || fail 'comparison refusal left intent'
-"$compiler" compare "${common[@]}" --against main.lkj --against-source-dir "$project" \
+[[ ! -e "$project/.velvalia-edit.pending" ]] || fail 'comparison refusal left intent'
+"$compiler" compare "${common[@]}" --against main.vva --against-source-dir "$project" \
     --against-library-dir "$library" --no-store --id type@Vec > "$fixture/comparison" 2> "$fixture/error"
 grep -Fq 'text identical, checked IR identical' "$fixture/comparison"
 
-printf '%s\n' 'fn Vec() -> i64 { 1i64 }' >> "$project/main.lkj"
+printf '%s\n' 'fn Vec() -> i64 { 1i64 }' >> "$project/main.vva"
 index
 query_refuse E_QUERY_AMBIGUOUS impls Vec
 for id in builtin@Vec type@Vec value@Vec; do grep -Fq "\"$id\"" "$fixture/error"; done
@@ -536,8 +536,8 @@ for id in builtin@ type@builtin@x prim@x type-name@x; do query_refuse E_QUERY_SE
 # A same-spelled nominal application and builtin concrete type have separate keys.
 setup builtin-nominal
 library="$repo/library"
-common=(main.lkj --source-dir "$project" --library-dir "$library")
-cat > "$project/main.lkj" <<'SOURCE'
+common=(main.vva --source-dir "$project" --library-dir "$library")
+cat > "$project/main.vva" <<'SOURCE'
 struct Vec<T> { value: T }
 pub fn probe() -> i64 {
     let local: Vec<i64> = Vec { value: 42i64 };
@@ -554,13 +554,13 @@ for id in 'type@Vec<i64>' 'builtin@Vec<i64>'; do grep -Fq "\"$id\"" "$fixture/er
 value 43
 
 # Same-spelled nominal and builtin receivers have different owners.
-cat > "$project/main.lkj" <<'SOURCE'
+cat > "$project/main.vva" <<'SOURCE'
 struct Vec<T> { value: T }
 impl Vec<i64> { fn read(&self) -> i64 { self.value } }
 impl std::vec::Vec<i64> { fn read(&self) -> i64 { self.len() as i64 } }
 pub fn probe() -> i64 { 42i64 }
 SOURCE
 index_refuse E_TRAIT
-grep -Fq "main.lkj:3:1: E_TRAIT inherent implementations require the type's defining crate" "$fixture/error"
+grep -Fq "main.vva:3:1: E_TRAIT inherent implementations require the type's defining crate" "$fixture/error"
 
 printf 'ok catalog roots: exact application/library parents, anchored insertion, projection and replay, associated stems, keyword refusal, shared literal selectors, display types and builtin family separation\n'

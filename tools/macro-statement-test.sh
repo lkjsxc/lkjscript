@@ -2,14 +2,14 @@
 # Captured local edits and statement-generated bindings use authenticated replay.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-compiler=$(realpath "${1:-target/lkjscript}")
+compiler=$(realpath "${1:-target/velvalia}")
 root=$PWD
 work=$(mktemp -d "$root/target/macro-statements.XXXXXX")
 cleanup() {
     code=$?
     trap - EXIT HUP INT TERM
     if ((code)); then [[ ! -f $work/error ]] || cat "$work/error" >&2; fi
-    if [[ ${LKJSCRIPT_MACRO_KEEP:-0} == 1 ]]; then
+    if [[ ${VELVALIA_MACRO_KEEP:-0} == 1 ]]; then
         rm -f "$work/key"
         printf 'retained_fixture=%s\n' "$work" >&2
     else rm -rf -- "$work"; fi
@@ -23,7 +23,7 @@ mkdir "$work/store"
 head -c 32 /dev/urandom > "$work/key"
 fail() { printf 'macro-statements: %s\n' "$*" >&2; exit 1; }
 publish() {
-    common=(main.lkj --source-dir "$project" --no-library --store "$work/store" --store-key "$work/key")
+    common=(main.vva --source-dir "$project" --no-library --store "$work/store" --store-key "$work/key")
     "$compiler" build "${common[@]}" --index -o "$work/image" > "$work/index" 2> "$work/error"
     "$compiler" query "${common[@]}" --kind outline --id crate --depth 8 --limit 128 --bytes 65536 > "$work/query"
 }
@@ -32,19 +32,19 @@ identity() {
 }
 refuse() {
     local expected=$1
-    cp "$project/main.lkj" "$work/before"
+    cp "$project/main.vva" "$work/before"
     rm -f "$work/generation"
-    if [[ -f $project/.lkjscript-edit.generation ]]; then cp "$project/.lkjscript-edit.generation" "$work/generation"; fi
+    if [[ -f $project/.velvalia-edit.generation ]]; then cp "$project/.velvalia-edit.generation" "$work/generation"; fi
     if "$compiler" edit "${common[@]}" --request "$work/request" > "$work/edit" 2> "$work/error"; then fail "accepted $expected refusal"; fi
     grep -Fq "$expected" "$work/error" || fail "missing $expected"
-    cmp "$work/before" "$project/main.lkj"
-    if [[ -f $work/generation ]]; then cmp "$work/generation" "$project/.lkjscript-edit.generation"
-    else [[ ! -e $project/.lkjscript-edit.generation ]]; fi
-    [[ ! -e $project/.lkjscript-edit.pending ]]
+    cmp "$work/before" "$project/main.vva"
+    if [[ -f $work/generation ]]; then cmp "$work/generation" "$project/.velvalia-edit.generation"
+    else [[ ! -e $project/.velvalia-edit.generation ]]; fi
+    [[ ! -e $project/.velvalia-edit.pending ]]
 }
 value() {
     for engine in native interpreter; do
-        "$compiler" run main.lkj --source-dir "$project" --no-library --no-store --engine "$engine" > "$work/value" 2> "$work/error"
+        "$compiler" run main.vva --source-dir "$project" --no-library --no-store --engine "$engine" > "$work/value" 2> "$work/error"
         [[ $(cat "$work/value") == "$1" ]] || fail "$engine value"
     done
 }
@@ -52,8 +52,8 @@ while read -r name verdict from to expected; do
     for mode in pure mixed; do
         project=$work/$name-$mode
         mkdir "$project"
-        cp "tests/fixtures/macro_statements/$name.lkj" "$project/main.lkj"
-        printf '\nfn spare() -> i64 { 0i64 }\n' >> "$project/main.lkj"
+        cp "tests/fixtures/macro_statements/$name.vva" "$project/main.vva"
+        printf '\nfn spare() -> i64 { 0i64 }\n' >> "$project/main.vva"
         publish
         suffix=::binding:$from:0
         [[ $name != accept_parameter ]] || suffix=::param:$from
@@ -89,7 +89,7 @@ CASES
 for version in 1 2; do
     project=$work/binders-$version
     mkdir "$project"
-    cp "tests/fixtures/macro_statements/binder_order-$version.lkj" "$project/main.lkj"
+    cp "tests/fixtures/macro_statements/binder_order-$version.vva" "$project/main.vva"
     publish
     identity '::binding:t:0' > "$work/authored-$version"
     awk -F '\t' '$1 ~ /^"macro-expansion:.*::binding:t:/ { print substr($1,2,length($1)-2) }' "$work/query" | sort -u > "$work/generated-$version"
@@ -111,7 +111,7 @@ if cmp -s "$work/generated-1" "$work/generated-2"; then fail 'template binder ep
 printf 'ok macro bindings: authored identities stable; generated epochs differ and refuse source edits\n'
 
 for case in semi_stmt cap_let use_stmt nom_permutation; do
-    "$compiler" compare "tests/fixtures/macro_statements/$case-macro.lkj" --against "tests/fixtures/macro_statements/$case-twin.lkj" --library-dir library --no-store > "$work/compare" 2> "$work/error"
+    "$compiler" compare "tests/fixtures/macro_statements/$case-macro.vva" --against "tests/fixtures/macro_statements/$case-twin.vva" --library-dir library --no-store > "$work/compare" 2> "$work/error"
     grep -Fq 'text differs, checked IR identical' "$work/compare" || { cat "$work/compare" >&2; fail "$case expanded meaning differs"; }
     printf 'ok statement macro checked-IR twin: %s\n' "$case"
 done

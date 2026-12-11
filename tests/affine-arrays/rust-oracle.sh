@@ -3,12 +3,12 @@
 # The authored expected stdout remains the independent oracle.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-out=${LKJSCRIPT_AFFINE_RUST_OUT:-target/affine-arrays-rust}
+out=${VELVALIA_AFFINE_RUST_OUT:-target/affine-arrays-rust}
 mkdir -p "$out"
 rustc --version > "$out/compiler.txt"
 printf 'case\ttrace\n' > "$out/trace-parity.tsv"
-for source in tests/conformance/affine_arrays/{zero,one,many,early_break,early_return,partial_named,partial_temporary,partial_return,branch,nested,boxed,iterator_drop,iterator_back,partial_segments,partial_nested_false,partial_reassignment}.lkj; do
-    name=${source##*/}; name=${name%.lkj}
+for source in tests/conformance/affine_arrays/{zero,one,many,early_break,early_return,partial_named,partial_temporary,partial_return,branch,nested,boxed,iterator_drop,iterator_back,partial_segments,partial_nested_false,partial_reassignment}.vva; do
+    name=${source##*/}; name=${name%.vva}
     sed 's/pub fn main(/fn scenario(/' "$source" > "$out/$name.rs"
     cat >> "$out/$name.rs" <<'RS'
 struct World;
@@ -34,8 +34,8 @@ RS
 done
 
 # The same source compiles on both languages without World/Stdout adapters.
-# Rust aborts with its own status, while lkjscript reports terminal R0016.
-panic_source=tests/affine-arrays/partial_drop_order.lkj
+# Rust aborts with its own status, while velvalia reports terminal R0016.
+panic_source=tests/affine-arrays/partial_drop_order.vva
 rustc --edition=2024 -Awarnings -C panic=abort "$panic_source" -o "$out/partial_drop_order"
 ulimit -c 0
 status=0

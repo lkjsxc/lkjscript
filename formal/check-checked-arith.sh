@@ -2,7 +2,7 @@
 set -eu
 cd "$(dirname "$0")/.."
 lean=${LEAN:-lean}
-compiler=${LKJSCRIPT_COMPILER:-target/lkjscript}
+compiler=${VELVALIA_COMPILER:-target/velvalia}
 case "$("$lean" --version)" in "Lean (version 4.19.0,"*) ;; *) echo 'expected Lean 4.19.0' >&2; exit 1;; esac
 mkdir -p target
 tmp=$(mktemp -d "$PWD/target/formal-checked-arith.XXXXXX")
@@ -24,17 +24,17 @@ for module in Scalar Native Input Calls Bundle CallInput CallRules SealedOwners 
 done
 
 emit_and_run() {
-    "$compiler" ir "$tmp/input.lkj" --no-store -o "$tmp/program.lkjir"
-    "$compiler" check "$tmp/program.lkjir" --no-store
+    "$compiler" ir "$tmp/input.vva" --no-store -o "$tmp/program.vvair"
+    "$compiler" check "$tmp/program.vvair" --no-store
     for engine in native interpreter; do
-        if "$compiler" run "$tmp/program.lkjir" --engine "$engine" --no-store >"$tmp/out" 2>"$tmp/err"; then status=0; else status=$?; fi
+        if "$compiler" run "$tmp/program.vvair" --engine "$engine" --no-store >"$tmp/out" 2>"$tmp/err"; then status=0; else status=$?; fi
         case "$expected" in
             overflow|zero)
                 case "$expected" in
                     overflow) diagnostic='R0001 integer overflow';;
                     zero) diagnostic='R0002 division by zero';;
                 esac
-                printf '%s:%s: %s\n' "$tmp/input.lkj" "$site" "$diagnostic" > "$tmp/expected"
+                printf '%s:%s: %s\n' "$tmp/input.vva" "$site" "$diagnostic" > "$tmp/expected"
                 test "$status" = 1 && test ! -s "$tmp/out" && cmp "$tmp/expected" "$tmp/err" || {
                     cat "$tmp/out" "$tmp/err"; exit 1;
                 };;
@@ -48,7 +48,7 @@ emit_and_run() {
 
 scalar_case() {
     label=$1; call=$2; expression=$3; expected=$4; outcome=$5; site=$6
-    cat > "$tmp/input.lkj" <<'LKJ'
+    cat > "$tmp/input.vva" <<'VVA'
 pub fn twice(x: i64) -> i64 { x + x }
 pub fn discard_row(x: i64) -> i64 { let _checked = x + x; 7i64 }
 pub fn discard_call(x: i64) -> i64 { let _checked = twice(x); 7i64 }
@@ -68,13 +68,13 @@ pub fn reverse(x: i64, y: i64) -> i64 {
     let _a = x + x;
     7i64
 }
-LKJ
-    printf 'pub fn probe() -> i64 { %s }\n' "$call" >> "$tmp/input.lkj"
+VVA
+    printf 'pub fn probe() -> i64 { %s }\n' "$call" >> "$tmp/input.vva"
     emit_and_run
     proof="$tmp/Actual.lean"
-    "$lean" --run formal/QuoteIR.lean "$tmp/program.lkjir" "$proof" CallRules
+    "$lean" --run formal/QuoteIR.lean "$tmp/program.vvair" "$proof" CallRules
     cat >> "$proof" <<'LEAN'
-open Lkj Lkj.Calls
+open Vva Vva.Calls
 def fs : List Function := (parseProgram rows).get (by decide)
 -- The sites are asserted independently, not recovered from the candidate expression.
 def twiceSite : RowSite := ⟨0, 2, "@1:31"⟩
@@ -193,12 +193,12 @@ scalar_case first-normal 'first(8i64, 2i64)' 'firstExpr (.lit 8) (.lit 2)' 7 '.o
 scalar_case reverse-normal 'reverse(8i64, 2i64)' 'reverseExpr (.lit 8) (.lit 2)' 7 '.ok 7' 16
 
 # Re-quote the complete Even provider and client at the signed doubling boundaries.
-src=formal/examples/sealed/even-invariant.lkj
+src=formal/examples/sealed/even-invariant.vva
 for owner in old good; do
     case $owner in
         old) sed -e 's/half: i64, spare: i64/value: i64/' -e 's/{ half, spare: /{ value: /' \
-            -e 's/s.half + s.half/s.value/' -e 's/s.spare/s.value/' "$src" > "$tmp/provider.lkj";;
-        good) cp "$src" "$tmp/provider.lkj";;
+            -e 's/s.half + s.half/s.value/' -e 's/s.spare/s.value/' "$src" > "$tmp/provider.vva";;
+        good) cp "$src" "$tmp/provider.vva";;
     esac
     for boundary in high high-overflow low low-overflow; do
         case $boundary in
@@ -207,13 +207,13 @@ for owner in old good; do
             low) input=-4611686018427387904; expected=-9223372036854775808; outcome='some 0x8000000000000000';;
             low-overflow) input=-4611686018427387905; expected=overflow; outcome=none;;
         esac
-        sed "s/make(21i64)/make(${input}i64)/" "$tmp/provider.lkj" > "$tmp/input.lkj"
-        site=$(awk '/^    Even \{/{print NR}' "$tmp/input.lkj")
+        sed "s/make(21i64)/make(${input}i64)/" "$tmp/provider.vva" > "$tmp/input.vva"
+        site=$(awk '/^    Even \{/{print NR}' "$tmp/input.vva")
         emit_and_run
         proof="$tmp/Actual.lean"
-        "$lean" --run formal/QuoteIR.lean "$tmp/program.lkjir" "$proof" InvariantEvenInput
+        "$lean" --run formal/QuoteIR.lean "$tmp/program.vvair" "$proof" InvariantEvenInput
         cat >> "$proof" <<'LEAN'
-open Lkj Lkj.Sealed Lkj.Sealed.Invariant.EvenIR
+open Vva Vva.Sealed Vva.Sealed.Invariant.EvenIR
 def file : File := (parse rows).get (by decide)
 LEAN
         printf 'theorem body : file.owner = %s := by decide\n' "$owner" >> "$proof"

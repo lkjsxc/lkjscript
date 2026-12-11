@@ -1,21 +1,21 @@
 [
    {
       "argv" : [
-         "/home/coder/workspace/lkjscript/target/compiler-reference-capture-comparison-2/producer-A",
+         "/home/coder/workspace/velvalia/target/compiler-reference-capture-comparison-2/producer-A",
          "build",
-         "main.lkj",
+         "main.vva",
          "--source-dir",
-         "/home/coder/workspace/lkjscript/target/compiler-reference-capture-measurement-2/generated-100k",
+         "/home/coder/workspace/velvalia/target/compiler-reference-capture-measurement-2/generated-100k",
          "--library-dir",
-         "/home/coder/workspace/lkjscript/target/compiler-reference-capture-measurement-2/compiler-input/library",
+         "/home/coder/workspace/velvalia/target/compiler-reference-capture-measurement-2/compiler-input/library",
          "--runtime-source",
-         "/home/coder/workspace/lkjscript/target/compiler-reference-capture-measurement-2/compiler-input/library/runtime.lkj",
+         "/home/coder/workspace/velvalia/target/compiler-reference-capture-measurement-2/compiler-input/library/runtime.vva",
          "--no-store",
          "--inline-limit",
          "0",
          "--stats",
          "-o",
-         "/home/coder/workspace/lkjscript/target/compiler-reference-capture-comparison-2/outputs/new-100k.image"
+         "/home/coder/workspace/velvalia/target/compiler-reference-capture-comparison-2/outputs/new-100k.image"
       ],
       "capture" : {
          "end.ns" : 1794854157749562565,
@@ -25,8 +25,8 @@
          "start.ns" : 1794854148072273747,
          "start.utc" : "2026-11-16T18:35:48Z"
       },
-      "cwd" : "/home/coder/workspace/lkjscript/target/compiler-reference-capture-measurement-2/generated-100k",
-      "entry" : "main.lkj",
+      "cwd" : "/home/coder/workspace/velvalia/target/compiler-reference-capture-measurement-2/generated-100k",
+      "entry" : "main.vva",
       "image" : {
          "bytes" : 4468259,
          "sha256" : "42443b75fe211c9f9efa7c0ee26c9233280c38a124ec5e5b514666aab97ce361"
@@ -34,11 +34,11 @@
       "input" : "new-100k",
       "label" : "A1",
       "ordinal" : 1,
-      "output" : "/home/coder/workspace/lkjscript/target/compiler-reference-capture-comparison-2/outputs/new-100k.image",
+      "output" : "/home/coder/workspace/velvalia/target/compiler-reference-capture-comparison-2/outputs/new-100k.image",
       "phase" : "01-new-100k-A1",
       "producer" : "A",
-      "reference" : "/home/coder/workspace/lkjscript/target/compiler-reference-capture-comparison-2/images/01-new-100k-A1.image",
-      "retained_output" : "/home/coder/workspace/lkjscript/target/compiler-reference-capture-comparison-2/images/01-new-100k-A1.image",
+      "reference" : "/home/coder/workspace/velvalia/target/compiler-reference-capture-comparison-2/images/01-new-100k-A1.image",
+      "retained_output" : "/home/coder/workspace/velvalia/target/compiler-reference-capture-comparison-2/images/01-new-100k-A1.image",
       "stats_sha256" : "136cf368345427b1b56493b47ffe5702e085ad9ab559fe1df5105884e9c79f9d",
       "timing" : {
          "cpu_cs" : 927,
@@ -54,21 +54,21 @@
    },
    {
       "argv" : [
-         "/home/coder/workspace/lkjscript/target/compiler-reference-capture-comparison-2/producer-B",
+         "/home/coder/workspace/velvalia/target/compiler-reference-capture-comparison-2/producer-B",
          "build",
-         "main.lkj",
+         "main.vva",
          "--source-dir",
-         "/home/coder/workspace/lkjscript/target/compiler-reference-capture-measurement-2/generated-100k",
+         "/home/coder/workspace/velvalia/target/compiler-reference-capture-measurement-2/generated-100k",
          "--library-dir",
-         "/home/coder/workspace/lkjscript/target/compiler-reference-capture-measurement-2/compiler-input/library",
+         "/home/coder/workspace/velvalia/target/compiler-reference-capture-measurement-2/compiler-input/library",
          "--runtime-source",
-         "/home/coder/workspace/lkjscript/target/compiler-reference-capture-measurement-2/compiler-input/library/runtime.lkj",
+         "/home/coder/workspace/velvalia/target/compiler-reference-capture-measurement-2/compiler-input/library/runtime.vva",
          "--no-store",
          "--inline-limit",
          "0",
          "--stats",
          "-o",
-         "/home/coder/workspace/lkjscript/target/compiler-reference-capture-comparison-2/outputs/new-100k.image"
+         "/home/coder/workspace/velvalia/target/compiler-reference-capture-comparison-2/outputs/new-100k.image"
       ],
       "capture" : {
          "end.ns" : 1794854167324476885,
@@ -78,8 +78,8 @@
          "start.ns" : 1794854157845917193,
          "start.utc" : "2026-11-16T18:35:57Z"
       },
-      "cwd" : "/home/coder/workspace/lkjscript/target/compiler-reference-capture-measurement-2/generated-100k",
-      "entry" : "main.lkj",
+      "cwd" : "/home/coder/workspace/velvalia/target/compiler-reference-capture-measurement-2/generated-100k",
+      "entry" : "main.vva",
       "image" : {
          "bytes" : 4468259,
          "sha256" : "42443b75fe211c9f9efa7c0ee26c9233280c38a124ec5e5b514666aab97ce361"
@@ -87,11 +87,11 @@
       "input" : "new-100k",
       "label" : "B1",
       "ordinal" : 2,
-      "output" : "/home/coder/workspace/lkjscript/target/compiler-reference-capture-comparison-2/outputs/new-100k.image",
+      "output" : "/home/coder/workspace/velvalia/target/compiler-reference-capture-comparison-2/outputs/new-100k.image",
       "phase" : "02-new-100k-B1",
       "producer" : "B",
-      "reference" : "/home/coder/workspace/lkjscript/target/compiler-reference-capture-comparison-2/images/01-new-100k-A1.image",
-      "retained_output" : "/home/coder/workspace/lkjscript/target/compiler-reference-capture-comparison-2/images/02-new-100k-B1.image",
+      "reference" : "/home/coder/workspace/velvalia/target/compiler-reference-capture-comparison-2/images/01-new-100k-A1.image",
+      "retained_output" : "/home/coder/workspace/velvalia/target/compiler-reference-capture-comparison-2/images/02-new-100k-B1.image",
       "stats_sha256" : "df80c04e2bfd2e924f293224283e2fa9b8bc0b1e5a3dbba1a772ff39f4643ff6",
       "timing" : {
          "cpu_cs" : 926,
@@ -107,21 +107,21 @@
    },
    {
       "argv" : [
-         "/home/coder/workspace/lkjscript/target/compiler-reference-capture-comparison-2/producer-B",
+         "/home/coder/workspace/velvalia/target/compiler-reference-capture-comparison-2/producer-B",
          "build",
-         "main.lkj",
+         "main.vva",
          "--source-dir",
-         "/home/coder/workspace/lkjscript/target/compiler-reference-capture-measurement-2/generated-100k",
+         "/home/coder/workspace/velvalia/target/compiler-reference-capture-measurement-2/generated-100k",
          "--library-dir",
-         "/home/coder/workspace/lkjscript/target/compiler-reference-capture-measurement-2/compiler-input/library",
+         "/home/coder/workspace/velvalia/target/compiler-reference-capture-measurement-2/compiler-input/library",
          "--runtime-source",
-         "/home/coder/workspace/lkjscript/target/compiler-reference-capture-measurement-2/compiler-input/library/runtime.lkj",
+         "/home/coder/workspace/velvalia/target/compiler-reference-capture-measurement-2/compiler-input/library/runtime.vva",
          "--no-store",
          "--inline-limit",
          "0",
          "--stats",
          "-o",
-         "/home/coder/workspace/lkjscript/target/compiler-reference-capture-comparison-2/outputs/new-100k.image"
+         "/home/coder/workspace/velvalia/target/compiler-reference-capture-comparison-2/outputs/new-100k.image"
       ],
       "capture" : {
          "end.ns" : 1794854176528545603,
@@ -131,8 +131,8 @@
          "start.ns" : 1794854167417236621,
          "start.utc" : "2026-11-16T18:36:07Z"
       },
-      "cwd" : "/home/coder/workspace/lkjscript/target/compiler-reference-capture-measurement-2/generated-100k",
-      "entry" : "main.lkj",
+      "cwd" : "/home/coder/workspace/velvalia/target/compiler-reference-capture-measurement-2/generated-100k",
+      "entry" : "main.vva",
       "image" : {
          "bytes" : 4468259,
          "sha256" : "42443b75fe211c9f9efa7c0ee26c9233280c38a124ec5e5b514666aab97ce361"
@@ -140,11 +140,11 @@
       "input" : "new-100k",
       "label" : "B2",
       "ordinal" : 3,
-      "output" : "/home/coder/workspace/lkjscript/target/compiler-reference-capture-comparison-2/outputs/new-100k.image",
+      "output" : "/home/coder/workspace/velvalia/target/compiler-reference-capture-comparison-2/outputs/new-100k.image",
       "phase" : "03-new-100k-B2",
       "producer" : "B",
-      "reference" : "/home/coder/workspace/lkjscript/target/compiler-reference-capture-comparison-2/images/01-new-100k-A1.image",
-      "retained_output" : "/home/coder/workspace/lkjscript/target/compiler-reference-capture-comparison-2/images/03-new-100k-B2.image",
+      "reference" : "/home/coder/workspace/velvalia/target/compiler-reference-capture-comparison-2/images/01-new-100k-A1.image",
+      "retained_output" : "/home/coder/workspace/velvalia/target/compiler-reference-capture-comparison-2/images/03-new-100k-B2.image",
       "stats_sha256" : "5a053a1275184a46908cfacd05b8dc94cff0675dbb41485bb6788f5798a9665c",
       "timing" : {
          "cpu_cs" : 899,
@@ -160,21 +160,21 @@
    },
    {
       "argv" : [
-         "/home/coder/workspace/lkjscript/target/compiler-reference-capture-comparison-2/producer-A",
+         "/home/coder/workspace/velvalia/target/compiler-reference-capture-comparison-2/producer-A",
          "build",
-         "main.lkj",
+         "main.vva",
          "--source-dir",
-         "/home/coder/workspace/lkjscript/target/compiler-reference-capture-measurement-2/generated-100k",
+         "/home/coder/workspace/velvalia/target/compiler-reference-capture-measurement-2/generated-100k",
          "--library-dir",
-         "/home/coder/workspace/lkjscript/target/compiler-reference-capture-measurement-2/compiler-input/library",
+         "/home/coder/workspace/velvalia/target/compiler-reference-capture-measurement-2/compiler-input/library",
          "--runtime-source",
-         "/home/coder/workspace/lkjscript/target/compiler-reference-capture-measurement-2/compiler-input/library/runtime.lkj",
+         "/home/coder/workspace/velvalia/target/compiler-reference-capture-measurement-2/compiler-input/library/runtime.vva",
          "--no-store",
          "--inline-limit",
          "0",
          "--stats",
          "-o",
-         "/home/coder/workspace/lkjscript/target/compiler-reference-capture-comparison-2/outputs/new-100k.image"
+         "/home/coder/workspace/velvalia/target/compiler-reference-capture-comparison-2/outputs/new-100k.image"
       ],
       "capture" : {
          "end.ns" : 1794854185755201110,
@@ -184,8 +184,8 @@
          "start.ns" : 1794854176617878352,
          "start.utc" : "2026-11-16T18:36:16Z"
       },
-      "cwd" : "/home/coder/workspace/lkjscript/target/compiler-reference-capture-measurement-2/generated-100k",
-      "entry" : "main.lkj",
+      "cwd" : "/home/coder/workspace/velvalia/target/compiler-reference-capture-measurement-2/generated-100k",
+      "entry" : "main.vva",
       "image" : {
          "bytes" : 4468259,
          "sha256" : "42443b75fe211c9f9efa7c0ee26c9233280c38a124ec5e5b514666aab97ce361"
@@ -193,11 +193,11 @@
       "input" : "new-100k",
       "label" : "A2",
       "ordinal" : 4,
-      "output" : "/home/coder/workspace/lkjscript/target/compiler-reference-capture-comparison-2/outputs/new-100k.image",
+      "output" : "/home/coder/workspace/velvalia/target/compiler-reference-capture-comparison-2/outputs/new-100k.image",
       "phase" : "04-new-100k-A2",
       "producer" : "A",
-      "reference" : "/home/coder/workspace/lkjscript/target/compiler-reference-capture-comparison-2/images/01-new-100k-A1.image",
-      "retained_output" : "/home/coder/workspace/lkjscript/target/compiler-reference-capture-comparison-2/images/04-new-100k-A2.image",
+      "reference" : "/home/coder/workspace/velvalia/target/compiler-reference-capture-comparison-2/images/01-new-100k-A1.image",
+      "retained_output" : "/home/coder/workspace/velvalia/target/compiler-reference-capture-comparison-2/images/04-new-100k-A2.image",
       "stats_sha256" : "e4b7779729d152e4242b94e5764c88f47bc6a441f41846230426defecaf59312",
       "timing" : {
          "cpu_cs" : 898,
@@ -213,21 +213,21 @@
    },
    {
       "argv" : [
-         "/home/coder/workspace/lkjscript/target/compiler-reference-capture-comparison-2/producer-A",
+         "/home/coder/workspace/velvalia/target/compiler-reference-capture-comparison-2/producer-A",
          "build",
-         "main.lkj",
+         "main.vva",
          "--source-dir",
-         "/home/coder/workspace/lkjscript/target/compiler-reference-capture-measurement-2/generated-100k",
+         "/home/coder/workspace/velvalia/target/compiler-reference-capture-measurement-2/generated-100k",
          "--library-dir",
-         "/home/coder/workspace/lkjscript/target/compiler-reference-capture-measurement-2/compiler-input/library",
+         "/home/coder/workspace/velvalia/target/compiler-reference-capture-measurement-2/compiler-input/library",
          "--runtime-source",
-         "/home/coder/workspace/lkjscript/target/compiler-reference-capture-measurement-2/compiler-input/library/runtime.lkj",
+         "/home/coder/workspace/velvalia/target/compiler-reference-capture-measurement-2/compiler-input/library/runtime.vva",
          "--no-store",
          "--inline-limit",
          "0",
          "--stats",
          "-o",
-         "/home/coder/workspace/lkjscript/target/compiler-reference-capture-comparison-2/outputs/new-100k.image"
+         "/home/coder/workspace/velvalia/target/compiler-reference-capture-comparison-2/outputs/new-100k.image"
       ],
       "capture" : {
          "end.ns" : 1794854194968360006,
@@ -237,8 +237,8 @@
          "start.ns" : 1794854185844988624,
          "start.utc" : "2026-11-16T18:36:25Z"
       },
-      "cwd" : "/home/coder/workspace/lkjscript/target/compiler-reference-capture-measurement-2/generated-100k",
-      "entry" : "main.lkj",
+      "cwd" : "/home/coder/workspace/velvalia/target/compiler-reference-capture-measurement-2/generated-100k",
+      "entry" : "main.vva",
       "image" : {
          "bytes" : 4468259,
          "sha256" : "42443b75fe211c9f9efa7c0ee26c9233280c38a124ec5e5b514666aab97ce361"
@@ -246,11 +246,11 @@
       "input" : "new-100k",
       "label" : "A3",
       "ordinal" : 5,
-      "output" : "/home/coder/workspace/lkjscript/target/compiler-reference-capture-comparison-2/outputs/new-100k.image",
+      "output" : "/home/coder/workspace/velvalia/target/compiler-reference-capture-comparison-2/outputs/new-100k.image",
       "phase" : "05-new-100k-A3",
       "producer" : "A",
-      "reference" : "/home/coder/workspace/lkjscript/target/compiler-reference-capture-comparison-2/images/01-new-100k-A1.image",
-      "retained_output" : "/home/coder/workspace/lkjscript/target/compiler-reference-capture-comparison-2/images/05-new-100k-A3.image",
+      "reference" : "/home/coder/workspace/velvalia/target/compiler-reference-capture-comparison-2/images/01-new-100k-A1.image",
+      "retained_output" : "/home/coder/workspace/velvalia/target/compiler-reference-capture-comparison-2/images/05-new-100k-A3.image",
       "stats_sha256" : "6d21ce03183adebc737aa470068ced73e2629c753ea0ae9f72b408e496c2099b",
       "timing" : {
          "cpu_cs" : 898,
@@ -266,21 +266,21 @@
    },
    {
       "argv" : [
-         "/home/coder/workspace/lkjscript/target/compiler-reference-capture-comparison-2/producer-B",
+         "/home/coder/workspace/velvalia/target/compiler-reference-capture-comparison-2/producer-B",
          "build",
-         "main.lkj",
+         "main.vva",
          "--source-dir",
-         "/home/coder/workspace/lkjscript/target/compiler-reference-capture-measurement-2/generated-100k",
+         "/home/coder/workspace/velvalia/target/compiler-reference-capture-measurement-2/generated-100k",
          "--library-dir",
-         "/home/coder/workspace/lkjscript/target/compiler-reference-capture-measurement-2/compiler-input/library",
+         "/home/coder/workspace/velvalia/target/compiler-reference-capture-measurement-2/compiler-input/library",
          "--runtime-source",
-         "/home/coder/workspace/lkjscript/target/compiler-reference-capture-measurement-2/compiler-input/library/runtime.lkj",
+         "/home/coder/workspace/velvalia/target/compiler-reference-capture-measurement-2/compiler-input/library/runtime.vva",
          "--no-store",
          "--inline-limit",
          "0",
          "--stats",
          "-o",
-         "/home/coder/workspace/lkjscript/target/compiler-reference-capture-comparison-2/outputs/new-100k.image"
+         "/home/coder/workspace/velvalia/target/compiler-reference-capture-comparison-2/outputs/new-100k.image"
       ],
       "capture" : {
          "end.ns" : 1794854204161161447,
@@ -290,8 +290,8 @@
          "start.ns" : 1794854195059220689,
          "start.utc" : "2026-11-16T18:36:35Z"
       },
-      "cwd" : "/home/coder/workspace/lkjscript/target/compiler-reference-capture-measurement-2/generated-100k",
-      "entry" : "main.lkj",
+      "cwd" : "/home/coder/workspace/velvalia/target/compiler-reference-capture-measurement-2/generated-100k",
+      "entry" : "main.vva",
       "image" : {
          "bytes" : 4468259,
          "sha256" : "42443b75fe211c9f9efa7c0ee26c9233280c38a124ec5e5b514666aab97ce361"
@@ -299,11 +299,11 @@
       "input" : "new-100k",
       "label" : "B3",
       "ordinal" : 6,
-      "output" : "/home/coder/workspace/lkjscript/target/compiler-reference-capture-comparison-2/outputs/new-100k.image",
+      "output" : "/home/coder/workspace/velvalia/target/compiler-reference-capture-comparison-2/outputs/new-100k.image",
       "phase" : "06-new-100k-B3",
       "producer" : "B",
-      "reference" : "/home/coder/workspace/lkjscript/target/compiler-reference-capture-comparison-2/images/01-new-100k-A1.image",
-      "retained_output" : "/home/coder/workspace/lkjscript/target/compiler-reference-capture-comparison-2/images/06-new-100k-B3.image",
+      "reference" : "/home/coder/workspace/velvalia/target/compiler-reference-capture-comparison-2/images/01-new-100k-A1.image",
+      "retained_output" : "/home/coder/workspace/velvalia/target/compiler-reference-capture-comparison-2/images/06-new-100k-B3.image",
       "stats_sha256" : "aefd7b40f9a1e7d2967ec5d7ed9cc9060bedaeb72669b20c8b9955ef3508c3aa",
       "timing" : {
          "cpu_cs" : 897,
@@ -319,21 +319,21 @@
    },
    {
       "argv" : [
-         "/home/coder/workspace/lkjscript/target/compiler-reference-capture-comparison-2/producer-A",
+         "/home/coder/workspace/velvalia/target/compiler-reference-capture-comparison-2/producer-A",
          "build",
-         "src/main.lkj",
+         "src/main.vva",
          "--source-dir",
-         "/home/coder/workspace/lkjscript/target/compiler-reference-capture-measurement-2/compiler-input",
+         "/home/coder/workspace/velvalia/target/compiler-reference-capture-measurement-2/compiler-input",
          "--library-dir",
-         "/home/coder/workspace/lkjscript/target/compiler-reference-capture-measurement-2/compiler-input/library",
+         "/home/coder/workspace/velvalia/target/compiler-reference-capture-measurement-2/compiler-input/library",
          "--runtime-source",
-         "/home/coder/workspace/lkjscript/target/compiler-reference-capture-measurement-2/compiler-input/library/runtime.lkj",
+         "/home/coder/workspace/velvalia/target/compiler-reference-capture-measurement-2/compiler-input/library/runtime.vva",
          "--no-store",
          "--inline-limit",
          "0",
          "--stats",
          "-o",
-         "/home/coder/workspace/lkjscript/target/compiler-reference-capture-comparison-2/outputs/compiler.image"
+         "/home/coder/workspace/velvalia/target/compiler-reference-capture-comparison-2/outputs/compiler.image"
       ],
       "capture" : {
          "end.ns" : 1794854224534818791,
@@ -343,8 +343,8 @@
          "start.ns" : 1794854204249267688,
          "start.utc" : "2026-11-16T18:36:44Z"
       },
-      "cwd" : "/home/coder/workspace/lkjscript/target/compiler-reference-capture-measurement-2/compiler-input",
-      "entry" : "src/main.lkj",
+      "cwd" : "/home/coder/workspace/velvalia/target/compiler-reference-capture-measurement-2/compiler-input",
+      "entry" : "src/main.vva",
       "image" : {
          "bytes" : 21489004,
          "sha256" : "5ab411b7fb91498adc1453a08d96893f85c1d644a2e050b93b3e9dc850585597"
@@ -352,11 +352,11 @@
       "input" : "compiler",
       "label" : "A1",
       "ordinal" : 7,
-      "output" : "/home/coder/workspace/lkjscript/target/compiler-reference-capture-comparison-2/outputs/compiler.image",
+      "output" : "/home/coder/workspace/velvalia/target/compiler-reference-capture-comparison-2/outputs/compiler.image",
       "phase" : "07-compiler-A1",
       "producer" : "A",
-      "reference" : "/home/coder/workspace/lkjscript/target/compiler-reference-capture-comparison-2/images/07-compiler-A1.image",
-      "retained_output" : "/home/coder/workspace/lkjscript/target/compiler-reference-capture-comparison-2/images/07-compiler-A1.image",
+      "reference" : "/home/coder/workspace/velvalia/target/compiler-reference-capture-comparison-2/images/07-compiler-A1.image",
+      "retained_output" : "/home/coder/workspace/velvalia/target/compiler-reference-capture-comparison-2/images/07-compiler-A1.image",
       "stats_sha256" : "b4c05f5f63f59aa8161122d382c74194b96411d2251f8172ea8317e9d666d4c3",
       "timing" : {
          "cpu_cs" : 1982,
@@ -372,21 +372,21 @@
    },
    {
       "argv" : [
-         "/home/coder/workspace/lkjscript/target/compiler-reference-capture-comparison-2/producer-B",
+         "/home/coder/workspace/velvalia/target/compiler-reference-capture-comparison-2/producer-B",
          "build",
-         "src/main.lkj",
+         "src/main.vva",
          "--source-dir",
-         "/home/coder/workspace/lkjscript/target/compiler-reference-capture-measurement-2/compiler-input",
+         "/home/coder/workspace/velvalia/target/compiler-reference-capture-measurement-2/compiler-input",
          "--library-dir",
-         "/home/coder/workspace/lkjscript/target/compiler-reference-capture-measurement-2/compiler-input/library",
+         "/home/coder/workspace/velvalia/target/compiler-reference-capture-measurement-2/compiler-input/library",
          "--runtime-source",
-         "/home/coder/workspace/lkjscript/target/compiler-reference-capture-measurement-2/compiler-input/library/runtime.lkj",
+         "/home/coder/workspace/velvalia/target/compiler-reference-capture-measurement-2/compiler-input/library/runtime.vva",
          "--no-store",
          "--inline-limit",
          "0",
          "--stats",
          "-o",
-         "/home/coder/workspace/lkjscript/target/compiler-reference-capture-comparison-2/outputs/compiler.image"
+         "/home/coder/workspace/velvalia/target/compiler-reference-capture-comparison-2/outputs/compiler.image"
       ],
       "capture" : {
          "end.ns" : 1794854244805101429,
@@ -396,8 +396,8 @@
          "start.ns" : 1794854224693047162,
          "start.utc" : "2026-11-16T18:37:04Z"
       },
-      "cwd" : "/home/coder/workspace/lkjscript/target/compiler-reference-capture-measurement-2/compiler-input",
-      "entry" : "src/main.lkj",
+      "cwd" : "/home/coder/workspace/velvalia/target/compiler-reference-capture-measurement-2/compiler-input",
+      "entry" : "src/main.vva",
       "image" : {
          "bytes" : 21489004,
          "sha256" : "5ab411b7fb91498adc1453a08d96893f85c1d644a2e050b93b3e9dc850585597"
@@ -405,11 +405,11 @@
       "input" : "compiler",
       "label" : "B1",
       "ordinal" : 8,
-      "output" : "/home/coder/workspace/lkjscript/target/compiler-reference-capture-comparison-2/outputs/compiler.image",
+      "output" : "/home/coder/workspace/velvalia/target/compiler-reference-capture-comparison-2/outputs/compiler.image",
       "phase" : "08-compiler-B1",
       "producer" : "B",
-      "reference" : "/home/coder/workspace/lkjscript/target/compiler-reference-capture-comparison-2/images/07-compiler-A1.image",
-      "retained_output" : "/home/coder/workspace/lkjscript/target/compiler-reference-capture-comparison-2/images/08-compiler-B1.image",
+      "reference" : "/home/coder/workspace/velvalia/target/compiler-reference-capture-comparison-2/images/07-compiler-A1.image",
+      "retained_output" : "/home/coder/workspace/velvalia/target/compiler-reference-capture-comparison-2/images/08-compiler-B1.image",
       "stats_sha256" : "649eae9b7dba07d4aeed4e79237639a2d354e0b609225b4789fffc9f4e2f6164",
       "timing" : {
          "cpu_cs" : 1980,
@@ -425,21 +425,21 @@
    },
    {
       "argv" : [
-         "/home/coder/workspace/lkjscript/target/compiler-reference-capture-comparison-2/producer-B",
+         "/home/coder/workspace/velvalia/target/compiler-reference-capture-comparison-2/producer-B",
          "build",
-         "src/main.lkj",
+         "src/main.vva",
          "--source-dir",
-         "/home/coder/workspace/lkjscript/target/compiler-reference-capture-measurement-2/compiler-input",
+         "/home/coder/workspace/velvalia/target/compiler-reference-capture-measurement-2/compiler-input",
          "--library-dir",
-         "/home/coder/workspace/lkjscript/target/compiler-reference-capture-measurement-2/compiler-input/library",
+         "/home/coder/workspace/velvalia/target/compiler-reference-capture-measurement-2/compiler-input/library",
          "--runtime-source",
-         "/home/coder/workspace/lkjscript/target/compiler-reference-capture-measurement-2/compiler-input/library/runtime.lkj",
+         "/home/coder/workspace/velvalia/target/compiler-reference-capture-measurement-2/compiler-input/library/runtime.vva",
          "--no-store",
          "--inline-limit",
          "0",
          "--stats",
          "-o",
-         "/home/coder/workspace/lkjscript/target/compiler-reference-capture-comparison-2/outputs/compiler.image"
+         "/home/coder/workspace/velvalia/target/compiler-reference-capture-comparison-2/outputs/compiler.image"
       ],
       "capture" : {
          "end.ns" : 1794854265272212950,
@@ -449,8 +449,8 @@
          "start.ns" : 1794854244964266421,
          "start.utc" : "2026-11-16T18:37:24Z"
       },
-      "cwd" : "/home/coder/workspace/lkjscript/target/compiler-reference-capture-measurement-2/compiler-input",
-      "entry" : "src/main.lkj",
+      "cwd" : "/home/coder/workspace/velvalia/target/compiler-reference-capture-measurement-2/compiler-input",
+      "entry" : "src/main.vva",
       "image" : {
          "bytes" : 21489004,
          "sha256" : "5ab411b7fb91498adc1453a08d96893f85c1d644a2e050b93b3e9dc850585597"
@@ -458,11 +458,11 @@
       "input" : "compiler",
       "label" : "B2",
       "ordinal" : 9,
-      "output" : "/home/coder/workspace/lkjscript/target/compiler-reference-capture-comparison-2/outputs/compiler.image",
+      "output" : "/home/coder/workspace/velvalia/target/compiler-reference-capture-comparison-2/outputs/compiler.image",
       "phase" : "09-compiler-B2",
       "producer" : "B",
-      "reference" : "/home/coder/workspace/lkjscript/target/compiler-reference-capture-comparison-2/images/07-compiler-A1.image",
-      "retained_output" : "/home/coder/workspace/lkjscript/target/compiler-reference-capture-comparison-2/images/09-compiler-B2.image",
+      "reference" : "/home/coder/workspace/velvalia/target/compiler-reference-capture-comparison-2/images/07-compiler-A1.image",
+      "retained_output" : "/home/coder/workspace/velvalia/target/compiler-reference-capture-comparison-2/images/09-compiler-B2.image",
       "stats_sha256" : "c07cbba1e08a47587852b2b37f6fa29bcc4405a544430047ce54574e99047cdf",
       "timing" : {
          "cpu_cs" : 1994,
@@ -478,21 +478,21 @@
    },
    {
       "argv" : [
-         "/home/coder/workspace/lkjscript/target/compiler-reference-capture-comparison-2/producer-A",
+         "/home/coder/workspace/velvalia/target/compiler-reference-capture-comparison-2/producer-A",
          "build",
-         "src/main.lkj",
+         "src/main.vva",
          "--source-dir",
-         "/home/coder/workspace/lkjscript/target/compiler-reference-capture-measurement-2/compiler-input",
+         "/home/coder/workspace/velvalia/target/compiler-reference-capture-measurement-2/compiler-input",
          "--library-dir",
-         "/home/coder/workspace/lkjscript/target/compiler-reference-capture-measurement-2/compiler-input/library",
+         "/home/coder/workspace/velvalia/target/compiler-reference-capture-measurement-2/compiler-input/library",
          "--runtime-source",
-         "/home/coder/workspace/lkjscript/target/compiler-reference-capture-measurement-2/compiler-input/library/runtime.lkj",
+         "/home/coder/workspace/velvalia/target/compiler-reference-capture-measurement-2/compiler-input/library/runtime.vva",
          "--no-store",
          "--inline-limit",
          "0",
          "--stats",
          "-o",
-         "/home/coder/workspace/lkjscript/target/compiler-reference-capture-comparison-2/outputs/compiler.image"
+         "/home/coder/workspace/velvalia/target/compiler-reference-capture-comparison-2/outputs/compiler.image"
       ],
       "capture" : {
          "end.ns" : 1794854285410815955,
@@ -502,8 +502,8 @@
          "start.ns" : 1794854265432124716,
          "start.utc" : "2026-11-16T18:37:45Z"
       },
-      "cwd" : "/home/coder/workspace/lkjscript/target/compiler-reference-capture-measurement-2/compiler-input",
-      "entry" : "src/main.lkj",
+      "cwd" : "/home/coder/workspace/velvalia/target/compiler-reference-capture-measurement-2/compiler-input",
+      "entry" : "src/main.vva",
       "image" : {
          "bytes" : 21489004,
          "sha256" : "5ab411b7fb91498adc1453a08d96893f85c1d644a2e050b93b3e9dc850585597"
@@ -511,11 +511,11 @@
       "input" : "compiler",
       "label" : "A2",
       "ordinal" : 10,
-      "output" : "/home/coder/workspace/lkjscript/target/compiler-reference-capture-comparison-2/outputs/compiler.image",
+      "output" : "/home/coder/workspace/velvalia/target/compiler-reference-capture-comparison-2/outputs/compiler.image",
       "phase" : "10-compiler-A2",
       "producer" : "A",
-      "reference" : "/home/coder/workspace/lkjscript/target/compiler-reference-capture-comparison-2/images/07-compiler-A1.image",
-      "retained_output" : "/home/coder/workspace/lkjscript/target/compiler-reference-capture-comparison-2/images/10-compiler-A2.image",
+      "reference" : "/home/coder/workspace/velvalia/target/compiler-reference-capture-comparison-2/images/07-compiler-A1.image",
+      "retained_output" : "/home/coder/workspace/velvalia/target/compiler-reference-capture-comparison-2/images/10-compiler-A2.image",
       "stats_sha256" : "40fddc0d6c5bdebe6c0e188f6fefc3d6569fe6ca6b097707305347fade293061",
       "timing" : {
          "cpu_cs" : 1972,
@@ -531,21 +531,21 @@
    },
    {
       "argv" : [
-         "/home/coder/workspace/lkjscript/target/compiler-reference-capture-comparison-2/producer-A",
+         "/home/coder/workspace/velvalia/target/compiler-reference-capture-comparison-2/producer-A",
          "build",
-         "src/main.lkj",
+         "src/main.vva",
          "--source-dir",
-         "/home/coder/workspace/lkjscript/target/compiler-reference-capture-measurement-2/compiler-input",
+         "/home/coder/workspace/velvalia/target/compiler-reference-capture-measurement-2/compiler-input",
          "--library-dir",
-         "/home/coder/workspace/lkjscript/target/compiler-reference-capture-measurement-2/compiler-input/library",
+         "/home/coder/workspace/velvalia/target/compiler-reference-capture-measurement-2/compiler-input/library",
          "--runtime-source",
-         "/home/coder/workspace/lkjscript/target/compiler-reference-capture-measurement-2/compiler-input/library/runtime.lkj",
+         "/home/coder/workspace/velvalia/target/compiler-reference-capture-measurement-2/compiler-input/library/runtime.vva",
          "--no-store",
          "--inline-limit",
          "0",
          "--stats",
          "-o",
-         "/home/coder/workspace/lkjscript/target/compiler-reference-capture-comparison-2/outputs/compiler.image"
+         "/home/coder/workspace/velvalia/target/compiler-reference-capture-comparison-2/outputs/compiler.image"
       ],
       "capture" : {
          "end.ns" : 1794854305852640828,
@@ -555,8 +555,8 @@
          "start.ns" : 1794854285570347866,
          "start.utc" : "2026-11-16T18:38:05Z"
       },
-      "cwd" : "/home/coder/workspace/lkjscript/target/compiler-reference-capture-measurement-2/compiler-input",
-      "entry" : "src/main.lkj",
+      "cwd" : "/home/coder/workspace/velvalia/target/compiler-reference-capture-measurement-2/compiler-input",
+      "entry" : "src/main.vva",
       "image" : {
          "bytes" : 21489004,
          "sha256" : "5ab411b7fb91498adc1453a08d96893f85c1d644a2e050b93b3e9dc850585597"
@@ -564,11 +564,11 @@
       "input" : "compiler",
       "label" : "A3",
       "ordinal" : 11,
-      "output" : "/home/coder/workspace/lkjscript/target/compiler-reference-capture-comparison-2/outputs/compiler.image",
+      "output" : "/home/coder/workspace/velvalia/target/compiler-reference-capture-comparison-2/outputs/compiler.image",
       "phase" : "11-compiler-A3",
       "producer" : "A",
-      "reference" : "/home/coder/workspace/lkjscript/target/compiler-reference-capture-comparison-2/images/07-compiler-A1.image",
-      "retained_output" : "/home/coder/workspace/lkjscript/target/compiler-reference-capture-comparison-2/images/11-compiler-A3.image",
+      "reference" : "/home/coder/workspace/velvalia/target/compiler-reference-capture-comparison-2/images/07-compiler-A1.image",
+      "retained_output" : "/home/coder/workspace/velvalia/target/compiler-reference-capture-comparison-2/images/11-compiler-A3.image",
       "stats_sha256" : "4b2def96f754e3a1c9639cd9e9764aa49ba306cbe856d315c110edf15599f800",
       "timing" : {
          "cpu_cs" : 1987,
@@ -584,21 +584,21 @@
    },
    {
       "argv" : [
-         "/home/coder/workspace/lkjscript/target/compiler-reference-capture-comparison-2/producer-B",
+         "/home/coder/workspace/velvalia/target/compiler-reference-capture-comparison-2/producer-B",
          "build",
-         "src/main.lkj",
+         "src/main.vva",
          "--source-dir",
-         "/home/coder/workspace/lkjscript/target/compiler-reference-capture-measurement-2/compiler-input",
+         "/home/coder/workspace/velvalia/target/compiler-reference-capture-measurement-2/compiler-input",
          "--library-dir",
-         "/home/coder/workspace/lkjscript/target/compiler-reference-capture-measurement-2/compiler-input/library",
+         "/home/coder/workspace/velvalia/target/compiler-reference-capture-measurement-2/compiler-input/library",
          "--runtime-source",
-         "/home/coder/workspace/lkjscript/target/compiler-reference-capture-measurement-2/compiler-input/library/runtime.lkj",
+         "/home/coder/workspace/velvalia/target/compiler-reference-capture-measurement-2/compiler-input/library/runtime.vva",
          "--no-store",
          "--inline-limit",
          "0",
          "--stats",
          "-o",
-         "/home/coder/workspace/lkjscript/target/compiler-reference-capture-comparison-2/outputs/compiler.image"
+         "/home/coder/workspace/velvalia/target/compiler-reference-capture-comparison-2/outputs/compiler.image"
       ],
       "capture" : {
          "end.ns" : 1794854326144105344,
@@ -608,8 +608,8 @@
          "start.ns" : 1794854306012268980,
          "start.utc" : "2026-11-16T18:38:26Z"
       },
-      "cwd" : "/home/coder/workspace/lkjscript/target/compiler-reference-capture-measurement-2/compiler-input",
-      "entry" : "src/main.lkj",
+      "cwd" : "/home/coder/workspace/velvalia/target/compiler-reference-capture-measurement-2/compiler-input",
+      "entry" : "src/main.vva",
       "image" : {
          "bytes" : 21489004,
          "sha256" : "5ab411b7fb91498adc1453a08d96893f85c1d644a2e050b93b3e9dc850585597"
@@ -617,11 +617,11 @@
       "input" : "compiler",
       "label" : "B3",
       "ordinal" : 12,
-      "output" : "/home/coder/workspace/lkjscript/target/compiler-reference-capture-comparison-2/outputs/compiler.image",
+      "output" : "/home/coder/workspace/velvalia/target/compiler-reference-capture-comparison-2/outputs/compiler.image",
       "phase" : "12-compiler-B3",
       "producer" : "B",
-      "reference" : "/home/coder/workspace/lkjscript/target/compiler-reference-capture-comparison-2/images/07-compiler-A1.image",
-      "retained_output" : "/home/coder/workspace/lkjscript/target/compiler-reference-capture-comparison-2/images/12-compiler-B3.image",
+      "reference" : "/home/coder/workspace/velvalia/target/compiler-reference-capture-comparison-2/images/07-compiler-A1.image",
+      "retained_output" : "/home/coder/workspace/velvalia/target/compiler-reference-capture-comparison-2/images/12-compiler-B3.image",
       "stats_sha256" : "596e33d71d1032edf15da2a81b5998b4ac1fd08c079a42136a9af7cdc855c49e",
       "timing" : {
          "cpu_cs" : 1979,

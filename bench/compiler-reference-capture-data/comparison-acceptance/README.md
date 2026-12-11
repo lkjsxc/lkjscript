@@ -8,7 +8,7 @@ No compiler, native image, original trial helper, compression, observer, credent
 
 ## Exact result
 
-All 12 compiler commands and 14 metadata commands have complete, successful raw captures. Their 26 intervals are sequential, do not overlap, and lie inside the outer launch capture. Payload argv, wrapper argv, cwd, stdin, free-space record, status, GNU time, nanoseconds, UTC and load match the declared recipe and stored rows. The command order is new-100k A1 B1 B2 A2 A3 B3, then compiler A1 B1 B2 A2 A3 B3. Each compiler stdout is empty; each stderr has exactly one successful `LKJSCRIPT_STATS` object. Reuse and inline counters are zero. Every emitted size matches its retained file.
+All 12 compiler commands and 14 metadata commands have complete, successful raw captures. Their 26 intervals are sequential, do not overlap, and lie inside the outer launch capture. Payload argv, wrapper argv, cwd, stdin, free-space record, status, GNU time, nanoseconds, UTC and load match the declared recipe and stored rows. The command order is new-100k A1 B1 B2 A2 A3 B3, then compiler A1 B1 B2 A2 A3 B3. Each compiler stdout is empty; each stderr has exactly one successful `VELVALIA_STATS` object. Reuse and inline counters are zero. Every emitted size matches its retained file.
 
 The audit verifies 501 raw evidence files, 25 setup pins, and 1,912 live input members against byte-identical before/after/setup inventories. All 1,742 compiler input members also match exact Git blobs at `c887b7c5aca7bb80d70ca26d7dfdf1a44213a163`. The generated input has 169 source files, 100,000 lines and 3,923,070 source bytes, plus its separate workload metadata file. Existing accepted archive recovery is bound by exact committed archive hashes; this audit does not decompress them.
 

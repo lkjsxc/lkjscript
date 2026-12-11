@@ -3,19 +3,19 @@
 set -euo pipefail
 export LC_ALL=C
 cd "$(dirname "$0")/.."
-compiler=$(realpath "${1:-target/lkjscript}")
+compiler=$(realpath "${1:-target/velvalia}")
 mkdir -p target
 fixture=$(mktemp -d "$PWD/target/maybe-sized.XXXXXX")
 cleanup() {
     local status=$?
     trap - EXIT HUP INT TERM
     if ((status)); then
-        [[ ! -f "$fixture/source/main.lkj" ]] || cat "$fixture/source/main.lkj" >&2
+        [[ ! -f "$fixture/source/main.vva" ]] || cat "$fixture/source/main.vva" >&2
         for file in "$fixture"/*.log "$fixture"/*.query; do
             [[ ! -f "$file" ]] || cat "$file" >&2
         done
     fi
-    if [[ ${LKJSCRIPT_MAYBE_SIZED_KEEP:-0} == 1 ]]; then
+    if [[ ${VELVALIA_MAYBE_SIZED_KEEP:-0} == 1 ]]; then
         printf 'retained_fixture=%s\n' "$fixture" >&2
     else
         rm -rf -- "$fixture"
@@ -28,7 +28,7 @@ umask 077
 mkdir "$fixture/source" "$fixture/store" "$fixture/front-store"
 head -c 32 /dev/urandom > "$fixture/key"
 fail() { printf 'maybe-sized: %s\n' "$*" >&2; exit 1; }
-cat > "$fixture/source/main.lkj" <<'SOURCE'
+cat > "$fixture/source/main.vva" <<'SOURCE'
 trait Value { fn value(&self) -> i64; }
 impl Value for str { fn value(&self) -> i64 { self.len() as i64 } }
 impl Value for i64 { fn value(&self) -> i64 { *self } }
@@ -36,16 +36,16 @@ fn read<T: ?Sized + Value>(input: &T) -> i64 { input.value() }
 fn relay<T: Value>(input: &T) -> i64 { read(input) }
 fn main() -> i64 { read::<str>("abc") + relay(&37i64) }
 SOURCE
-common=(main.lkj --source-dir "$fixture/source" --no-library --store "$fixture/store" --store-key "$fixture/key")
+common=(main.vva --source-dir "$fixture/source" --no-library --store "$fixture/store" --store-key "$fixture/key")
 publish() {
     "$compiler" build "${common[@]}" --index --stats -o "$fixture/program" > "$fixture/$1.log" 2>&1
-    snapshot=$(awk '$1=="LKJSCRIPT_SNAPSHOT" { print $2 }' "$fixture/$1.log")
+    snapshot=$(awk '$1=="VELVALIA_SNAPSHOT" { print $2 }' "$fixture/$1.log")
     [[ ${#snapshot} == 64 ]] || fail 'missing indexed snapshot'
 }
 # Full reference capture skips frontend checkpoints. This store deliberately
 # builds without --index so the bound-change invalidation exercises that route.
 checkpoint() {
-    "$compiler" build main.lkj --source-dir "$fixture/source" --no-library \
+    "$compiler" build main.vva --source-dir "$fixture/source" --no-library \
         --store "$fixture/front-store" --store-key "$fixture/key" --stats \
         -o "$fixture/front-program" > "$fixture/$1.log" 2>&1
 }
@@ -92,7 +92,7 @@ PERL
 edit() {
     "$compiler" edit "${common[@]}" --request "$fixture/request" > "$fixture/$1.log" 2>&1
     grep -Fq 'mode=apply' "$fixture/$1.log" || fail 'checked edit did not apply'
-    [[ ! -e "$fixture/source/.lkjscript-edit.pending" ]] || fail 'edit left a pending transaction'
+    [[ ! -e "$fixture/source/.velvalia-edit.pending" ]] || fail 'edit left a pending transaction'
 }
 execute() {
     local expected=$1 actual engine
@@ -151,15 +151,15 @@ grep -Eq '"build_reused":1' "$fixture/changed-warm.log" || fail 'relaxed image w
 
 # An explicit Sized requirement would invalidate the existing str call. The
 # transaction must preserve both source bytes and the previously valid image.
-cp "$fixture/source/main.lkj" "$fixture/before-rejected"
+cp "$fixture/source/main.vva" "$fixture/before-rejected"
 printf '%s\n' '{"version":1,"operations":[{"op":"replace-item","id":"relay","source":"fn relay<T: Sized + Readable>(input: &T) -> i64 { read(input) }"}]}' > "$fixture/request"
 if "$compiler" edit "${common[@]}" --request "$fixture/request" > "$fixture/rejected.log" 2>&1; then
     fail 'checked edit published an invalid Sized requirement'
 fi
 grep -Eq 'E_TYPE|E_TRAIT' "$fixture/rejected.log" || fail 'rejected bound edit omitted a type diagnostic'
 grep -Fq 'Sized' "$fixture/rejected.log" || fail 'rejected bound edit omitted its Sized reason'
-cmp "$fixture/before-rejected" "$fixture/source/main.lkj" || fail 'rejected edit changed source bytes'
-[[ ! -e "$fixture/source/.lkjscript-edit.pending" ]] || fail 'rejected edit left a pending transaction'
+cmp "$fixture/before-rejected" "$fixture/source/main.vva" || fail 'rejected edit changed source bytes'
+[[ ! -e "$fixture/source/.velvalia-edit.pending" ]] || fail 'rejected edit left a pending transaction'
 publish rollback
 [[ $snapshot == "$accepted_snapshot" ]] || fail 'rejected edit changed the admitted snapshot'
 grep -Eq '"build_reused":1' "$fixture/rollback.log" || fail 'rejected edit lost the reusable valid image'

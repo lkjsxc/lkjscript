@@ -59,18 +59,18 @@ The only selected revision and first parent are:
 | Original ordinal | 3 |
 | Revision | `0a410badb7e96ed9f6cf185df7d1f781d71c5fdb` |
 | First parent | `579cf55e88177b9c9a4c59e2ff6c1bf7829e2878` |
-| Selected root, both sides | `src/main.lkj` |
+| Selected root, both sides | `src/main.vva` |
 | Before src tree | `1988a6752cb324929d1dacad319341a99cf7ac94` |
 | Desired src tree | `3755d0d418c1834c2303c410d4ef14bb3f2b5f2a` |
 | Library tree, both sides | `e3ba335f2eeb20be7cf05404ecf97ba9c230e7ab` |
 
 All five changed-language paths are required:
 
-- `src/ast.lkj`
-- `src/semantic.lkj`
-- `src/source.lkj`
-- `src/structure_edit.lkj`
-- `src/structure_replay.lkj`
+- `src/ast.vva`
+- `src/semantic.vva`
+- `src/source.vva`
+- `src/structure_edit.vva`
+- `src/structure_replay.vva`
 
 `compiler-strict-derived.candidates.tsv` is exactly the original candidates
 header plus ordinal 3's complete row. Original ordinal 3 is retained in the
@@ -90,9 +90,9 @@ Use the same explicit source-scope API as the five-pass campaign. The exact
 compiler command, from physical cwd `CASE/after`, is:
 
 ```text
-COPIED_PRODUCER edit src/main.lkj
+COPIED_PRODUCER edit src/main.vva
   --source-dir CASE/before
-  --against src/main.lkj
+  --against src/main.vva
   --against-source-dir CASE/after
   --library-dir CASE/before/library
   --against-library-dir CASE/after/library
@@ -186,7 +186,7 @@ change the observation into a pass. No further replay follows it.
 
 A pass requires exit zero, exactly one applied transaction, a nonempty replay
 proof, and equal desired/candidate canonical checked-meaning hashes.
-Every changed path under src/library, plus every changed .lkj or .rs file
+Every changed path under src/library, plus every changed .vva or .rs file
 anywhere in the commit, must have a unique published file fact. All five
 required files must be covered. Each before hash must equal its first-parent
 Git blob; each after hash must equal actual published bytes. A pass has no
@@ -203,7 +203,7 @@ acceptance prerequisite.
 
 The claim remains **complete changed-language coverage plus selected-root
 canonical checked-meaning identity**, domain
-`lkjscript-checked-meaning-1`. It is not serialized IR byte identity,
+`velvalia-checked-meaning-1`. It is not serialized IR byte identity,
 equivalence across every configuration/root, or reproduction of non-language
 Git effects.
 
@@ -220,17 +220,17 @@ on its actual complete proof.**
 Only after the future producer addendum and explicit release:
 
 ```sh
-bench/compiler-strict-derived.sh /home/coder/workspace/lkjscript \
+bench/compiler-strict-derived.sh /home/coder/workspace/velvalia \
   RELEASED_GATED_BINARY RELEASED_SHA256 RELEASED_SOURCE_COMMIT \
   bench/compiler-strict-derived.tsv \
   > bench/compiler-strict-derived.launch.log \
   2> bench/compiler-strict-derived.launch.err
 perl bench/compiler-strict-derived-audit.pl --report \
-  /home/coder/workspace/lkjscript bench/compiler-strict-derived.tsv \
+  /home/coder/workspace/velvalia bench/compiler-strict-derived.tsv \
   > bench/compiler-strict-derived.proofs.tsv \
   2> bench/compiler-strict-derived.audit.log
 perl bench/compiler-strict-derived-state.pl \
-  /home/coder/workspace/lkjscript bench/compiler-strict-derived.tsv \
+  /home/coder/workspace/velvalia bench/compiler-strict-derived.tsv \
   > bench/compiler-strict-derived.state-audit.log
 ```
 

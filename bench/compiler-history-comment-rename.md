@@ -12,7 +12,7 @@ The population is the existing last-300 window at
 SHA-256 `bee88306e1c12adfb3e0f8dfc6a96bf71c6b8ad344d4d08c2cdb0b808293cd20`.
 The [population table](compiler-history-comment-rename-data/population.tsv)
 records every revision, first parent, changed language paths and exact textual
-diff digest. **204** revisions change `.lkj` or historical `.rs` files.
+diff digest. **204** revisions change `.vva` or historical `.rs` files.
 This does not extend the historical population or introduce old-language
 adaptations.
 
@@ -34,13 +34,13 @@ screen; it does not rerun any historical compiler command.
 
 | Revision and exact changed-language scope | Static finding | Why it cannot supply the requested full changed-language equivalence example |
 | --- | --- | --- |
-| `f71dd494d2c7b4ea04471bad6e75c26c4076eb67`, parent `26bf2c3c021dd79810a81fa1d9054d59f3768b06`; only `tests/diagnostics/external_child_authority.lkj` | Adds ten leading comment lines; no source code tokens change. | At that exact revision, `tools/consumer_edit_tests.lkj` embeds the whole file with `include_str!` and writes it as a fixture. The comments therefore change a real tool's emitted data. The diagnostic itself is a rejecting case. |
+| `f71dd494d2c7b4ea04471bad6e75c26c4076eb67`, parent `26bf2c3c021dd79810a81fa1d9054d59f3768b06`; only `tests/diagnostics/external_child_authority.vva` | Adds ten leading comment lines; no source code tokens change. | At that exact revision, `tools/consumer_edit_tests.vva` embeds the whole file with `include_str!` and writes it as a fixture. The comments therefore change a real tool's emitted data. The diagnostic itself is a rejecting case. |
 | `2d143a1fd27ce8e475653cebf6cdb85332032e32`, parent `77469a1075e54f8d61e0eba763e3e4feb1f404fd`; only `tests/diagnostics/formatted_panic_detail.rs` and `tests/diagnostics/unwrap_call_site.rs` | Replaces the two `// expect: trap` category lines with `R0004`. | `tools/runtime_diagnostic_tests.rs` embeds and writes the latter file. Separately, `src/test_runner.rs::case` parses these expectation comments into the expected trap category. These are observable fixture bytes and live test directives. |
 
 The complete language diffs and exact-revision excerpts are retained in
 [the evidence directory](compiler-history-comment-rename-data/).
 The decisive references are the first revision's
-`tools/consumer_edit_tests.lkj:289`, and the second revision's
+`tools/consumer_edit_tests.vva:289`, and the second revision's
 `tools/runtime_diagnostic_tests.rs:56` and
 `src/test_runner.rs::case` (the expectation parsing at lines 200–232).
 No inference of meaning preservation is made merely because a language lexer
@@ -51,7 +51,7 @@ The already retained main-root comparison rows have equal canonical meanings:
 for the first revision and
 `72acbef8bb2065586a522c5b6f1d233f9fceacfb913e000f032d542d8485c718`
 for the second. Both report **text identical, checked IR identical** for the
-selected `src/main.lkj` root, which excludes the changed diagnostic inputs.
+selected `src/main.vva` root, which excludes the changed diagnostic inputs.
 The second also used the original campaign's `legacy-rs-copies` framing.
 Those old observations are preserved and cannot be promoted into coverage of
 the changed tool/diagnostic roots. Their exact serialized IR digests differ.
@@ -61,7 +61,7 @@ the changed tool/diagnostic roots. Their exact serialized IR digests differ.
 No additional identifier-only candidate emerged from the bounded lexical
 screen. The plausible broad naming commit
 `40acb5a7c83300e1d7d9fa1060d52e98ef1caf75` is not rename-only: besides names,
-its IR parser begins requiring a `lkjscript-ir 1` header and its writer emits
+its IR parser begins requiring a `velvalia-ir 1` header and its writer emits
 that header. The naming-related `1fd442214a197d20a577debe7c37cbf694878f96`
 and `9e64aa7fb65cf853866386c691d2511aacb0ca63` likewise add substantive
 catalog/preservation behavior. The absence claim here is limited to the
@@ -81,7 +81,7 @@ The [exact retained diff](compiler-strict-derived.target-text.diff) has SHA-256
 `e285c3bdcf840d7d076ab45ee81e81f34407d95f4bf913029728b750cdae5842`.
 
 The existing replay proof gives both desired and candidate
-`lkjscript-checked-meaning-1` identity
+`velvalia-checked-meaning-1` identity
 `2c178793d5b3aaefe27c4fce4dd36f90a69745e4f9b82878a5218a80eae70802`.
 Its result commit is `fdd47054346e280ba7b2a9711a158340109c4c6c`.
 This is an actual comment-only residual between two trees, not a comment-only

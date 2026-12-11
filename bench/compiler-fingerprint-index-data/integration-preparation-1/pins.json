@@ -1,5 +1,5 @@
 {
-   "alternate_module" : "src/semantic_tests/incremental_fingerprint/mod.lkj",
+   "alternate_module" : "src/semantic_tests/incremental_fingerprint/mod.vva",
    "baseline_source_commit" : "9326dbaab1bf6832b9f35dc156e12d0d62eccd9e",
    "commit" : "042bce952af30959b1ecdff2fc686033f789c497",
    "input_files" : 1743,
@@ -7,10 +7,10 @@
    "language_manifest_sha256" : "20e681130ce8b6f049081ce6c252fd3f9fc55ebabc2c2785db54b81c61458dcf",
    "module_bytes" : 15640,
    "module_sha256" : "ccaad8644eddaab9f4ae344648922ef7e3df032751a732e8923dcdbe1df7d956",
-   "new_module" : "src/semantic_tests/incremental_fingerprint.lkj",
+   "new_module" : "src/semantic_tests/incremental_fingerprint.vva",
    "operation_schema_sources" : [
       "docs/structure.md",
-      "src/structure_edit.lkj",
+      "src/structure_edit.vva",
       "bench/compiler-reference-capture-data/integration-preparation/tests-request.json"
    ],
    "parent_identity" : {

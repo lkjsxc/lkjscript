@@ -24,12 +24,12 @@ printf 'free_bytes=%s required_bytes=%s\n' "$free" "$((4*budget+536870912))" > "
 ((free >= 4*budget+536870912)) || { echo 'free-space refusal' >&2; exit 1; }
 [[ $(sha256sum "$baseline_input" | awk '{print $1}') == "$baseline_sha" ]]
 [[ $(sha256sum "$candidate_input" | awk '{print $1}') == "$candidate_sha" ]]
-[[ $(sha256sum bench/scale.lkj | awk '{print $1}') == "$generator_source_sha" ]]
+[[ $(sha256sum bench/scale.vva | awk '{print $1}') == "$generator_source_sha" ]]
 sha256sum bench/compiler-query-container-plan.md bench/compiler-query-container-identities.md \
     bench/compiler-query-container.sh bench/compiler-query-container-compare.pl \
-    bench/compiler-query-container-census.pl bench/scale.lkj \
-    src/store.lkj src/semantic_store.lkj src/semantic_query.lkj src/driver.lkj \
-    src/query_store_cases.lkj > "$evidence/implementation.sha256"
+    bench/compiler-query-container-census.pl bench/scale.vva \
+    src/store.vva src/semantic_store.vva src/semantic_query.vva src/driver.vva \
+    src/query_store_cases.vva > "$evidence/implementation.sha256"
 umask 077
 fixture=$(mktemp -d "$repository/target/compiler-query-container-run.XXXXXX")
 printf '%s\n' "$fixture" > "$evidence/fixture.path"
@@ -101,8 +101,8 @@ my ($path,$expected)=@ARGV;
 open my $in,'<',$path or die $!;
 my ($stats,$summary,%rows);
 while (<$in>) {
-    if (s/^LKJSCRIPT_STATS //) { die "duplicate stats\n" if $stats; $stats=decode_json($_); }
-    elsif (s/^LKJSCRIPT_STORE_IO //) {
+    if (s/^VELVALIA_STATS //) { die "duplicate stats\n" if $stats; $stats=decode_json($_); }
+    elsif (s/^VELVALIA_STORE_IO //) {
         my $row=decode_json($_);
         my $category=$row->{category};
         if ($category eq 'summary') { die "duplicate summary\n" if $summary; $summary=$row; }
@@ -131,7 +131,7 @@ snapshot_from() {
     perl - "$evidence/$label.stdout" <<'PERL'
 use strict;use warnings;
 open my $in,'<',$ARGV[0] or die $!;my @pins;
-while(<$in>){push @pins,$1 if /^LKJSCRIPT_SNAPSHOT ([0-9a-f]{64}) source=[0-9a-f]{64} checked-ir=[0-9a-f]{64}\n$/;}
+while(<$in>){push @pins,$1 if /^VELVALIA_SNAPSHOT ([0-9a-f]{64}) source=[0-9a-f]{64} checked-ir=[0-9a-f]{64}\n$/;}
 die "exactly one snapshot expected\n" unless @pins==1;print "$pins[0]\n";
 PERL
 }
@@ -141,13 +141,13 @@ build_phase() {
     [[ $mode != candidate ]] || compiler=$candidate
     local tree="$fixture/source-$rung" store="$fixture/store-$rung-$mode"
     local label="$rung-$mode-$phase"
-    local argv=(build main.lkj --source-dir "$tree" --library-dir "$fixture/frozen/library" \
-        --runtime-source "$fixture/frozen/library/runtime.lkj" --store "$store" --store-key "$key" \
+    local argv=(build main.vva --source-dir "$tree" --library-dir "$fixture/frozen/library" \
+        --runtime-source "$fixture/frozen/library/runtime.vva" --store "$store" --store-key "$key" \
         --store-bytes "$budget" --inline-limit 0 --stats -o "$fixture/image-$rung-$mode")
     [[ $indexed == 0 ]] || argv+=(--index)
     printf '%s\t%s\t%s\t%s\t%s\n' "$label" "$rung" "$mode" "$state" "$indexed" >> "$evidence/phase-order.tsv"
     local status=0 census_status=0
-    run_timed "$label" "$tree" env LKJSCRIPT_STORE_IO=1 "$compiler" "${argv[@]}" || status=$?
+    run_timed "$label" "$tree" env VELVALIA_STORE_IO=1 "$compiler" "${argv[@]}" || status=$?
     census "$label" "$store" || census_status=$?
     ((status==0)) || return "$status"
     ((census_status==0)) || return "$census_status"
@@ -170,11 +170,11 @@ PERL
 mkdir "$fixture/factory" "$fixture/frozen"
 git archive "$factory_revision" src library | tar -x -C "$fixture/factory"
 git archive "$shape_revision" src library | tar -x -C "$fixture/frozen"
-cp bench/scale.lkj "$fixture/factory/src/main.lkj"
+cp bench/scale.vva "$fixture/factory/src/main.vva"
 (cd "$fixture/factory" && find src library -type f -print0 | sort -z | xargs -0 sha256sum) > "$evidence/factory-inputs.sha256"
 (cd "$fixture/frozen" && find src library -type f -print0 | sort -z | xargs -0 sha256sum) > "$evidence/frozen-inputs.sha256"
-run_timed generator "$fixture/factory" "$baseline" build src/main.lkj --source-dir "$fixture/factory" \
-    --library-dir "$fixture/factory/library" --runtime-source "$fixture/factory/library/runtime.lkj" \
+run_timed generator "$fixture/factory" "$baseline" build src/main.vva --source-dir "$fixture/factory" \
+    --library-dir "$fixture/factory/library" --runtime-source "$fixture/factory/library/runtime.vva" \
     --inline-limit 0 --no-store -o "$fixture/generator"
 sha256sum "$fixture/generator" > "$evidence/generator.sha256"
 run_timed shape "$fixture/frozen" "$fixture/generator" shape "$fixture/frozen"
@@ -194,14 +194,14 @@ for rung in 10000 100000; do
     for mode in baseline candidate; do cp "$fixture/image-$rung-$mode" "$fixture/image-$rung-$mode-S0"; done
     cmp "$fixture/image-$rung-baseline-S0" "$fixture/image-$rung-candidate-S0"
     printf 'S0 images byte-identical\n' > "$evidence/$rung-S0.image-parity"
-    sha256sum "$tree/edit.lkj" > "$evidence/$rung-body.before.sha256"
-    perl - "$tree/edit.lkj" <<'PERL'
+    sha256sum "$tree/edit.vva" > "$evidence/$rung-body.before.sha256"
+    perl - "$tree/edit.vva" <<'PERL'
 use strict;use warnings;my($path)=@ARGV;open my$in,'<:raw',$path or die$!;local$/;my$old=<$in>;close$in;
 die"guarded fixture body differs\n"unless$old eq"pub fn target(value: u64) -> u64 {\nvalue ^ 1u64\n}\n";
 my$new=$old;$new=~s/value \^ 1u64/value ^ 2u64/ or die"no replacement\n";
 open my$out,'>:raw',$path or die$!;print{$out}$new;close$out or die$!;
 PERL
-    sha256sum "$tree/edit.lkj" > "$evidence/$rung-body.after.sha256"
+    sha256sum "$tree/edit.vva" > "$evidence/$rung-body.after.sha256"
     (cd "$tree" && find . -type f -print0 | sort -z | xargs -0 sha256sum) > "$evidence/$rung-S1-inputs.sha256"
     build_phase "$rung" baseline S1 body-s1 0
     build_phase "$rung" candidate S1 body-s1 0
@@ -271,7 +271,7 @@ for rung in 10000 100000; do
                 if [[ ! -f $store/$root_name || -L $store/$root_name || ! -f $store/$locator_name || -L $store/$locator_name ]]; then continue; fi
                 label="$rung-$state-$mode-query-$kind"
                 status=0
-                run_timed "$label" "$tree" "$compiler" query main.lkj --source-dir "$tree" --library-dir "$fixture/frozen/library" \
+                run_timed "$label" "$tree" "$compiler" query main.vva --source-dir "$tree" --library-dir "$fixture/frozen/library" \
                     --store "$store" --store-key "$key" --snapshot "$pin" --kind "$kind" --id "$identity" \
                     --depth 1 --limit 96 --bytes 32768 --stats || status=$?
                 if ((status==0)); then

@@ -7,7 +7,7 @@ into identically numbered candidate slots via their checked interface bindings.
 This fragment checks the entire matching type rows and parameter signatures.
 Cryptography, base IR typing and the production interface projection are external. -/
 namespace UnitSealRows
-open UnitSeal Lkj.Input
+open UnitSeal Vva.Input
 
 private def n (s : String) : Option Nat := decimal s.toList
 
@@ -227,7 +227,7 @@ private structure RawFile where
   functions : List Func
 
 private def file (lines : List String) (imported : Option (String × RawFile)) : Option RawFile := do
-  let "lkjscript-ir 1" :: rows := lines | none
+  let "velvalia-ir 1" :: rows := lines | none
   let (members, rows) := rows.partition (fun row => kind row == some "seal-members")
   let (decls,fns) := rows.span fun s => kind s != some "fn"
   let (typeRows, witnesses) := decls.span (fun r => kind r != some "witness")
@@ -343,7 +343,7 @@ A spelling outside the fragment fails. -/
 def reuseInput (provider consumer : String) (ownerRows clientRows : List String) :
     Option (OpaqueAdmission.Input Key) := do
   let [_,client] ← pair provider consumer ownerRows clientRows | none
-  let "lkjscript-ir 1" :: rows := clientRows | none
+  let "velvalia-ir 1" :: rows := clientRows | none
   let (decls,rest) := rows.span (fun r => kind r != some "fn" && kind r != some "witness")
   let chunks ← typeChunks decls
   let ts := client.scope.types

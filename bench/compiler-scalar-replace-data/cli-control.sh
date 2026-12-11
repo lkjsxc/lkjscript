@@ -2,7 +2,7 @@
 # Public scalar-selection and authenticated-reuse contracts.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-compiler=$(realpath -e "${1:-target/lkjscript}")
+compiler=$(realpath -e "${1:-target/velvalia}")
 mkdir -p target
 trial=$(mktemp -d "$PWD/target/scalar-replacement-test.XXXXXX")
 phase=prepare
@@ -21,7 +21,7 @@ trap 'exit 130' HUP INT TERM
 umask 077
 mkdir "$trial/source" "$trial/store" "$trial/cases"
 head -c 32 /dev/urandom > "$trial/key"
-cat > "$trial/source/main.lkj" <<'SOURCE'
+cat > "$trial/source/main.vva" <<'SOURCE'
 // expect: value 42
 struct Pair { left: i64, right: Box<i64> }
 fn make() -> Pair { Pair { left: 20i64, right: Box::new(20i64) } }
@@ -34,8 +34,8 @@ pub fn probe() -> i64 {
     total(pair)
 }
 SOURCE
-cat > "$trial/source/invalid.lkjir" <<'IR'
-lkjscript-ir 1
+cat > "$trial/source/invalid.vvair" <<'IR'
+velvalia-ir 1
 type "()" unit
 type "bool" bool
 type "i32" int 32 signed
@@ -56,14 +56,14 @@ field() {
 build() {
     phase=$1
     shift
-    "$compiler" build main.lkj --source-dir "$trial/source" --no-library --entry probe \
+    "$compiler" build main.vva --source-dir "$trial/source" --no-library --entry probe \
         --store "$trial/store" --store-key "$trial/key" --stats -o "$trial/image" "$@" \
         > "$trial/$phase.out" 2> "$trial/$phase.log"
 }
 
 # The source is checked before any optimizer can propose a replacement.
 phase=invalid
-if "$compiler" build "$trial/source/invalid.lkjir" --source-dir "$trial/source" --entry probe \
+if "$compiler" build "$trial/source/invalid.vvair" --source-dir "$trial/source" --entry probe \
     --no-library --scalar-replace --stats --no-store -o "$trial/invalid-image" \
     > "$trial/$phase.out" 2> "$trial/$phase.log"; then
     fail 'invalid original was admitted'
@@ -75,7 +75,7 @@ grep -q E_MOVE "$trial/$phase.log" || fail 'original rejection changed'
 # A unit command must refuse an unavailable transformation before reading input.
 for command in check-units build-units; do
     phase=$command
-    if "$compiler" "$command" missing-manifest.lkj --source-dir "$trial/source" \
+    if "$compiler" "$command" missing-manifest.vva --source-dir "$trial/source" \
         --store "$trial/store" --store-key "$trial/key" --scalar-replace \
         > "$trial/$phase.out" 2> "$trial/$phase.log"; then
         fail "$command silently ignored scalar replacement"
@@ -110,21 +110,21 @@ for command in ir authority; do
         phase=$command-$policy
         options=(--no-opt)
         if [[ $policy == scalar ]]; then options=(--scalar-replace); fi
-        "$compiler" "$command" main.lkj --source-dir "$trial/source" --no-library --entry probe \
+        "$compiler" "$command" main.vva --source-dir "$trial/source" --no-library --entry probe \
             --no-store "${options[@]}" > "$trial/$phase.out" 2> "$trial/$phase.log"
     done
     cmp "$trial/$command-original.out" "$trial/$command-scalar.out"
 done
 for engine in native interpreter; do
     phase=run-$engine
-    "$compiler" run main.lkj --source-dir "$trial/source" --no-library --entry probe \
+    "$compiler" run main.vva --source-dir "$trial/source" --no-library --entry probe \
         --engine "$engine" --scalar-replace --no-store \
         > "$trial/$phase.out" 2> "$trial/$phase.log"
     [[ $(cat "$trial/$phase.out") == 42 ]] || fail "$engine value changed"
 done
 
 # Exact execution replay is separated by selection policy as well.
-printf 'run\tprobe\tmain.lkj\n' > "$trial/batch"
+printf 'run\tprobe\tmain.vva\n' > "$trial/batch"
 for policy in original scalar; do
     options=(--inline-limit 0)
     if [[ $policy == scalar ]]; then options+=(--scalar-replace); fi
@@ -142,7 +142,7 @@ for policy in original scalar; do
 done
 
 # The external test worker receives the explicit option.
-cp "$trial/source/main.lkj" "$trial/cases/aggregate.lkj"
+cp "$trial/source/main.vva" "$trial/cases/aggregate.vva"
 phase=worker
 "$compiler" test "$trial/cases" --library-dir "$PWD/library" --engines native,interpreter \
     --jobs 1 --scalar-replace --stats --no-store > "$trial/$phase.out" 2> "$trial/$phase.log"

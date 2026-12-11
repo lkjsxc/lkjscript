@@ -13,18 +13,18 @@ In an independent worktree, with the D3 stack object and Lean 4.19.0 available:
 
 ```sh
 git worktree add --detach target/stack be4fe3917
-(cd target/stack && LKJSCRIPT_GATE_JOBS=4 sh tools/bootstrap.sh)
+(cd target/stack && VELVALIA_GATE_JOBS=4 sh tools/bootstrap.sh)
 export LEAN=/absolute/path/to/lean-4.19.0-linux/bin/lean
 bash formal/ir-step/replay.sh
 bash formal/ir-step/check-refine.sh
 ```
 
-Optionally set `LKJSCRIPT_P7_RUNTIME` to the historical P7 mutant file
+Optionally set `VELVALIA_P7_RUNTIME` to the historical P7 mutant file
 to require byte identity. The combined replay includes stock native and
 interpreter results, exact selected-IR quotation, both kernel proof
 matrices, row/edge and mutation audits, and the separate historical
 FreshPoint library replay. To omit only that separate library replay set
-`LKJSCRIPT_STEP_REPLAY_REAL=0`. Output is under `target/ir-step/`; the
+`VELVALIA_STEP_REPLAY_REAL=0`. Output is under `target/ir-step/`; the
 detached stack must be pristine at entry and exit. Run any wider handoff
 check in a separate private worktree; its live scratch directories are not
 pristine. The fresh refinement check rebuilds all Lean dependencies and
@@ -124,7 +124,7 @@ means proof and engine replay only, not permission to modify generated code.
   growth/retirement law; `reached_index` derives a current physical
   index observation. `IRStepTrace` constructs actual Reach witnesses
   through these effects using the reference host/native model and a
-  checked placement predicate. The third program `loan-refresh.lkj`
+  checked placement predicate. The third program `loan-refresh.vva`
   runs through a real shared loan, drop, push and freshly stamped read;
   no new specimen-specific transfer is needed.
 

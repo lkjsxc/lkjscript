@@ -20,13 +20,13 @@ Witness auxiliary suite lines preserve all three load averages.
 
 The compact native log records successful mutation-suite completion, but omits
 the detailed mutant/category counter row. The pinned check.sh requests seed
-1701, count 128 and four workers; test_generators.lkj returns success exactly
+1701, count 128 and four workers; test_generators.vva returns success exactly
 when its findings count is zero. The summary labels that source-contract basis
 explicitly. Individual mutant outcomes cannot be reconstructed from this CI
 log and remain outside this retained CI evidence.
 
 bootstrap.sh and check.yml are exact Git files at the checked revision, as are
-check.sh and test_generators.lkj. The successful bootstrap recipe compares
+check.sh and test_generators.vva. The successful bootstrap recipe compares
 consecutive current-emitter generations and checks the source library. Its
 compact gate row does not print the resulting image digest.
 

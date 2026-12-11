@@ -2,7 +2,7 @@
 set -euo pipefail
 repo=$(cd -- "$(dirname -- "$0")/../.." && pwd)
 source "$repo/tools/real-programs/project-build.sh"
-compiler=${LKJSCRIPT_COMPILER:-"$repo/target/lkjscript"}
+compiler=${VELVALIA_COMPILER:-"$repo/target/velvalia"}
 case "$compiler" in /*) ;; *) compiler="$PWD/$compiler" ;; esac
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
@@ -18,14 +18,14 @@ startup_signal() {
 trap 'startup_signal INT' INT
 trap 'startup_signal HUP' HUP
 trap 'startup_signal TERM' TERM
-build_project "$compiler" "$repo/tools/real-programs/project.lkj" "$repo/library" "$work"
+build_project "$compiler" "$repo/tools/real-programs/project.vva" "$repo/library" "$work"
 "$work/select" "$0" "$@" > "$work/options"
 mapfile -d '' -t fields < "$work/options"
 case "${fields[0]}" in
     help) printf '%s' "${fields[1]}" ;;
     self)
         source "$repo/tools/real-programs/project-test.sh"
-        test_project "$repo" "$compiler" "$repo/tools/real-programs/project.lkj" "$work" self
+        test_project "$repo" "$compiler" "$repo/tools/real-programs/project.vva" "$work" self
         ;;
     project)
         # Open the checked image before unlinking build files, then exec it by

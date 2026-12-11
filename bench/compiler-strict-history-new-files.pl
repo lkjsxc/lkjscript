@@ -24,8 +24,8 @@ for my $line (@rows) {
     my (%after,%before);
     for my $which ([$revision,\%after],[$parent,\%before]) {
         for my $path (split /\n/,git('ls-tree','-r','--name-only',$which->[0],'--','src','library')) {
-            next unless $path =~ /\.(lkj|rs)$/;
-            (my $projected=$path) =~ s/\.rs$/.lkj/;
+            next unless $path =~ /\.(vva|rs)$/;
+            (my $projected=$path) =~ s/\.rs$/.vva/;
             exists $which->[1]{$projected} and die "ambiguous projection at $projected\n";
             $which->[1]{$projected}=$path;
         }
@@ -38,7 +38,7 @@ for my $line (@rows) {
             print $paths join("\t",$ordinal,$revision,$parent,$action->[0],$path,$directory,$exists,$action->[2]{$path}),"\n";
         }
     }
-    my @names=map { m{([^/]+)\.lkj$}; $1 } @added;
+    my @names=map { m{([^/]+)\.vva$}; $1 } @added;
     for (@names) { /^[A-Za-z_][A-Za-z_0-9]*$/ or die "unexpected name $_\n"; }
     my $pattern='(^|[^A-Za-z_0-9])mod[[:space:]]+(' . join('|',@names) . ')[[:space:]]*;';
     print $raw "=== original ordinal $ordinal revision $revision parent $parent root $row[12] ===\n";

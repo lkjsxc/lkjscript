@@ -53,7 +53,7 @@ fn take_words(input: &mut Reader<'_>) -> Option<Vec<usize>> {
 /// only while their arena/source spans remain identical; source type spellings
 /// are bound even inside those slots. Other edits simply use normal compilation.
 pub fn fingerprint(source: &a::Program, inputs: &[(String, Vec<u8>)]) -> Option<Fingerprint> {
-    let mut data = b"lkjscript-front-topology-2"[..].to_vec();
+    let mut data = b"velvalia-front-topology-2"[..].to_vec();
     let mut bodies = vec![String::new(); source.functions.len()];
     let mut source_paths = BTreeSet::new();
     for (file, descriptor) in source.files.iter().enumerate() {
@@ -206,5 +206,5 @@ fn restore(c: &mut Compiler<'_>, data: &[u8]) -> Option<()> {
 }
 
 pub fn encode(fingerprint: &Fingerprint, catalog: &[u8], program: &ir::Program) -> Vec<u8> {
-    let mut out = b"LKJFRONT2"[..].to_vec();
+    let mut out = b"VVAFRONT2"[..].to_vec();
     bytes(&mut out, fingerprint.shape.as_bytes()); word(&mut out, fingerprint.bodies.len());

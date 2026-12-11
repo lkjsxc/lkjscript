@@ -4,7 +4,7 @@ import VectorBinding
 
 /-! The file/site bindings export concrete safety without an additional
     hypothesis about a path, numeric representation, or backing identity. -/
-namespace Lkj.PointBinding
+namespace Vva.PointBinding
 open IRStep
 
 theorem bound_concrete (cert : Certificate) (rows : List String) (site : Site)
@@ -14,9 +14,9 @@ theorem bound_concrete (cert : Certificate) (rows : List String) (site : Site)
   exact ⟨p,hp,IRStepConcrete.verified_concrete_safety ok⟩
 
 #print axioms bound_concrete
-end Lkj.PointBinding
+end Vva.PointBinding
 
-namespace Lkj.VectorBinding
+namespace Vva.VectorBinding
 
 theorem bound_concrete (cert : Binding) (rows : List String) (site : PushSite)
     (runtime : List String) (text : AllocatorRefinement.NativeText)
@@ -31,4 +31,4 @@ theorem bound_concrete (cert : Binding) (rows : List String) (site : PushSite)
     (actual_site matched ok (IRStepConcrete.reachable_refines path)).2
 
 #print axioms bound_concrete
-end Lkj.VectorBinding
+end Vva.VectorBinding

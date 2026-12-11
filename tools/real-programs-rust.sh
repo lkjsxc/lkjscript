@@ -8,11 +8,11 @@ command -v "$rustc_bin" >/dev/null || { printf 'Rust witness compiler unavailabl
 source=examples/real_programs/levenshtein
 golden=tests/fixtures/real_programs_levenshtein.output.gz
 [[ -f "$golden" ]] || { printf 'missing checked corpus: %s\n' "$golden" >&2; exit 1; }
-lkj_compiler=${LKJSCRIPT_COMPILER:-"$PWD/target/lkjscript"}
-case "$lkj_compiler" in /*) ;; *) lkj_compiler="$PWD/$lkj_compiler" ;; esac
-if [[ ! -x "$lkj_compiler" && -z ${LKJSCRIPT_COMPILER:-} ]]; then sh tools/bootstrap.sh; fi
-[[ -x "$lkj_compiler" ]] || { printf 'checked compiler unavailable: %s\n' "$lkj_compiler" >&2; exit 1; }
-export LKJSCRIPT_COMPILER="$lkj_compiler"
+vva_compiler=${VELVALIA_COMPILER:-"$PWD/target/velvalia"}
+case "$vva_compiler" in /*) ;; *) vva_compiler="$PWD/$vva_compiler" ;; esac
+if [[ ! -x "$vva_compiler" && -z ${VELVALIA_COMPILER:-} ]]; then sh tools/bootstrap.sh; fi
+[[ -x "$vva_compiler" ]] || { printf 'checked compiler unavailable: %s\n' "$vva_compiler" >&2; exit 1; }
+export VELVALIA_COMPILER="$vva_compiler"
 mkdir -p target
 work=$(mktemp -d "$PWD/target/real-programs-rust.XXXXXX")
 cleanup() {
@@ -33,16 +33,16 @@ trap 'exit 143' HUP TERM
 # The accepted macro and @-binding kernels live with passing conformance cases.
 for foreign_case in macro_rules impl_trait qualified_type qualified_call nested_type associated_binding const_generic maybe_sized unsafe_block doctest_cfg dyn_trait associated_const at_pattern async_block doc_include; do
     case "$foreign_case" in
-        macro_rules|at_pattern) foreign_source="tests/conformance/pass/programs_foreign_$foreign_case.lkj" ;;
-        *) foreign_source="tests/diagnostics/programs_foreign_$foreign_case.lkj" ;;
+        macro_rules|at_pattern) foreign_source="tests/conformance/pass/programs_foreign_$foreign_case.vva" ;;
+        *) foreign_source="tests/diagnostics/programs_foreign_$foreign_case.vva" ;;
     esac
     "$rustc_bin" --edition=2021 --crate-name "foreign_$foreign_case" --crate-type lib --emit=metadata -Awarnings \
         "$foreign_source" -o "$work/foreign_$foreign_case.rmeta" \
         > "$work/foreign_$foreign_case.out" 2> "$work/foreign_$foreign_case.err"
 done
-env -u LKJSCRIPT_VERIFY_LEVENSHTEIN_BINARY bash tools/real-programs/verify-levenshtein.sh "$source" > "$work/provenance.json"
+env -u VELVALIA_VERIFY_LEVENSHTEIN_BINARY bash tools/real-programs/verify-levenshtein.sh "$source" > "$work/provenance.json"
 # Check the files rustc will read against the checked provenance report.
-"$lkj_compiler" build tools/real-programs/levenshtein-checksums.lkj --library-dir library --no-store \
+"$vva_compiler" build tools/real-programs/levenshtein-checksums.vva --library-dir library --no-store \
     --grant report --grant output --grant errors --grant status -o "$work/checksums" \
     > "$work/checksums-build.out" 2> "$work/checksums-build.err"
 "$work/checksums" < "$work/provenance.json" > "$work/original.sha256"
@@ -50,13 +50,13 @@ sed -e 's@  src/lib\.rs$@  upstream.rs@' -e 's@  tests/lib\.rs$@  upstream_tests
     "$work/original.sha256" > "$work/restored.sha256"
 restored="$work/restored"
 mkdir "$restored"
-"$lkj_compiler" build tools/real-programs/restore-levenshtein.lkj --library-dir library --no-store \
+"$vva_compiler" build tools/real-programs/restore-levenshtein.vva --library-dir library --no-store \
     --grant arguments --grant source="$PWD/$source" --grant output="$restored" \
     --grant errors --grant status -o "$work/restore" > "$work/restore-build.out" 2> "$work/restore-build.err"
 "$work/restore" --rust
 (cd "$restored" && sha256sum --check --strict --quiet "$work/restored.sha256")
 cp "$source/LICENSE" "$work/LICENSE"
-cp "$source/corpus.lkj" "$work/corpus.rs"
+cp "$source/corpus.vva" "$work/corpus.rs"
 cat > "$work/main.rs" <<'RUST'
 extern crate levenshtein;
 mod upstream {

@@ -3,7 +3,7 @@
       "argv" : [
          "/usr/bin/git",
          "-C",
-         "/home/coder/workspace/lkjscript",
+         "/home/coder/workspace/velvalia",
          "show",
          "ce05f3a1536b3759b25a4a787873ced64e1e9be7:bench/compiler-reference-capture-data/cleanup-preparation-2/guard.pl"
       ],
@@ -15,7 +15,7 @@
       "argv" : [
          "/usr/bin/git",
          "-C",
-         "/home/coder/workspace/lkjscript",
+         "/home/coder/workspace/velvalia",
          "show",
          "d84cac6edcee59e2c2ad631fb6ca15d63340a1c8:bench/compiler-reference-capture-data/cleanup-mapping/compiler-reference-capture-recovery-map-1.json"
       ],
@@ -27,7 +27,7 @@
       "argv" : [
          "/usr/bin/git",
          "-C",
-         "/home/coder/workspace/lkjscript",
+         "/home/coder/workspace/velvalia",
          "show",
          "d84cac6edcee59e2c2ad631fb6ca15d63340a1c8:bench/compiler-reference-capture-data/cleanup-mapping/compiler-reference-capture-cleanup-inventory-1.json"
       ],
@@ -39,7 +39,7 @@
       "argv" : [
          "/usr/bin/git",
          "-C",
-         "/home/coder/workspace/lkjscript",
+         "/home/coder/workspace/velvalia",
          "show",
          "d84cac6edcee59e2c2ad631fb6ca15d63340a1c8:bench/compiler-reference-capture-data/comparison-recovery/inventory.json"
       ],

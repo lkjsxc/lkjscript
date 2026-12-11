@@ -1,9 +1,9 @@
 # Fingerprint indexing integration — prepared only
 
-One four-operation request is rooted at `src/semantic_main.lkj`. No compiler, native program, semantic edit or tracked source write has run during this preparation.
+One four-operation request is rooted at `src/semantic_main.vva`. No compiler, native program, semantic edit or tracked source write has run during this preparation.
 
 1. Replace the body of `elaborate::incremental::fingerprint` with the reviewed indexed body.
-2. Add `mod incremental_fingerprint;` to the existing `semantic_tests` module and project its complete source to `src/semantic_tests/incremental_fingerprint.lkj`.
+2. Add `mod incremental_fingerprint;` to the existing `semantic_tests` module and project its complete source to `src/semantic_tests/incremental_fingerprint.vva`.
 3. Replace `semantic_tests::core`'s body with the same body plus the four-group registration.
 4. Replace `closed_core`'s body with the count 192 → 196.
 
@@ -19,7 +19,7 @@ The fingerprint body payload removes only the frozen body's single terminal LF, 
 
 ## Guards and separate host-tool change
 
-The before inventories cover **1,221 tracked .lkj files** and **all 1,743 src/library/tests files**, with direct Git-blob equality. All bytes were rechecked unchanged after preparation. The source/library trees remain 626c9c1f… / 25bdb8ff…. Metadata-only HEAD movement is permitted; the guard checks actual path populations and bytes.
+The before inventories cover **1,221 tracked .vva files** and **all 1,743 src/library/tests files**, with direct Git-blob equality. All bytes were rechecked unchanged after preparation. The source/library trees remain 626c9c1f… / 25bdb8ff…. Metadata-only HEAD movement is permitted; the guard checks actual path populations and bytes.
 
 `guard.pl` is read-only. It verifies the full manifests, request, module, canonical b01 producer, host-runner before bytes, existing physical parent identity and both negative module paths. It never opens a key. `commands.json` records the pending exact edit argv and existing global store-key path from previously committed operation argv. Root supplies its existing bounded execution/capture wrapper and controls launch.
 
@@ -27,6 +27,6 @@ After the language transaction succeeds, root separately applies the guarded `to
 
 ## Later adoption check
 
-Retain actual operation stdout/status and full before/after manifests. Require four planned operations and only three existing .lkj files plus the new module. Verify the new file against the filled-module SHA; verify all replaced bodies and the declaration against request payloads. Account for compiler-chosen declaration placement/framing from actual file facts, rather than asserting a guessed full-file after hash. Every other tracked language/input file must remain exact. Derive retained line counts from the actual applied/Git delta only.
+Retain actual operation stdout/status and full before/after manifests. Require four planned operations and only three existing .vva files plus the new module. Verify the new file against the filled-module SHA; verify all replaced bodies and the declaration against request payloads. Account for compiler-chosen declaration placement/framing from actual file facts, rather than asserting a guessed full-file after hash. Every other tracked language/input file must remain exact. Derive retained line counts from the actual applied/Git delta only.
 
 Preparation completed in 0.29 s, user0.19/system0.05, RSS51,644 KiB, load1.98/1.92/2.29 unchanged. A tool-side string assembly error occurred before any remote call; records/tool-assembly-refusal.json preserves it. The corrected Perl preparation passed syntax and ran offline once. There was no compiler/native/operation refusal or partial source publication.

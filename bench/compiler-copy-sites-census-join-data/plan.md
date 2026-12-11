@@ -16,10 +16,10 @@ No retry or population substitution is implied. Limits are 4 GiB address space,
 ## Accepted inputs
 
 - Raw profile:
-  /home/coder/workspace/lkjscript/target/compiler-copy-sites-run.20261116-2/producer-profile64.samples.00000000000002892325
+  /home/coder/workspace/velvalia/target/compiler-copy-sites-run.20261116-2/producer-profile64.samples.00000000000002892325
   SHA 7849d4dd69906491d07664f493eb0f4fd8340cfde3760f6e4f168dbbde95f302.
 - Extraction:
-  /home/coder/workspace/lkjscript/target/compiler-copy-sites-census-output.20261116-1
+  /home/coder/workspace/velvalia/target/compiler-copy-sites-census-output.20261116-1
   manifest SHA 63d59716e15c302d241d9e19ba792a0d715b0a0e25aeda75827b24be0799d480.
 - Companion SHA 32c0f43dbde125e43f2ca5a0c6d8548ba0f1774ce3b51bc62d94a6488af0fdca.
 - Detail SHA 06093752531ea752f7081548166f33cc95c71aad381e72d2713e35f5bcaab25d.
@@ -27,12 +27,12 @@ No retry or population substitution is implied. Limits are 4 GiB address space,
 - Main 964be9a48491cbdee64b93fa27e132084077b688 acceptance:
   bench/compiler-profile-copy-sites-cohort-2-acceptance/acceptance.json,
   SHA adfb9a9837ec044cc1a03cec186a7ada643300bab7efe79b324df6e597bddcbe.
-- Native layout source: src/native/layout.lkj,
+- Native layout source: src/native/layout.vva,
   SHA f88d1ff9a50ce796d2fc10bfa04cd4e8d73a30d8284d5a9b3bcd3488f724daf0.
 
 Every extraction-manifest entry is verified before use; selected complete bodies
 and type ranges are checked against the accepted full companion. The reader
-verifies the LKJPROF4 binary framing/counters, full sorted 200-row prefix, original
+verifies the VVAPROF4 binary framing/counters, full sorted 200-row prefix, original
 row/interval uniqueness, selected operand/parameter/subsite/type/role contracts,
 and all selected widths against the pinned native layout. Official IR admission
 remains the accepted prior command's evidence.

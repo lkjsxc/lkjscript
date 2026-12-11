@@ -24,8 +24,8 @@ launch** after reading `driver::diagnostic_source_path`,
 `elaborate::source_paths`, and `native::diagnostics::data`: a source-directory
 option prefixes embedded diagnostic paths. To preserve the canonical image, the
 harness uses cwd exactly the owned archived source root and relative
-`src/main.lkj`, `--library-dir library`,
-`--runtime-source library/runtime.lkj`, with no `--source-dir`. The source
+`src/main.vva`, `--library-dir library`,
+`--runtime-source library/runtime.vva`, with no `--source-dir`. The source
 grant is exactly `.`, with store/output/bin as sibling directories and the key
 outside all read grants. Both indexed inline64 images must directly compare
 byte-identical to the gated canonical executable before the questions run.

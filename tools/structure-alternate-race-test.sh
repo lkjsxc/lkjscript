@@ -2,7 +2,7 @@
 # One syscall-boundary mutation after the alternate module probe returns ENOENT.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-compiler=${1:-target/lkjscript}
+compiler=${1:-target/velvalia}
 case "$compiler" in /*) ;; *) compiler="$PWD/$compiler";; esac
 mkdir -p target
 fixture=$(mktemp -d "$PWD/target/compiler-alternate-race.XXXXXX")
@@ -28,28 +28,28 @@ mkdir "$fixture/source" "$fixture/source/added"
 # A failing child without the exact syscall trigger must never satisfy the witness.
 if bounded "$fixture/race" "$fixture/source/added" /bin/false > "$fixture/control.out" 2> "$fixture/control.err"; then exit 1; fi
 grep -q 'the exact negative alternate probe was never exercised' "$fixture/control.err"
-test ! -e "$fixture/source/added/mod.lkj"
-printf '%s\n' 'mod keep;' 'fn main() -> i64 { keep::value() }' > "$fixture/source/main.lkj"
-printf '%s\n' '// untouched alternate-race witness' 'pub fn value() -> i64 { 1i64 }' > "$fixture/source/keep.lkj"
-cp "$fixture/source/main.lkj" "$fixture/main-before"
-cp "$fixture/source/keep.lkj" "$fixture/keep-before"
+test ! -e "$fixture/source/added/mod.vva"
+printf '%s\n' 'mod keep;' 'fn main() -> i64 { keep::value() }' > "$fixture/source/main.vva"
+printf '%s\n' '// untouched alternate-race witness' 'pub fn value() -> i64 { 1i64 }' > "$fixture/source/keep.vva"
+cp "$fixture/source/main.vva" "$fixture/main-before"
+cp "$fixture/source/keep.vva" "$fixture/keep-before"
 head -c 32 /dev/urandom > "$fixture/key"
 cat > "$fixture/request.json" <<'JSON'
-{"version":1,"operations":[{"op":"add-item","id":"crate","source":"pub mod added;","projection":{"path":"added.lkj","source":"pub fn value() -> i64 { 42i64 }\n"}},{"op":"replace-body","id":"main","source":"{ added::value() }"}]}
+{"version":1,"operations":[{"op":"add-item","id":"crate","source":"pub mod added;","projection":{"path":"added.vva","source":"pub fn value() -> i64 { 42i64 }\n"}},{"op":"replace-body","id":"main","source":"{ added::value() }"}]}
 JSON
-bounded "$fixture/race" "$fixture/source/added" "$compiler" edit main.lkj --source-dir "$fixture/source" --no-library --no-store --request "$fixture/request.json" --store-key "$fixture/key" > "$fixture/run.out" 2> "$fixture/run.err"
+bounded "$fixture/race" "$fixture/source/added" "$compiler" edit main.vva --source-dir "$fixture/source" --no-library --no-store --request "$fixture/request.json" --store-key "$fixture/key" > "$fixture/run.out" 2> "$fixture/run.err"
 grep -Fxq 'ok alternate race: triggers=1 result=-ENOENT preserved=true compiler_status=1' "$fixture/run.out"
 grep -q 'E_EDIT_STALE source dependency changed during checking' "$fixture/run.err"
 if grep -q 'mode=apply' "$fixture/run.out"; then exit 1; fi
-cmp "$fixture/main-before" "$fixture/source/main.lkj"
-cmp "$fixture/keep-before" "$fixture/source/keep.lkj"
-test ! -e "$fixture/source/added.lkj"
-test ! -L "$fixture/source/added.lkj"
-test ! -e "$fixture/source/.lkjscript-edit.pending"
-test ! -e "$fixture/source/.lkjscript-edit.generation"
-test -z "$(find "$fixture/source" -name '*.lkjscript-next' -print -quit)"
+cmp "$fixture/main-before" "$fixture/source/main.vva"
+cmp "$fixture/keep-before" "$fixture/source/keep.vva"
+test ! -e "$fixture/source/added.vva"
+test ! -L "$fixture/source/added.vva"
+test ! -e "$fixture/source/.velvalia-edit.pending"
+test ! -e "$fixture/source/.velvalia-edit.generation"
+test -z "$(find "$fixture/source" -name '*.velvalia-next' -print -quit)"
 printf '%s\n' 'pub fn value() -> i64 { 99i64 }' > "$fixture/competitor-expected"
-cmp "$fixture/competitor-expected" "$fixture/source/added/mod.lkj"
+cmp "$fixture/competitor-expected" "$fixture/source/added/mod.vva"
 # Retain both expected refusals in the caller log before removing the fixture.
 cat "$fixture/control.err" "$fixture/run.err" "$fixture/run.out"
 ended=$(date +%s%N)

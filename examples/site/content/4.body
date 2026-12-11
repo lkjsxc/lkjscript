@@ -1,8 +1,8 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="lkjscript: a meaning-oriented language and application platform. Explore the language, its implementation and its current limits."><title>Language direction · lkjscript</title><link rel="stylesheet" href="/assets/site.css"></head><body><a class="skip" href="#content">Skip to content</a><header><a class="brand" href="/">lkj<span>script</span><span class="badge">EXPERIMENTAL</span></a><nav aria-label="Primary"><a href="/docs/start">Learn</a><a href="/docs/direction">Design</a><a href="/docs/status">Status</a><a href="https://github.com/lkjsxc/lkjscript">Source ↗</a></nav></header><main id="content"><div class="docs"><aside class="sidebar"><p class="eyebrow">DOCUMENTATION</p><a href="/docs/start">Your first program</a><a href="/docs/web">Build for the web</a><a href="/docs/http">HTTP applications</a><a href="/docs/forms">Typed form handling</a><a href="/docs/direction" aria-current="page">Language direction</a><a href="/docs/architecture">Architecture</a><a href="/docs/status">Development status</a><a href="/docs/security">Trust and security</a><a class="source-link" href="https://github.com/lkjsxc/lkjscript/blob/2e72b47897452627e41c48e6311373927110e9c7/docs/direction.md">View this source ↗</a></aside><div class="document"><div class="document-meta"><span>REPOSITORY SNAPSHOT</span><a href="/search">Search ↗</a></div><article><h1 id="language-first-project-direction">Language-first project direction</h1>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="velvalia: a meaning-oriented language and application platform. Explore the language, its implementation and its current limits."><title>Language direction · velvalia</title><link rel="stylesheet" href="/assets/site.css"></head><body><a class="skip" href="#content">Skip to content</a><header><a class="brand" href="/">vva<span>script</span><span class="badge">EXPERIMENTAL</span></a><nav aria-label="Primary"><a href="/docs/start">Learn</a><a href="/docs/direction">Design</a><a href="/docs/status">Status</a><a href="https://github.com/lkjsxc/velvalia">Source ↗</a></nav></header><main id="content"><div class="docs"><aside class="sidebar"><p class="eyebrow">DOCUMENTATION</p><a href="/docs/start">Your first program</a><a href="/docs/web">Build for the web</a><a href="/docs/http">HTTP applications</a><a href="/docs/forms">Typed form handling</a><a href="/docs/direction" aria-current="page">Language direction</a><a href="/docs/architecture">Architecture</a><a href="/docs/status">Development status</a><a href="/docs/security">Trust and security</a></aside><div class="document"><div class="document-meta"><span>REPOSITORY SNAPSHOT</span><a href="/search">Search ↗</a></div><article><h1 id="language-first-project-direction">Language-first project direction</h1>
 <p>Owner decision: 2026-09-28, amended 2026-09-29 (Asia/Tokyo) to select Rust for first-party implementation and request a public site. The numbered earlier owner answers are retained in
-<a href="https://github.com/lkjsxc/lkjscript/blob/2e72b47897452627e41c48e6311373927110e9c7/docs/campaigns/202609281300.md">the mandate</a>. This document separates binding direction
+the mandate. This document separates binding direction
 from delegated, revisable engineering selections. <a href="/docs/status">Status</a> describes
-implemented behavior; <a href="https://github.com/lkjsxc/lkjscript/blob/2e72b47897452627e41c48e6311373927110e9c7/docs/roadmap.md">the roadmap</a> selects the next work. A selected
+implemented behavior; the roadmap selects the next work. A selected
 design is not a claim of implementation, performance, proof or publication.</p>
 <h2 id="non-negotiable-authority-and-priorities">Non-negotiable authority and priorities</h2>
 <p>The accepted typed meaning graph is the sole editable program-meaning authority.
@@ -159,7 +159,7 @@ agents exercise delegated engineering judgment. Apache-2.0 remains the license.
 Official-mainline governance does not alter the license or third-party permissions.
 There is no current stability, compatibility, user-acquisition or support promise.</p>
 <p>The owner permits breaking changes without a required migration path, including
-resetting owner-authorized experimental lkjscript data. Do not reintroduce a blanket
+resetting owner-authorized experimental velvalia data. Do not reintroduce a blanket
 product-level confirmation or backwards-compatibility requirement. This permission
 does not extend to unrelated work, third-party data, credentials or access controls.
 An intentional compatibility cut is not permission to conceal corruption or relabel
@@ -181,5 +181,5 @@ illustrates checked transfer and immutable sharing; its
 also expose collection and inter-actor bookkeeping costs.
 <a href="https://www.microsoft.com/en-us/research/project/koka/">Koka</a>
 provides a research reference for type/effect composition. None establishes that
-lkjscript already implements these models or can combine them without new proof.</p>
+velvalia already implements these models or can combine them without new proof.</p>
 </article></div></div></main><footer><span>Built in Rust. No browser JavaScript.</span><span>Documentation snapshot · <code>2e72b47897452627e41c48e6311373927110e9c7</code></span><a href="/docs/security">Trust boundaries</a></footer></body></html>

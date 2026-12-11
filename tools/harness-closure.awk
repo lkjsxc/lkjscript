@@ -115,14 +115,14 @@ function source(path,    f, physical, mount, longest) {
             longest = mount
     }
     if (longest != "") physical = module_mount[longest] substr(path, length(longest) + 1)
-    f = "src/" physical ".lkj"
+    f = "src/" physical ".vva"
     if (f in files) return f
-    f = "src/" physical "/mod.lkj"
+    f = "src/" physical "/mod.vva"
     if (f in files) return f
     if (longest != "") return ""
-    f = fixture_dir "/" path ".lkj"
+    f = fixture_dir "/" path ".vva"
     if (f in files) return f
-    f = fixture_dir "/" path "/mod.lkj"
+    f = fixture_dir "/" path "/mod.vva"
     if (f in files) return f
     return ""
 }
@@ -131,7 +131,7 @@ function visit(f, prefix,    i, path, child, key, pair, level, scratch) {
     visited[prefix] = f
     for (key in references) {
         split(key, pair, SUBSEP)
-        if (pair[1] == f && (("src/main.lkj", pair[2]) in bindings))
+        if (pair[1] == f && (("src/main.vva", pair[2]) in bindings))
             required[pair[2]] = f
     }
     scratch = prefix; level = gsub(/\//, "", scratch)
@@ -141,7 +141,7 @@ function visit(f, prefix,    i, path, child, key, pair, level, scratch) {
     }
     for (key in relative_references) {
         split(key, pair, SUBSEP)
-        if (pair[1] == f && pair[2] == level && (("src/main.lkj", pair[3]) in bindings))
+        if (pair[1] == f && pair[2] == level && (("src/main.vva", pair[3]) in bindings))
             required[pair[3]] = f
     }
     for (i = 1; i <= child_count[f]; i++) {
@@ -185,14 +185,14 @@ function check(harness, derive,    key, pair, name, f, changed, relative, prefix
         for (name in added) print "declare", name
         for (prefix in visited) if (prefix != "") {
             f = visited[prefix]; relative = prefix; sub(/\/$/, "", relative)
-            if (f ~ /\/mod\.lkj$/) relative = relative "/mod.lkj"; else relative = relative ".lkj"
+            if (f ~ /\/mod\.vva$/) relative = relative "/mod.vva"; else relative = relative ".vva"
             print "copy", relative, f
         }
     }
 }
 END {
-    if (!(("src/main.lkj", "check") in bindings) || !(("src/main.lkj", "interpreter") in bindings)) {
-        print "src/main.lkj: missing checker/interpreter registrations in harness inventory" > "/dev/stderr"
+    if (!(("src/main.vva", "check") in bindings) || !(("src/main.vva", "interpreter") in bindings)) {
+        print "src/main.vva: missing checker/interpreter registrations in harness inventory" > "/dev/stderr"
         exit 1
     }
     if (mode == "derive") {
@@ -204,13 +204,13 @@ END {
         # Discover roots from their registrations. The compiler and semantic_tests
         # files are non-root witness/test modules not registered by native main.
         for (f in files) {
-            if (f !~ /^src\/[^/]+\.lkj$/ || f == "src/main.lkj" ||
-                f == "src/programs_admission_main.lkj" || f == "src/lib.lkj") continue
-            name = f; sub(/^src\//, "", name); sub(/\.lkj$/, "", name)
-            if (("src/main.lkj", name) in bindings || name == "compiler" || name == "semantic_tests") continue
+            if (f !~ /^src\/[^/]+\.vva$/ || f == "src/main.vva" ||
+                f == "src/programs_admission_main.vva" || f == "src/lib.vva") continue
+            name = f; sub(/^src\//, "", name); sub(/\.vva$/, "", name)
+            if (("src/main.vva", name) in bindings || name == "compiler" || name == "semantic_tests") continue
             for (key in bindings) {
                 split(key, pair, SUBSEP)
-                if (pair[1] == f && (("src/main.lkj", pair[2]) in bindings)) {
+                if (pair[1] == f && (("src/main.vva", pair[2]) in bindings)) {
                     check(f, 0); roots_checked++; break
                 }
             }

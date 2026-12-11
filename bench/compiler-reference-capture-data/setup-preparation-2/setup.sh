@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 umask 077
-REPO=/home/coder/workspace/lkjscript
+REPO=/home/coder/workspace/velvalia
 RUN="$REPO/target/compiler-reference-capture-measurement-2"
 PREP=$(cd -- "$(dirname -- "$0")" && pwd -P)
 if [[ $# != 2 || "$1" != --execute-after-root-release || ! "$2" =~ ^[0-9a-f]{64}$ ]]; then
@@ -115,7 +115,7 @@ run_phase() {
     date -u +%Y-%m-%dT%H:%M:%SZ > "$record/end.utc"
     date +%s%N > "$record/end.ns"
     cut -d' ' -f1-3 /proc/loadavg > "$record/load-after"
-    sed -n '/^LKJSCRIPT_STATS /p' "$record/stdout" "$record/stderr" > "$record/stats.raw"
+    sed -n '/^VELVALIA_STATS /p' "$record/stdout" "$record/stderr" > "$record/stats.raw"
     [[ -s "$record/time" ]] || {
         printf '%s\n' 'missing GNU time capture; setup stopped' > "$record/capture-error"
         return 70
@@ -135,12 +135,12 @@ run_phase() {
 }
 export LC_ALL=C TZ=UTC
 printf '%s\n' 'LC_ALL=C' 'TZ=UTC' 'no private key or store is created' > "$RUN/records/environment"
-unset LKJSCRIPT_STORE_IO
+unset VELVALIA_STORE_IO
 run_phase recover-inputs "$REPO" /dev/null /usr/bin/perl "$RUN/control/setup.pl" recover "$RUN" "$RUN/control/controls.json"
 run_phase prepare-factory "$REPO" /dev/null /usr/bin/perl "$RUN/control/setup.pl" factory "$RUN" "$RUN/control/controls.json"
-run_phase generator-build "$RUN/factory" /dev/null "$RUN/producer-A" build src/main.lkj \
+run_phase generator-build "$RUN/factory" /dev/null "$RUN/producer-A" build src/main.vva \
     --source-dir "$RUN/factory" --library-dir "$RUN/factory/library" \
-    --runtime-source "$RUN/factory/library/runtime.lkj" --inline-limit 0 --no-store --stats -o "$RUN/generator"
+    --runtime-source "$RUN/factory/library/runtime.vva" --inline-limit 0 --no-store --stats -o "$RUN/generator"
 run_phase generate-100k "$RUN" "$RUN/artifacts/shape" "$RUN/generator" generate "$RUN/generated-100k" 100000 20261116
 run_phase freeze-artifacts "$REPO" /dev/null /usr/bin/perl "$RUN/control/setup.pl" freeze "$RUN" "$RUN/control/controls.json"
 phase=complete

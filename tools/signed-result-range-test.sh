@@ -17,7 +17,7 @@ head -c 32 /dev/urandom > "$work/key"
 options=(--source-dir "$work/source" --library-dir "$PWD/library" --store-key "$work/key")
 
 build() {
-    "$compiler" build-units units.lkj "${options[@]}" --store "$work/store" --stats \
+    "$compiler" build-units units.vva "${options[@]}" --store "$work/store" --stats \
         --require-unit-law "$work/source/quota.law" --grant out -o "$work/image" "$@" > "$work/log" 2>&1
 }
 refuse() {
@@ -25,17 +25,17 @@ refuse() {
     shift
     if build "$@"; then fail "published: $detail"; fi
     grep -Fq "$detail" "$work/log" || fail "missing refusal: $detail"
-    if grep -q '^LKJSCRIPT_UNIT_SIGNED_RANGE ' "$work/log"; then fail 'receipt issued on refusal'; fi
+    if grep -q '^VELVALIA_UNIT_SIGNED_RANGE ' "$work/log"; then fail 'receipt issued on refusal'; fi
     cmp "$work/previous" "$work/image" || fail 'refusal replaced executable'
 }
 warm() {
-    [[ $(grep -c '^LKJSCRIPT_UNIT_DETAIL name=.* disposition=reused checked_bodies=0 ' "$work/log") == 2 ]] \
+    [[ $(grep -c '^VELVALIA_UNIT_DETAIL name=.* disposition=reused checked_bodies=0 ' "$work/log") == 2 ]] \
         || fail 'expected both units from warm replay'
 }
 for phase in cold warm; do
     build || fail "$phase lawful build"
     [[ $("$work/image") == cells=2 ]] || fail "$phase image value"
-    grep '^LKJSCRIPT_UNIT_SIGNED_RANGE ' "$work/log" > "$work/$phase.receipt"
+    grep '^VELVALIA_UNIT_SIGNED_RANGE ' "$work/log" > "$work/$phase.receipt"
     [[ $(wc -l < "$work/$phase.receipt") == 3 ]] || fail 'expected three call receipts'
     if [[ $phase == warm ]]; then
         warm
@@ -44,12 +44,12 @@ for phase in cold warm; do
     fi
     cp "$work/image" "$work/previous"
 done
-client_body=$(sed -n 's/^LKJSCRIPT_UNIT_DETAIL name=app .* body=\([^ ]*\) .*/\1/p' "$work/log")
-provider_identity=$(sed -n 's/^LKJSCRIPT_UNIT_DETAIL name=quota .* interface=\([^ ]*\) body=\([^ ]*\) .*/interface=\1 provider_body=\2/p' "$work/log")
+client_body=$(sed -n 's/^VELVALIA_UNIT_DETAIL name=app .* body=\([^ ]*\) .*/\1/p' "$work/log")
+provider_identity=$(sed -n 's/^VELVALIA_UNIT_DETAIL name=quota .* interface=\([^ ]*\) body=\([^ ]*\) .*/interface=\1 provider_body=\2/p' "$work/log")
 [[ ${#client_body} == 64 && -n $provider_identity ]] || fail 'missing admitted body identities'
 
-printf '%s\n' 'pub mod quota; pub mod app;' 'fn main(out: Stdout) { app::main(out); }' > "$work/source/whole.lkj"
-"$compiler" ir whole.lkj "${options[@]}" --no-store > "$work/whole.lkjir"
+printf '%s\n' 'pub mod quota; pub mod app;' 'fn main(out: Stdout) { app::main(out); }' > "$work/source/whole.vva"
+"$compiler" ir whole.vva "${options[@]}" --no-store > "$work/whole.vvair"
 # Whole-source and unit IR use different function number spaces. Check the
 # independent source positions and instruction ordinals and bind unit operands
 # to the receipt's authenticated body and interface.
@@ -57,10 +57,10 @@ awk '
     /^fn "app::main"/ { active = 1; pc = 0; next }
     /^endfn/ { active = 0 }
     active && /^@[^ ]+ call / && ($1 == "@7:13" || $1 == "@8:13" || $1 == "@9:13") {
-        printf "site=app.lkj:%s pc=%s\n", substr($1, 2), pc
+        printf "site=app.vva:%s pc=%s\n", substr($1, 2), pc
     }
     active && /^@/ { pc++ }
-' "$work/whole.lkjir" > "$work/sites"
+' "$work/whole.vvair" > "$work/sites"
 [[ $(wc -l < "$work/sites") == 3 ]] || fail 'missing independent call PCs'
 while IFS= read -r site; do
     grep -F "$site " "$work/warm.receipt" |
@@ -69,9 +69,9 @@ while IFS= read -r site; do
 done < "$work/sites"
 
 query_options=("${options[@]}" --store "$work/query-store")
-"$compiler" build whole.lkj "${query_options[@]}" --grant out --index -o "$work/whole" > "$work/log" 2>&1 \
+"$compiler" build whole.vva "${query_options[@]}" --grant out --index -o "$work/whole" > "$work/log" 2>&1 \
     || fail 'index build'
-"$compiler" query whole.lkj "${query_options[@]}" --kind contracts --id quota::clamp > "$work/log" 2>&1 \
+"$compiler" query whole.vva "${query_options[@]}" --kind contracts --id quota::clamp > "$work/log" 2>&1 \
     || fail 'contracts query'
 [[ $(grep -c 'fact=contract-proof' "$work/log") == 2 ]] || fail 'expected two proved endpoints'
 grep -Fq 'bound=0 minimum=0 return-site=0000000000000018 enforcement=runtime' "$work/log" || fail 'lower proof'
@@ -91,17 +91,17 @@ cmp "$work/previous" "$work/image" || fail 'requirement changed the linked bytes
 cp "$spec/units/quota.law" "$law"
 
 for twin in breaks-law drops-law; do
-    provider=$spec/wrong-$twin.quota.lkj
-    cp "$provider" "$work/source/quota.lkj"
+    provider=$spec/wrong-$twin.quota.vva
+    cp "$provider" "$work/source/quota.vva"
     detail=$(sed -n 's|^// reason: ||p' "$provider")
     refuse "E_UNIT_LAW $detail"
     refuse "E_UNIT_LAW $detail"
     warm
 done
-cp "$spec/units/quota.lkj" "$work/source/quota.lkj"
-sed -f "$spec/wrong-redirected-call.sed" "$spec/units/app.lkj" > "$work/source/app.lkj"
+cp "$spec/units/quota.vva" "$work/source/quota.vva"
+sed -f "$spec/wrong-redirected-call.sed" "$spec/units/app.vva" > "$work/source/app.vva"
 # Put the redirected site last so replay must check past the lawful calls.
-awk '$0 == "at app.lkj:7:13" { site = $0; next } { print } END { print site }' \
+awk '$0 == "at app.vva:7:13" { site = $0; next } { print } END { print site }' \
     "$spec/units/quota.law" > "$law"
 detail=$(sed -n 's|^# reason: ||p' "$spec/wrong-redirected-call.sed")
 refuse "$detail"

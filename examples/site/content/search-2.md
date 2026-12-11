@@ -12,24 +12,24 @@ Keep the same executable for both fresh projects so their standard selections ag
 
 ## Create the response library
 
-Start in a new directory with your executable copied to `./lkjscript`. Copy
-[http-responses.lkjc](examples/http-responses.lkjc) and
-[http-site.lkjc](examples/http-site.lkjc) into that directory, then run:
+Start in a new directory with your executable copied to `./velvalia`. Copy
+[http-responses.vvac](examples/http-responses.vvac) and
+[http-site.vvac](examples/http-site.vvac) into that directory, then run:
 
 ```sh
-./lkjscript new ./responses --template command --name http-responses
-./lkjscript --project ./responses status
+./velvalia new ./responses --template command --name http-responses
+./velvalia --project ./responses status
 ```
 
-In `http-responses.lkjc`, replace `LIBRARY_BASE` with the `rev_...` from the
+In `http-responses.vvac`, replace `LIBRARY_BASE` with the `rev_...` from the
 `revision id=...` status record. Plan, read the complete logical proposal, then
 apply using this plan's own `plan_...` token in place of `LIBRARY_PLAN`:
 
 ```sh
-./lkjscript --project ./responses change plan --input-file ./http-responses.lkjc --output ./responses.logical-plan
-./lkjscript --project ./responses change apply --input-file ./http-responses.lkjc --plan LIBRARY_PLAN
-./lkjscript --project ./responses check
-./lkjscript --project ./responses package current export --kind transport --output ./responses.lkjp
+./velvalia --project ./responses change plan --input-file ./http-responses.vvac --output ./responses.logical-plan
+./velvalia --project ./responses change apply --input-file ./http-responses.vvac --plan LIBRARY_PLAN
+./velvalia --project ./responses check
+./velvalia --project ./responses package current export --kind transport --output ./responses.vvap
 ```
 
 The four exported pure functions are `header`, `respond`, `plain` and
@@ -55,21 +55,21 @@ these identities or mix transports from independently authored attempts.
 ## Create the service and import the library
 
 ```sh
-./lkjscript new ./site --template http --name native-http
-./lkjscript --project ./site package dependency stage --transport LIBRARY_TRANSPORT --input-file ./responses.lkjp
-./lkjscript --project ./site status
+./velvalia new ./site --template http --name native-http
+./velvalia --project ./site package dependency stage --transport LIBRARY_TRANSPORT --input-file ./responses.vvap
+./velvalia --project ./site status
 ```
 
-Replace `SITE_BASE` in `http-site.lkjc` with the site's current revision and replace
+Replace `SITE_BASE` in `http-site.vvac` with the site's current revision and replace
 its three library placeholders using the export above. Staging alone does not
 change accepted meaning. The request explicitly selects the dependency and creates
 the service together. Review and apply its own plan:
 
 ```sh
-./lkjscript --project ./site change plan --input-file ./http-site.lkjc --output ./site.logical-plan
-./lkjscript --project ./site change apply --input-file ./http-site.lkjc --plan SITE_PLAN
-./lkjscript --project ./site check
-./lkjscript --project ./site build --output ./site/generated/application.lkja
+./velvalia --project ./site change plan --input-file ./http-site.vvac --output ./site.logical-plan
+./velvalia --project ./site change apply --input-file ./http-site.vvac --plan SITE_PLAN
+./velvalia --project ./site check
+./velvalia --project ./site build --output ./site/generated/application.vvaa
 ```
 
 The starter targets remain available; the new HTTP target is named `web`.
@@ -94,13 +94,13 @@ configuration and grant objects intact:
 | `http.maximum_request_body_bytes` | `1048576` |
 | `http.maximum_response_body_bytes` | `1048576` |
 
-Keep `artifact` as `"generated/application.lkja"`. The generated `streams` grant
+Keep `artifact` as `"generated/application.vvaa"`. The generated `streams` grant
 admits the declared request-body operation; use the actual generated authority
 revision, not a value copied from another project. Keep the loopback listener
 `127.0.0.1:0` for this local example; port zero selects a free port.
 
 ```sh
-./lkjscript serve --deployment ./site/web.deployment.json
+./velvalia serve --deployment ./site/web.deployment.json
 ```
 
 Read `local_address` in the `ready` event. In another terminal, substitute that
@@ -135,18 +135,18 @@ After stopping the first server, copy just the executable, bundle and descriptor
 
 ```sh
 mkdir -p ./runtime/generated
-cp ./lkjscript ./runtime/lkjscript
-cp ./site/generated/application.lkja ./runtime/generated/application.lkja
+cp ./velvalia ./runtime/velvalia
+cp ./site/generated/application.vvaa ./runtime/generated/application.vvaa
 cp ./site/web.deployment.json ./runtime/web.deployment.json
 cd ./runtime
-./lkjscript serve --deployment ./web.deployment.json
+./velvalia serve --deployment ./web.deployment.json
 ```
 
 The artifact includes the library and its dependency closure. No library project,
 site project, original declaration file or package transport is required by this
 runtime. In the recorded test, both authoring roots were moved away from their
 original paths before serving; they were retained elsewhere, not destroyed.
-The bundle still requires a compatible lkjscript executable. It is not a standalone
+The bundle still requires a compatible velvalia executable. It is not a standalone
 machine executable or a replacement official release archive.
 
 ## Edit routes through accepted meaning
@@ -155,9 +155,9 @@ Return to the authoring directory. Query the target and use its actual `target_.
 identity in place of `WEB_TARGET`:
 
 ```sh
-./lkjscript --project ./site query find target web
-./lkjscript --project ./site change draft --owner WEB_TARGET --output ./web-target.lkjc
-./lkjscript --project ./site change plan --input-file ./web-target.lkjc
+./velvalia --project ./site query find target web
+./velvalia --project ./site change draft --owner WEB_TARGET --output ./web-target.vvac
+./velvalia --project ./site change plan --input-file ./web-target.vvac
 ```
 
 An untouched draft reports `outcome=unchanged`. Find the existing `/health` route's

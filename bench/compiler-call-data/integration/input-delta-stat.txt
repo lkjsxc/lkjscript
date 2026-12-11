@@ -77,7 +77,7 @@
  bench/compiler-call-data/landing/witness.time      |   1 +
  .../namespace-collision.check.err                  |   0
  .../namespace-collision.edit.err                   |   1 +
- bench/compiler-call-data/namespace-collision.lkj   |   3 +
+ bench/compiler-call-data/namespace-collision.vva   |   3 +
  .../namespace-collision.request.json               |   1 +
  .../raw-parser-first-bootstrap.log                 |   2 +
  .../raw-parser-first-bootstrap.time                |   2 +
@@ -116,10 +116,10 @@
  bench/compiler-call.md                             | 401 ++++++++++++++++++++
  docs/status.md                                     |   8 +-
  docs/structure.md                                  |  53 ++-
- seed/lkjscript.gz                                  | Bin 8192800 -> 8204839 bytes
- src/driver/help.lkj                                |   4 +-
- src/structure_edit.lkj                             |  72 +++-
- src/syntax.lkj                                     |  27 ++
+ seed/velvalia.gz                                  | Bin 8192800 -> 8204839 bytes
+ src/driver/help.vva                                |   4 +-
+ src/structure_edit.vva                             |  72 +++-
+ src/syntax.vva                                     |  27 ++
  tools/check.sh                                     |   1 +
  tools/structure-call-test.sh                       | 350 +++++++++++++++++
  124 files changed, 3451 insertions(+), 8 deletions(-)

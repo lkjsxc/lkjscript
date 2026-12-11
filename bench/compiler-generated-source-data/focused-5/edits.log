@@ -22,8 +22,8 @@ exit=1
 {"version":1,"operations":[{"op":"replace-item","id":"<Record as std::prelude::Default>::default::derived:6c50cbbea62af879184620c51fd38da72750d56d91479a7f1493749aa90860e4::call:0","source":"fn extra() {}"}]}
 "<Record as std::prelude::Default>::default::derived:6c50cbbea62af879184620c51fd38da72750d56d91479a7f1493749aa90860e4::call:0" E_EDIT_GENERATED_SOURCE derive-default projection has no editable source; edit defining item "Record"
 exit=1
-{"version":1,"operations":[{"op":"change-signature","id":"std::prelude::__lkjscript_default","source":""}]}
-"std::prelude::__lkjscript_default" E_EDIT_GENERATED_REFERENCE call from "<FieldType as std::prelude::Default>::default" has no editable source; edit defining item "FieldType"
+{"version":1,"operations":[{"op":"change-signature","id":"std::prelude::__velvalia_default","source":""}]}
+"std::prelude::__velvalia_default" E_EDIT_GENERATED_REFERENCE call from "<FieldType as std::prelude::Default>::default" has no editable source; edit defining item "FieldType"
 exit=1
 {"version":1,"operations":[{"op":"rename","id":"FieldType","name":"RenamedField"},{"op":"rename","id":"Marker","name":"RenamedMarker"}]}
 "FieldType" level=source-claim operation-target
@@ -33,7 +33,7 @@ exit=1
 "Tuple" level=source-claim operation-target
 "impl:<FieldType as Marker>#e3b0c44298fc1c14" level=source-claim operation-target
 "probe" level=source-claim operation-target
-"/home/coder/workspace/lkjscript-compiler-generated-source-20261116/target/compiler-generated-source.UndfQE/source/main.lkj" level=source-claim file before=f0931e0ebd2bd7742af434e629a01c616f647f28bbc29a3081f9c5b84c444544 after=2589584462c647de030f57bdb3e3bdaf9647d87909407eaa3d5de551df82e2fe
+"/home/coder/workspace/velvalia-compiler-generated-source-20261116/target/compiler-generated-source.UndfQE/source/main.vva" level=source-claim file before=f0931e0ebd2bd7742af434e629a01c616f647f28bbc29a3081f9c5b84c444544 after=2589584462c647de030f57bdb3e3bdaf9647d87909407eaa3d5de551df82e2fe
 transaction sites=9 files=1 identities=7
 "<FieldType as std::prelude::Default>::default" level=source-claim changed=removed
 "<Generic<T> as std::prelude::Default>::default" level=source-claim changed=body
@@ -63,5 +63,5 @@ program level=checked-ir before=66c0827b0995ab3c0de9aa3ad90462923af1a38f015c284b
 transaction source-before=ee558d76fe061f876e948c7e7c8905c5d00f0cb63d2631ffce8baf285e52497e source-after=8de01722b99bce73e4f0c0ba8b5fd1030b90d207c1779567116f0301e24ba94d mode=apply
 exit=0
 {"version":1,"operations":[{"op":"rename","id":"Record::field:record_field","name":"renamed_record_field"}]}
-"probe" E_EDIT_REFERENCES relevant unresolved references need an explicit decision; decision site "probe" "/home/coder/workspace/lkjscript-compiler-generated-source-20261116/target/compiler-generated-source.UndfQE/source/main.lkj":750..762 (typed-field)
+"probe" E_EDIT_REFERENCES relevant unresolved references need an explicit decision; decision site "probe" "/home/coder/workspace/velvalia-compiler-generated-source-20261116/target/compiler-generated-source.UndfQE/source/main.vva":750..762 (typed-field)
 exit=1

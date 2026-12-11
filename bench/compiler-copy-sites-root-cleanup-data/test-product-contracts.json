@@ -15,11 +15,11 @@
             },
             {
                "line" : 67,
-               "text" : "    target/lkjscript build tools/toolchain-test.lkj -o target/gate/toolchain-test \"${reuse[@]}\""
+               "text" : "    target/velvalia build tools/toolchain-test.vva -o target/gate/toolchain-test \"${reuse[@]}\""
             },
             {
                "line" : 68,
-               "text" : "    target/lkjscript build tools/world-test.lkj -o target/gate/world-test \"${reuse[@]}\""
+               "text" : "    target/velvalia build tools/world-test.vva -o target/gate/world-test \"${reuse[@]}\""
             },
             {
                "line" : 72,
@@ -257,7 +257,7 @@
             },
             {
                "line" : 149,
-               "text" : "[roles.lkjir](compiler-copy-sites-data/roles.lkjir), SHA-256"
+               "text" : "[roles.vvair](compiler-copy-sites-data/roles.vvair), SHA-256"
             },
             {
                "line" : 150,

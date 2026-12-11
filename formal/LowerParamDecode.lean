@@ -5,7 +5,7 @@ import LowerDecode
 Only full-word RBP-relative frame accesses, scalar moves/immediates, jumps,
 NOP and the exact return epilogue are admitted. Physical frame validity and
 ISA correspondence remain explicit external contracts. -/
-namespace Lkj.LowerParamDecode
+namespace Vva.LowerParamDecode
 open IRStep LowerParamStorage
 
 inductive Instr where
@@ -534,4 +534,4 @@ theorem self_loop_not_forward :
 #print axioms narrow_frame_refused
 #print axioms storage_control_forward
 #print axioms self_loop_not_forward
-end Lkj.LowerParamDecode
+end Vva.LowerParamDecode

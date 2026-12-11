@@ -1,6 +1,6 @@
 import CallRules
 
-namespace Lkj.Calls
+namespace Vva.Calls
 
 inductive ImportProposition where
   | firstArgument
@@ -62,4 +62,4 @@ theorem certified_import (lines : List String) (target : Nat) (law : ImportPropo
     exact ⟨functions, parsed, fun ρ word => by rw [← law.accepts_sound value accepted ρ]; exact returns ρ word⟩
 
 #print axioms certified_import
-end Lkj.Calls
+end Vva.Calls
