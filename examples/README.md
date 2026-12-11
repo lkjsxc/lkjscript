@@ -498,6 +498,14 @@ The candidate unit is [velvalia-site.service](velvalia-site.service); the
 [24-line switch and rollback procedure](site-switch.md) is for Claude to execute.
 The live origin and /opt are left untouched during preparation.
 
+## velvalia.com
+
+`velvalia_com` is the public site: landing page, generated documentation,
+server-side search and a tour whose panels are verified against the compiler
+when the content is generated. It holds the same five grants as the
+documentation origin and no runtime file access. [velvalia_com.md](velvalia_com.md)
+covers regeneration, routes and headers; `sh tools/velvalia-com-test.sh` verifies it.
+
 ## Confined foreign command
 
 `foreign-status` is a program directory whose entry receives an immutable
