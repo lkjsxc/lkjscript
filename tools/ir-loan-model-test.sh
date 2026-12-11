@@ -86,4 +86,30 @@ source_mutant slot-field slots E_MOVE 'take(last) * 10' 'arr[0].id + take(last) 
 source_mutant slot-whole slots E_MOVE 'take(last) * 10 + take(first)' \
     '{ let whole = &arr; take(last) * 10 + take(first) + whole.len() as u64 }'
 
-echo "ok ir-loan model: checker agrees on every probe, ablations and mutants refused"
+# The interpreter's own loan check on unchecked IR. It indexes live loans by
+# cell, so a loan on a field must still stop an access to the whole value, a
+# loan on the whole value must still stop a write to a field, and the lowest
+# conflicting loan tag is the one reported. Each refusal has an accepted twin
+# that ends the loan first.
+interpreter_loans=tools/fixtures/interpreter-loans
+while read -r name line expected; do
+    status=0
+    "$compiler" run "$interpreter_loans/$name.vvair" --unchecked-ir --engine interpreter --no-store \
+        > "$work/loan.out" 2> "$work/loan.err" || status=$?
+    if [[ $expected == value ]]; then
+        [[ $status == 0 && $(< "$work/loan.out") == 7 ]] ||
+            { printf 'interpreter loan %s was not accepted\n' "$name" >&2; cat "$work/loan.err" >&2; exit 1; }
+    else
+        grep -Fxq "$interpreter_loans/$name.vvair:$line: M_CONFLICTING_ACCESS $expected" "$work/loan.err" &&
+            [[ $status == 1 && ! -s $work/loan.out ]] ||
+            { printf 'interpreter loan %s was not refused as expected\n' "$name" >&2; cat "$work/loan.err" >&2; exit 1; }
+    fi
+done <<'CASES'
+whole-after-field 16 access to location 2 conflicts with loan 0 on location 5
+whole-after-field-twin - value
+first-of-two-fields 18 access to location 2 conflicts with loan 0 on location 7
+field-under-shared 16 access to location 4 conflicts with loan 0 on location 2
+field-under-shared-twin - value
+CASES
+
+echo "ok ir-loan model: checker agrees on every probe, ablations and mutants refused; interpreter loan index refusals exact"
