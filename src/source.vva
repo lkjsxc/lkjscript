@@ -124,6 +124,52 @@ fn stem(path: &str) -> &str {
     }
 }
 
+pub(crate) const INPUT_BYTES: usize = 128usize * 1024usize * 1024usize;
+pub(crate) const MANIFEST_BYTES: usize = 16usize * 1024usize * 1024usize;
+
+pub(crate) fn charge_input(remaining: &mut usize, count: usize, path: &str, flag: &str) -> Result<(), String> {
+    if count > *remaining {
+        return Err(format!("{path}:1:1: E_IO --{flag} byte budget exceeded"));
+    }
+    *remaining -= count;
+    Ok(())
+}
+
+pub(crate) struct InputBudget {
+    remaining: usize,
+    exhausted: bool,
+}
+impl InputBudget {
+    pub(crate) fn new(limit: usize) -> Self { Self { remaining: limit, exhausted: false } }
+
+    pub(crate) fn check(&self, path: &str, flag: &str) -> Result<(), String> {
+        if self.exhausted { return Err(format!("{path}:1:1: E_IO --{flag} byte budget exceeded")); }
+        Ok(())
+    }
+
+    pub(crate) fn charge(&mut self, count: usize, path: &str, flag: &str) -> Result<(), String> {
+        let result = charge_input(&mut self.remaining, count, path, flag);
+        if result.is_err() { self.exhausted = true; }
+        result
+    }
+}
+
+// Read at most one byte beyond the remaining allowance to distinguish an
+// exact-length input from a longer one. The probe never enters the output.
+pub(crate) fn read_input(file: &mut File, path: &str, flag: &str, budget: &mut InputBudget) -> Result<Vec<u8>, String> {
+    budget.check(path, flag)?;
+    let mut bytes = Vec::new();
+    let mut chunk = [0u8; 8192usize];
+    loop {
+        let want = if budget.remaining < 8192usize { budget.remaining + 1usize } else { 8192usize };
+        let count = file.read(&mut chunk[..want])
+            .map_err(|errno: i64| -> String { format!("{path}:1:1: E_IO read failed (errno {errno})") })?;
+        if count == 0usize { return Ok(bytes); }
+        budget.charge(count, path, flag)?;
+        bytes.extend_from_slice(&chunk[..count]);
+    }
+}
+
 // Paths sent to a scoped provider are relative to its reviewed Directory.
 // The standard library has a separate provider and a reserved virtual prefix.
 pub(crate) fn scoped_path(path: &str) -> Result<String, String> {

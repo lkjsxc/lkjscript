@@ -153,6 +153,59 @@ reject literal-only 'SOURCE must be a string literal' build "$program"
 sed 's/GRANTS: \&\[\&str\]/GRANTS: bool/' "$work/manifest" > "$program/program.vva"
 reject manifest-type 'GRANTS must have type &[&str]' build "$program"
 
+# The same case name beneath two reviewed roots must keep distinct cache identity.
+for answer in 41 42; do
+    rooted="$work/root-$answer"
+    mkdir -p "$rooted/cases/pieces"
+    cat >"$rooted/program.vva" <<'SOURCE'
+const SOURCE: &str = "main.vva";
+const ENTRY: &str = "main";
+const GRANTS: &[&str] = &[];
+const CASES: &[&str] = &["./cases//probe.vva"];
+SOURCE
+    printf 'pub fn main() {}\n' >"$rooted/main.vva"
+    printf '// expect: value %s\nmod pieces;\npub fn probe() -> usize { pieces::answer() }\n' "$answer" >"$rooted/cases/probe.vva"
+    printf 'mod selected;\npub fn answer() -> usize { selected::answer() }\n' >"$rooted/cases/pieces/mod.vva"
+    printf 'pub fn answer() -> usize { include_bytes!("../../body").len() }\n' >"$rooted/cases/pieces/selected.vva"
+    printf '%0*d' "$answer" 0 >"$rooted/body"
+    "$compiler" test "$rooted" "${reuse[@]}" --jobs 1 >"$work/tests"
+    grep -Fq '2 route checks' "$work/tests"
+done
+
+# Exact inputs fit, while a smaller budget fails before cache or artifact publication.
+limited="$work/limited"
+mkdir "$limited" "$work/limit-store"
+printf 'pub fn main() -> usize { include_bytes!("body").len() }\n' >"$limited/main.vva"
+printf 'four' >"$limited/body"
+source_bytes=$(wc -c <"$limited/main.vva")
+total_bytes=$((source_bytes + 4))
+manifest_bytes=$(wc -c <"$work/manifest")
+for mode in cold memo; do
+    if [[ $mode == cold ]]; then limits=(--no-store)
+    else limits=(--store "$work/limit-store" --store-key "$work/key"); fi
+    compiler_input=(--source-dir "$limited" "${limits[@]}")
+    rm -f "$work/limited-image"
+    reject "source-budget-$mode" 'E_IO --input-bytes byte budget exceeded' \
+        build main.vva "${compiler_input[@]}" --input-bytes "$((total_bytes - 1))" -o "$work/limited-image" --stats
+    grep -Eq 'main.vva:[0-9]+:[0-9]+:' "$work/errors"
+    [[ ! -e "$work/limited-image" ]]
+    if [[ $mode == memo ]]; then grep -Fq '"store_writes":0' "$work/errors"; fi
+    "$compiler" build main.vva "${compiler_input[@]}" --input-bytes "$total_bytes" -o "$work/limited-image"
+    if [[ $mode == memo ]]; then
+        "$compiler" build main.vva "${compiler_input[@]}" --input-bytes "$total_bytes" -o "$work/limited-image" \
+            --stats 2>"$work/stats"
+        grep -Fq '"build_reused":1' "$work/stats"
+    fi
+    ir_bytes=$(wc -c <"$work/directory.vvair")
+    "$compiler" check "$work/directory.vvair" "${limits[@]}" --input-bytes "$ir_bytes"
+    reject "ir-budget-$mode" "$work/directory.vvair:1:1: E_IO --input-bytes byte budget exceeded" \
+        check "$work/directory.vvair" "${limits[@]}" --input-bytes "$((ir_bytes - 1))"
+    cp "$work/manifest" "$program/program.vva"
+    "$compiler" check "$program" "${limits[@]}" --manifest-bytes "$manifest_bytes"
+    reject "manifest-budget-$mode" "$program/program.vva:1:1: E_IO --manifest-bytes byte budget exceeded" \
+        check "$program" "${limits[@]}" --manifest-bytes "$((manifest_bytes - 1))"
+done
+
 # The final manifest refusal was expected; do not print it for a later failure.
 : > "$work/errors"
 

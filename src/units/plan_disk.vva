@@ -59,8 +59,8 @@ pub(crate) struct Fingerprint {
     pub(crate) digest: [u8; 32],
 }
 
-pub(crate) fn fingerprint(file: File, path: &str, private: &Option<[u8; 32]>) -> Result<Fingerprint, String> {
-    input::fingerprint(file, path, private)
+pub(crate) fn fingerprint(file: File, path: &str, private: &Option<[u8; 32]>, limit: usize) -> Result<Fingerprint, String> {
+    input::fingerprint(file, path, private, limit)
 }
 
 pub(crate) struct Plan {
@@ -75,11 +75,11 @@ pub(crate) struct Plan {
 }
 
 impl Plan {
-    pub(crate) fn open(file: File, scratch: File, path: &str, private: &Option<[u8; 32]>) -> Result<Self, String> {
+    pub(crate) fn open(file: File, scratch: File, path: &str, private: &Option<[u8; 32]>, limit: usize) -> Result<Self, String> {
         let mut data = records::Store::new(scratch).map_err(|message: String| record_error(message))?;
         // No lexer diagnostic may reflect bytes before the exact private-key
         // exclusion and complete UTF-8 validation have finished.
-        let captured = input::capture(file, &mut data, path, private)?;
+        let captured = input::capture(file, &mut data, path, private, limit)?;
         let tape = tokens::produce(&mut data, captured)?;
         let parsed = parser::parse(&mut data, tape)?;
         schedule::construct(data, captured, tape, parsed)

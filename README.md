@@ -198,6 +198,12 @@ adapter; the launcher and native package gate require a C compiler
 (`gcc libc6-dev` on Debian), not zlib. These are not compiler bootstrap
 requirements. Set `VELVALIA_COMPILER` to select a built compiler.
 
+Compiler input limits are inclusive. `--input-bytes` (128 MiB) covers the
+cumulative filesystem source, module, and include reads in one compilation or
+unit, or the bytes of one explicit IR input. Embedded toolchain data comes from
+the compiler image. `--manifest-bytes` (16 MiB) bounds each reviewed program or
+unit manifest.
+
 For archive inputs, the producer accepts `--archive-bytes` (64 MiB),
 `--expanded-bytes` (256 MiB), and `--inventory-blocks` (262144 blocks of 512
 bytes). Limits are inclusive. Inventory counts the whole expanded tar,

@@ -10,12 +10,12 @@ fn file(world: &mut World, bytes: &[u8]) -> File {
 }
 fn opened(world: &mut World, text: &str) -> Plan {
     let input = file(world, text.as_bytes()); let scratch = world.temporary_file().unwrap();
-    Plan::open(input, scratch, "manifest.vva", &None).unwrap()
+    Plan::open(input, scratch, "manifest.vva", &None, crate::source::MANIFEST_BYTES).unwrap()
 }
 fn attached(world: &mut World, text: &str) -> (Plan, File) {
     let input = file(world, text.as_bytes()); let mut scratch = world.temporary_file().unwrap();
     let alias = scratch.duplicate().unwrap();
-    (Plan::open(input, scratch, "manifest.vva", &None).unwrap(), alias)
+    (Plan::open(input, scratch, "manifest.vva", &None, crate::source::MANIFEST_BYTES).unwrap(), alias)
 }
 fn consume(plan: &mut Plan) -> Result<(), String> {
     while plan.next()?.is_some() {} Ok(())
@@ -42,7 +42,7 @@ fn same(world: &mut World, text: &str) {
 }
 fn refused(world: &mut World, text: &str) -> String {
     let input = file(world, text.as_bytes()); let scratch = world.temporary_file().unwrap();
-    Plan::open(input, scratch, "manifest.vva", &None).err().unwrap()
+    Plan::open(input, scratch, "manifest.vva", &None, crate::source::MANIFEST_BYTES).err().unwrap()
 }
 fn same_refusal(world: &mut World, text: &str) {
     let expected = crate::units::parse(text).err().unwrap(); assert_eq!(refused(world, text), expected);
@@ -180,23 +180,23 @@ fn boundaries(world: &mut World) -> usize {
 fn input_guards(world: &mut World) -> usize {
     let secret = [255u8; 32]; let digest = Some(sha256::digest(&secret));
     let input = file(world, &secret); let scratch = world.temporary_file().unwrap();
-    let error = Plan::open(input, scratch, "manifest.vva", &digest).err().unwrap();
+    let error = Plan::open(input, scratch, "manifest.vva", &digest, crate::source::MANIFEST_BYTES).err().unwrap();
     assert_eq!(error, "E_CHILD_IMAGE source or include attempted to read the private admission key");
     let input = file(world, &secret);
-    assert!(fingerprint(input, "manifest.vva", &digest).err().unwrap().contains("private admission key"));
+    assert!(fingerprint(input, "manifest.vva", &digest, crate::source::MANIFEST_BYTES).err().unwrap().contains("private admission key"));
     let malformed: Vec<Vec<u8>> = vec![
         vec![255u8], vec![192u8, 128u8], vec![237u8, 160u8, 128u8],
         vec![244u8, 144u8, 128u8, 128u8], vec![226u8, 130u8],
     ];
     for value in &malformed {
         let input = file(world, value); let scratch = world.temporary_file().unwrap();
-        let error = Plan::open(input, scratch, "manifest.vva", &None).err().unwrap();
+        let error = Plan::open(input, scratch, "manifest.vva", &None, crate::source::MANIFEST_BYTES).err().unwrap();
         assert!(error.contains("input is not valid UTF-8"));
     }
     let mut input = file(world, SMALL.as_bytes()); let mut alias = input.duplicate().unwrap();
-    let scratch = world.temporary_file().unwrap(); let mut plan = Plan::open(input, scratch, "manifest.vva", &None).unwrap();
+    let scratch = world.temporary_file().unwrap(); let mut plan = Plan::open(input, scratch, "manifest.vva", &None, crate::source::MANIFEST_BYTES).unwrap();
     alias.seek(0i64, 2u8).unwrap(); alias.write_all(b" ").unwrap(); alias.seek(0i64, 0u8).unwrap();
-    let changed = fingerprint(alias, "manifest.vva", &None).unwrap();
+    let changed = fingerprint(alias, "manifest.vva", &None, crate::source::MANIFEST_BYTES).unwrap();
     assert!(changed != plan.fingerprint()); consume(&mut plan).unwrap(); plan.finish().unwrap();
     malformed.len() + 3usize
 }

@@ -46,15 +46,19 @@ fn private_guard(value: Fingerprint, private: &Option<[u8; 32]>) -> Result<(), S
     Ok(())
 }
 pub(super) fn capture(
-    mut file: File, data: &mut records::Store, path: &str, private: &Option<[u8; 32]>,
+    mut file: File, data: &mut records::Store, path: &str, private: &Option<[u8; 32]>, limit: usize,
 ) -> Result<Captured, String> {
     let mut buffer = vec![0u8; CHUNK]; let mut count = 0usize; let mut length = 0usize;
     let mut hash = sha256::Sha256::new(); let mut utf8 = Utf8::new();
+    let mut remaining = limit;
     loop {
         let mut used = 0usize;
         while used != buffer.len() {
-            let read = file.read(&mut buffer[used..]).map_err(|errno: i64| io(path, "read manifest", errno))?;
+            let space = buffer.len() - used;
+            let want = if remaining < space { remaining + 1usize } else { space };
+            let read = file.read(&mut buffer[used..used + want]).map_err(|errno: i64| io(path, "read manifest", errno))?;
             if read == 0usize { break; }
+            crate::source::charge_input(&mut remaining, read, path, "manifest-bytes")?;
             used = used.checked_add(read).ok_or_else(|| issue("manifest read count overflow"))?;
             if used > buffer.len() { return Err(issue("manifest read exceeded its buffer")); }
         }
@@ -76,12 +80,15 @@ pub(super) fn capture(
     Ok(Captured { chunks: count, fingerprint })
 }
 pub(super) fn fingerprint(
-    mut file: File, path: &str, private: &Option<[u8; 32]>,
+    mut file: File, path: &str, private: &Option<[u8; 32]>, limit: usize,
 ) -> Result<Fingerprint, String> {
     let mut buffer = vec![0u8; CHUNK]; let mut bytes = 0usize; let mut hash = sha256::Sha256::new();
+    let mut remaining = limit;
     loop {
-        let count = file.read(&mut buffer).map_err(|errno: i64| io(path, "rehash manifest", errno))?;
+        let want = if remaining < CHUNK { remaining + 1usize } else { CHUNK };
+        let count = file.read(&mut buffer[..want]).map_err(|errno: i64| io(path, "rehash manifest", errno))?;
         if count == 0usize { break; }
+        crate::source::charge_input(&mut remaining, count, path, "manifest-bytes")?;
         if count > buffer.len() { return Err(issue("manifest rehash exceeded its buffer")); }
         bytes = bytes.checked_add(count).ok_or_else(|| issue("manifest byte count overflow"))?;
         hash.update(&buffer[..count]);

@@ -51,7 +51,14 @@ pub fn main(mut out: Stdout) {
 }
 SOURCE
 plan_options=(units.vva --source-dir "$plan_root" --store "$plan_root/store" --store-key "$plan_key")
-"$plan_compiler" check-units "${plan_options[@]}" > "$plan_root/check.out" 2> "$plan_root/check.err"
+manifest_bytes=$(wc -c <"$plan_root/units.vva")
+if "$plan_compiler" check-units "${plan_options[@]}" --manifest-bytes "$((manifest_bytes - 1))" \
+    >"$plan_root/limit.out" 2>"$plan_root/limit.err"; then
+    printf 'oversized unit manifest was accepted\n' >&2
+    exit 1
+fi
+grep -Fq -- "$plan_root/units.vva:1:1: E_IO --manifest-bytes byte budget exceeded" "$plan_root/limit.err"
+"$plan_compiler" check-units "${plan_options[@]}" --manifest-bytes "$manifest_bytes" > "$plan_root/check.out" 2> "$plan_root/check.err"
 grep -Fq -- 'checked=2 reused=0 emitted=0 total=2' "$plan_root/check.out"
 "$plan_compiler" build-units "${plan_options[@]}" --grant out -o "$plan_root/program" \
     > "$plan_root/build.out" 2> "$plan_root/build.err"

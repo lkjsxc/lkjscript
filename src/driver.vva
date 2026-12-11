@@ -52,12 +52,14 @@ struct Options {
     unit_law_tool: Option<String>,
     unit_law_arguments: Vec<Vec<u8>>,
     store_bytes: usize,
+    input_bytes: usize,
+    manifest_bytes: usize,
     no_library: bool,
     arguments: Vec<Vec<u8>>,
 }
 
 fn usage() -> &'static str {
-    "velvalia check|build|check-units|build-units|build-entries|run|test|ir|authority|residual|query|edit|compare|certificate <source.vva|program.vvair|directory> [options]\n\nFind a definition and its dependencies/users together in an indexed snapshot:\n  query --kind neighborhood --id math::increment\n  (Use the task's declaration or .vva path; supply SOURCE/store selectors if not injected.)\n\n  check  Check all source or input IR\n  build  Write a static Linux x86-64 executable\n  build-entries  Write multiple entry images and matched authority reports\n  check-units  Independently check source units through authenticated interfaces\n  build-units  Check units and stream a static executable from admitted objects\n  build-child  Write a transfer-only ELF and authenticated .admission\n  image-authority  Authenticate exact child bytes and canonical checked slots\n  run    Execute main (or probe); bytes after -- are program arguments\n  test   Run #[test] functions through native and interpreter routes\n  ir     Write checked velvalia IR\n  authority  Report entry grants and reachable checked-IR effects\n  residual  List post-acquisition instruction traps in a checked function closure\n  query  Inspect authenticated definitions and dependencies\n  edit   Check and publish an identity-addressed transaction (--request JSON or --against SOURCE)\n  compare  Compare checked meaning with --against SOURCE\n  certificate  Certify checked changes with --against PARENT\n  delta  Print frequent accepted forms that differ from Rust\n\n  --target x86_64-uefi         Admit, build or model a UEFI entry\n  --entry NAME                 Select an entry\n  --artifact NAME=ENTRY       Select an image for build-entries; -o names its directory\n  --grant NAME[=VALUE]          Grant an owned entry capability (repeatable)\n  --engine native|interpreter  Select the execution route\n  -o PATH                     Write an artifact or IR\n  --stats                     Report phase times, counts and peak RSS\n  --blocker-sets              Observe independent blockers after source check refusal\n  --profile                   Sample CPU to OUTPUT.samples.PID in built programs\n  --profile-ir PATH           Write the exact selected native IR beside a profiled build\n  --copy-sites                Report profile sites with --profile-ir, --limit and --bytes\n  --index                     Publish a structural snapshot during a stored build\n  --kind QUESTION             Select query (see query --help)\n  --id ID                     Select an identity (default crate)\n  --snapshot HEX              Pin an immutable source snapshot\n  --cursor HEX                Continue the same authenticated question\n  --depth N --limit N --bytes N  Bound traversal, fact count and answer bytes\n  --inline-limit N            Recheck inlining of bodies with at most N IR operations\n  --no-opt                    Keep original checked IR for native emission\n  profile SAMPLES             Report top self and inclusive functions\n  --jobs N                    Native test workers (1..8)\n  --witness RUSTC             Compare marked cases with optional rustc\n  --source-dir DIR            Grant a root for source reads\n  --debug-assertions on|off    Select source cfg(debug_assertions), default on\n  --macro-provider CRATE:ALIAS=PATH  Select an explicit macro provider source root\n  --macro-provider-dependency OWNER:ALIAS=CRATE  Bind a provider dependency to a selected crate\n  --macro-provider-generated OWNER=PATH  Select one generated source file beneath --source-dir\n  --macro-provider-env OWNER:NAME=VALUE  Select an include-path environment value for a provider\n  --library-dir DIR           Use explicit library sources\n  --no-library                Compile without the source library\n  --runtime-source PATH       Use an explicit source runtime\n  --store DIR                 Reuse authenticated work beneath this Directory\n  --store-key PATH            Grant a private 32-byte key outside source roots\n  --image-key PATH            Private child-admission key outside all source grants\n  --admission PATH            Child admission record (default IMAGE.admission)\n  --store-bytes N             Bound disposable bytes (default 268435456)\n  --no-store                  Disable stored reuse\n  --unit-provider PATH         Select a separate raw IR provider for check or interpreter run\n  --unchecked-ir              Interpret raw IR for checker testing\n  runtime-ir                  Write the checked source runtime as IR\n  check-library               Check every source library body\n\nUnit manifests under --source-dir: literal UNITS (name=path), DEPENDS (name=dependency),\nENTRY (module::function). Group mutual recursion in one unit; use crate::UNIT.\nUnit commands require --store and private --store-key. build-units accepts -o/--grant;\nno --inline-limit. Nongeneric bodies link through interfaces; generics remain templates.\n\nScalar runs print the value; floats print exact bits as f32:0x01234567 or f64:0x0123456789abcdef.\n"
+    "velvalia check|build|check-units|build-units|build-entries|run|test|ir|authority|residual|query|edit|compare|certificate <source.vva|program.vvair|directory> [options]\n\nFind a definition and its dependencies/users together in an indexed snapshot:\n  query --kind neighborhood --id math::increment\n  (Use the task's declaration or .vva path; supply SOURCE/store selectors if not injected.)\n\n  check  Check all source or input IR\n  build  Write a static Linux x86-64 executable\n  build-entries  Write multiple entry images and matched authority reports\n  check-units  Independently check source units through authenticated interfaces\n  build-units  Check units and stream a static executable from admitted objects\n  build-child  Write a transfer-only ELF and authenticated .admission\n  image-authority  Authenticate exact child bytes and canonical checked slots\n  run    Execute main (or probe); bytes after -- are program arguments\n  test   Run #[test] functions through native and interpreter routes\n  ir     Write checked velvalia IR\n  authority  Report entry grants and reachable checked-IR effects\n  residual  List post-acquisition instruction traps in a checked function closure\n  query  Inspect authenticated definitions and dependencies\n  edit   Check and publish an identity-addressed transaction (--request JSON or --against SOURCE)\n  compare  Compare checked meaning with --against SOURCE\n  certificate  Certify checked changes with --against PARENT\n  delta  Print frequent accepted forms that differ from Rust\n\n  --target x86_64-uefi         Admit, build or model a UEFI entry\n  --entry NAME                 Select an entry\n  --artifact NAME=ENTRY       Select an image for build-entries; -o names its directory\n  --grant NAME[=VALUE]          Grant an owned entry capability (repeatable)\n  --engine native|interpreter  Select the execution route\n  -o PATH                     Write an artifact or IR\n  --stats                     Report phase times, counts and peak RSS\n  --blocker-sets              Observe independent blockers after source check refusal\n  --profile                   Sample CPU to OUTPUT.samples.PID in built programs\n  --profile-ir PATH           Write the exact selected native IR beside a profiled build\n  --copy-sites                Report profile sites with --profile-ir, --limit and --bytes\n  --index                     Publish a structural snapshot during a stored build\n  --kind QUESTION             Select query (see query --help)\n  --id ID                     Select an identity (default crate)\n  --snapshot HEX              Pin an immutable source snapshot\n  --cursor HEX                Continue the same authenticated question\n  --depth N --limit N --bytes N  Bound traversal, fact count and answer bytes\n  --inline-limit N            Recheck inlining of bodies with at most N IR operations\n  --no-opt                    Keep original checked IR for native emission\n  profile SAMPLES             Report top self and inclusive functions\n  --jobs N                    Native test workers (1..8)\n  --witness RUSTC             Compare marked cases with optional rustc\n  --source-dir DIR            Grant a root for source reads\n  --debug-assertions on|off    Select source cfg(debug_assertions), default on\n  --macro-provider CRATE:ALIAS=PATH  Select an explicit macro provider source root\n  --macro-provider-dependency OWNER:ALIAS=CRATE  Bind a provider dependency to a selected crate\n  --macro-provider-generated OWNER=PATH  Select one generated source file beneath --source-dir\n  --macro-provider-env OWNER:NAME=VALUE  Select an include-path environment value for a provider\n  --library-dir DIR           Use explicit library sources\n  --no-library                Compile without the source library\n  --runtime-source PATH       Use an explicit source runtime\n  --store DIR                 Reuse authenticated work beneath this Directory\n  --store-key PATH            Grant a private 32-byte key outside source roots\n  --image-key PATH            Private child-admission key outside all source grants\n  --admission PATH            Child admission record (default IMAGE.admission)\n  --store-bytes N             Bound disposable bytes (default 268435456)\n  --no-store                  Disable stored reuse\n  --input-bytes N             Bound cumulative source/include or one IR input (default 134217728)\n  --manifest-bytes N          Bound a program or unit manifest (default 16777216)\n  --unit-provider PATH         Select a separate raw IR provider for check or interpreter run\n  --unchecked-ir              Interpret raw IR for checker testing\n  runtime-ir                  Write the checked source runtime as IR\n  check-library               Check every source library body\n\nUnit manifests under --source-dir: literal UNITS (name=path), DEPENDS (name=dependency),\nENTRY (module::function). Group mutual recursion in one unit; use crate::UNIT.\nUnit commands require --store and private --store-key. build-units accepts -o/--grant;\nno --inline-limit. Nongeneric bodies link through interfaces; generics remain templates.\n\nScalar runs print the value; floats print exact bits as f32:0x01234567 or f64:0x0123456789abcdef.\n"
 }
 
 fn delta() -> &'static str {
@@ -126,6 +128,8 @@ fn options(bytes: Vec<Vec<u8>>) -> Result<Options, String> {
         image_key: None, image_admission: None,
         unit_law: None, unit_law_tool: None, unit_law_arguments: Vec::new(),
         store_bytes: 256usize * 1024usize * 1024usize,
+        input_bytes: source::INPUT_BYTES,
+        manifest_bytes: source::MANIFEST_BYTES,
         no_library: false,
         arguments,
     };
@@ -162,7 +166,7 @@ fn options(bytes: Vec<Vec<u8>>) -> Result<Options, String> {
             "--no-library" => out.no_library = true,
             "--no-store" => { out.store_directory = None; out.store_key = None; },
             "--entry" | "--artifact" | "-o" | "--engine" | "--engines" | "--source-dir" | "--macro-provider" | "--macro-provider-dependency" | "--macro-provider-generated" | "--macro-provider-env" | "--library-dir"
-            | "--runtime-source" | "--debug-assertions" | "--jobs" | "--witness" | "--grant" | "--store" | "--store-key" | "--store-bytes" | "--inline-limit" | "--image-key" | "--admission"
+            | "--runtime-source" | "--debug-assertions" | "--jobs" | "--witness" | "--grant" | "--store" | "--store-key" | "--store-bytes" | "--input-bytes" | "--manifest-bytes" | "--inline-limit" | "--image-key" | "--admission"
             | "--target" | "--unit-provider" | "--kind" | "--id" | "--depth" | "--limit" | "--bytes" | "--snapshot" | "--cursor" | "--profile-ir"
             | "--require-unit-law" | "--unit-law-tool" | "--unit-law-arg" => {
                 at += 1;
@@ -242,6 +246,8 @@ fn options(bytes: Vec<Vec<u8>>) -> Result<Options, String> {
                     }
                     "--admission" => out.image_admission = Some(value),
                     "--store-bytes" => out.store_bytes = inline_limit(&value).map_err(|_: String| -> String { "E_USAGE --store-bytes requires a nonnegative decimal byte count".to_string() })?,
+                    "--input-bytes" => out.input_bytes = input_limit(&value, &option)?,
+                    "--manifest-bytes" => out.manifest_bytes = input_limit(&value, &option)?,
                     _ => out.runtime_source = Some(value),
                 }
             }
@@ -260,8 +266,7 @@ fn options(bytes: Vec<Vec<u8>>) -> Result<Options, String> {
     if out.source_directory.is_some() && out.command != "batch"
         && matches!(out.command.as_str(), "check" | "ir" | "build" | "build-entries" | "build-child" | "run" | "authority" | "residual" | "query" | "test")
         && (out.path.ends_with(".vva") || out.path.ends_with(".vvair")) {
-        out.path = source::scoped_path(&out.path)
-            .map_err(|message: String| -> String { format!("{}:1:1: E_IO {message}", out.path) })?;
+        out.path = scoped_input(&out.path)?;
     }
     if out.command == "query" && (out.query.kind == "file-outline" ||
         (out.query.kind == "neighborhood" && out.query.identity.ends_with(".vva"))) {
@@ -514,6 +519,19 @@ fn inline_limit(text: &str) -> Result<usize, String> {
     Ok(value)
 }
 
+fn scoped_input(path: &str) -> Result<String, String> {
+    match source::scoped_path(path) {
+        Ok(path) => Ok(path),
+        Err(message) => Err(format!("{path}:1:1: E_IO {message}")),
+    }
+}
+
+fn input_limit(value: &str, flag: &str) -> Result<usize, String> {
+    inline_limit(value).map_err(|_: String| -> String {
+        format!("E_USAGE {flag} requires a nonnegative decimal byte count")
+    })
+}
+
 fn io(path: &str, operation: &str, errno: i64) -> String {
     format!("{path}:1:1: E_IO {operation} failed (errno {errno})")
 }
@@ -546,6 +564,23 @@ fn read(directory: &mut Directory, path: &str) -> Result<Option<Vec<u8>>, String
         file.read_to_end()
             .map_err(|errno: i64| io(path, "read", errno))?,
     ))
+}
+
+fn read_bounded(directory: &mut Directory, path: &str, label: &str, remaining: &mut source::InputBudget) -> Result<Option<Vec<u8>>, String> {
+    remaining.check(label, "input-bytes")?;
+    let mut file = match directory.open(path) {
+        Ok(file) => file,
+        Err(2) | Err(20) => return Ok(None),
+        Err(errno) => return Err(io(label, "open", errno)),
+    };
+    Ok(Some(source::read_input(&mut file, label, "input-bytes", remaining)?))
+}
+
+fn read_path_bounded(world: &mut World, path: &str, limit: usize) -> Result<Vec<u8>, String> {
+    let (parent, name) = location(path);
+    let mut directory = world.directory(&parent).map_err(|errno: i64| io(&parent, "open directory", errno))?;
+    let mut remaining = source::InputBudget::new(limit);
+    read_bounded(&mut directory, &name, path, &mut remaining)?.ok_or_else(|| io(path, "open", 2))
 }
 
 fn read_path(world: &mut World, path: &str) -> Result<Vec<u8>, String> {
@@ -787,7 +822,7 @@ fn load_runtime_configured(
     configuration: ast::BuildConfiguration,
 ) -> Result<runtime::Runtime, String> {
     let code = match runtime_source {
-        Some(path) => text(read_path(world, path)?, path)?,
+        Some(path) => text(read_path_bounded(world, path, source::INPUT_BYTES)?, path)?,
         None => embedded::runtime()
             .ok_or("E_RUNTIME this seed needs --runtime-source library/runtime.vva")?,
     };
@@ -850,8 +885,15 @@ pub(crate) fn interpreter_image(
         .map_err(|problem| report("interpreter executable", problem))
 }
 
-fn raw_unit_input(world: &mut World, path: &str, memo: &mut Memo) -> Result<(ir::Program, String), String> {
-    let bytes = memo.read_path(world, path)?;
+fn read_explicit_ir(world: &mut World, options: &Options, memo: &mut Memo) -> Result<Vec<u8>, String> {
+    let Some(root) = &options.source_directory else { return memo.read_path(world, &options.path); };
+    let mut directory = world.directory(root).map_err(|errno: i64| io(root, "open directory", errno))?;
+    let mut remaining = source::InputBudget::new(options.input_bytes);
+    let label = diagnostic_source_path(&options.path, options);
+    read_bounded(&mut directory, &options.path, &label, &mut remaining)?.ok_or_else(|| io(&label, "open", 2))
+}
+
+fn raw_unit_input(bytes: Vec<u8>, path: &str, memo: &Memo) -> Result<(ir::Program, String), String> {
     memo.protect_source(&bytes)?;
     let identity = sha256::hex_digest(&bytes);
     let source = text(bytes, path)?;
@@ -862,11 +904,13 @@ fn raw_unit_input(world: &mut World, path: &str, memo: &mut Memo) -> Result<(ir:
 // The explicit invocation selects two distinct principals. Provider definition
 // names resolve requests for imports only after separate provider admission.
 fn raw_unit_pair(world: &mut World, options: &Options, path: &str, memo: &mut Memo) -> Result<u8, String> {
-    let (owner, owner_input) = raw_unit_input(world, path, memo)?;
+    let owner_bytes = memo.read_path(world, path)?;
+    let (owner, owner_input) = raw_unit_input(owner_bytes, path, memo)?;
     let empty: Vec<crate::check::units::Import> = Vec::new();
     let provider = crate::check::units::check_unit("provider", &owner_input, owner, &empty)
         .map_err(|errors: Vec<ast::Diagnostic>| ir_failure(path, errors))?;
-    let (client, input) = raw_unit_input(world, &options.path, memo)?;
+    let client_bytes = read_explicit_ir(world, options, memo)?;
+    let (client, input) = raw_unit_input(client_bytes, &options.path, memo)?;
     let mut imports = vec![crate::unit_interpreter::named_import(&provider, &client)
         .map_err(|err| report(&options.path, err))?];
     if !options.unchecked {
@@ -1495,8 +1539,7 @@ fn batch(world: &mut World, options: &Options, stats: &mut Stats, memo: &mut Mem
         request.command = columns[0].to_string();
         request.path = columns[2].to_string();
         if request.source_directory.is_some() {
-            request.path = source::scoped_path(&request.path)
-                .map_err(|message: String| -> String { format!("{}:1:1: E_IO {message}", request.path) })?;
+            request.path = scoped_input(&request.path)?;
         }
         // Batch suites can mix source and already-selected IR. Configuration
         // is not an input to the latter; the source runtime keeps this build setting.
@@ -1971,10 +2014,16 @@ fn program_options(options: &Options, plan: crate::program_directory::Plan) -> R
 }
 
 fn execute(world: &mut World, options: &Options, stats: &mut Stats, memo: &mut Memo) -> Result<u8, String> {
-    let explicit_file = options.source_directory.is_some()
-        && (options.path.ends_with(".vva") || options.path.ends_with(".vvair"));
-    if !explicit_file && options.program.is_none() && matches!(options.command.as_str(), "check" | "ir" | "build" | "run" | "test" | "authority") {
-        if let Some(plan) = crate::program_directory::load(world, &options.path, options.configuration)? {
+    let directory_command = matches!(options.command.as_str(), "check" | "ir" | "build" | "run" | "test" | "authority");
+    if directory_command && options.program.is_none() && options.source_directory.is_some() {
+        let explicit_file = options.path.ends_with(".vva") || options.path.ends_with(".vvair");
+        let explicit_case_directory = options.command == "test" && !options.path.starts_with('/');
+        if !explicit_file && !explicit_case_directory {
+            return Err(format!("{}: E_PROGRAM --source-dir requires a relative source, IR or test case path", options.path));
+        }
+    }
+    if directory_command && options.program.is_none() && options.source_directory.is_none() {
+        if let Some(plan) = crate::program_directory::load(world, &options.path, options.configuration, options.manifest_bytes)? {
             let configured = program_options(options, plan.clone())?;
             if options.command != "test" {
                 return execute_source(world, &configured, stats, memo);
@@ -2037,7 +2086,7 @@ fn execute_source(world: &mut World, options: &Options, stats: &mut Stats, memo:
     if options.command == "profile" {
         let bytes = read_path(world, &options.path)?;
         let report = if options.profile_copy_sites {
-            let companion = read_path(world, options.profile_ir.as_ref().unwrap())?;
+            let companion = read_path_bounded(world, options.profile_ir.as_ref().unwrap(), options.input_bytes)?;
             crate::native::profiling::copy_report(&bytes, &companion,
                 options.query.limit, options.query.bytes,
                 options.query.cursor.as_ref().map(|value| value.as_str()))?
@@ -2052,16 +2101,16 @@ fn execute_source(world: &mut World, options: &Options, stats: &mut Stats, memo:
             if options.source_directory.is_some() {
                 return Err("E_USAGE --witness requires standalone case paths".to_string());
             }
-            return crate::test_runner::witness(world, &options.path, rustc, options.configuration);
+            return crate::test_runner::witness(world, &options.path, rustc, options.input_bytes, options.configuration);
         }
     }
     if options.command == "test" && options.source_directory.is_some() {
-        source::scoped_path(&options.path).map_err(|message: String| -> String { format!("{}:1:1: E_IO {message}", options.path) })?;
+        scoped_input(&options.path)?;
     }
-    if options.command == "test" && crate::test_runner::has_cases(world, &options.path, &options.source_directory)? {
+    if options.command == "test" && crate::test_runner::has_cases(world, &options.path, &options.source_directory, options.input_bytes)? {
         return crate::test_runner::run_stored(world, &options.path, options.jobs, &options.engines,
             &options.source_directory, &options.library_directory, &options.store_directory, &options.store_key,
-            options.stats, options.inline_limit, options.store_bytes, options.configuration);
+            options.stats, options.inline_limit, options.store_bytes, options.input_bytes, options.no_library, options.configuration);
     }
     if options.command == "batch" {
         return batch(world, options, stats, memo);
@@ -2081,7 +2130,8 @@ fn execute_source(world: &mut World, options: &Options, stats: &mut Stats, memo:
     }
     if let Some(provider) = &options.unit_provider { return raw_unit_pair(world, options, provider, memo); }
     if options.unchecked {
-        let input = text(read_path(world, &options.path)?, &options.path)?;
+        let bytes = read_explicit_ir(world, options, memo)?;
+        let input = text(bytes, &options.path)?;
         let program = ir_text::read_located(&input, &options.path).map_err(|problem| report(&options.path, problem))?;
         let selected = entry(&program, &options.entry)?;
         let outcome = interpret(world, &program, selected, options, options.observe, None);
@@ -2415,6 +2465,7 @@ struct Memo {
     front_definitions: usize,
     front_functions: usize,
     valid_inputs: bool,
+    input_limit: usize,
     runtime_input: Option<store::Input>,
     checked_reused: usize,
     checked_rechecked: usize,
@@ -2447,6 +2498,7 @@ impl Memo {
         Self {
             store,
             private_source_digest: None,
+            input_limit: options.input_bytes,
             capture_catalog: options.index, catalog_items_only: false, catalog: None, native_sizes: BTreeMap::new(),
             embedded_sources: Vec::new(),
             inputs: Vec::new(), source_inputs: Vec::new(), input_snapshot: BTreeMap::new(), front_reused: 0, front_definitions: 0, front_functions: 0, valid_inputs: true, runtime_input: None,
@@ -2482,31 +2534,38 @@ impl Memo {
     }
     // One invocation reads a source path once. Stored closure validation and
     // normal loading use the same snapshot, including absent module candidates.
-    fn read_source(&mut self, directory: &mut Directory, root: &str, path: &str, stats: &mut Stats, track_store: bool) -> Result<Option<Vec<u8>>, String> {
+    fn read_source(&mut self, directory: &mut Directory, root: &str, path: &str, stats: &mut Stats,
+        track_store: bool, remaining: &mut source::InputBudget) -> Result<Option<Vec<u8>>, String> {
         stats.mark("load_parse")?;
-        if !track_store && !self.capture_catalog { return read(directory, path); }
+        remaining.check(path, "input-bytes")?;
+        let result = if track_store || self.capture_catalog {
+            self.pin_input(directory, root, path, remaining, stats)
+        } else {
+            read_bounded(directory, path, path, remaining)
+        };
+        if result.is_err() { self.valid_inputs = false; }
+        result
+    }
+    fn pin_input(&mut self, directory: &mut Directory, root: &str, path: &str,
+        remaining: &mut source::InputBudget, stats: &mut Stats) -> Result<Option<Vec<u8>>, String> {
         let key = (root.to_string(), path.to_string());
         if let Some((bytes, digest)) = self.input_snapshot.get(&key) {
+            if let Some(bytes) = bytes { remaining.charge(bytes.len(), path, "input-bytes")?; }
             self.inputs.push(store::Input { directory: root.to_string(), path: path.to_string(), digest: digest.clone() });
             return Ok(bytes.clone());
         }
-        let result = read(directory, path);
+        let bytes = read_bounded(directory, path, path, remaining)?;
         stats.mark("source_read")?;
-        match &result {
-            Ok(bytes) => {
-                let input = store::input(root, path, bytes);
-                stats.mark("key_hash")?;
-                self.input_snapshot.insert(key, (bytes.clone(), input.digest.clone()));
-                self.inputs.push(input);
-            }
-            Err(_) => self.valid_inputs = false,
-        }
-        result
+        let input = store::input(root, path, &bytes);
+        stats.mark("key_hash")?;
+        self.input_snapshot.insert(key, (bytes.clone(), input.digest.clone()));
+        self.inputs.push(input);
+        Ok(bytes)
     }
     // Pin raw IR and explicit runtime bytes just like source-loader reads.
     // Later artifact-cache validation must not reopen a different generation.
     fn read_path(&mut self, world: &mut World, path: &str) -> Result<Vec<u8>, String> {
-        if self.store.is_none() && !self.capture_catalog { return read_path(world, path); }
+        if self.store.is_none() && !self.capture_catalog { return read_path_bounded(world, path, self.input_limit); }
         let (parent, name) = location(path);
         let key = (parent.clone(), name.clone());
         if let Some((bytes, _)) = self.input_snapshot.get(&key) {
@@ -2515,7 +2574,7 @@ impl Memo {
                 None => Err(io(path, "read", 2)),
             };
         }
-        let bytes = read_path(world, path)?;
+        let bytes = read_path_bounded(world, path, self.input_limit)?;
         let input = store::input(&parent, &name, &Some(bytes.clone()));
         self.input_snapshot.insert(key, (Some(bytes.clone()), input.digest));
         Ok(bytes)
@@ -2524,15 +2583,23 @@ impl Memo {
         let mut reader = store::Reader::new(bytes);
         let count = match reader.word() { Some(count) => count, None => return false };
         if count > bytes.len() / 24 { return false; }
+        let mut remaining = source::InputBudget::new(self.input_limit);
         for _ in 0..count {
             let root = match reader.text() { Some(root) => root, None => return false };
             let path = match reader.text() { Some(path) => path, None => return false };
             let wanted = match reader.text() { Some(digest) => digest, None => return false };
             let key = (root.clone(), path.clone());
-            if !self.input_snapshot.contains_key(&key) {
+            if self.input_snapshot.contains_key(&key) {
+                let bytes = &self.input_snapshot.get(&key).unwrap().0;
+                if let Some(bytes) = bytes {
+                    if remaining.charge(bytes.len(), &path, "input-bytes").is_err() { return false; }
+                }
+            } else {
                 let _ = stats.mark("key_hash");
                 let mut directory = match world.directory(&root) { Ok(directory) => directory, Err(_) => return false };
-                let bytes = match read(&mut directory, &path) { Ok(bytes) => bytes, Err(_) => return false };
+                let bytes = match read_bounded(&mut directory, &path, &path, &mut remaining) {
+                    Ok(bytes) => bytes, Err(_) => return false,
+                };
                 let _ = stats.mark("source_read");
                 let digest = store::input(&root, &path, &bytes).digest;
                 self.input_snapshot.insert(key.clone(), (bytes, digest));
@@ -2586,7 +2653,8 @@ fn optional_key(out: &mut Vec<u8>, value: &Option<String>) {
 }
 fn request_key(options: &Options) -> String {
     let mut out = Vec::new();
-    store::push_bytes(&mut out, b"velvalia-input-closure-1");
+    store::push_bytes(&mut out, b"velvalia-input-closure-2");
+    store::push_word(&mut out, options.input_bytes);
     optional_key(&mut out, &options.program.as_ref().map(|plan| plan.directory.clone()));
     store::push_bytes(&mut out, options.command.as_bytes());
     store::push_bytes(&mut out, options.path.as_bytes());
@@ -2878,12 +2946,13 @@ fn compile_snapshot(
     memo.source_inputs.clear();
     memo.embedded_sources.clear();
     memo.valid_inputs = true;
+    let mut remaining = source::InputBudget::new(options.input_bytes);
     if options.path.ends_with(".vvair") {
         let path = diagnostic_source_path(&options.path, options);
         let bytes = if let Some(root) = options.source_directory.as_ref() {
             let mut directory = world.directory(root).map_err(|errno: i64| io(root, "open directory", errno))?;
             let track_store = memo.store.is_some();
-            memo.read_source(&mut directory, root, &options.path, stats, track_store)?
+            memo.read_source(&mut directory, root, &options.path, stats, track_store, &mut remaining)?
                 .ok_or_else(|| io(&path, "open", 2))?
         } else { memo.read_path(world, &options.path)? };
         memo.protect_source(&bytes)?;
@@ -2949,6 +3018,7 @@ fn compile_snapshot(
     store::push_word(&mut pack_context, options.configuration.doctest as usize);
     store::push_word(&mut pack_context, options.configuration.doc as usize);
     let pack_prefix = sha256::hex_digest(&pack_context);
+    // Keep authored-file packs provisional until the source reads finish.
     let mut parse_groups: Vec<ParseGroup> = Vec::new();
     let mut resolution_files: Vec<String> = Vec::new();
     let mut loaded = source::load_report_with_parser(&root, standard, &options.macro_providers, options.configuration, &mut |path: &str| {
@@ -2957,17 +3027,17 @@ fn compile_snapshot(
         } else if path.starts_with("$std/") {
             match library.as_mut() {
                 Some(directory) => {
-                    memo.read_source(directory, options.library_directory.as_ref().unwrap(), &path[5..], stats, track_store)
+                    memo.read_source(directory, options.library_directory.as_ref().unwrap(), &path[5..], stats, track_store, &mut remaining)
                 },
                 None => Ok(embedded::library(path)),
             }
         } else if absolute_source && path.starts_with('/') {
-            memo.read_source(&mut directory, &directory_path, &path[1..], stats, track_store)
+            memo.read_source(&mut directory, &directory_path, &path[1..], stats, track_store, &mut remaining)
         } else if options.source_directory.is_some() {
             let path = source::scoped_path(path)?;
-            memo.read_source(&mut directory, &directory_path, &path, stats, track_store)
+            memo.read_source(&mut directory, &directory_path, &path, stats, track_store, &mut remaining)
         } else {
-            memo.read_source(&mut directory, &directory_path, path, stats, track_store)
+            memo.read_source(&mut directory, &directory_path, path, stats, track_store, &mut remaining)
         };
         if let Ok(Some(bytes)) = &result {
             if memo.capture_catalog && path.starts_with("$std/") && options.library_directory.is_none() {
@@ -2985,15 +3055,15 @@ fn compile_snapshot(
             if let Some(input) = crate::syntax::parse_cache::key_input(program, text, file, scope, &stamp) {
                 let key = sha256::hex_digest(&input);
                 let index = file / 32usize;
-                let same_group = !parse_groups.is_empty() && parse_groups[0usize].index == index;
+                let same_group = !parse_groups.is_empty() && parse_groups[parse_groups.len() - 1usize].index == index;
                 if !same_group {
-                    if let Some(mut old) = parse_groups.pop() { old.flush(store); }
                     let group_key = sha256::hex_digest(format!("{pack_prefix}:{index}").as_bytes());
                     parse_groups.push(ParseGroup {
                         index, records: store.records_open("parse", &group_key), keys: Vec::new(),
                     });
                 }
-                let group = parse_groups.get_mut(0usize).unwrap();
+                let active = parse_groups.len() - 1usize;
+                let group = parse_groups.get_mut(active).unwrap();
                 if let Some(bytes) = group.records.get("parse", &key) {
                     if bytes.len() >= 65usize {
                         if let Ok(identity) = String::from_utf8(bytes[..65usize].to_vec()) {
@@ -3026,8 +3096,10 @@ fn compile_snapshot(
         resolution_files.push(String::new());
         crate::syntax::parse_file_report(program, text, file, scope)
     });
-    if let Some(mut group) = parse_groups.pop() {
-        if let Some(store) = parse_store.as_mut() { group.flush(store); }
+    if memo.valid_inputs {
+        if let Some(store) = parse_store.as_mut() {
+            for mut group in parse_groups { group.flush(store); }
+        }
     }
     memo.store = parse_store;
     stats.count("parse_files_parsed", parsed_files);
