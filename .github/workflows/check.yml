@@ -139,7 +139,7 @@ jobs:
         id: scope
         shell: bash
         run: |
-          base=$(git merge-base --all refs/remotes/origin/main "$GITHUB_SHA")
+          base=$(git merge-base --all HEAD^ "$GITHUB_SHA")
           scope=$(python3 tools/ci-change-scope.py "$base" "$GITHUB_SHA")
           printf 'scope=%s\n' "$scope" >> "$GITHUB_OUTPUT"
       - name: Build exact candidate from the seed
