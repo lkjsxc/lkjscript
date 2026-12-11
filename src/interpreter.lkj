@@ -433,6 +433,12 @@ struct Reference {
     referent: usize,
     mutable: bool,
 }
+/// The shared reference to the refcell and the lease on its payload.
+#[derive(Clone)]
+struct GuardValue {
+    cell: Reference,
+    lease: Reference,
+}
 #[derive(Clone)]
 enum Value {
     Unit,
@@ -449,8 +455,8 @@ enum Value {
     /// Interior payloads are separate storage roots, not children.
     Cell(Location),
     RefCell { word: i64, payload: Location },
-    /// The shared reference to the refcell and the lease on its payload.
-    Guard { cell: Reference, lease: Reference },
+    /// Boxed: two references would make every Value twice as large.
+    Guard(Box<GuardValue>),
     World,
     Arguments,
     Environment(Option<Vec<u8>>),
@@ -1297,7 +1303,7 @@ impl<H: Host> Interpreter<'_, H> {
             | Value::Box(_) | Value::DynBox { .. }
             | Value::Cell(_)
             | Value::RefCell { .. }
-            | Value::Guard { .. }
+            | Value::Guard(_)
             | Value::Directory(_)
             | Value::ReadDirectory(_)
             | Value::ReadFile(_)
@@ -1377,7 +1383,7 @@ impl<H: Host> Interpreter<'_, H> {
                         access.ty = *inner;
                         access.witness = Some(*witness);
                     }
-                    (TypeKind::Guard { .. }, Value::Guard { .. }) => {
+                    (TypeKind::Guard { .. }, Value::Guard(_)) => {
                         access = self.guard_access(&access)?;
                     }
                     _ => return Err(self.invalid("dereference requires a reference or Box")),
@@ -1596,11 +1602,11 @@ impl<H: Host> Interpreter<'_, H> {
             | (TypeKind::RefCell { inner }, Value::RefCell { payload, .. }) => {
                 self.cell(*payload)?.ty == *inner
             }
-            (TypeKind::Guard { reference, mutable }, Value::Guard { cell, lease }) => {
-                !cell.mutable
-                    && lease.mutable == *mutable
+            (TypeKind::Guard { reference, mutable }, Value::Guard(guard)) => {
+                !guard.cell.mutable
+                    && guard.lease.mutable == *mutable
                     && matches!(self.kind(*reference)?,
-                        TypeKind::Ref { inner, mutable: false } if *inner == cell.referent)
+                        TypeKind::Ref { inner, mutable: false } if *inner == guard.cell.referent)
             }
             _ => false,
         })
@@ -1997,7 +2003,7 @@ impl<H: Host> Interpreter<'_, H> {
                 child_drop = CustomDrop::Witness(witness);
             }
             Value::Reference(reference) => self.release_reference(&reference)?,
-            Value::Guard { cell, lease } => self.release_guard(&cell, &lease)?,
+            Value::Guard(guard) => self.release_guard(&guard.cell, &guard.lease)?,
             Value::Cell(payload) => children.push(payload),
             Value::RefCell { word, payload } => {
                 if word != 0i64 {
