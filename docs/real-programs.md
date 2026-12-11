@@ -2,7 +2,7 @@
 
 These specimens measure distance from real Rust, rather than applications written
 to fit velvalia. Upstream bytes and licences are retained once in the shared
-`/home/coder/workspace/velvalia-specimens` source store. Git records the derived
+private `velvalia-specimens` source store. Git records the derived
 velvalia projections, exact origins and hashes, checked edit receipts, and the
 fixtures that the gate actually reads. No deployed service is changed.
 
@@ -999,7 +999,7 @@ stderr changes only its statistics line, with decoded differences limited to
 timings and peak RSS. These are refusal-frontier measurements, not a performance
 or whole-program admission claim. Raw commands, source inventories, generated
 source provenance and independent comparisons are retained outside the repository
-under `/home/coder/.local/state/crew-m3/reports/velvalia-web-atoms-pro/`:
+in the private evidence store under `velvalia-web-atoms-pro/`:
 `census-investigation/generation-provenance.json` and
 `final/census-report.md` identify the exact preparation and final runs.
 
@@ -1082,8 +1082,8 @@ every branch and nested block of the print-containing match while retaining its
 original capability refusal and uncertainty for opaque or malformed producers.
 
 Commands, exact input inventories, raw streams and the independent comparison
-are retained under
-`/home/coder/.local/state/crew-m3/reports/velvalia-qualified-recovery-pro/`:
+are retained in the private evidence store under
+`velvalia-qualified-recovery-pro/`:
 `final/comparison/report.md` summarizes the census and `report.md` records
 verification and the bounded next work. Lead owns the full integration gate.
 
@@ -2001,8 +2001,8 @@ remain an observed population, not a prediction of new admission. It must cover
 every branch and nested block while retaining uncertainty for opaque producers,
 malformed delimiters and unproved attributes. No footprint code changes here.
 
-Commands, exact input inventories, raw reports and comparison results are under
-`/home/coder/.local/state/crew-m3/reports/velvalia-fragment-integrity-pro/`.
+Commands, exact input inventories, raw reports and comparison results are in the private
+evidence store under `velvalia-fragment-integrity-pro/`.
 The report records final verification and the commit;
 `final/comparison/summary.json` and `differences.json` retain the complete paired
 accounting. Lead owns the full integration gate.
@@ -2070,8 +2070,8 @@ html5ever tree_builder/data.vva. The following slice measures their empty
 coherence footprint while retaining static refusals.
 
 Raw input inventories, exact commands, paired outputs, full changed rows and
-verification logs are in
-`/home/coder/.local/state/crew-m3/reports/velvalia-match-footprint-pro/`.
+verification logs are in the private
+evidence store under `velvalia-match-footprint-pro/`.
 Lead owns tools/check.sh at integration; this slice does not run that full gate.
 
 #### Literal string table declaration footprints
@@ -2141,8 +2141,8 @@ exercise the proof independently. The native stage has a 300-second watchdog;
 compiler-in-interpreter replay and the Rust matrix are witness-only.
 
 Raw inputs, full paired outputs, independent census audit, exact first-cause
-transitions and focused verification results are retained in
-`/home/coder/.local/state/crew-m3/reports/velvalia-literal-statics-pro/`.
+transitions and focused verification results are retained in the private
+evidence store under `velvalia-literal-statics-pro/`.
 Real immutable static storage is a separate candidate for the 2026-12-01 language
 council; this slice does not start that implementation.
 
@@ -2226,8 +2226,8 @@ the raw-pointer cast at 2031:56 and opaque logging/feature-detection macros rema
 independent blockers. No unchecked SIMD support follows from this result.
 
 Raw source inventories, all paired outputs, exact changed rows and source ranges,
-independent raw-output audit and verification logs are retained in
-`/home/coder/.local/state/crew-m3/reports/velvalia-unsafe-block-pro/`.
+independent raw-output audit and verification logs are retained in the private
+evidence store under `velvalia-unsafe-block-pro/`.
 
 #### DOM blocker inventory and first default-body admissions
 
@@ -2730,13 +2730,15 @@ first diagnostic; its actual detail determines the normalized category. This
 prevents where-clause or type boundaries from being mislabeled `extern`,
 `unsafe`, `RefCell` or `no_std` merely because the root first refused there.
 
-Regenerate the ten-report table and machine-readable sets in one command:
+Regenerate the ten-report table and machine-readable sets in one command, with
+`EVIDENCE` naming the private evidence store and `INPUTS` the restored census
+input root:
 
 ```sh
 node tools/blocker-sets.mjs target/velvalia \
-  /home/coder/.local/state/crew-m3/reports/velvalia-trait-contract/census/accepted-after \
-  /home/coder/.local/state/crew-m3/reports/velvalia-blocker-sets/NEW_CAPTURE \
-  --input-root /home/coder/workspace/velvalia-blocker-sets-20261129/target/blocker-census-inputs
+  "$EVIDENCE/velvalia-trait-contract/census/accepted-after" \
+  "$EVIDENCE/velvalia-blocker-sets/NEW_CAPTURE" \
+  --input-root "$INPUTS"
 ```
 
 The explicit input root contains the unchanged sozu, nom, dom and selectors
@@ -2744,8 +2746,8 @@ trees restored after cleanup of their older worktree. Every relative path and
 SHA-256 still has to match the historical baseline. Original command bytes and
 logical root identities remain fixed; input manifests record the physical
 working-directory mapping separately. Duplicate root names are refused.
-Authenticated backup trees survive under
-/home/coder/.local/state/crew-m3/reports/velvalia-derive-hash/census/accepted-after/input-files.
+Authenticated backup trees survive in the private evidence store under
+`velvalia-derive-hash/census/accepted-after/input-files`.
 The recovery proof is beside the report in input-recovery.json.
 
 For a later language slice, append `--current` to the same command. It still
@@ -2972,7 +2974,7 @@ The blocker observer passes 22 raw ordinary/flag-off/flag-on controls with the v
 
 4. **Prove a narrow coherence footprint before reducing poison.** `dom-off::./providers/html5ever-0.39.0/src/util/str.vva@20:12` (`lower_ascii_letter`) is a character match returning `Option<char>`, with a sole observed coherence refusal carrying `std::cell::Ref` provenance. Inspect the exact selected operations and retained producer before changing that boundary.
 
-Accepted evidence: `/home/coder/.local/state/crew-m3/reports/velvalia-partial-nominal/census/accepted-after/acceptance.json`. It authenticates identical before/after source, input, provider and library manifests; raw flag-off/on parity; preserved ordinary records; and exact row-level cause movement. The early `trial-1` capture failed its source-stability guard and is excluded from acceptance.
+Accepted evidence: `velvalia-partial-nominal/census/accepted-after/acceptance.json` in the private evidence store. It authenticates identical before/after source, input, provider and library manifests; raw flag-off/on parity; preserved ordinary records; and exact row-level cause movement. The early `trial-1` capture failed its source-stability guard and is excluded from acceptance.
 
 ## Compiler-owned derives in refused roots
 
@@ -3114,7 +3116,8 @@ declaration incidence falls from 3,437 to 555; 594 competing-trait and 214 expli
 nominal-argument observations expose more precise remaining boundaries. All
 7,220 remaining blocked observations are open, so their counts are not promised
 admissions. Exact anchors, changed incidences, final verification and ranked
-follow-ups are recorded in the [slice report](/home/coder/.local/state/crew-m3/reports/velvalia-container-closure/report.md).
+follow-ups are recorded in the slice report, `velvalia-container-closure/report.md` in the
+private evidence store.
 
 ### Text receiver closure
 

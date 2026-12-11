@@ -94,7 +94,8 @@ done
 printf 'ok behavior: search hits, escaping, 400 for overlong queries, 404 spellings, 405 for POST\n'
 
 if grep -qiE 'lkjscript|\.lkj\b|built in rust' "$work/bodies"; then fail "a served body names a retired project"; fi
-printf 'ok names: no retired project name in %s served bytes\n' "$(wc -c < "$work/bodies")"
+if grep -qE '/home/[a-z_][a-z0-9_-]*/' "$work/bodies"; then fail "a served body names a host-local home path"; fi
+printf 'ok names: no retired project name and no /home/ path in %s served bytes\n' "$(wc -c < "$work/bodies")"
 
 rss=$(awk '$1 == "VmHWM:" {print $2}' "/proc/$server_pid/status")
 kill -TERM "$server_pid"

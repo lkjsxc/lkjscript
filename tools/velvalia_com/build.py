@@ -19,6 +19,8 @@ from . import tour
 ORIGIN = "https://velvalia.com"
 REPOSITORY = "https://github.com/lkjsxc/velvalia"
 FORBIDDEN = re.compile(r"lkjscript|\.lkj\b|built in rust", re.IGNORECASE)
+# Host-local home paths name private evidence or worktrees, never public content.
+HOST_PATH = re.compile(r"/home/[a-z_][a-z0-9_-]*/")
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 MARK = (
@@ -69,6 +71,8 @@ class Site:
     def add(self, path, name, text, kind, cache):
         if FORBIDDEN.search(text):
             raise SystemExit(f"generated {path} contains a retired project name")
+        if HOST_PATH.search(text):
+            raise SystemExit(f"generated {path} contains a host-local home path")
         self.files[name] = text
         self.routes.append((path, name, kind, cache))
 
