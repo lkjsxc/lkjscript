@@ -33,9 +33,10 @@ impl<H: Host> Interpreter<'_, H> {
     pub(super) fn guard_access(&self, access: &Access) -> Result<Access, RunError> {
         let (cell_ty, payload_ty, exclusive) = self.guard_types(access.ty)?;
         self.access(access, false, true)?;
-        let Value::Guard { cell, lease } = self.value(access.cell)? else {
+        let Value::Guard(guard) = self.value(access.cell)? else {
             return Err(self.invalid("guard storage holds another value"));
         };
+        let (cell, lease) = (&guard.cell, &guard.lease);
         let owner = self.reference_access(cell)?;
         if owner.ty != cell_ty || lease.mutable != exclusive || lease.referent != payload_ty {
             return Err(self.invalid("guard differs from its declared type"));
@@ -247,7 +248,7 @@ impl<H: Host> Interpreter<'_, H> {
                     Some((_, Value::Reference(cell))) => cell,
                     _ => return Err(self.invalid("acquisition requires a reference")),
                 };
-                let value = Value::Guard { cell, lease };
+                let value = Value::Guard(Box::new(GuardValue { cell, lease }));
                 self.validate_value(guard, &value)?;
                 let field = self.allocate(guard, Some(value), false)?;
                 Ok(Value::Aggregate {
