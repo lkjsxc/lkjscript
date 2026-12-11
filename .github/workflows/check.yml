@@ -1,5 +1,13 @@
 name: check
-on: [push, pull_request, workflow_dispatch]
+on:
+  push:
+    branches:
+      - '**'
+      - '!work/docs/**'
+    tags: ['**']
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
 jobs:
   gate-plan:
     if: github.event_name != 'workflow_dispatch'
@@ -18,6 +26,7 @@ jobs:
           printf 'matrix=%s\n' "$matrix" >> "$GITHUB_OUTPUT"
           bash tools/check.sh --list-suites
           bash tools/gate-plan-test.sh
+          python3 tools/ci-change-scope-test.py
           sh tools/package-release.sh /bin/true "$(mktemp -d)"
   gate-shard:
     if: github.event_name != 'workflow_dispatch'
@@ -93,6 +102,38 @@ jobs:
           bash tools/real-programs/project-test.sh target/velvalia
       - name: Beyond-Rust census verdicts
         run: tools/real-programs/beyond-census.sh --check
+  interpreter-feedback:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/work/quick/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    continue-on-error: true
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Select focused interpreter checks
+        id: scope
+        shell: bash
+        run: |
+          base=$(git merge-base --all refs/remotes/origin/main "$GITHUB_SHA")
+          scope=$(python3 tools/ci-change-scope.py "$base" "$GITHUB_SHA")
+          printf 'scope=%s\n' "$scope" >> "$GITHUB_OUTPUT"
+      - name: Build exact candidate from the seed
+        if: steps.scope.outputs.scope == 'interpreter'
+        run: sh tools/bootstrap.sh
+      - name: Check trap and linear loan cases on both engines
+        if: steps.scope.outputs.scope == 'interpreter'
+        run: |
+          target/velvalia test tests/conformance/trap --jobs 4
+          target/velvalia test tests/conformance/linear_loans --jobs 4
+      - name: Record compiler identities
+        if: steps.scope.outputs.scope == 'interpreter'
+        run: |
+          printf '%s\n' "$GITHUB_SHA"
+          sha256sum target/velvalia seed/velvalia.gz
   change-certificate:
     # A manual dispatch lets reviewers opt in on a branch without rerunning gates.
     if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch'
