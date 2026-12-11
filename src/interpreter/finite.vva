@@ -93,7 +93,7 @@ pub(crate) fn invoke(program: &Program, entry: usize, argument: Argument, trace_
                 if trace_writes {
                     if let Some(cell) = receiver { wrote = wrote || writes(&vm, &frame, cell)?; }
                 }
-                vm.step(frame)
+                vm.step(frame, &mut None)
             }
             Work::Drop(drop) => vm.drop_work(drop),
             Work::Release(cell) => vm.release(cell),

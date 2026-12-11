@@ -1,4 +1,6 @@
-# x86-64 UEFI scalar route
+# x86-64 UEFI target
+
+## Scalar route
 
 `velvalia check --target x86_64-uefi SOURCE` checks the ordinary program and
 admits the selected scalar entry. `velvalia build` with the same target writes
@@ -24,9 +26,49 @@ Image results 0–125 write that byte to debug-exit. Stack exhaustion writes 127
 Other traps and results outside 0–125 write 126. QEMU reports `2 * value + 1` as
 its process status. The writer emits three sections for code, zero-filled stack
 and trap storage, and base relocation padding.
+Build with `--stats` to count the platform text and checked text separately.
+Their sum excludes PE headers, relocations, section padding and zero fill.
 
 Run the source, IR and firmware checks with
 `sh tools/uefi-s1-test.sh target/velvalia`. The test defaults to TCG
 `pc-q35-8.2` and OVMF 4 MiB firmware. Set `QEMU_SYSTEM_X86_64`, `OVMF_CODE`
 and `OVMF_VARS` to select the installed tools and firmware. QEMU modifies a
 private copy of the variables image for each boot.
+
+## Sealed machine route
+
+The machine entry has signature `fn(BootServices) -> u8`. Build the specimen
+with `velvalia build platform/uefi/main.vva --target x86_64-uefi --grant
+serial/com1 --grant timer -o machine.efi`. `check` accepts the same target and
+grants, and identifies a missing grant at its reachable sealed leaf. The
+machine route admits stack-backed aggregates and views as well as scalar
+operations. It binds the six trapping leaves by their numeric checked function
+slots after verifying their signatures and capability type slots. It refuses
+constructors and field projections that would expose a protected token.
+
+The image receives a linear `BootServices` token and forwards the UEFI image
+handle and boot-services table only inside the firmware leaf. That leaf accepts
+an aligned mutable slice of words with an extent between 8 and 8192 for
+`GetMemoryMap` or a one-word key for `ExitBootServices`. The checked specimen
+validates the descriptor stride, total extent, physical alignment and page
+count. It supplies one deliberately stale key, acquires a fresh map and retries.
+The successful exit permits one transfer to affine `Machine`, whose split
+reserves COM1 and timer authority. Descriptor contents grant no frames. UEFI
+owns the initial page tables and its identity mappings stay active during M0.
+
+The native device leaves assume one x86-64 q35 CPU with the legacy COM1 UART,
+8259 PIC and 8254-compatible PIT. A private IDT delivers the one-shot timer at
+vector `0x20`. The wait leaf enables interrupts around `hlt`. Its native
+interrupt veneer records and acknowledges the event, then returns to the wait
+leaf. An independent QEMU debug channel records the stale-key refusal, serial
+read readiness, timer arming and delivery. COM1 carries only the specimen's
+serial trace. Values returned by the checked entry still use debug exit.
+
+Run `python3 tools/uefi-m0-test.py target/velvalia` with the firmware variables
+above to compare QEMU against the deterministic interpreter model. For manual
+interpreter execution use `velvalia run platform/uefi/main.vva --target
+x86_64-uefi --grant serial/com1 --grant timer --engine interpreter -- 65`.
+The model reports serial bytes, timer vector, retries and the entry result or
+idle state. Pass `--entry masked` to keep the timer masked. The QEMU masked
+case observes one second of serial silence after arming and checks that QEMU
+is still running before terminating the private instance.

@@ -1,0 +1,142 @@
+//! The checked machine ABI binds leaf roles to numeric function and type slots.
+use crate::ir::{Function, Op, Place, Program, Projection, TypeKind};
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Leaf { Firmware, Promote, Split, Read, Write, Wait }
+
+impl Leaf {
+    pub(super) fn model_slot(self) -> usize {
+        match self {
+            Self::Firmware => 0,
+            Self::Promote => 1,
+            Self::Split => 2,
+            Self::Read => 3,
+            Self::Write => 4,
+            Self::Wait => 5,
+        }
+    }
+}
+
+pub(super) struct Machine {
+    pub(super) boot: usize,
+    protected: [usize; 4],
+    pub(super) leaves: Vec<Option<Leaf>>,
+}
+
+fn token(kind: &TypeKind, linear: bool) -> bool {
+    let TypeKind::Struct { fields, sealed, copy, must_consume } = kind else { return false; };
+    fields.len() == 1 && *sealed == !linear && !*copy && *must_consume == linear
+}
+
+fn unsigned(program: &Program, ty: usize, width: u8) -> bool {
+    matches!(program.types[ty].kind, TypeKind::Int { bits, signed: false } if bits == width)
+}
+
+fn mutable_ref(program: &Program, ty: usize, inner: usize) -> bool {
+    matches!(program.types[ty].kind, TypeKind::Ref { inner: found, mutable: true } if found == inner)
+}
+
+fn words(program: &Program, ty: usize) -> bool {
+    let TypeKind::Ref { inner: slice, mutable: true } = program.types[ty].kind else { return false; };
+    matches!(program.types[slice].kind, TypeKind::Slice { inner, mutable: false }
+        if unsigned(program, inner, 64))
+}
+
+fn pair(program: &Program, ty: usize) -> Option<(usize, usize)> {
+    let TypeKind::Struct { fields, sealed: false, copy: false, must_consume: false } = &program.types[ty].kind
+        else { return None; };
+    if fields.len() == 2 { Some((fields[0].ty, fields[1].ty)) } else { None }
+}
+
+fn role(name: &str) -> Option<(Leaf, &'static str, usize)> {
+    match name {
+        "machine::firmware_call" => Some((Leaf::Firmware, "sealed firmware call", 3)),
+        "machine::promote" => Some((Leaf::Promote, "sealed boot authority transfer", 1)),
+        "machine::split" => Some((Leaf::Split, "sealed machine split", 1)),
+        "machine::serial_read" => Some((Leaf::Read, "sealed serial read", 1)),
+        "machine::serial_write" => Some((Leaf::Write, "sealed serial write", 2)),
+        "machine::timer_wait" => Some((Leaf::Wait, "sealed timer wait", 2)),
+        _ => None,
+    }
+}
+
+impl Machine {
+    pub(super) fn bind(program: &Program, boot: usize) -> Option<Self> {
+        let mut protected = [boot; 4];
+        for index in 0..protected.len() {
+            let name = match index {
+                0 => "machine::BootServices",
+                1 => "machine::Machine",
+                2 => "machine::Serial",
+                _ => "machine::Timer",
+            };
+            let ty = program.types.iter().position(|ty| ty.name.as_str() == name)?;
+            if (index == 0 && ty != boot) || !token(&program.types[ty].kind, index == 0) {
+                return None;
+            }
+            let TypeKind::Struct { fields, .. } = &program.types[ty].kind else { unreachable!() };
+            if !unsigned(program, fields[0].ty, 64) { return None; }
+            protected[index] = ty;
+        }
+        let mut machine = Self { boot, protected, leaves: vec![None; program.functions.len()] };
+        for index in 0..program.functions.len() {
+            let function = &program.functions[index];
+            if let Some((leaf, trap, count)) = role(&function.name) {
+                if function.params != count || function.body.len() != 2
+                    || !matches!(&function.body[0].op, Op::Trap { message } if message == trap)
+                    || !matches!(function.body[1].op, Op::Unit { .. })
+                    || !function.requires.is_empty() || !function.ensures.is_empty()
+                    || function.authority.is_some() || function.return_source.is_some()
+                    || !machine.signature(program, function, leaf) {
+                    return None;
+                }
+                machine.leaves[index] = Some(leaf);
+            }
+        }
+        Some(machine)
+    }
+
+    fn signature(&self, program: &Program, function: &Function, leaf: Leaf) -> bool {
+        let boot = self.boot;
+        let machine = self.protected[1];
+        let serial = self.protected[2];
+        let timer = self.protected[3];
+        let first = function.locals[0].ty;
+        let out = function.result;
+        match leaf {
+            Leaf::Firmware => first == boot && unsigned(program, function.locals[1].ty, 8)
+                && words(program, function.locals[2].ty)
+                && pair(program, out).is_some_and(|(status, after)| unsigned(program, status, 64) && after == boot),
+            Leaf::Promote => first == boot && out == machine,
+            Leaf::Split => first == machine && pair(program, out) == Some((serial, timer)),
+            Leaf::Read => mutable_ref(program, first, serial) && unsigned(program, out, 8),
+            Leaf::Write => mutable_ref(program, first, serial) && unsigned(program, function.locals[1].ty, 8)
+                && matches!(program.types[out].kind, TypeKind::Unit),
+            Leaf::Wait => mutable_ref(program, first, timer) && matches!(program.types[function.locals[1].ty].kind, TypeKind::Bool)
+                && unsigned(program, out, 8),
+        }
+    }
+
+    pub(super) fn protected(&self, ty: usize) -> bool {
+        for index in 0..self.protected.len() {
+            if self.protected[index] == ty { return true; }
+        }
+        false
+    }
+
+    pub(super) fn permits_place(&self, program: &Program, function: &Function, place: &Place) -> bool {
+        let mut ty = function.locals[place.local].ty;
+        for projection in &place.projections {
+            if self.protected(ty) { return false; }
+            ty = match (projection, &program.types[ty].kind) {
+                (Projection::Deref, TypeKind::Ref { inner, .. }) => *inner,
+                (Projection::Field(index), TypeKind::Struct { fields, .. }) => fields[*index].ty,
+                (Projection::VariantField(variant, index), TypeKind::Enum { variants, .. }) =>
+                    variants[*variant].fields[*index].ty,
+                (Projection::Field(_) | Projection::Index(_), TypeKind::Array { inner, .. } | TypeKind::Slice { inner, .. }) => *inner,
+                _ => return false,
+            };
+        }
+        true
+    }
+}
