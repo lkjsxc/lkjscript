@@ -1,5 +1,5 @@
 //! Independent deterministic model for the sealed x86-64 machine ABI.
-use super::{Access, Host, Interpreter, InterpreterError, Location, RunError, TypeKind, Value};
+use super::{Access, Host, Interpreter, InterpreterError, Location, RunError, Slot, Span, TypeKind, Value};
 
 const BAD_KEY: u64 = (1u64 << 63) | 2;
 const BUFFER_SMALL: u64 = (1u64 << 63) | 5;
@@ -61,7 +61,7 @@ impl<H: Host> Interpreter<'_, H> {
         if !matches!(self.kind(ty)?, TypeKind::Int { bits: 64, signed: false }) {
             return Err(self.invalid("machine view word type differs"));
         }
-        Ok(Access { callable: None, witness: None, extent: None, cell, ty,
+        Ok(Access { callable: Slot::none(), witness: Slot::none(), extent: Span::none(), cell, ty,
             permissions: access.permissions.clone(), writable: access.writable })
     }
 
