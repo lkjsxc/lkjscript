@@ -24,6 +24,53 @@ for input in tests/fixtures/f32/ir/reject-*.lkjir; do
     grep -Fq "M_INVALID_IR $reason" "$work/unchecked.err"
 done
 
+# The interpreter validates every store against the declared type. Scalar bits
+# take their own path there (src/interpreter.lkj valid_bits), so each scalar
+# kind needs a refused out-of-range store and an accepted edge twin.
+while read -r name ty value; do
+    cat > "$work/$name.lkjir" <<IR
+lkjscript-ir 1
+type "()" unit
+type bool bool
+type u8 int 8 unsigned
+type char char
+type i8 int 8 signed
+type i64 int 64 signed
+type f32 f32
+fn main 0 5
+local stored $ty let
+local result 5 let
+@1 int 0 $value
+@2 drop 0
+@3 int 1 7
+@4 return 1
+endfn
+IR
+    status=0
+    "$compiler" run "$work/$name.lkjir" --unchecked-ir --engine interpreter --no-store \
+        > "$work/store.out" 2> "$work/store.err" || status=$?
+    case $name in
+        reject-*)
+            [[ $status == 1 && ! -s $work/store.out ]] &&
+                grep -Fxq "$work/$name.lkjir:12: M_INVALID_IR value does not inhabit its declared type" "$work/store.err" ||
+                { printf 'f32-test: scalar store %s was not refused as invalid\n' "$name" >&2; cat "$work/store.err" >&2; exit 1; } ;;
+        *)
+            [[ $status == 0 && $(< "$work/store.out") == 7 ]] ||
+                { printf 'f32-test: scalar store %s was not accepted\n' "$name" >&2; cat "$work/store.err" >&2; exit 1; } ;;
+    esac
+done <<'CASES'
+reject-bool 1 2
+accept-bool 1 1
+reject-u8 2 256
+accept-u8 2 255
+reject-char 3 55296
+accept-char 3 1114111
+reject-i8 4 128
+accept-i8 4 127
+reject-f32 6 4294967296
+accept-f32 6 4294967295
+CASES
+
 mkdir "$work/src" "$work/store"
 head -c 32 /dev/urandom > "$work/key"
 cat > "$work/src/units.lkj" <<'SOURCE'
@@ -55,4 +102,4 @@ done
 cmp "$work/cold" "$work/warm"
 grep -Fq 'checked=2 reused=0' "$work/cold.stats"
 grep -Fq 'checked=0 reused=2' "$work/warm.stats"
-printf 'ok f32 checked IR and authenticated unit storage\n'
+printf 'ok f32 checked IR, scalar store validation and authenticated unit storage\n'
