@@ -32,7 +32,7 @@ The immutable producer was
 (20,627,356 bytes). One worker used a fresh owned fixture, private key and
 cold store, a 4 GiB address-space limit, a 900-second timeout per compiler
 command and a 2 GiB store budget. Historical `.rs` files were copied
-byte-for-byte under `.lkj` names; no source text was rewritten to gain
+byte-for-byte under `.vva` names; no source text was rewritten to gain
 admission. Both sides used their historical library roots when available,
 otherwise the same producer's frozen embedded library. The command's
 working directory was the owned fixture.
@@ -44,9 +44,9 @@ was 4,929,798,044 bytes. These are preflight observations, not peak disk-use
 measurements.
 
 Acceptance requires a nonempty applied transaction, matching
-`lkjscript-checked-meaning-1` identities for candidate and desired trees,
+`velvalia-checked-meaning-1` identities for candidate and desired trees,
 and file facts for every changed `src/` or `library/` path plus every
-changed `.lkj` or `.rs` path anywhere in the repository. Documentation,
+changed `.vva` or `.rs` path anywhere in the repository. Documentation,
 host-tool changes and other non-language effects are outside this claim.
 Canonical checked-meaning equality does not assert serialized IR identity
 or general byte-for-byte reproduction of historical source.
@@ -66,10 +66,10 @@ each timed compiler command.
 | 112 | `89bb5bef` | Excluded: required file absent from the applied transaction | 2 | 70.40 | 68.29 | 0.57 | 1,165,260 | 2.03 → 2.52 |
 | 158 | `5e7e8d37` | Refused: `E_UNSUPPORTED_MACRO` | 0 | 5.27 | 5.07 | 0.04 | 164,536 | 2.80 → 2.66 |
 
-Ordinals 104 and 112 used the native language files, `src/main.lkj` and
+Ordinals 104 and 112 used the native language files, `src/main.vva` and
 historical libraries. Ordinal 107 used legacy filename projection,
-`src/lib.lkj` and historical libraries. Ordinal 158 used legacy filename
-projection, `src/lib.lkj` and the shared frozen embedded library.
+`src/lib.vva` and historical libraries. Ordinal 158 used legacy filename
+projection, `src/lib.vva` and the shared frozen embedded library.
 There was no setup failure, resource refusal, interruption or retry.
 
 The accepted case has four file facts. All four before hashes equal their
@@ -83,15 +83,15 @@ f3c13c0ff209c50b94e9747266e8de3af0274de284f69c19b1a1aa1cb398304b
 
 Ordinal 112 published two operations and proved the selected compiler root
 equal, but did not represent the changed
-`src/structure_refactor_cases.lkj`. The stronger coverage check correctly
+`src/structure_refactor_cases.vva`. The stronger coverage check correctly
 excluded it. The retained selected-root equality is
 `2a1fae52002bebc3d0f4d48da3f43527ebe6845b9ecfdef17f85afd6b8d47b3d`;
 it is narrower evidence and is not counted as a successful probe.
 
 The first diagnostic for ordinal 107 is
-`src/resolve.lkj:948:18: E_UNSUPPORTED unsupported construct: impl`.
+`src/resolve.vva:948:18: E_UNSUPPORTED unsupported construct: impl`.
 Ordinal 158 first reports
-`src/lib.lkj:11:35: E_UNSUPPORTED_MACRO unsupported macro: env!`.
+`src/lib.vva:11:35: E_UNSUPPORTED_MACRO unsupported macro: env!`.
 Their complete diagnostics, including subsequent source errors, remain in
 the raw records. The rows identify the first diagnostic rather than
 claiming it is the only incompatibility.
@@ -132,17 +132,17 @@ producer.
 
 | Original ordinal | Revision | Added paths | Exact projected paths |
 | --- | --- | ---: | --- |
-| 106 | `892b46da` | 2 | `src/platform/compiler/selfhost_input.lkj`, `src/platform/execution/normalized/selfhost_tests.lkj` |
-| 108 | `81048410` | 1 | `src/semantic_tests/optimizer/forwarding.lkj` |
-| 110 | `7b6d333b` | 3 | `src/elaborate/definition_types/semantic.lkj`, `src/elaborate/semantic.lkj`, `src/semantic/references.lkj` |
-| 115 | `47e98941` | 2 | `src/platform/compiler/link_projection_measurement_tests.lkj`, `src/platform/compiler/link_projection_tests.lkj` |
-| 122 | `52e3e11c` | 1 | `src/platform/execution/normalized/typed_compiler_input_fixture_tests.lkj` |
-| 127 | `685764ae` | 4 | `src/driver/structure.lkj`, `src/meaning.lkj`, `src/structure_edit.lkj`, `src/structure_write.lkj` |
-| 144 | `16055fc0` | 5 | `src/native/semantic.lkj`, `src/semantic.lkj`, `src/semantic_facts.lkj`, `src/semantic_query.lkj`, `src/semantic_store.lkj` |
-| 152 | `d6ff7809` | 2 | `src/structure_refactor.lkj`, `src/structure_refactor_cases.lkj` |
-| 154 | `3556e582` | 2 | `src/platform/execution/normalized/selfhost_source_profile_flow_tests.lkj`, `src/platform/execution/normalized/selfhost_source_profile_tests.lkj` |
-| 157 | `acf74027` | 4 | `src/platform/compiler/elf_x86_64/scalar_abi.lkj`, `src/platform/compiler/elf_x86_64/scalar_flow.lkj`, `src/platform/compiler/elf_x86_64/scalar_lower.lkj`, `src/platform/execution/normalized/native_scalar_boundary_tests.lkj` |
-| 184 | `411886df` | 11 | `src/platform/compiler/artifact_capacity_tests.lkj`, `src/platform/compiler/unit_codec.lkj`, `src/platform/compiler/unit_codec_tests.lkj`, `src/platform/execution/normalized/selfhost_source_sequence_preparation_tests.lkj`, `src/platform/execution/normalized/selfhost_source_sequence_tests.lkj`, `src/platform/execution/normalized/vm_preparation_capacity_tests.lkj`, `src/platform/kernel/codec/linear.lkj`, `src/platform/kernel/codec/linear/expression.lkj`, `src/platform/kernel/codec/linear/owner.lkj`, `src/platform/kernel/codec/linear/tests.lkj`, `src/platform/package_transport/source_capacity_tests.lkj` |
+| 106 | `892b46da` | 2 | `src/platform/compiler/selfhost_input.vva`, `src/platform/execution/normalized/selfhost_tests.vva` |
+| 108 | `81048410` | 1 | `src/semantic_tests/optimizer/forwarding.vva` |
+| 110 | `7b6d333b` | 3 | `src/elaborate/definition_types/semantic.vva`, `src/elaborate/semantic.vva`, `src/semantic/references.vva` |
+| 115 | `47e98941` | 2 | `src/platform/compiler/link_projection_measurement_tests.vva`, `src/platform/compiler/link_projection_tests.vva` |
+| 122 | `52e3e11c` | 1 | `src/platform/execution/normalized/typed_compiler_input_fixture_tests.vva` |
+| 127 | `685764ae` | 4 | `src/driver/structure.vva`, `src/meaning.vva`, `src/structure_edit.vva`, `src/structure_write.vva` |
+| 144 | `16055fc0` | 5 | `src/native/semantic.vva`, `src/semantic.vva`, `src/semantic_facts.vva`, `src/semantic_query.vva`, `src/semantic_store.vva` |
+| 152 | `d6ff7809` | 2 | `src/structure_refactor.vva`, `src/structure_refactor_cases.vva` |
+| 154 | `3556e582` | 2 | `src/platform/execution/normalized/selfhost_source_profile_flow_tests.vva`, `src/platform/execution/normalized/selfhost_source_profile_tests.vva` |
+| 157 | `acf74027` | 4 | `src/platform/compiler/elf_x86_64/scalar_abi.vva`, `src/platform/compiler/elf_x86_64/scalar_flow.vva`, `src/platform/compiler/elf_x86_64/scalar_lower.vva`, `src/platform/execution/normalized/native_scalar_boundary_tests.vva` |
+| 184 | `411886df` | 11 | `src/platform/compiler/artifact_capacity_tests.vva`, `src/platform/compiler/unit_codec.vva`, `src/platform/compiler/unit_codec_tests.vva`, `src/platform/execution/normalized/selfhost_source_sequence_preparation_tests.vva`, `src/platform/execution/normalized/selfhost_source_sequence_tests.vva`, `src/platform/execution/normalized/vm_preparation_capacity_tests.vva`, `src/platform/kernel/codec/linear.vva`, `src/platform/kernel/codec/linear/expression.vva`, `src/platform/kernel/codec/linear/owner.vva`, `src/platform/kernel/codec/linear/tests.vva`, `src/platform/package_transport/source_capacity_tests.vva` |
 
 Adding absent files is therefore a concrete operation gap. Ordinal 112
 also demonstrates a separate coverage boundary for existing source outside
@@ -153,21 +153,21 @@ coverage.
 ## Evidence and audit
 
 The [result rows](compiler-strict-history-four.tsv), [new proof row](compiler-strict-history-four.proofs.tsv),
-[metadata](https://github.com/lkjsxc/lkjscript/blob/589e11b5a5ede874d05917c2c8b9227c7af62fc5/bench/compiler-strict-history-four.tsv.meta), [space checks](compiler-strict-history-four.tsv.space),
-[wrapper metrics](https://github.com/lkjsxc/lkjscript/blob/589e11b5a5ede874d05917c2c8b9227c7af62fc5/bench/compiler-strict-history-four.run.time) and all 26 raw
+[metadata](https://github.com/lkjsxc/velvalia/blob/589e11b5a5ede874d05917c2c8b9227c7af62fc5/bench/compiler-strict-history-four.tsv.meta), [space checks](compiler-strict-history-four.tsv.space),
+[wrapper metrics](https://github.com/lkjsxc/velvalia/blob/589e11b5a5ede874d05917c2c8b9227c7af62fc5/bench/compiler-strict-history-four.run.time) and all 26 raw
 files (433,433 bytes) are retained. The original scoped manifest and all
 103 prior rows were reverified unchanged.
 
-The [read-only auditor](https://github.com/lkjsxc/lkjscript/blob/589e11b5a5ede874d05917c2c8b9227c7af62fc5/bench/compiler-strict-history-four-audit.pl) validates the
+The [read-only auditor](https://github.com/lkjsxc/velvalia/blob/589e11b5a5ede874d05917c2c8b9227c7af62fc5/bench/compiler-strict-history-four-audit.pl) validates the
 imported subset, frozen Git population, declared order, actual Git changed
 paths, required-file coverage, nonempty publication, canonical equality
 and exact historical before hashes. It prints the
-[audit result](https://github.com/lkjsxc/lkjscript/blob/589e11b5a5ede874d05917c2c8b9227c7af62fc5/bench/compiler-strict-history-four.audit.log). It never invokes
+[audit result](https://github.com/lkjsxc/velvalia/blob/589e11b5a5ede874d05917c2c8b9227c7af62fc5/bench/compiler-strict-history-four.audit.log). It never invokes
 the compiler. A manifest records the hashes of the new artifacts separately
 from the immutable earlier manifest.
 
 After acceptance, the owned fixture (332,021,266 bytes before deletion),
 private key, store and both producer copies were removed at 03:57:53 UTC.
-The [cleanup record](https://github.com/lkjsxc/lkjscript/blob/589e11b5a5ede874d05917c2c8b9227c7af62fc5/bench/compiler-strict-history-four.cleanup.meta) confirms
+The [cleanup record](https://github.com/lkjsxc/velvalia/blob/589e11b5a5ede874d05917c2c8b9227c7af62fc5/bench/compiler-strict-history-four.cleanup.meta) confirms
 that no stop marker remains. Intentional text evidence is preserved, and
 no compiler job remains.

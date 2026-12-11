@@ -4,7 +4,7 @@
 # emitter. Two compilers built with one omitted fact each must fail this oracle.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-compiler=${1:-target/lkjscript}
+compiler=${1:-target/velvalia}
 case "$compiler" in /*) ;; *) compiler="$PWD/$compiler";; esac
 fixture=$(mktemp -d "$PWD/target/compiler-structure-require.XXXXXX")
 trap 'rm -rf "$fixture"' EXIT HUP INT TERM
@@ -12,10 +12,10 @@ umask 077
 head -c 32 /dev/urandom > "$fixture/key"
 reuse=()
 edit_store=(--no-store)
-if [[ -n "${LKJSCRIPT_STORE_KEY:-}" && -n "${LKJSCRIPT_STORE:-}" ]]; then
-    store=$LKJSCRIPT_STORE
+if [[ -n "${VELVALIA_STORE_KEY:-}" && -n "${VELVALIA_STORE:-}" ]]; then
+    store=$VELVALIA_STORE
     case "$store" in /*) ;; *) store="$PWD/$store";; esac
-    reuse=(--store "$store" --store-key "$LKJSCRIPT_STORE_KEY")
+    reuse=(--store "$store" --store-key "$VELVALIA_STORE_KEY")
 fi
 
 fail() {
@@ -28,9 +28,9 @@ project() {
     name=$1
     directory="$fixture/$name"
     mkdir "$directory"
-    cat > "$directory/main.lkj"
+    cat > "$directory/main.vva"
     if [[ $2 == library ]]; then libraries=(--library-dir "$PWD/library"); else libraries=(--no-library); fi
-    "$compiler" edit main.lkj --source-dir "$directory" "${libraries[@]}" --no-store \
+    "$compiler" edit main.vva --source-dir "$directory" "${libraries[@]}" --no-store \
         --recover --store-key "$fixture/key" > "$fixture/out" 2> "$fixture/error" || fail 'writer initialization failed'
     grep -qx 'transaction recovered-files=0' "$fixture/out" || fail 'unexpected recovery'
 }
@@ -38,7 +38,7 @@ request() { cat > "$fixture/$name.json"; }
 edit() {
     local binary=$1
     shift
-    "$binary" edit main.lkj --source-dir "$directory" "${libraries[@]}" "${edit_store[@]}" \
+    "$binary" edit main.vva --source-dir "$directory" "${libraries[@]}" "${edit_store[@]}" \
         --request "$fixture/$name.json" "$@" > "$fixture/out" 2> "$fixture/error"
 }
 # Source files and writer metadata: names, kinds, sizes, modes and bytes.
@@ -86,7 +86,7 @@ pub fn main() -> i64 {
 SOURCE
 }
 project valid plain < <(document_source)
-digest=$(sed -n 3,6p "$directory/main.lkj" | head -c -1 | sha256sum | cut -d' ' -f1)
+digest=$(sed -n 3,6p "$directory/main.vva" | head -c -1 | sha256sum | cut -d' ' -f1)
 valid_request() {
     printf '{"version":1,%s"operations":[{"op":"replace-body","id":"update","expect":"%s",' "$1" "$digest"
     printf '"source":"{ recalculate(&document.nodes, &mut document.style); document.style + 1i64 }"}],'
@@ -111,10 +111,10 @@ valid_request "\"snapshot\":\"$snapshot\"," | request
 edit "$compiler" --store-key "$fixture/key" || fail 'guarded commit was refused'
 verdicts "$fixture/out" "${valid_rows[@]}" || fail 'unexpected commit verdicts'
 grep -q 'mode=apply' "$fixture/out" || fail 'missing apply report'
-[[ -s "$directory/.lkjscript-edit.generation" && ! -e "$directory/.lkjscript-edit.pending" ]] || fail 'commit incomplete'
-grep -Fq 'document.style + 1i64 }' "$directory/main.lkj" || fail 'commit did not publish the body'
+[[ -s "$directory/.velvalia-edit.generation" && ! -e "$directory/.velvalia-edit.pending" ]] || fail 'commit incomplete'
+grep -Fq 'document.style + 1i64 }' "$directory/main.vva" || fail 'commit did not publish the body'
 for engine in native interpreter; do
-    [[ $("$compiler" run main.lkj --source-dir "$directory" --no-library --no-store --engine "$engine") == 42 ]] \
+    [[ $("$compiler" run main.vva --source-dir "$directory" --no-library --no-store --engine "$engine") == 42 ]] \
         || fail "wrong $engine result"
 done
 printf 'ok require %s\n' "$name"
@@ -212,20 +212,20 @@ refuse E_EDIT_REQUIRE 'no source was published' \
 
 # 7. A stale item digest from before an external edit refuses before checking.
 project stale-item plain < <(document_source)
-digest=$(sed -n 3,6p "$directory/main.lkj" | head -c -1 | sha256sum | cut -d' ' -f1)
-sed -i 's/^    document.style$/    document.style + 0i64/' "$directory/main.lkj"
+digest=$(sed -n 3,6p "$directory/main.vva" | head -c -1 | sha256sum | cut -d' ' -f1)
+sed -i 's/^    document.style$/    document.style + 0i64/' "$directory/main.vva"
 valid_request '' | request
 refuse E_EDIT_STALE 'expected item digest differs'
 
 # 8. A stale source snapshot from before an external edit refuses before checking.
 project stale-snapshot plain < <(document_source)
-digest=$(sed -n 3,6p "$directory/main.lkj" | head -c -1 | sha256sum | cut -d' ' -f1)
+digest=$(sed -n 3,6p "$directory/main.vva" | head -c -1 | sha256sum | cut -d' ' -f1)
 valid_request '' | request
 edit "$compiler" --dry-run || fail 'snapshot capture was refused'
 snapshot=$(sed -n 's/^transaction source-before=\([0-9a-f]*\) .*/\1/p' "$fixture/out")
 valid_request "\"snapshot\":\"$snapshot\"," | request
 edit "$compiler" --dry-run || fail 'fresh snapshot twin was refused'
-printf '%s\n' '// external edit' >> "$directory/main.lkj"
+printf '%s\n' '// external edit' >> "$directory/main.vva"
 refuse E_EDIT_STALE 'expected source snapshot differs'
 
 # 9. An uninstantiated generic has no checked instance and is never PROVEN;
@@ -256,7 +256,7 @@ request <<'JSON'
 {"version":1,"operations":[{"op":"replace-body","id":"update","source":"{ let first = &mut document.style; let second = &mut document.style; *first = 1i64; *second + 41i64 }"}],
  "require":[{"id":"update","predicate":"same-signature"}]}
 JSON
-refuse E_EDIT_CHECK 'main.lkj:3:91: E_BORROW document.*.style conflicts with exclusive borrow held by first'
+refuse E_EDIT_CHECK 'main.vva:3:91: E_BORROW document.*.style conflicts with exclusive borrow held by first'
 
 # Move both guard locations while deliberately changing the method's result.
 project specifications plain <<'SOURCE'
@@ -275,8 +275,8 @@ specs_request() {
 }
 specs_request '\n\n    #[requires(value > 0)]\n    #[ensures(result > value)]\n    pub fn adjust(&self, value: i64) -> i64 { value + 2i64 }' | request
 guard_locations() {
-    "$compiler" ir main.lkj --source-dir "$directory" --no-library --no-store -o "$fixture/guards.lkjir"
-    grep -E '^(requires|ensures) ' "$fixture/guards.lkjir" | cut -d ' ' -f 1,2
+    "$compiler" ir main.vva --source-dir "$directory" --no-library --no-store -o "$fixture/guards.vvair"
+    grep -E '^(requires|ensures) ' "$fixture/guards.vvair" | cut -d ' ' -f 1,2
 }
 guard_locations > "$fixture/locations-before"
 edit "$compiler" --store-key "$fixture/key" || fail 'relocated guards were refused'
@@ -289,7 +289,7 @@ guard_locations > "$fixture/locations-after"
     || fail 'expected two checked guard locations'
 cmp -s "$fixture/locations-before" "$fixture/locations-after" && fail 'guards did not move'
 for engine in native interpreter; do
-    [[ $("$compiler" run main.lkj --source-dir "$directory" --no-library --no-store --engine "$engine") == 42 ]] \
+    [[ $("$compiler" run main.vva --source-dir "$directory" --no-library --no-store --engine "$engine") == 42 ]] \
         || fail "wrong relocated-guard $engine result"
 done
 spec_change() {
@@ -346,7 +346,7 @@ pub fn main() -> i64 {
     bound.adjust(40i64)
 }
 SOURCE
-cat > "$directory/provider.lkj" <<'SOURCE'
+cat > "$directory/provider.vva" <<'SOURCE'
 pub trait Bound {
     #[requires(value > 0)]
     #[ensures(result > value)]
@@ -363,7 +363,7 @@ edit "$compiler" --store-key "$fixture/key" || fail 'inherited dyn guard edit wa
 verdicts "$fixture/out" 'require "<Pinned as provider::Bound>::adjust" predicate=contracts-unchanged verdict=PROVEN level=checked-ir instances=1' \
     || fail 'inherited dyn graph coverage'
 for engine in native interpreter; do
-    [[ $("$compiler" run main.lkj --source-dir "$directory" --no-library --no-store --engine "$engine") == 42 ]] \
+    [[ $("$compiler" run main.vva --source-dir "$directory" --no-library --no-store --engine "$engine") == 42 ]] \
         || fail "wrong inherited dyn $engine result"
 done
 request <<'JSON'
@@ -382,16 +382,16 @@ mkdir "$fixture/mutant"
 cp -a src library "$fixture/mutant/"
 function_index() {
     awk -v name="\"$1\"" '/^fn / { if ($2 == name) { print ordinal + 0; found++ } ordinal++ }
-        END { if (found != 1) exit 1 }' "$fixture/control.lkjir"
+        END { if (found != 1) exit 1 }' "$fixture/control.vvair"
 }
 # mutant OLD NEW OUTPUT: build a compiler whose fact source differs in one line.
 mutant() {
     awk -v old="$1" -v new="$2" '$0 == old { print new; count++; next } { print }
-        END { if (count != 1) exit 1 }' src/check/kernel/units/effects.lkj > "$fixture/mutant/src/check/kernel/units/effects.lkj" \
+        END { if (count != 1) exit 1 }' src/check/kernel/units/effects.vva > "$fixture/mutant/src/check/kernel/units/effects.vva" \
         || fail 'mutation anchor is not unique'
-    cmp -s src/check/kernel/units/effects.lkj "$fixture/mutant/src/check/kernel/units/effects.lkj" && fail 'mutation changed no byte'
-    (cd "$fixture/mutant" && "$compiler" build src/main.lkj --library-dir library \
-        --runtime-source library/runtime.lkj -o "$3" "${reuse[@]}") > "$fixture/out" 2> "$fixture/error" \
+    cmp -s src/check/kernel/units/effects.vva "$fixture/mutant/src/check/kernel/units/effects.vva" && fail 'mutation changed no byte'
+    (cd "$fixture/mutant" && "$compiler" build src/main.vva --library-dir library \
+        --runtime-source library/runtime.vva -o "$3" "${reuse[@]}") > "$fixture/out" 2> "$fixture/error" \
         || fail 'mutant compiler build failed'
 }
 # false_proof BINARY ROW: the mutant accepts the dry run with exactly this row.
@@ -404,7 +404,7 @@ false_proof() {
 }
 project mutant-edge library < <(callee_source)
 callee_request | request
-"$compiler" ir main.lkj --source-dir "$directory" "${libraries[@]}" --no-store -o "$fixture/control.lkjir"
+"$compiler" ir main.vva --source-dir "$directory" "${libraries[@]}" --no-store -o "$fixture/control.vvair"
 relay=$(function_index relay) || fail 'relay is not one checked function'
 leaf=$(function_index leaf) || fail 'leaf is not one checked function'
 mutant '            for called in calls { callers[called].push(index); }' \
@@ -427,7 +427,7 @@ request <<'JSON'
  "require":[{"id":"release","predicate":"same-effect-summary"}]}
 JSON
 release_row='require "value@release" predicate=same-effect-summary verdict=VIOLATED level=checked-ir instance="ir:release" before="" after="directory_close"'
-"$compiler" ir main.lkj --source-dir "$directory" "${libraries[@]}" --no-store -o "$fixture/control.lkjir"
+"$compiler" ir main.vva --source-dir "$directory" "${libraries[@]}" --no-store -o "$fixture/control.vvair"
 release=$(function_index release) || fail 'release is not one checked function'
 mutant '                cleanup(program, owned, ty, &mut calls, &mut operations);' \
     "                if index != ${release}usize { cleanup(program, owned, ty, &mut calls, &mut operations); }" \

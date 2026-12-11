@@ -1,7 +1,7 @@
 import LoanScope
 import Exclusive
 
-namespace Lkj.Lending.Cases
+namespace Vva.Lending.Cases
 
 def env : Ref := ⟨⟨11, 1⟩, [], .shared, 24⟩
 def input : Ref := ⟨⟨73, 4⟩, [3, 1], .shared, 18⟩
@@ -33,4 +33,4 @@ def exclusiveObservation (rows : List String) (token : Ref) (outside : List Ref)
 
 def token : Ref := { input with permission := .exclusive }
 
-end Lkj.Lending.Cases
+end Vva.Lending.Cases

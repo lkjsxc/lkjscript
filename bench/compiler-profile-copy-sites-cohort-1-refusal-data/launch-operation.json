@@ -18,7 +18,7 @@
     "total_bytes": 37
   },
   "stderr_truncated": false,
-  "stdout": "completed=false status=1 phase=preflight evidence=/home/coder/workspace/lkjscript/target/compiler-copy-sites-evidence.20261116-1\n",
+  "stdout": "completed=false status=1 phase=preflight evidence=/home/coder/workspace/velvalia/target/compiler-copy-sites-evidence.20261116-1\n",
   "stdout_capture_truncated": false,
   "stdout_ref": {
     "available": true,
@@ -32,5 +32,5 @@
   "timed_out": false,
   "tool": "exec_command",
   "truncated": false,
-  "workdir": "/home/coder/workspace/lkjscript"
+  "workdir": "/home/coder/workspace/velvalia"
 }

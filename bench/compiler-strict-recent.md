@@ -35,8 +35,8 @@ historical libraries, the same relative source entry, and the exact
 
 ```text
 cwd = CASE/after
-COPIED_PRODUCER edit src/main.lkj
-  --source-dir CASE/before --against src/main.lkj
+COPIED_PRODUCER edit src/main.vva
+  --source-dir CASE/before --against src/main.vva
   --library-dir CASE/before/library
   --against-library-dir CASE/after/library
   --inline-limit 0
@@ -86,7 +86,7 @@ unconstrained requirement.
 Every refusal names its own absolute before-tree path:
 
 ```text
-CASE/before/library/runtime.lkj
+CASE/before/library/runtime.vva
 E_REPLAY_FILES source file has no stable identity or unambiguous relative-path counterpart
 ```
 
@@ -94,10 +94,10 @@ The six complete quoted identities, rule, and detail are retained in
 `compiler-strict-recent.refusals.tsv` and the original stderr files.
 
 Both sides of every pair contain the same expression in
-`src/embedded.lkj`:
+`src/embedded.vva`:
 
-```lkjscript
-Some(include_str!("../library/runtime.lkj").to_string())
+```velvalia
+Some(include_str!("../library/runtime.vva").to_string())
 ```
 
 All twelve physical runtime files have SHA-256
@@ -148,7 +148,7 @@ timed command. The final helper, aggregate manifests, and logs are retained.
 
 The acceptance boundary remains **complete changed-language coverage plus
 selected-root canonical checked-meaning identity**, in domain
-`lkjscript-checked-meaning-1`. This cohort contributes no such proof. It does
+`velvalia-checked-meaning-1`. This cohort contributes no such proof. It does
 not establish raw serialized IR identity, all-root/configuration equivalence,
 or reproduction of non-language Git effects. There is no new target-text
 equality result from an applied transaction.
@@ -164,7 +164,7 @@ all previous history experiments remain unchanged.
 For independent review the complete fixture was retained at:
 
 ```text
-/home/coder/workspace/lkjscript-compiler-strict-recent-20261116/target/compiler-strict-recent.TAz4Df
+/home/coder/workspace/velvalia-compiler-strict-recent-20261116/target/compiler-strict-recent.TAz4Df
 ```
 
 Root accepted report SHA-256

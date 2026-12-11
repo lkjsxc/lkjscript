@@ -1,7 +1,7 @@
 {
   "schema": "compiler-fingerprint-store-comparison-plan-1",
   "status": "PREPARATION_ONLY_NOT_RUNNABLE",
-  "run_root": "/home/coder/workspace/lkjscript/target/compiler-fingerprint-index-measurement-1",
+  "run_root": "/home/coder/workspace/velvalia/target/compiler-fingerprint-index-measurement-1",
   "measurement_rows": 36,
   "row_groups": 12,
   "simultaneous_compiler_processes": 1,
@@ -70,7 +70,7 @@
     "front_definitions",
     "front_functions"
   ],
-  "optional_stats": "Retain all actual fields, including source_read_ms, load_parse_ms, front_restore_ms/front_encode_ms, front_definitions/front_functions, ir_functions/ir_instructions, store counts/retained bytes, and fixed LKJSCRIPT_STORE_IO rows. Missing optional values are NA, never zero. Flagged I/O summary/pending checkpoint is retained as incomplete attribution rather than silently summed.",
+  "optional_stats": "Retain all actual fields, including source_read_ms, load_parse_ms, front_restore_ms/front_encode_ms, front_definitions/front_functions, ir_functions/ir_instructions, store counts/retained bytes, and fixed VELVALIA_STORE_IO rows. Missing optional values are NA, never zero. Flagged I/O summary/pending checkpoint is retained as incomplete attribution rather than silently summed.",
   "acceptance": "Exactly the frozen sequence, each status0 with completed compiler stats; no inline activity; every emitted_bytes matches actual image; cold has no prior proof reuse; unchanged whole-image reuse is observed; body has positive front_reused and build_reused0; exact source state and all full-byte image equalities hold. Any missing required evidence or mismatch stops the whole cohort without replacement.",
   "stop_policy": "First failed preflight/setup/build, signal/watchdog/resource refusal, incomplete capture, stats failure or byte mismatch is terminal. Preserve all prior and failing records, classify remaining fixed ordinals not-run. No rerun/resume/alternative source, edit, limit, threshold or rung.",
   "analysis": "Report all 36 raw rows. For each input and state separately report the three A and B observations, arithmetic means/medians, B/A wall and CPU ratios, and RSS distributions with paired loads. key_hash_ms is an aggregate existing phase, not isolation of fingerprint time. Store topology/count differences remain visible. N=3 and fixed order do not establish statistical significance or a backend/size floor. No 10% adoption threshold is imposed for this frontend/cache change.",
@@ -411,28 +411,28 @@
   ],
   "command_templates": {
     "generated-100k": {
-      "cwd": "/home/coder/workspace/lkjscript/target/compiler-fingerprint-index-measurement-1/inputs/generated-100k",
+      "cwd": "/home/coder/workspace/velvalia/target/compiler-fingerprint-index-measurement-1/inputs/generated-100k",
       "argv": [
-        "/home/coder/workspace/lkjscript/target/compiler-fingerprint-index-measurement-1/producer-ROLE",
+        "/home/coder/workspace/velvalia/target/compiler-fingerprint-index-measurement-1/producer-ROLE",
         "build",
-        "main.lkj",
+        "main.vva",
         "--source-dir",
-        "/home/coder/workspace/lkjscript/target/compiler-fingerprint-index-measurement-1/inputs/generated-100k",
+        "/home/coder/workspace/velvalia/target/compiler-fingerprint-index-measurement-1/inputs/generated-100k",
         "--library-dir",
-        "/home/coder/workspace/lkjscript/target/compiler-fingerprint-index-measurement-1/inputs/compiler/library",
+        "/home/coder/workspace/velvalia/target/compiler-fingerprint-index-measurement-1/inputs/compiler/library",
         "--runtime-source",
-        "/home/coder/workspace/lkjscript/target/compiler-fingerprint-index-measurement-1/inputs/compiler/library/runtime.lkj",
+        "/home/coder/workspace/velvalia/target/compiler-fingerprint-index-measurement-1/inputs/compiler/library/runtime.vva",
         "--inline-limit",
         "0",
         "--stats",
         "--store",
-        "/home/coder/workspace/lkjscript/target/compiler-fingerprint-index-measurement-1/stores/generated-100k/ROW",
+        "/home/coder/workspace/velvalia/target/compiler-fingerprint-index-measurement-1/stores/generated-100k/ROW",
         "--store-key",
-        "/home/coder/workspace/lkjscript/target/compiler-fingerprint-index-measurement-1/credentials/store.key",
+        "/home/coder/workspace/velvalia/target/compiler-fingerprint-index-measurement-1/credentials/store.key",
         "--store-bytes",
         "2147483648",
         "-o",
-        "/home/coder/workspace/lkjscript/target/compiler-fingerprint-index-measurement-1/output/generated-100k/image"
+        "/home/coder/workspace/velvalia/target/compiler-fingerprint-index-measurement-1/output/generated-100k/image"
       ],
       "substitutions": {
         "ROLE": "Exact A or B selected by the fixed row",
@@ -441,28 +441,28 @@
       "not_directly_executable": true
     },
     "compiler": {
-      "cwd": "/home/coder/workspace/lkjscript/target/compiler-fingerprint-index-measurement-1/inputs/compiler",
+      "cwd": "/home/coder/workspace/velvalia/target/compiler-fingerprint-index-measurement-1/inputs/compiler",
       "argv": [
-        "/home/coder/workspace/lkjscript/target/compiler-fingerprint-index-measurement-1/producer-ROLE",
+        "/home/coder/workspace/velvalia/target/compiler-fingerprint-index-measurement-1/producer-ROLE",
         "build",
-        "src/main.lkj",
+        "src/main.vva",
         "--source-dir",
-        "/home/coder/workspace/lkjscript/target/compiler-fingerprint-index-measurement-1/inputs/compiler",
+        "/home/coder/workspace/velvalia/target/compiler-fingerprint-index-measurement-1/inputs/compiler",
         "--library-dir",
-        "/home/coder/workspace/lkjscript/target/compiler-fingerprint-index-measurement-1/inputs/compiler/library",
+        "/home/coder/workspace/velvalia/target/compiler-fingerprint-index-measurement-1/inputs/compiler/library",
         "--runtime-source",
-        "/home/coder/workspace/lkjscript/target/compiler-fingerprint-index-measurement-1/inputs/compiler/library/runtime.lkj",
+        "/home/coder/workspace/velvalia/target/compiler-fingerprint-index-measurement-1/inputs/compiler/library/runtime.vva",
         "--inline-limit",
         "0",
         "--stats",
         "--store",
-        "/home/coder/workspace/lkjscript/target/compiler-fingerprint-index-measurement-1/stores/compiler/ROW",
+        "/home/coder/workspace/velvalia/target/compiler-fingerprint-index-measurement-1/stores/compiler/ROW",
         "--store-key",
-        "/home/coder/workspace/lkjscript/target/compiler-fingerprint-index-measurement-1/credentials/store.key",
+        "/home/coder/workspace/velvalia/target/compiler-fingerprint-index-measurement-1/credentials/store.key",
         "--store-bytes",
         "2147483648",
         "-o",
-        "/home/coder/workspace/lkjscript/target/compiler-fingerprint-index-measurement-1/output/compiler/image"
+        "/home/coder/workspace/velvalia/target/compiler-fingerprint-index-measurement-1/output/compiler/image"
       ],
       "substitutions": {
         "ROLE": "Exact A or B selected by the fixed row",
@@ -482,7 +482,7 @@
       "TZ": "UTC"
     },
     "unset": [
-      "LKJSCRIPT_STORE_IO"
+      "VELVALIA_STORE_IO"
     ],
     "stdin": "/dev/null"
   },

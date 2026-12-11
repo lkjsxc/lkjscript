@@ -3,7 +3,7 @@ import LendingInput
 /-! Only the exact transfer of an *already held* exclusive input. Parent
     reborrowing, writes and establishing the initial set of live loans are
     outside this rule. Caller slots and supplied external loans are inspected. -/
-namespace Lkj.Lending.Exclusive
+namespace Vva.Lending.Exclusive
 open Calls
 
 def apart (a b : Ref) : Bool :=
@@ -162,4 +162,4 @@ theorem exclusive_result (s : Site) (pre post : Slots s.n Ref) (outside : List R
 
 #print axioms linear_prefix
 #print axioms exclusive_result
-end Lkj.Lending.Exclusive
+end Vva.Lending.Exclusive

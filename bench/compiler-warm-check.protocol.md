@@ -4,7 +4,7 @@ Run from the checkout with a bootstrapped native producer and GNU `time`,
 `timeout`, Bash and `jq` available:
 
 ```sh
-TMPDIR=/dev/shm bash bench/compiler-warm-check.sh target/lkjscript 9c8db30f9
+TMPDIR=/dev/shm bash bench/compiler-warm-check.sh target/velvalia 9c8db30f9
 ```
 
 The second argument selects the source revision and defaults to `HEAD`. The
@@ -16,7 +16,7 @@ semantic snapshots for both compiler variants. It sets no process memory cap.
 
 ## Specimens and order
 
-1. Check `examples/document_tree/main.lkj` with ordinary `check`. In the
+1. Check `examples/document_tree/main.vva` with ordinary `check`. In the
    implementation of `Component::lay_out` for `Heading`, change the two-byte
    heading prefix from `# ` to `> `. The separately run control changes only
    the trait's `lay_out` authority ceiling from empty to `stdout_write`.
@@ -25,7 +25,7 @@ semantic snapshots for both compiler variants. It sets no process memory cap.
    `revision` retains the trait, its implementations, dyn construction and
    traversal. The manifest declares `app=revision`. The measured boundary is
    between the revision algorithm and its output caller.
-3. Check `src/main.lkj` with ordinary `check`. In `driver::Stats::finish`,
+3. Check `src/main.vva` with ordinary `check`. In `driver::Stats::finish`,
    change the emitted JSON route label from `compiler` to `frontend`. The
    edit preserves the literal length, the method contract and the caller.
    The compiler is checked as its authored root, with all its source modules.

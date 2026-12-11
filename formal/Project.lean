@@ -1,6 +1,6 @@
 import Input
 
-open Lkj
+open Vva
 
 /-! File I/O and image location are outside the proof. Copy exact substrings
     and bytes into a fresh Lean input; the kernel reparses both projections. -/
@@ -11,7 +11,7 @@ private def ensure (b : Bool) (reason : String) : Except String Unit :=
 
 private def entryText (ir : String) : Except String String := do
   let lines := ir.splitOn "\n"
-  ensure (lines.head? == some "lkjscript-ir 1") "expected canonical IR version 1"
+  ensure (lines.head? == some "velvalia-ir 1") "expected canonical IR version 1"
   let prefixTypes := ["type \"()\" unit", "type \"bool\" bool", "type \"i32\" int 32 signed",
                       "type \"i64\" int 64 signed", "type \"usize\" int 64 unsigned",
                       "type \"u8\" int 8 unsigned", "type \"f64\" f64"]
@@ -90,7 +90,7 @@ private def unwrap {α : Type} (v : Except String α) : IO α :=
   | .error e => throw (IO.userError e)
 
 private def witnessHeader :=
-  "import Input\nopen Lkj Lkj.Input\nset_option maxRecDepth 8192\nset_option maxHeartbeats 4000000\n"
+  "import Input\nopen Vva Vva.Input\nset_option maxRecDepth 8192\nset_option maxHeartbeats 4000000\n"
 
 private def emit (ir elf out : String) : IO Unit := do
   let entry ← unwrap (entryText (← IO.FS.readFile ir))

@@ -19,23 +19,23 @@ residual_count() {
 }
 
 total_on_untrusted_input() {
-    cp "$repo/src/ir.lkj" "$repo/src/ir_binary.lkj" "$work"
-    printf 'mod ir;\nmod ir_binary;\n' > "$work/main.lkj"
+    cp "$repo/src/ir.vva" "$repo/src/ir_binary.vva" "$work"
+    printf 'mod ir;\nmod ir_binary;\n' > "$work/main.vva"
     local decoder parser
-    decoder=$(residual_count "$work/main.lkj" ir_binary::read "$work/decoder.residual")
-    parser=$(residual_count "$library/http_protocol.lkj" parse_with_methods "$work/parser.residual")
+    decoder=$(residual_count "$work/main.vva" ir_binary::read "$work/decoder.residual")
+    parser=$(residual_count "$library/http_protocol.vva" parse_with_methods "$work/parser.residual")
     printf 'checked-report\tallocation-and-stack-excluded\tread=%s,parse_with_methods=%s\n' "$decoder" "$parser"
 }
 
 verify_frame() {
     local stem=$1 engine result
-    "$compiler" ir "$work/$stem/main.lkj" --library-dir "$library" --no-store -o "$work/$stem.lkjir"
+    "$compiler" ir "$work/$stem/main.vva" --library-dir "$library" --no-store -o "$work/$stem.vvair"
     for engine in native interpreter; do
-        result=$("$compiler" run "$work/$stem/main.lkj" --entry http_server::frame_probe \
+        result=$("$compiler" run "$work/$stem/main.vva" --entry http_server::frame_probe \
             --library-dir "$library" --no-store --engine "$engine" --grant "root=$work/root")
         [[ $result == true ]] || { printf 'write-frame %s %s: %s\n' "$stem" "$engine" "$result" >&2; return 1; }
     done
-    awk -f "$fixture/writes.awk" "$work/$stem.lkjir" ||
+    awk -f "$fixture/writes.awk" "$work/$stem.vvair" ||
         { printf 'write-frame %s: expected checked forwarding edges and receiver writes\n' "$stem" >&2; return 1; }
 }
 
@@ -43,12 +43,12 @@ write_frame() {
     local right_writes twin_writes body forwarded twin_body twin
     mkdir -p "$work/right" "$work/twin" "$work/root"
     touch "$work/root/file"
-    cp "$library/http_protocol.lkj" "$library/http_policy.lkj" "$work/right"
-    printf 'mod http_protocol;\nmod http_policy;\nmod http_server;\n' > "$work/right/main.lkj"
-    cat "$library/http_server.lkj" "$fixture/probe.lkj" > "$work/right/http_server.lkj"
+    cp "$library/http_protocol.vva" "$library/http_policy.vva" "$work/right"
+    printf 'mod http_protocol;\nmod http_policy;\nmod http_server;\n' > "$work/right/main.vva"
+    cat "$library/http_server.vva" "$fixture/probe.vva" > "$work/right/http_server.vva"
     cp -R "$work/right/." "$work/twin/"
-    cat "$library/http_server.lkj" > "$work/twin/http_server.lkj"
-    sed -f "$fixture/write-restore.sed" "$fixture/probe.lkj" >> "$work/twin/http_server.lkj"
+    cat "$library/http_server.vva" > "$work/twin/http_server.vva"
+    sed -f "$fixture/write-restore.sed" "$fixture/probe.vva" >> "$work/twin/http_server.vva"
     right_writes=$(verify_frame right)
     twin_writes=$(verify_frame twin)
     IFS=, read -r body forwarded <<< "$right_writes"
@@ -61,7 +61,7 @@ write_frame() {
 http_rejection() {
     local engine native result
     for engine in native interpreter; do
-        result=$("$compiler" run "$fixture/probe.lkj" --library-dir "$library" --no-store \
+        result=$("$compiler" run "$fixture/probe.vva" --library-dir "$library" --no-store \
             --engine "$engine" --grant out)
         if [[ $engine == native ]]; then native=$result; fi
         if [[ ! $result =~ ^family=[0-9]+,flagged=[0-9]+,precedence=[0-9]+$ || $result != "$native" ]]; then

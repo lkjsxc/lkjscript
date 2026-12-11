@@ -21,7 +21,7 @@ ordinary source files under `tests/conformance/` and `examples/`, without
 requiring new-file publication.
 
 The source filenames and bytes are exact historical values. This campaign
-creates no `.rs` to `.lkj` aliases, renames no historical files, and changes
+creates no `.rs` to `.vva` aliases, renames no historical files, and changes
 no historical source to accommodate the current compiler. The harness asserts
 that every candidate belongs to the frozen population, changes neither
 `src/` nor `library/`, and has exactly the one recorded ordinary-source
@@ -47,14 +47,14 @@ program or produced a replay.
 |---|---|---|
 | `43cc8ae9` | `tests/conformance/migrated/backend_vec_probe.rs`, entry `probe` | Both sides refuse `E_SOURCE_EXTENSION`; no planning or publication |
 | `60b270eb` | `tests/conformance/output/process_capture.rs`, entry `main` | Both sides refuse `E_SOURCE_EXTENSION`; no planning or publication |
-| `70680680` | `tests/conformance/output/lifecycle.lkj`, entry `main` | Both sides check; dry run and actual publication pass; complete changed-source coverage and exact IR equality |
+| `70680680` | `tests/conformance/output/lifecycle.vva`, entry `main` | Both sides check; dry run and actual publication pass; complete changed-source coverage and exact IR equality |
 | `075d9801` | `examples/http.rs`, entry `main`, loading changed `http_server.rs` | Both sides refuse `E_SOURCE_EXTENSION`; no planning or publication |
 
 The three refused cases do not establish that their language constructs are
 retired. The current driver refuses their exact filenames before examining
 those constructs. Relaxing that rule or introducing filename projections would
 be a different experiment. The writer independently restricts publication to
-`.lkj`, but these trials never reach that later rule.
+`.vva`, but these trials never reach that later rule.
 
 The other two excluded-population commits touching ordinary corpus sources
 were not run: `70fe3b69` changes two fixtures and adds
@@ -112,7 +112,7 @@ candidates without a retry of any compiler command.
 
 The original eight successes are actual publications, not dry-run equalities:
 the retained raw reports for all eight contain `mode=apply`. Their
-documented `.lkj` filename projections remain part of that earlier campaign's
+documented `.vva` filename projections remain part of that earlier campaign's
 contract. This supplement neither removes that qualification nor changes their
 original producer or counts.
 
@@ -149,7 +149,7 @@ Run the supplied harness with an executable matching the producer hash:
 
 ```sh
 bash bench/compiler-history-roots.sh \
-  /absolute/lkjscript-repository /absolute/frozen-compiler \
+  /absolute/velvalia-repository /absolute/frozen-compiler \
   target/compiler-history-roots-exact
 ```
 
@@ -161,6 +161,6 @@ outcomes.
 - [Candidate manifest](compiler-history-roots-candidates.tsv)
 - [All command measurements](compiler-history-roots.tsv)
 - [Candidate outcomes and identities](compiler-history-roots-results.tsv)
-- [Producer and resource metadata](https://github.com/lkjsxc/lkjscript/blob/589e11b5a5ede874d05917c2c8b9227c7af62fc5/bench/compiler-history-roots.meta)
+- [Producer and resource metadata](https://github.com/lkjsxc/velvalia/blob/589e11b5a5ede874d05917c2c8b9227c7af62fc5/bench/compiler-history-roots.meta)
 - [Raw command output and proof observations](compiler-history-roots-observations.txt)
 - [Original compiler-root campaign](compiler-history.md)

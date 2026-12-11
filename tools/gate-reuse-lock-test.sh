@@ -2,7 +2,7 @@
 # Lookup/disposal must not hold the store writer lock while a closed child runs.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-compiler=${1:-target/lkjscript}
+compiler=${1:-target/velvalia}
 runner=${2:-target/gate/closed/runner}
 test_directory=$(mktemp -d target/gate-reuse-lock.XXXXXX)
 runner_pid=
@@ -22,12 +22,12 @@ mkdir "$test_directory/store" "$test_directory/images"
 key="$test_directory/key"
 store="$test_directory/store"
 (umask 077; head -c 32 /dev/urandom > "$key")
-cat > "$test_directory/closed.lkj" <<'SOURCE'
+cat > "$test_directory/closed.vva" <<'SOURCE'
 pub fn main() { loop {} }
 pub fn pass() { assert_eq!(17usize + 25usize, 42usize); }
 SOURCE
-"$compiler" ir "$test_directory/closed.lkj" --no-store -o "$test_directory/closed.lkjir"
-"$compiler" build-entries "$test_directory/closed.lkjir" --no-store -o "$test_directory/images" \
+"$compiler" ir "$test_directory/closed.vva" --no-store -o "$test_directory/closed.vvair"
+"$compiler" build-entries "$test_directory/closed.vvair" --no-store -o "$test_directory/images" \
     --artifact stalled=main --artifact pass=pass
 invoke() {
     local name=$1 entry=$2
@@ -79,7 +79,7 @@ use warnings;
 sub bytes { open my $in, '<:raw', $_[0] or die $!; local $/; return <$in> // ''; }
 sub frame { return pack('Q<', length($_[0])) . $_[0]; }
 my ($runner, $image, $authority, $script) = @ARGV;
-my $identity = "lkjscript-closed-gate-3\0";
+my $identity = "velvalia-closed-gate-3\0";
 $identity .= frame(bytes($image)) . frame(bytes($authority)) . frame(bytes($script));
 $identity .= pack('Q<', 1) . frame('main');
 $identity .= frame('argv=[];stdin=[];status=0;stdout=[];stderr=[];result=[]');

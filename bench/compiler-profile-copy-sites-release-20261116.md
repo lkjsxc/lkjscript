@@ -11,12 +11,12 @@ The acceptance foundation is commit
 `cd1a63435ee856a334fc08340b4748c987f4838b`; protocol/helper preparation is
 `6fc9099ca48b17a7ff150cd7ca9e275f8a5867e4`. The source producer is the
 32,584,542-byte fixed point `6cd52308…e7bdacc`, from source `d461c2d9` and
-seed `7d0731e9`, not a moving target/lkjscript lookup.
+seed `7d0731e9`, not a moving target/velvalia lookup.
 
 ## Exact launch
 
 Gateway request ID: `compiler-copy-sites-fixed-witness-20261116-once`.
-Working directory: `/home/coder/workspace/lkjscript`.
+Working directory: `/home/coder/workspace/velvalia`.
 
 ```sh
 bash bench/compiler-profile-copy-sites.sh run bench/compiler-profile-copy-sites-release-20261116.json

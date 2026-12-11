@@ -3,7 +3,7 @@ import SealedOwners
 /-! Read the complete small Snapshot provider and its unchanged probe. The
     first three numeric function slots form a closed scalar table for formal2.
     The other four provider bodies are decoded here. Unknown shapes decline. -/
-namespace Lkj.Sealed.Snapshot
+namespace Vva.Sealed.Snapshot
 open Calls
 
 def device : Principal := ⟨1, 1⟩
@@ -55,7 +55,7 @@ def parse (rows : List String) : Option File := do
   guard (table.members == [(20,[5,6,7,8])] && Bundle.wordViewForwarder modelExport "model" 8)
   guard (l.head? == some "fn \"left\" 1 3" && r.head? == some "fn \"right\" 1 3" &&
     d.head? == some "fn \"decode\" 1 3")
-  let kernels := ["lkjscript-ir 1"] ++ table.types ++ [l,r,d].flatMap (· ++ ["endfn"])
+  let kernels := ["velvalia-ir 1"] ++ table.types ++ [l,r,d].flatMap (· ++ ["endfn"])
   let fs ← parseProgram kernels
   let head ← o.head?
   guard (Bundle.memberHeader head "open" " 0 20")
@@ -129,4 +129,4 @@ theorem noCommonModel (f : File) (different :
 #print axioms scalarBody
 #print axioms publish
 #print axioms noCommonModel
-end Lkj.Sealed.Snapshot
+end Vva.Sealed.Snapshot

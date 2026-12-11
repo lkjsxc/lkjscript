@@ -1,9 +1,9 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")/.."
-compiler_unit_binary=${LKJSCRIPT_BINARY:-target/lkjscript}
+compiler_unit_binary=${VELVALIA_BINARY:-target/velvalia}
 mkdir -p target
-"$compiler_unit_binary" build src/unit_check_main.lkj --source-dir . --library-dir library --runtime-source library/runtime.lkj -o target/unit-check --stats
+"$compiler_unit_binary" build src/unit_check_main.vva --source-dir . --library-dir library --runtime-source library/runtime.vva -o target/unit-check --stats
 target/unit-check
 sh tools/opaque-opcode-test.sh "$compiler_unit_binary"
 sh tools/sealed-unit-ir-test.sh

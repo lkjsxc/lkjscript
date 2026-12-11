@@ -161,7 +161,7 @@ for my $pair (["src","source_tree"],["library","library_tree"]) {
     my $v=git("rev-parse","$w->{revision}:$pair->[0]"); chomp $v;
     die_if($v ne $w->{$pair->[1]},"witness tree mismatch");
 }
-for my $pair (["library/runtime.lkj","runtime_sha256"],["src/optimizer.lkj","optimizer_sha256"],["seed/lkjscript.gz","seed_archive_sha256"]) {
+for my $pair (["library/runtime.vva","runtime_sha256"],["src/optimizer.vva","optimizer_sha256"],["seed/velvalia.gz","seed_archive_sha256"]) {
     die_if(Digest::SHA::sha256_hex(git("show","$w->{revision}:$pair->[0]")) ne $w->{$pair->[1]},"witness blob mismatch");
 }
 my $p=$r->{producer};
@@ -177,15 +177,15 @@ for my $pair (["src","source_tree"],["library","library_tree"]) {
     die_if($v ne $p->{$pair->[1]},"producer source tree mismatch");
 }
 hash($p->{runtime_sha256});
-die_if(Digest::SHA::sha256_hex(git("show","$p->{source_commit}:library/runtime.lkj")) ne $p->{runtime_sha256},"producer runtime mismatch");
-my $seed=git("show","$p->{seed_commit}:seed/lkjscript.gz");
+die_if(Digest::SHA::sha256_hex(git("show","$p->{source_commit}:library/runtime.vva")) ne $p->{runtime_sha256},"producer runtime mismatch");
+my $seed=git("show","$p->{seed_commit}:seed/velvalia.gz");
 die_if(length($seed) ne $p->{seed_archive_bytes} ||
        Digest::SHA::sha256_hex($seed) ne hash($p->{seed_archive_sha256}),"producer seed archive mismatch");
 die_if(Digest::SHA::sha256_hex(git("show","$p->{bootstrap_revision}:".rel($p->{bootstrap_path}))) ne
        hash($p->{bootstrap_sha256}),"bootstrap recipe mismatch");
 die_if(system("git","merge-base","--is-ancestor",$p->{source_commit},$head)!=0,"producer source not in release history");
 die_if(system("git","diff","--quiet",$p->{source_commit},"--","src","library")!=0,"current source/library differs from gated producer");
-for my $f (".lkjscript-edit.pending","..lkjscript-edit.pending.lkjscript-next","..lkjscript-edit.generation.lkjscript-next") {
+for my $f (".velvalia-edit.pending","..velvalia-edit.pending.velvalia-next","..velvalia-edit.generation.velvalia-next") {
     die_if(-e "$repo/$f" || -l "$repo/$f","pending source transaction");
 }
 die_if(ref($r->{evidence}) ne "ARRAY","evidence array required");
@@ -264,7 +264,7 @@ helper="$run/accounting.pl"
 sha256sum "$producer" "$helper" > "$evidence/copied-tools.sha256"
 source="$run/source"
 mkdir "$source"
-"$git_tool" archive 26bf2c3c021dd79810a81fa1d9054d59f3768b06 src library seed/lkjscript.gz |
+"$git_tool" archive 26bf2c3c021dd79810a81fa1d9054d59f3768b06 src library seed/velvalia.gz |
     "$tar_tool" -x -C "$source" || stop archive_failed
 inventory() {
     "$perl_tool" - "$1" <<'PERL_INVENTORY'
@@ -285,16 +285,16 @@ PERL_INVENTORY
 }
 inventory "$source" > "$evidence/source-before.sha256" || stop source_inventory_failed
 [[ $(wc -l < "$evidence/source-before.sha256") == 172 &&
-   $(sha256sum "$source/library/runtime.lkj" | awk '{print $1}') == eeeb173d23c597d7b666aca949a32ba171fa5407be4173ad4626abe1ad295d14 &&
-   $(sha256sum "$source/src/optimizer.lkj" | awk '{print $1}') == 961d59858c83afd8c5e8e2f9ec00d0f3a90cc91953ba8903528589f41a9da705 &&
-   $(sha256sum "$source/seed/lkjscript.gz" | awk '{print $1}') == 85b4e70de34dfa759aaf3cfb7e1009ba6b49b57499e01e4a3d49ae9182a6193c ]] || stop frozen_source_mismatch
-"$gzip_tool" -dc "$source/seed/lkjscript.gz" > "$run/expected" || stop frozen_seed_decode_failed
+   $(sha256sum "$source/library/runtime.vva" | awk '{print $1}') == eeeb173d23c597d7b666aca949a32ba171fa5407be4173ad4626abe1ad295d14 &&
+   $(sha256sum "$source/src/optimizer.vva" | awk '{print $1}') == 961d59858c83afd8c5e8e2f9ec00d0f3a90cc91953ba8903528589f41a9da705 &&
+   $(sha256sum "$source/seed/velvalia.gz" | awk '{print $1}') == 85b4e70de34dfa759aaf3cfb7e1009ba6b49b57499e01e4a3d49ae9182a6193c ]] || stop frozen_source_mismatch
+"$gzip_tool" -dc "$source/seed/velvalia.gz" > "$run/expected" || stop frozen_seed_decode_failed
 expected="$run/expected"
 [[ $(stat -c %s "$expected") == 16228028 &&
    $(sha256sum "$expected" | awk '{print $1}') == 8ca3225bebb5738376479d7556cd6d88b666805391fd2477331523ee6c666132 ]] || stop frozen_seed_mismatch
 ordinary="$run/producer-ordinary64"
 profiled="$run/producer-profile64"
-companion="$run/selected-native.lkjir"
+companion="$run/selected-native.vvair"
 output_ordinary="$run/output-ordinary"
 output_profile="$run/output-profile"
 run_phase() {
@@ -360,7 +360,7 @@ use strict; use warnings; use JSON::PP ();
 my ($dir,$other)=@ARGV;
 open my $f,"<:raw","$dir/stderr" or die $!; local $/; my $text=<$f>;
 die "unexpected construction stdout\n" if -s "$dir/stdout";
-die "one stats record required\n" unless $text=~/\ALKJSCRIPT_STATS (\{[^\n]+\})\n\z/;
+die "one stats record required\n" unless $text=~/\AVELVALIA_STATS (\{[^\n]+\})\n\z/;
 my $v=JSON::PP->new->decode($1);
 die "unsuccessful construction stats\n" unless ($v->{route}//"") eq "compiler" && ($v->{stopped_stage}//"") eq "done";
 my @counts=qw(front_definitions front_functions ir_functions ir_instructions inline_attempts inline_calls inline_functions inline_accepted inline_rejected);
@@ -390,7 +390,7 @@ oracle() {
     artifact "$output" "$label-output" || return 1
     printf 'byte_equal=true\nstdout_empty=true\nstderr_empty=true\n' > "$evidence/$label/oracle.meta"
 }
-selectors=(build src/main.lkj --source-dir "$source" --library-dir "$source/library" --runtime-source "$source/library/runtime.lkj")
+selectors=(build src/main.vva --source-dir "$source" --library-dir "$source/library" --runtime-source "$source/library/runtime.vva")
 space construct-ordinary || stop free_space_construct_ordinary
 run_phase 01-construct-ordinary "$producer" "${selectors[@]}" --no-store --inline-limit 64 --stats -o "$ordinary" || stop construct_ordinary_failed
 stats 01-construct-ordinary 01-construct-ordinary > "$evidence/01-construct-ordinary/validation.stdout" 2> "$evidence/01-construct-ordinary/validation.stderr" || stop ordinary_stats_failed
@@ -445,7 +445,7 @@ required=$((pending_bytes + 1073741824))
 ((required >= 3221225472)) || required=3221225472
 space preservation "$required" || stop free_space_preservation
 mkdir "$evidence/artifacts"
-for pair in "$sample:profile.lkjprof" "$companion:selected.lkjir"; do
+for pair in "$sample:profile.vvaprof" "$companion:selected.vvair"; do
     input=${pair%:*}; name=${pair##*:}
     raw_sha=$(sha256sum "$input" | awk '{print $1}')
     compressed="$evidence/artifacts/$raw_sha.$name.gz"

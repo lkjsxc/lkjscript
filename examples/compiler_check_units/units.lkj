@@ -1,3 +1,0 @@
-const UNITS: &[&str] = &["compiler_ir=compiler_ir/mod.lkj", "compiler_check=compiler_check/mod.lkj", "compiler_check_probe=compiler_check_probe.lkj"];
-const DEPENDS: &[&str] = &["compiler_check=compiler_ir", "compiler_check_probe=compiler_ir", "compiler_check_probe=compiler_check"];
-const ENTRY: &str = "compiler_check_probe::main";

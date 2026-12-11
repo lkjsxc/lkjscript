@@ -57,7 +57,7 @@
    ],
    [
       "show",
-      "7d0731e99aeaf241c4334fc5ff065a341fb388c8:seed/lkjscript.gz"
+      "7d0731e99aeaf241c4334fc5ff065a341fb388c8:seed/velvalia.gz"
    ],
    [
       "rev-parse",
@@ -69,7 +69,7 @@
    ],
    [
       "show",
-      "e5294c339d9aefbbafc2e951c997f4fefabcc9ad:seed/lkjscript.gz"
+      "e5294c339d9aefbbafc2e951c997f4fefabcc9ad:seed/velvalia.gz"
    ],
    [
       "ls-tree",

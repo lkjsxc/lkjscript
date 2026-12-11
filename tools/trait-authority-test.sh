@@ -17,7 +17,7 @@ cleanup() {
             [[ ! -s $log ]] || tail -n 45 "$log" >&2
         done
     fi
-    if [[ ${LKJSCRIPT_TRAIT_AUTHORITY_KEEP:-0} == 1 ]]; then printf 'retained_fixture=%s\n' "$work" >&2
+    if [[ ${VELVALIA_TRAIT_AUTHORITY_KEEP:-0} == 1 ]]; then printf 'retained_fixture=%s\n' "$work" >&2
     else rm -rf -- "$work"; fi
     exit "$status"
 }
@@ -26,8 +26,8 @@ trap 'exit 130' INT
 trap 'exit 143' HUP TERM
 fail() { printf 'trait-authority: %s\n' "$*" >&2; exit 1; }
 values=0 refusals=0
-for source in "$fixtures"/*.lkj; do
-    name=$(basename "$source" .lkj)
+for source in "$fixtures"/*.vva; do
+    name=$(basename "$source" .vva)
     expectation=$(sed -n 's|^// expect: ||p' "$source")
     if [[ $expectation == 'reject '* ]]; then
         status=0
@@ -45,23 +45,23 @@ for source in "$fixtures"/*.lkj; do
         [[ $(< "$work/output") == 42 && ! -s $work/error ]] || fail "$name/$engine source value"
         values=$((values + 1))
     done
-    "$compiler" ir "$source" --library-dir "$library" --no-store -o "$work/$name.lkjir" > "$work/output" 2> "$work/error" || fail "$name text export"
+    "$compiler" ir "$source" --library-dir "$library" --no-store -o "$work/$name.vvair" > "$work/output" 2> "$work/error" || fail "$name text export"
     for engine in native interpreter; do
-        "$compiler" run "$work/$name.lkjir" --no-store --engine "$engine" > "$work/output" 2> "$work/error" || fail "$name/$engine IR"
+        "$compiler" run "$work/$name.vvair" --no-store --engine "$engine" > "$work/output" 2> "$work/error" || fail "$name/$engine IR"
         [[ $(< "$work/output") == 42 && ! -s $work/error ]] || fail "$name/$engine IR value"
         values=$((values + 1))
     done
 done
 for name in dyn_owned_custom callable_effectful_parameter trait_required_effect; do
-    [[ -f $fixtures/$name.lkj ]] || continue
-    "$compiler" run "$fixtures/$name.lkj" --library-dir "$library" --no-store --debug-assertions off --inline-limit 64 > "$work/output" 2> "$work/error" || fail "$name optimized/off"
+    [[ -f $fixtures/$name.vva ]] || continue
+    "$compiler" run "$fixtures/$name.vva" --library-dir "$library" --no-store --debug-assertions off --inline-limit 64 > "$work/output" 2> "$work/error" || fail "$name optimized/off"
     [[ $(< "$work/output") == 42 && ! -s $work/error ]] || fail "$name optimized/off value"
     values=$((values + 1))
 done
 mkdir "$work/contracts"
-sh tools/harness-closure.sh tests/fixtures/trait_authority_core.lkj "$work/contracts"
-cp tests/fixtures/dyn_trait/ir/owned-box.lkjir "$work/contracts/owned.lkjir"
-"$compiler" build main.lkj --source-dir "$work/contracts" --library-dir "$library" --grant out --no-store -o "$work/contracts-program" > "$work/output" 2> "$work/error" || fail 'independent contract harness build'
+sh tools/harness-closure.sh tests/fixtures/trait_authority_core.vva "$work/contracts"
+cp tests/fixtures/dyn_trait/ir/owned-box.vvair "$work/contracts/owned.vvair"
+"$compiler" build main.vva --source-dir "$work/contracts" --library-dir "$library" --grant out --no-store -o "$work/contracts-program" > "$work/output" 2> "$work/error" || fail 'independent contract harness build'
 "$work/contracts-program" > "$work/output" 2> "$work/contracts.err" || fail 'independent contract harness execution'
 grep -Fxq 'trait-authority-core: passed' "$work/output" || fail 'independent contract harness result'
 cat "$work/output"
@@ -71,11 +71,11 @@ umask 077
 head -c 32 /dev/urandom > "$work/key"
 mkdir "$work/store"
 for surface in trait dyn callable; do
-    [[ -f $fixtures/${surface}_stable_empty.lkj ]] || continue
+    [[ -f $fixtures/${surface}_stable_empty.vva ]] || continue
     mkdir "$work/$surface"
-    common=(main.lkj --source-dir "$work/$surface" --library-dir "$library" --store "$work/store" --store-key "$work/key")
+    common=(main.vva --source-dir "$work/$surface" --library-dir "$library" --store "$work/store" --store-key "$work/key")
     for variant in empty effect; do
-        cp "$fixtures/${surface}_stable_$variant.lkj" "$work/$surface/main.lkj"
+        cp "$fixtures/${surface}_stable_$variant.vva" "$work/$surface/main.vva"
         "$compiler" build "${common[@]}" --index -o "$work/$surface-$variant" > "$work/output" 2> "$work/error" || fail "$surface/$variant indexed build"
         "$compiler" query "${common[@]}" --kind authority --id consume > "$work/query" 2> "$work/error" || fail "$surface/$variant caller fact"
         grep 'fact=authority' "$work/query" > "$work/$surface-$variant.fact"

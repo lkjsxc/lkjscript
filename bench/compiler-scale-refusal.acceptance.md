@@ -10,7 +10,7 @@ The root agent accepts result commits `a1120d9a9c6fcca11f207df0f2dfd79dc027b954`
 | Primary ordinary 1M build | Located R0008, exit 1 | 77.04 / 74.07 / 1.43 | 5,224,960 | 1.17/1.39/1.63 → 1.94/1.56/1.67 |
 | Separate cold 1M check | Located R0008, exit 1 | 76.24 / 73.49 / 1.42 | 5,220,184 | 1.94/1.56/1.67 → 2.34/1.77/1.74 |
 
-Both refusals report exactly `src/elaborate.lkj:2618: R0008 stack exhausted`. The fresh 100k observation independently reconstructs the frozen **14,192 MiB requested / 8,192 MiB applied** address-space bound and **456 s** deadline. All six phases, including generator setup, have complete raw timing/load and mutually matching wrapper/GNU exit records.
+Both refusals report exactly `src/elaborate.vva:2618: R0008 stack exhausted`. The fresh 100k observation independently reconstructs the frozen **14,192 MiB requested / 8,192 MiB applied** address-space bound and **456 s** deadline. All six phases, including generator setup, have complete raw timing/load and mutually matching wrapper/GNU exit records.
 
 The successful control has 4,209 checked functions, 896,361 instructions, a 4,472,259-byte image and 26,716,768 reported retained store bytes. The refused commands supply no compiler phase/instance/retained-byte statistics. Their elapsed times are time to refusal; there is no new completed-build exponent. The 10M rung was not run after the 1M resource refusal.
 
@@ -18,7 +18,7 @@ The two independent refusals name a shared compile/native-stack wall in this env
 
 ## Root reconstruction
 
-A separately written [auditor](https://github.com/lkjsxc/lkjscript/blob/589e11b5a5ede874d05917c2c8b9227c7af62fc5/bench/compiler-scale-refusal-root-audit.pl), SHA-256 `15031ad6b550422372ee7747d61f056eea77ca776238128cf95f84b3a7dccdce`, verified all 106 manifest records, reconstructed all six exact argv/cwd pairs, checked raw time/status/load versus captured JSON, enforced the released limits and conditional refusal rule, rechecked successful-control statistics and recomputed the bound.
+A separately written [auditor](https://github.com/lkjsxc/velvalia/blob/589e11b5a5ede874d05917c2c8b9227c7af62fc5/bench/compiler-scale-refusal-root-audit.pl), SHA-256 `15031ad6b550422372ee7747d61f056eea77ca776238128cf95f84b3a7dccdce`, verified all 106 manifest records, reconstructed all six exact argv/cwd pairs, checked raw time/status/load versus captured JSON, enforced the released limits and conditional refusal rule, rechecked successful-control statistics and recomputed the bound.
 
 Its live input audit read **2,294 file instances across four exact path sets**: 215 factory inputs, 28 frozen library inputs, 170 100k inputs and 1,881 1M inputs. It checked every digest and independently counted precisely 100,000 / 1,000,000 source lines and 3,923,070 / 40,327,556 source bytes. Workload reports are included in file counts but excluded from source line/byte totals. It also verified the copied canonical producer `34491766…c0d377`, successful image `cf6568ce…70bea`, absent 1M image and completed refused supervisor.
 

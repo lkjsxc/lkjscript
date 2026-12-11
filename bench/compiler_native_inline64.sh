@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 trial_root=$PWD
 revision=26bf2c3c021dd79810a81fa1d9054d59f3768b06
 expected_output_sha=8ca3225bebb5738376479d7556cd6d88b666805391fd2477331523ee6c666132
-compiler=target/lkjscript
+compiler=target/velvalia
 expected_compiler_sha=
 emitter_revision=unrecorded
 results=target/compiler-native-inline64.tsv
@@ -87,17 +87,17 @@ compiler_sha=$(sha256sum "$run/emitter" | cut -d ' ' -f 1)
 [[ $compiler_sha == "$expected_compiler_sha" ]] || { echo 'E_INLINE_PRODUCER copied emitter digest differs' >&2; exit 1; }
 compiler="$run/emitter"
 mkdir -p "$run/source/target"
-git archive "$revision" src library seed/lkjscript.gz tools/optimizer-test.sh tools/generators tests/conformance/ir tests/fixtures/world/self_spawn.lkj | tar -x -C "$run/source"
-gzip -dc "$run/source/seed/lkjscript.gz" > "$run/expected"
+git archive "$revision" src library seed/velvalia.gz tools/optimizer-test.sh tools/generators tests/conformance/ir tests/fixtures/world/self_spawn.vva | tar -x -C "$run/source"
+gzip -dc "$run/source/seed/velvalia.gz" > "$run/expected"
 [[ $(sha256sum "$run/expected" | cut -d ' ' -f 1) == "$expected_output_sha" && $(stat -c %s "$run/expected") == 16228028 ]] || { echo 'E_INLINE_EXPECTED frozen seed identity differs' >&2; exit 1; }
 oracle_script="$run/source/tools/optimizer-test.sh"
 {
     printf 'revision=%s\nsource_tree=%s\nlibrary_tree=%s\n' "$revision" "$(git rev-parse "$revision:src")" "$(git rev-parse "$revision:library")"
     printf 'emitter_sha256=%s\nemitter_bytes=%s\nemitter_declared_revision=%s\n' "$compiler_sha" "$(stat -c %s "$compiler")" "$emitter_revision"
     printf 'expected_output_sha256=%s\nexpected_output_bytes=16228028\n' "$expected_output_sha"
-    printf 'runtime_source_sha256=%s\noracle_script_sha256=%s\n' "$(sha256sum "$run/source/library/runtime.lkj" | cut -d ' ' -f 1)" "$(sha256sum "$oracle_script" | cut -d ' ' -f 1)"
-    printf 'frozen_optimizer_sha256=%s\nharness_sha256=%s\n' "$(sha256sum "$run/source/src/optimizer.lkj" | cut -d ' ' -f 1)" "$(sha256sum "$0" | cut -d ' ' -f 1)"
-    printf 'source_root=%s\nsource_argument=src/main.lkj\nlibrary_selector=physical\nruntime_selector=physical\n' "$run/source"
+    printf 'runtime_source_sha256=%s\noracle_script_sha256=%s\n' "$(sha256sum "$run/source/library/runtime.vva" | cut -d ' ' -f 1)" "$(sha256sum "$oracle_script" | cut -d ' ' -f 1)"
+    printf 'frozen_optimizer_sha256=%s\nharness_sha256=%s\n' "$(sha256sum "$run/source/src/optimizer.vva" | cut -d ' ' -f 1)" "$(sha256sum "$0" | cut -d ' ' -f 1)"
+    printf 'source_root=%s\nsource_argument=src/main.vva\nlibrary_selector=physical\nruntime_selector=physical\n' "$run/source"
     printf 'workers=1\nmemory_mib=%s\ndeadline_s=%s\ntermination_grace_s=10\nfree_space_kib_before=%s\n' "$memory_mib" "$deadline" "$free_kib"
     printf 'construction_inline_limits=0,64\nexecution_order=0,64,64,0,0,64\nexecution_output_inline_limit=0\nproducer_build_and_execution_store=disabled\n'
     printf 'oracle_inline_limit=64\noracle_uses_own_test_store=true\nfile_cache_reset=false\nretries=none\nhash_workload=not_run\n'
@@ -126,8 +126,8 @@ measure() {
     if ((status)); then cat "$raw/$phase.$route.$repetition.stderr" >&2; return "$status"; fi
 }
 for limit in 0 64; do
-    measure construct "inline$limit" 1 "$run/producer-$limit" "$compiler" build src/main.lkj \
-        --source-dir "$run/source" --library-dir "$run/source/library" --runtime-source "$run/source/library/runtime.lkj" \
+    measure construct "inline$limit" 1 "$run/producer-$limit" "$compiler" build src/main.vva \
+        --source-dir "$run/source" --library-dir "$run/source/library" --runtime-source "$run/source/library/runtime.vva" \
         --no-store --inline-limit "$limit" --stats -o "$run/producer-$limit"
 done
 grep -Eq '"inline_accepted":[1-9][0-9]*' "$raw/construct.inline64.1.stderr"
@@ -137,8 +137,8 @@ repeat0=0
 repeat64=0
 for limit in 0 64 64 0 0 64; do
     if ((limit == 0)); then repeat0=$((repeat0 + 1)); repetition=$repeat0; else repeat64=$((repeat64 + 1)); repetition=$repeat64; fi
-    measure execute "inline$limit" "$repetition" "$run/output" "$run/producer-$limit" build src/main.lkj \
-        --source-dir "$run/source" --library-dir "$run/source/library" --runtime-source "$run/source/library/runtime.lkj" \
+    measure execute "inline$limit" "$repetition" "$run/output" "$run/producer-$limit" build src/main.vva \
+        --source-dir "$run/source" --library-dir "$run/source/library" --runtime-source "$run/source/library/runtime.vva" \
         --no-store --inline-limit 0 -o "$run/output"
     cmp "$run/expected" "$run/output"
     [[ ! -s $raw/execute.inline$limit.$repetition.stdout && ! -s $raw/execute.inline$limit.$repetition.stderr ]] || { echo 'E_INLINE_DIAGNOSTICS unexpected execution diagnostics' >&2; exit 1; }

@@ -1,7 +1,7 @@
 import CounterInput
 import MutationCounter
 
-namespace Lkj.CounterIR
+namespace Vva.CounterIR
 open Calls Sealed.Mutation.Counter
 
 /-- Only the probe's single owned local 2 can be borrowed. A call transfers a
@@ -289,4 +289,4 @@ def currentAt (uses : List Use) (useSite readSite : RowSite) (right : Bool) : Bo
   uses.any fun u => u.site == useSite &&
     (if right then u.right else u.left) == some ⟨u.version,readSite⟩
 
-end Lkj.CounterIR
+end Vva.CounterIR

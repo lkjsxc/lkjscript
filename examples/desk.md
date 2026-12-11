@@ -69,12 +69,12 @@ not exactly-once process execution. Claude owns the cxloop side and installation
 
 ## Program directory and entries
 
-`target/lkjscript build examples/desk` builds the reviewed service in
-`program.lkj`; `authority examples/desk` reports its exact grants, and
+`target/velvalia build examples/desk` builds the reviewed service in
+`program.vva`; `authority examples/desk` reports its exact grants, and
 `test examples/desk` checks its declared cases. The manifest uses ephemeral
 loopback port zero for isolation. The production build in
 [desk-switch.md](desk-switch.md) changes that one reviewed binding to 8911.
-The source is `main.lkj`, with arguments, store, CLI, web and composition modules
+The source is `main.vva`, with arguments, store, CLI, web and composition modules
 beside it. The directory's focused cases use the production argument/durability
 parser; the complete module tests remain in the explicit crash campaign.
 Shared HTTP code is source library code, also used by site and journal; all three
@@ -83,7 +83,7 @@ consumers now have program directories.
 The command has a separate entry, so a note never binds a listener:
 
 ~~~sh
-target/lkjscript build examples/desk/main.lkj --library-dir library -o target/desk \
+target/velvalia build examples/desk/main.vva --library-dir library -o target/desk \
   --grant args --grant state=env:DESK_STATE --grant state_env=DESK_STATE \
   --grant timezone=TZ --grant output --grant errors --grant input \
   --grant clock --grant entropy --grant exit
@@ -197,12 +197,12 @@ these proofs.
 ## Verification
 
 ~~~sh
-bash tools/http-desk-test.sh --compiler target/lkjscript
-bash tools/http-desk-events.sh --compiler target/lkjscript
-bash tools/http-desk-test.sh --compiler target/lkjscript --oracle /home/coder/workspace/agent-toolkit/bin/desk --measure
-bash tools/http-desk-crash.sh --compiler target/lkjscript --oracle /home/coder/workspace/agent-toolkit/bin/desk
-bash tools/http-desk-events.sh --compiler target/lkjscript --campaign
-bash tools/http-desk-systemd.sh target/lkjscript
+bash tools/http-desk-test.sh --compiler target/velvalia
+bash tools/http-desk-events.sh --compiler target/velvalia
+bash tools/http-desk-test.sh --compiler target/velvalia --oracle /home/coder/workspace/agent-toolkit/bin/desk --measure
+bash tools/http-desk-crash.sh --compiler target/velvalia --oracle /home/coder/workspace/agent-toolkit/bin/desk
+bash tools/http-desk-events.sh --compiler target/velvalia --campaign
+bash tools/http-desk-systemd.sh target/velvalia
 ~~~
 
 The first two are short gate suites. The desk suite includes typed read-root
@@ -279,7 +279,7 @@ variation without a monotonic increase with historical row count.
 
 | Item | Python oracle | Native candidate measurement |
 | --- | --- | --- |
-| Direct source | 249 command/service + 186 HTML lines | 1,051 .lkj lines (including 6-line manifest and tests) + 254 HTML |
+| Direct source | 249 command/service + 186 HTML lines | 1,051 .vva lines (including 6-line manifest and tests) + 254 HTML |
 | Command host wrapper | listen handling included above | 8 reviewed shell lines, outside the language image |
 | Wake host composition | relay launch included above | 49 shell lines and 87 lines across the three delivered units |
 | Cold command/service build | none | 916.833 / 897.239 ms; separate build samples, both load 7.73 -> 7.73 |

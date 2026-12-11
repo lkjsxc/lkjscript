@@ -3,10 +3,10 @@
 # zero-authority entries. Each invocation ends before any next frame is consumed.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-compiler=${1:-target/lkjscript}
+compiler=${1:-target/velvalia}
 reuse=()
-if [[ -n "${LKJSCRIPT_STORE_KEY:-}" ]]; then
-    reuse=(--store "${LKJSCRIPT_STORE:-target/store}" --store-key "$LKJSCRIPT_STORE_KEY")
+if [[ -n "${VELVALIA_STORE_KEY:-}" ]]; then
+    reuse=(--store "${VELVALIA_STORE:-target/store}" --store-key "$VELVALIA_STORE_KEY")
 fi
 directory=$(mktemp -d target/programs-admission-test.XXXXXX)
 host_pid=
@@ -23,15 +23,15 @@ cleanup() {
 trap cleanup EXIT HUP INT TERM
 read -r load_before _ < /proc/loadavg
 started=$(date +%s%N)
-if [[ -n "${LKJSCRIPT_ADMISSION_HOST:-}" ]]; then
-    host=$LKJSCRIPT_ADMISSION_HOST
+if [[ -n "${VELVALIA_ADMISSION_HOST:-}" ]]; then
+    host=$VELVALIA_ADMISSION_HOST
 else
-    "$compiler" build src/programs_admission_main.lkj --library-dir library --runtime-source library/runtime.lkj \
+    "$compiler" build src/programs_admission_main.vva --library-dir library --runtime-source library/runtime.vva \
         -o "$directory/host" "${reuse[@]}" >"$directory/build.log" 2>&1 || { cat "$directory/build.log" >&2; exit 1; }
     host="$directory/host"
 fi
 cat >"$directory/header" <<'IR'
-lkjscript-ir 1
+velvalia-ir 1
 type "()" unit
 type "bool" bool
 type "i32" int 32 signed
@@ -40,24 +40,24 @@ type "usize" int 64 unsigned
 type "u8" int 8 unsigned
 type "f64" f64
 IR
-cat "$directory/header" >"$directory/value.lkjir"
-cat >>"$directory/value.lkjir" <<'IR'
-source "runtime-input.lkjir"
+cat "$directory/header" >"$directory/value.vvair"
+cat >>"$directory/value.vvair" <<'IR'
+source "runtime-input.vvair"
 fn "probe" 0 3
 local "answer" 3 let
 @21 int 0 42
 @22 return 0
 endfn
 IR
-cat "$directory/header" >"$directory/trap.lkjir"
-cat >>"$directory/trap.lkjir" <<'IR'
-source "runtime-trap.lkjir"
+cat "$directory/header" >"$directory/trap.vvair"
+cat >>"$directory/trap.vvair" <<'IR'
+source "runtime-trap.vvair"
 fn "probe" 0 3
 @41 trap "admitted trap"
 endfn
 IR
-cat "$directory/header" >"$directory/authority.lkjir"
-cat >>"$directory/authority.lkjir" <<'IR'
+cat "$directory/header" >"$directory/authority.vvair"
+cat >>"$directory/authority.vvair" <<'IR'
 type "Stdout" stdout
 fn "probe" 1 3
 local "output" 7 let
@@ -67,8 +67,8 @@ local "answer" 3 let
 @3 return 1
 endfn
 IR
-cat "$directory/header" >"$directory/loop.lkjir"
-cat >>"$directory/loop.lkjir" <<'IR'
+cat "$directory/header" >"$directory/loop.vvair"
+cat >>"$directory/loop.vvair" <<'IR'
 fn "probe" 0 3
 @1 loop
 @2 end
@@ -95,31 +95,31 @@ reply() {
     read -r -t 120 response <&"$output" || { cat "$directory/errors" >&2; exit 1; }
     printf '%s\n' "$response" >>"$directory/replies"
 }
-frame "$directory/value.lkjir"; reply
+frame "$directory/value.vvair"; reply
 [[ "$response" == '"returned kind=i64 bits=42 image='* ]]
-frame "$directory/authority.lkjir"; reply
+frame "$directory/authority.vvair"; reply
 [[ "$response" == '"refused E_ADMIT_AUTHORITY '* ]]
-frame "$directory/trap.lkjir"; reply
-[[ "$response" == '"trapped runtime-trap.lkjir:41: R'*'admitted trap image='* ]]
-frame "$directory/value.lkjir"; reply
+frame "$directory/trap.vvair"; reply
+[[ "$response" == '"trapped runtime-trap.vvair:41: R'*'admitted trap image='* ]]
+frame "$directory/value.vvair"; reply
 [[ "$response" == '"returned kind=i64 bits=42 image='* ]]
 # The same build-time checker must refuse every direct IR mutation, then the
 # already-running producer must independently refuse it without losing service.
 mutations=0
 for replacement in 'return 7' 'return 1' 'read 0 7' 'call 0 5000' 'intrinsic 0 "world_file" 0' 'int 0 18446744073709551616'; do
-    cat "$directory/header" >"$directory/mutant.lkjir"
-    printf 'fn "probe" 0 3\nlocal "answer" 3 let\nlocal "uninitialized" 3 let\n@1 %s\nendfn\n' "$replacement" >>"$directory/mutant.lkjir"
-    if "$compiler" check "$directory/mutant.lkjir" >"$directory/check" 2>&1; then
+    cat "$directory/header" >"$directory/mutant.vvair"
+    printf 'fn "probe" 0 3\nlocal "answer" 3 let\nlocal "uninitialized" 3 let\n@1 %s\nendfn\n' "$replacement" >>"$directory/mutant.vvair"
+    if "$compiler" check "$directory/mutant.vvair" >"$directory/check" 2>&1; then
         printf 'build-time checker admitted intended mutant: %s\n' "$replacement" >&2
         exit 1
     fi
-    frame "$directory/mutant.lkjir"; reply
+    frame "$directory/mutant.vvair"; reply
     [[ "$response" == '"refused '* ]]
     mutations=$((mutations + 1))
 done
-frame "$directory/loop.lkjir"; reply
+frame "$directory/loop.vvair"; reply
 [[ "$response" == '"deadline image='* ]]
-frame "$directory/value.lkjir"; reply
+frame "$directory/value.vvair"; reply
 [[ "$response" == '"returned kind=i64 bits=42 image='* ]]
 printf '\0\0\0\0\0\0\0\0' >&"$input"
 read -r -t 120 response <&"$output"

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Beyond-Rust census: score each corpus entry by a right program that must be
 # accepted (and, where it runs, print its expected output on both engines) and
-# wrong twins that Rust accepts but lkjscript must refuse before publication.
+# wrong twins that Rust accepts but velvalia must refuse before publication.
 #
 #   beyond       right accepted and every twin refused with its expected code
 #   gap          right accepted but some twin publishes: not yet beyond Rust here
@@ -26,7 +26,7 @@ while [[ $# -gt 0 ]]; do
     esac
     shift
 done
-compiler=${LKJSCRIPT_COMPILER:-"$repo/target/lkjscript"}
+compiler=${VELVALIA_COMPILER:-"$repo/target/velvalia"}
 case "$compiler" in /*) ;; *) compiler="$PWD/$compiler" ;; esac
 [[ -x $compiler ]] || { printf 'beyond-census: no compiler at %s\n' "$compiler" >&2; exit 2; }
 library="$repo/library"
@@ -100,7 +100,7 @@ score_right_source() {
 
 # Twin or control against a single file. Prints "status detail".
 score_twin_source() {
-    local file=$1 base=$work/$id.$(basename -- "$1" .lkj) expected code
+    local file=$1 base=$work/$id.$(basename -- "$1" .vva) expected code
     expected=$(header "$file" expect)
     if (cd "$(dirname -- "$file")" && "$compiler" check "$(basename -- "$file")" --library-dir "$library" --no-store) \
         > "$base.check" 2>&1; then
@@ -235,14 +235,14 @@ for id in "${entries[@]}"; do
     right=; right_detail=
     if [[ -f $corpus/$id/right.units ]]; then
         score_right_units; kind=units
-    elif [[ -f $corpus/$id/right.lkj ]]; then
-        score_right_source "$corpus/$id/right.lkj"; kind=source
+    elif [[ -f $corpus/$id/right.vva ]]; then
+        score_right_source "$corpus/$id/right.vva"; kind=source
     else
         printf 'beyond-census: %s has no right program\n' "$id" >&2
         exit 2
     fi
     refused=0; total=0; published=0; other=0; details=()
-    for file in "$corpus/$id"/wrong-*.lkj "$corpus/$id"/wrong-*.sed "$corpus/$id"/control-*.lkj; do
+    for file in "$corpus/$id"/wrong-*.vva "$corpus/$id"/wrong-*.sed "$corpus/$id"/control-*.vva; do
         [[ -f $file ]] || continue
         if [[ $kind == units ]]; then
             if [[ $right == ok ]]; then result=$(score_twin_units "$file"); else result='other right-unavailable'; fi

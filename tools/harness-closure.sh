@@ -14,7 +14,7 @@ elif [ "$#" -ge 2 ]; then
     fixture_dir=$(dirname "$harness")
     destination=$2
     shift 2
-    root_name=${1-main.lkj}
+    root_name=${1-main.vva}
     if [ "$#" -gt 0 ]; then shift; fi
     mounts="$*"
 else
@@ -24,11 +24,11 @@ fi
 # Native gate intentionally needs no compiler, Rust, Node or witness.
 # Source and fixture module paths are compiler-owned, without whitespace.
 # Include file symlinks such as the stored-seed SHA bridge; cp stages their bytes.
-set -- $(find src -name '*.lkj' -xtype f | LC_ALL=C sort)
+set -- $(find src -name '*.vva' -xtype f | LC_ALL=C sort)
 if [ "$mode" = derive ]; then
     case "$fixture_dir" in
         src|src/*) ;;
-        *) set -- "$@" $(find "$fixture_dir" -name '*.lkj' -xtype f | LC_ALL=C sort) ;;
+        *) set -- "$@" $(find "$fixture_dir" -name '*.vva' -xtype f | LC_ALL=C sort) ;;
     esac
 fi
 plan=$(LC_ALL=C awk -v mode="$mode" -v harness="$harness" -v fixture_dir="$fixture_dir" -v mounts="$mounts" -f tools/harness-closure.awk "$@")

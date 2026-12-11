@@ -6,7 +6,7 @@ The remaining machine-copy category is **1,568 of 15,122 samples (10.369%)**. A 
 
 ## Fixed protocol and identities
 
-The isolated worktree began at `c4b62ce6`. The common emitter was decompressed from that checkout's `seed/lkjscript.gz`, copied into the owned fixture and verified before either construction. The mutable main-worktree target was not used.
+The isolated worktree began at `c4b62ce6`. The common emitter was decompressed from that checkout's `seed/velvalia.gz`, copied into the owned fixture and verified before either construction. The mutable main-worktree target was not used.
 
 | Artifact | Bytes | SHA-256 |
 |---|---:|---|
@@ -15,7 +15,7 @@ The isolated worktree began at `c4b62ce6`. The common emitter was decompressed f
 | Instrumented producer64 | 73,407,161 | `f9312d3f51929406bcc20fabe85f501059bbf4d0e925f5404c003aba69452147` |
 | Expected frozen seed and both measured outputs | 16,228,028 | `8ca3225bebb5738376479d7556cd6d88b666805391fd2477331523ee6c666132` |
 
-Both producers and the computation they execute use frozen revision `26bf2c3c021dd79810a81fa1d9054d59f3768b06`, source tree `3431671024d0a550b3130f2401bde067026d9bd3`, library tree `e442fb3920db7eda2377f92fde0d92761f0562be`. The source argument is literally `src/main.lkj`; both library and runtime selectors point to the same archived physical tree. Runtime SHA-256 is `eeeb173d23c597d7b666aca949a32ba171fa5407be4173ad4626abe1ad295d14`.
+Both producers and the computation they execute use frozen revision `26bf2c3c021dd79810a81fa1d9054d59f3768b06`, source tree `3431671024d0a550b3130f2401bde067026d9bd3`, library tree `e442fb3920db7eda2377f92fde0d92761f0562be`. The source argument is literally `src/main.vva`; both library and runtime selectors point to the same archived physical tree. Runtime SHA-256 is `eeeb173d23c597d7b666aca949a32ba171fa5407be4173ad4626abe1ad295d14`.
 
 The predeclared sequence was:
 
@@ -87,7 +87,7 @@ Selected functions show where the remaining computation occurs. Generic symbol s
 
 | Function | Policy0 self | Policy64 self | Policy0 inclusive | Policy64 inclusive |
 |---|---:|---:|---:|---:|
-| `std::sequence::__lkjscript_slice_order<T=t5>` | 649 | 621 | 649 | 621 |
+| `std::sequence::__velvalia_slice_order<T=t5>` | 649 | 621 | 649 | 621 |
 | `runtime::allocate` | 375 | 460 | 961 | 1,056 |
 | `runtime::release` | 390 | 416 | 491 | 524 |
 | `runtime::payload_class` | 375 | 399 | 375 | 399 |
@@ -106,8 +106,8 @@ The checker body remains 40.544% inclusive and elaboration's `compile_function` 
 
 Frozen-source inspection limits the aggregate hypothesis:
 
-- `library/sequence.lkj::__lkjscript_slice_order`, the largest policy64 self symbol at 4.107%, is a scalar index/comparison loop. It does not construct a fresh aggregate in its main loop.
-- `src/check.lkj::place_type` repeatedly matches type/projection descriptors and propagates `Option<usize>`. Constructor/tag/field forwarding is a plausible local opportunity, but its policy64 self share is only 0.734%.
+- `library/sequence.vva::__velvalia_slice_order`, the largest policy64 self symbol at 4.107%, is a scalar index/comparison loop. It does not construct a fresh aggregate in its main loop.
+- `src/check.vva::place_type` repeatedly matches type/projection descriptors and propagates `Option<usize>`. Constructor/tag/field forwarding is a plausible local opportunity, but its policy64 self share is only 0.734%.
 - `check_function_body`, `resolve_origin` and `access` construct and transfer `Origin`, `SourceBound`, `Place`, `ResolvedOrigin`, loan records and `Result` values. Many contain owned vectors, sets or diagnostic data. They cannot be treated as destructor-free Copy records merely because their machine representation is copied.
 - `elaborate::borrow_cleanup::record_carriers` visits `Read`, `Assign`, `Struct`, `Variant` and `Call` while maintaining reference dependencies. Its hotness concerns the compiler processing those IR operations; it is not evidence that those operation kinds account for a particular portion of this producer's native copies.
 
@@ -127,7 +127,7 @@ The 10.369% surviving copy share makes a copy-only subset an insufficient basis 
 
 ## Reproduction and retained evidence
 
-Run `bash bench/compiler_profile_inline64.sh --seed PATH_TO_EXACT_4C_COMPRESSED_SEED --results NEW_PREFIX` from the repository. The harness refuses an emitter with any other digest and refuses existing result paths. Current or future seeds must not be silently substituted. It uses the unchanged compiler profiler first; the bench-only Perl decoder then reads LKJPROF3 counters and emits exact totals and full observed function rows. Harness SHA-256 is `f7483e908d8992df07c68130e953c3b26c794ffd57b009687d06c307f65904ab`; decoder SHA-256 is `04f8fb4ebc0404159f7ac93382c151d54560593317b98aa252b21a657fa655e3`.
+Run `bash bench/compiler_profile_inline64.sh --seed PATH_TO_EXACT_4C_COMPRESSED_SEED --results NEW_PREFIX` from the repository. The harness refuses an emitter with any other digest and refuses existing result paths. Current or future seeds must not be silently substituted. It uses the unchanged compiler profiler first; the bench-only Perl decoder then reads VVAPROF3 counters and emits exact totals and full observed function rows. Harness SHA-256 is `f7483e908d8992df07c68130e953c3b26c794ffd57b009687d06c307f65904ab`; decoder SHA-256 is `04f8fb4ebc0404159f7ac93382c151d54560593317b98aa252b21a657fa655e3`.
 
 Durable evidence is `compiler-profile-inline64.tsv`, `.meta`, `-parity.tsv`, `-counts.tsv`, `-kinds.tsv`, `-functions.tsv` and `-raw.log`. The raw log preserves arguments, launch captures, GNU time rows, construction stats, official profiler reports, final status and original-file hashes. The counts table retains sample-file hashes and byte sizes; the binary sample files are temporary artifacts rather than repository inputs.
 

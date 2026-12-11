@@ -22,7 +22,7 @@ sub verify_case {
     git('rev-parse',"$revision^") eq "$parent\n" or die "first parent differs\n";
     my $all=git('diff','--name-only','--no-renames','-z',$parent,$revision);
     bytes("$stem.all-changed-paths") eq $all or die "all changed paths differ\n";
-    my @required=grep {m{^(src|library)/} || /\.(lkj|rs)$/} grep {length} split /\0/,$all;
+    my @required=grep {m{^(src|library)/} || /\.(vva|rs)$/} grep {length} split /\0/,$all;
     @required or die "empty required language scope\n";
     bytes("$stem.changed-paths") eq join('',map {"$_\0"} @required)
         or die "required changed paths differ\n";
@@ -74,7 +74,7 @@ sub verify_case {
         $files.=join("\t",$path,$required{$path}?'yes':'no',$old,$old,$new,$published,$target,$equal?'yes':'no')."\n";
     }
     if (!$live) { bytes("$stem.files.tsv") eq $files or die "retained publication digest rows differ\n"; }
-    !-e "$before/.lkjscript-edit.pending" or die "successful transaction has a pending source intent\n";
+    !-e "$before/.velvalia-edit.pending" or die "successful transaction has a pending source intent\n";
     return {
         files=>$files, required=>scalar(@required), operations=>$replay[2],
         desired=>$replay[0], candidate=>$replay[1], source_before=>$transaction[0],
@@ -168,7 +168,7 @@ for my $expected (
     [prior_scoped_producer_sha256=>'ab2fa80787261e2fec6d872d989099d3b1dd0984c26ac59bf89c7237d9e97504'],
     [memory_bytes=>'4294967296'],[timeout_seconds=>'900'],[store_bytes=>'2147483648'],
     [workers=>'1'],[resume=>'false'],[retries=>'false'],
-    [identity_domain=>'lkjscript-checked-meaning-1']
+    [identity_domain=>'velvalia-checked-meaning-1']
 ) { ($meta{$expected->[0]}//'') eq $expected->[1] or die "metadata differs: $expected->[0]\n"; }
 for my $part (qw(src library)) {
     ($meta{"producer_${part}_tree"}//'') eq line(git('rev-parse',"$meta{producer_source_commit}:$part"))
@@ -199,7 +199,7 @@ for my $index (0..$#records) {
     bytes("$stem.ordinal") eq "$ordinal\n" or die "ordinal evidence differs\n";
     my $all=git('diff','--name-only','--no-renames','-z',$parent,$revision);
     bytes("$stem.all-changed-paths") eq $all or die "full changed set differs\n";
-    my @required=grep {m{^(src|library)/} || /\.(lkj|rs)$/} grep {length} split /\0/,$all;
+    my @required=grep {m{^(src|library)/} || /\.(vva|rs)$/} grep {length} split /\0/,$all;
     bytes("$stem.changed-paths") eq join('',map {"$_\0"} @required) or die "required scope differs\n";
     $reasons{$row[13]}++;
     if ($exit eq '-') {
@@ -209,12 +209,12 @@ for my $index (0..$#records) {
     }
     $launched++;
     bytes("$stem.exit") eq "$exit\n" or die "exit witness differs\n";
-    $row[14] eq 'historical-roots' && $row[15] eq 'src/main.lkj' or die "root/library policy differs\n";
+    $row[14] eq 'historical-roots' && $row[15] eq 'src/main.vva' or die "root/library policy differs\n";
     my $before="$fixture/case-".sprintf('%03d',$ordinal)."/before";
     bytes("$stem.before") eq "$before\n" or die "historical source path differs\n";
     (my $after=$before)=~s{/before$}{/after};
-    my @args=("$fixture/compiler",'edit','src/main.lkj','--source-dir',$before,
-        '--against','src/main.lkj','--against-source-dir',$after,'--library-dir',"$before/library",
+    my @args=("$fixture/compiler",'edit','src/main.vva','--source-dir',$before,
+        '--against','src/main.vva','--against-source-dir',$after,'--library-dir',"$before/library",
         '--against-library-dir',"$after/library",'--inline-limit','0',
         '--store',"$fixture/store",'--store-bytes','2147483648','--store-key',"$fixture/key",'--stats');
     bytes("$stem.argv0") eq join('',map {"$_\0"} @args) or die "actual replay arguments differ\n";

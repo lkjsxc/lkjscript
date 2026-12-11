@@ -1,7 +1,7 @@
 import SealedInvariants
 import SealedEven
 
-namespace Lkj.Sealed.Invariant.EvenIR
+namespace Vva.Sealed.Invariant.EvenIR
 
 open Calls (CheckedOp)
 
@@ -219,4 +219,4 @@ theorem failurePrefix : run good.provider.body false [] []
 #print axioms unrestrictedRefused
 #print axioms rangeAloneRefused
 #print axioms deferredRefused
-end Lkj.Sealed.Invariant.EvenIR
+end Vva.Sealed.Invariant.EvenIR

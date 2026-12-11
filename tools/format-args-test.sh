@@ -6,7 +6,7 @@ if (($# > 2)); then
     printf 'usage: %s [COMPILER [RUSTC]]\n' "$0" >&2
     exit 2
 fi
-compiler=$(realpath "${1:-target/lkjscript}")
+compiler=$(realpath "${1:-target/velvalia}")
 witness=${2:-}
 root=$PWD
 library=$root/library
@@ -20,7 +20,7 @@ cleanup() {
             [[ ! -f $log ]] || sed -n '1,100p' "$log" >&2
         done
     fi
-    if [[ ${LKJSCRIPT_FORMAT_ARGS_KEEP:-0} == 1 ]]; then
+    if [[ ${VELVALIA_FORMAT_ARGS_KEEP:-0} == 1 ]]; then
         rm -f -- "$work/key"
         printf 'retained_fixture=%s\n' "$work" >&2
     else
@@ -44,8 +44,8 @@ run_value() {
 }
 
 shopt -s nullglob
-passes=(tests/conformance/pass/format_args*.lkj)
-refusals=(tests/conformance/fail/format_args*.lkj)
+passes=(tests/conformance/pass/format_args*.vva)
+refusals=(tests/conformance/fail/format_args*.vva)
 (("${#passes[@]}" > 0 && "${#refusals[@]}" > 0)) || fail 'missing source fixtures'
 routes=0
 for limit in 0 64; do
@@ -73,11 +73,11 @@ printf 'ok borrowed format_args source: %s pass cases, %s refusal cases, %s nati
 # Serialization must retain fat reference metadata and every private thunk edge.
 for name in format_args_reuse format_args_nested format_args_errors; do
     for limit in 0 64; do
-        "$compiler" ir "tests/conformance/pass/$name.lkj" --library-dir "$library" \
-            --entry probe --no-store --inline-limit "$limit" -o "$work/$name.lkjir" \
+        "$compiler" ir "tests/conformance/pass/$name.vva" --library-dir "$library" \
+            --entry probe --no-store --inline-limit "$limit" -o "$work/$name.vvair" \
             > "$work/output" 2> "$work/error" || fail "$name IR emission"
         for engine in native interpreter; do
-            run_value "$work/$name.lkjir" 42 "$engine" "$limit"
+            run_value "$work/$name.vvair" 42 "$engine" "$limit"
         done
     done
 done
@@ -88,7 +88,7 @@ printf 'ok borrowed format_args serialized IR: copies, distinct environments, ne
 mkdir "$work/project" "$work/store"
 project=$work/project
 head -c 32 /dev/urandom > "$work/key"
-cat > "$project/main.lkj" <<'SOURCE'
+cat > "$project/main.vva" <<'SOURCE'
 fn render(value: &i64) -> String {
     std::fmt::format(format_args!("value={}", value))
 }
@@ -100,12 +100,12 @@ pub fn probe() -> i64 {
     else { 0i64 }
 }
 SOURCE
-common=(main.lkj --source-dir "$project" --library-dir "$library" --entry probe
+common=(main.vva --source-dir "$project" --library-dir "$library" --entry probe
     --store "$work/store" --store-key "$work/key")
 publish() {
     "$compiler" build "${common[@]}" --index --stats -o "$work/image" \
         > "$work/index" 2> "$work/error" || fail 'indexed build'
-    snapshot=$(awk '$1=="LKJSCRIPT_SNAPSHOT" { print $2 }' "$work/index")
+    snapshot=$(awk '$1=="VELVALIA_SNAPSHOT" { print $2 }' "$work/index")
     [[ ${#snapshot} == 64 ]] || fail 'missing indexed snapshot'
 }
 edit() {
@@ -117,23 +117,23 @@ project_value() {
     local expected=$1
     for limit in 0 64; do
         for engine in native interpreter; do
-            run_value "$project/main.lkj" "$expected" "$engine" "$limit"
+            run_value "$project/main.vva" "$expected" "$engine" "$limit"
         done
     done
 }
 refuse_edit() {
     local diagnostic=$1
-    cp "$project/main.lkj" "$work/unchanged"
-    cp "$project/.lkjscript-edit.generation" "$work/generation"
+    cp "$project/main.vva" "$work/unchanged"
+    cp "$project/.velvalia-edit.generation" "$work/generation"
     if "$compiler" edit "${common[@]}" --request "$work/request" \
         > "$work/plan" 2> "$work/error"; then
         fail "published a transaction requiring $diagnostic"
     fi
     grep -Fq "$diagnostic" "$work/error" || fail "missing transaction diagnostic $diagnostic"
-    cmp "$work/unchanged" "$project/main.lkj" || fail 'refused edit changed source'
-    cmp "$work/generation" "$project/.lkjscript-edit.generation" \
+    cmp "$work/unchanged" "$project/main.vva" || fail 'refused edit changed source'
+    cmp "$work/generation" "$project/.velvalia-edit.generation" \
         || fail 'refused edit changed generation'
-    [[ ! -e $project/.lkjscript-edit.pending ]] || fail 'refused edit left pending state'
+    [[ ! -e $project/.velvalia-edit.pending ]] || fail 'refused edit left pending state'
 }
 
 publish
@@ -142,7 +142,7 @@ cat > "$work/request" <<'REQUEST'
 {"version":1,"operations":[{"op":"rename","id":"render","name":"render_deferred_arguments"}]}
 REQUEST
 edit
-grep -Fq 'render_deferred_arguments(&number)' "$project/main.lkj" \
+grep -Fq 'render_deferred_arguments(&number)' "$project/main.vva" \
     || fail 'longer function rename missed its caller'
 project_value 42
 publish
@@ -150,7 +150,7 @@ cat > "$work/request" <<'REQUEST'
 {"version":1,"operations":[{"op":"rename","id":"render_deferred_arguments::param:value","name":"borrowed_input_value"}]}
 REQUEST
 edit
-grep -Fq 'format_args!("value={}", borrowed_input_value)' "$project/main.lkj" \
+grep -Fq 'format_args!("value={}", borrowed_input_value)' "$project/main.vva" \
     || fail 'longer parameter rename missed its formatting argument'
 project_value 42
 publish
@@ -198,7 +198,7 @@ printf 'ok borrowed format_args checked edits: longer function/parameter names, 
 if [[ -n $witness ]]; then
     witness=$(command -v "$witness") || fail 'Rust witness compiler is unavailable'
     for source in "${passes[@]}" "${refusals[@]}"; do
-        name=$(basename "$source" .lkj)
+        name=$(basename "$source" .vva)
         if grep -Fq '"rustAccept":false' "$source"; then
             if "$witness" --edition=2024 --crate-type lib --crate-name "$name" \
                 -A warnings "$source" -o "$work/refused.rlib" \

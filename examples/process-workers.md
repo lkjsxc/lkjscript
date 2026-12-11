@@ -33,7 +33,7 @@ and arbitrary aggregate transfer shapes are unsupported. The current primitive
 channel is bytes plus File transfer; the 17-byte frame in std::workers is an
 ordinary library convention. It does not establish semantic message identity
 or generated codec agreement. The compiler handoff is
-[programs_semantic_message_identity.lkj](../tests/diagnostics/programs_semantic_message_identity.lkj).
+[programs_semantic_message_identity.vva](../tests/diagnostics/programs_semantic_message_identity.vva).
 
 Image.buffer copies initial bytes into a memfd and seals write, grow, shrink and
 seal changes. File.map_readonly requires all four seals, retains its own
@@ -54,7 +54,7 @@ A lexical path test cannot close that gap.
 
 ## Protocol specimens
 
-[std::workers](../library/workers.lkj) supplies ordered_map and Supervisor.
+[std::workers](../library/workers.vva) supplies ordered_map and Supervisor.
 ordered_map keeps at most one accepted job per worker, so its input queue has
 the caller's width as its capacity. It collects private results in input order,
 then records EOF, drains, sends shutdown, joins every worker and returns the
@@ -62,16 +62,16 @@ result. An error exposes no partial result. The selected admitted image
 implements the pure function; function values and their captures are not
 implicitly transferred.
 
-The [pool specimen](../tests/fixtures/process/pool.lkj) records actual Dispatch,
+The [pool specimen](../tests/fixtures/process/pool.vva) records actual Dispatch,
 Complete, Eof, Shutdown, Exit and Commit events. The independent
-[protocol model](../library/process_model.lkj) checks its histories for widths
+[protocol model](../library/process_model.vva) checks its histories for widths
 one through four and nineteen jobs. The same specimen has four producers
 contend on eight map keys: one parent owns and serializes all 128 mutations.
 The map model independently recomputes each reply from its preceding history.
 This is the processes-only equivalent of a shared map under contention and a
 bounded producer/consumer channel with shutdown.
 
-The [parser supervisor](../tests/fixtures/process/supervisor.lkj) retains a
+The [parser supervisor](../tests/fixtures/process/supervisor.vva) retains a
 listener and file root, accepts eight requests, and moves only each accepted
 connection File to one of two channel-only parser workers. Five requests
 succeed, one malformed request is rejected, one worker traps and one exceeds
@@ -92,7 +92,7 @@ share implementation structure, so agreement between them is supplemented by
 an independent C witness.
 
 The compiler consumer handoff is
-[programs_compiler_pool_adoption.lkj](../tests/diagnostics/programs_compiler_pool_adoption.lkj).
+[programs_compiler_pool_adoption.vva](../tests/diagnostics/programs_compiler_pool_adoption.vva).
 It checks the pool call contract; compiler-driver adoption for function checking
 and emission remains pending and is not a performance claim here.
 
@@ -168,11 +168,11 @@ leaked test descendants. A Bash loopback client compares the exact HTTP
 responses from the parser supervisor.
 
 ```sh
-bash tools/programs-process-test.sh --compiler target/lkjscript
-bash tools/programs-process-test.sh --compiler target/lkjscript --bench
-bash tools/programs-publication-test.sh --compiler target/lkjscript
-bash tools/programs-publication-test.sh --compiler target/lkjscript --campaign
-bash tools/programs-process-witness.sh --compiler target/lkjscript
+bash tools/programs-process-test.sh --compiler target/velvalia
+bash tools/programs-process-test.sh --compiler target/velvalia --bench
+bash tools/programs-publication-test.sh --compiler target/velvalia
+bash tools/programs-publication-test.sh --compiler target/velvalia --campaign
+bash tools/programs-process-witness.sh --compiler target/velvalia
 ```
 
 The last two campaigns use optional C witnesses; no C is linked into a language

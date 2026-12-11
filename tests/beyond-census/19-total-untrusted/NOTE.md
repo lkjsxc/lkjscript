@@ -1,7 +1,7 @@
 # Total on untrusted input
 
-For any input byte slice, [`ir_binary::read`](../../../src/ir_binary.lkj) must
-return an `Option`, and [`http_protocol::parse_with_methods`](../../../library/http_protocol.lkj)
+For any input byte slice, [`ir_binary::read`](../../../src/ir_binary.vva) must
+return an `Option`, and [`http_protocol::parse_with_methods`](../../../library/http_protocol.vva)
 must return a `Result` for any supplied methods string. Allocation and stack
 exhaustion are excluded.
 

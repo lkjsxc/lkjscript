@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-compiler=${1:-target/lkjscript}
+compiler=${1:-target/velvalia}
 test_directory=$(mktemp -d target/optimizer-test.XXXXXX)
 cleanup() {
     local status=$?
@@ -23,13 +23,13 @@ key="$test_directory/key"
 source_directory="$test_directory/source"
 mkdir "$store" "$source_directory"
 head -c 32 /dev/urandom > "$key"
-cat > "$source_directory/main.lkj" <<'SOURCE'
+cat > "$source_directory/main.vva" <<'SOURCE'
 mod helper;
 pub fn probe() -> i64 { helper::add(40) + 1 }
 SOURCE
-printf 'pub fn add(value: i64) -> i64 { value + 1 }\n' > "$source_directory/helper.lkj"
-cat > "$test_directory/invalid.lkjir" <<'IR'
-lkjscript-ir 1
+printf 'pub fn add(value: i64) -> i64 { value + 1 }\n' > "$source_directory/helper.vva"
+cat > "$test_directory/invalid.vvair" <<'IR'
+velvalia-ir 1
 type "()" unit
 type "bool" bool
 type "i32" int 32 signed
@@ -50,7 +50,7 @@ field() {
 build() {
     local label=$1
     shift
-    "$compiler" build main.lkj --source-dir "$source_directory" --no-library --entry probe \
+    "$compiler" build main.vva --source-dir "$source_directory" --no-library --entry probe \
         --stats -o "$test_directory/result" "$@" \
         > "$test_directory/$label.out" 2> "$test_directory/$label.log"
 }
@@ -63,7 +63,7 @@ without_images() { find "$store" -maxdepth 1 -name 'inputs-image-*' -type f -del
 
 # A rejected original cannot acquire authority through a valid replacement.
 for pass in cold warm; do
-    if "$compiler" build "$test_directory/invalid.lkjir" --entry probe --inline-limit 64 \
+    if "$compiler" build "$test_directory/invalid.vvair" --entry probe --inline-limit 64 \
         --store "$store" --store-key "$key" --stats -o "$test_directory/invalid-image" \
         > "$test_directory/reject-$pass.out" 2> "$test_directory/reject-$pass.log"; then
         fail "invalid original was admitted"
@@ -77,14 +77,14 @@ done
 # IR and authority are observations of the original. Interpretation stays its
 # independent oracle even when native code is selected from a checked candidate.
 for command in ir authority; do
-    "$compiler" "$command" main.lkj --source-dir "$source_directory" --no-library --entry probe --no-opt \
+    "$compiler" "$command" main.vva --source-dir "$source_directory" --no-library --entry probe --no-opt \
         > "$test_directory/$command-zero"
-    "$compiler" "$command" main.lkj --source-dir "$source_directory" --no-library --entry probe --inline-limit 64 \
+    "$compiler" "$command" main.vva --source-dir "$source_directory" --no-library --entry probe --inline-limit 64 \
         > "$test_directory/$command-inline"
     cmp "$test_directory/$command-zero" "$test_directory/$command-inline"
 done
 for engine in interpreter native; do
-    "$compiler" run main.lkj --source-dir "$source_directory" --no-library --entry probe \
+    "$compiler" run main.vva --source-dir "$source_directory" --no-library --entry probe \
         --engine "$engine" --inline-limit 64 \
         > "$test_directory/value-$engine" 2> "$test_directory/value-$engine.log"
     test "$(cat "$test_directory/value-$engine")" = 42 || fail "$engine value changed"
@@ -145,7 +145,7 @@ cached_build profile-warm --inline-limit 64 --profile
     fail "profiled optimized fragments were not reused"
 cmp "$test_directory/expected-profile" "$test_directory/result"
 
-printf 'run\tprobe\tmain.lkj\n' > "$test_directory/batch"
+printf 'run\tprobe\tmain.vva\n' > "$test_directory/batch"
 for setting in default zero inline; do
     options=()
     case "$setting" in
@@ -169,7 +169,7 @@ done
 
 # Test the ordinary residual report on admitted numeric instructions. A literal
 # may exclude a branch even in a loop, while an unknown condition cannot.
-cat > "$source_directory/branches.lkj" <<'SOURCE'
+cat > "$source_directory/branches.vva" <<'SOURCE'
 pub fn probe(flag: bool, other: bool, n: usize) -> usize {
     let mut result = n;
     if true { result = n; } else { result = n + 11; }
@@ -182,9 +182,9 @@ pub fn probe(flag: bool, other: bool, n: usize) -> usize {
     result
 }
 SOURCE
-"$compiler" ir branches.lkj --source-dir "$source_directory" --no-library --entry probe \
-    --no-store -o "$test_directory/branches.lkjir"
-"$compiler" residual "$test_directory/branches.lkjir" --entry probe \
+"$compiler" ir branches.vva --source-dir "$source_directory" --no-library --entry probe \
+    --no-store -o "$test_directory/branches.vvair"
+"$compiler" residual "$test_directory/branches.vvair" --entry probe \
     --no-store -o "$test_directory/branches.report"
 awk -F '\t' '
     $1=="site" && $4=="checked-arithmetic" {
@@ -196,7 +196,7 @@ awk -F '\t' '
 ' "$test_directory/branches.report" || fail "literal Boolean edges changed the wrong trap sites"
 
 # Strict bounds concern the same descriptor and the same current index.
-slice_guards=tests/fixtures/residual_slice_guards.lkj
+slice_guards=tests/fixtures/residual_slice_guards.vva
 for entry in before in_loop in_while after_write other_descriptor addressed partial_join; do
     "$compiler" residual "$slice_guards" --entry "$entry" --no-library \
         --no-store -o "$test_directory/$entry.report"
@@ -216,8 +216,8 @@ done
 # A proven strict bound permits one addition to the same current index.
 for entry in advance advance_after_write larger_step; do
     "$compiler" ir "$slice_guards" --entry "$entry" --no-library \
-        --no-store -o "$test_directory/$entry.lkjir"
-    "$compiler" residual "$test_directory/$entry.lkjir" --entry "$entry" \
+        --no-store -o "$test_directory/$entry.vvair"
+    "$compiler" residual "$test_directory/$entry.vvair" --entry "$entry" \
         --no-store -o "$test_directory/$entry.report"
     awk -F '\t' -v entry="$entry" '
         $1=="site" && $4=="checked-arithmetic" {
@@ -229,11 +229,11 @@ for entry in advance advance_after_write larger_step; do
 done
 
 # A half-open range requires ordered endpoints and the original extent.
-slice_ranges=tests/fixtures/residual_slice_ranges.lkj
+slice_ranges=tests/fixtures/residual_slice_ranges.vva
 for entry in prefix suffix wrong_descriptor backwards nested; do
     "$compiler" ir "$slice_ranges" --entry "$entry" --no-library \
-        --no-store -o "$test_directory/range-$entry.lkjir"
-    "$compiler" residual "$test_directory/range-$entry.lkjir" --entry "$entry" \
+        --no-store -o "$test_directory/range-$entry.vvair"
+    "$compiler" residual "$test_directory/range-$entry.vvair" --entry "$entry" \
         --no-store -o "$test_directory/range-$entry.report"
     awk -F '\t' -v entry="$entry" '
         $1=="site" && $4=="range-bounds" {
@@ -249,7 +249,7 @@ for entry in prefix suffix wrong_descriptor backwards nested; do
 done
 
 # A strict scalar bound proves a successor but conveys no slice extent.
-word_advance=tests/fixtures/residual_word_advance.lkj
+word_advance=tests/fixtures/residual_word_advance.vva
 for check in count_until:checked-arithmetic:1 reversed:checked-arithmetic:1 \
     weak_bound:checked-arithmetic:0 changed:checked-arithmetic:0 under_wrong_limit:index-bounds:0; do
     entry=${check%%:*}
@@ -257,8 +257,8 @@ for check in count_until:checked-arithmetic:1 reversed:checked-arithmetic:1 \
     kind=${kind_and_expected%:*}
     expected=${kind_and_expected#*:}
     "$compiler" ir "$word_advance" --entry "$entry" --no-library \
-        --no-store -o "$test_directory/word-$entry.lkjir"
-    "$compiler" residual "$test_directory/word-$entry.lkjir" --entry "$entry" \
+        --no-store -o "$test_directory/word-$entry.vvair"
+    "$compiler" residual "$test_directory/word-$entry.vvair" --entry "$entry" \
         --no-store -o "$test_directory/word-$entry.report"
     awk -F '\t' -v kind="$kind" -v expected="$expected" '
         $1=="site" && $4==kind {
@@ -270,11 +270,11 @@ for check in count_until:checked-arithmetic:1 reversed:checked-arithmetic:1 \
 done
 
 # A copied field has its own extent, independent of other fields.
-projected_slice=tests/fixtures/residual_projected_slice.lkj
+projected_slice=tests/fixtures/residual_projected_slice.vva
 for entry in copied different_field; do
     "$compiler" ir "$projected_slice" --entry "$entry" --no-library \
-        --no-store -o "$test_directory/field-$entry.lkjir"
-    "$compiler" residual "$test_directory/field-$entry.lkjir" --entry "$entry" \
+        --no-store -o "$test_directory/field-$entry.vvair"
+    "$compiler" residual "$test_directory/field-$entry.vvair" --entry "$entry" \
         --no-store -o "$test_directory/field-$entry.report"
     awk -F '\t' -v entry="$entry" '
         $1=="site" && $4=="index-bounds" {
@@ -286,7 +286,7 @@ for entry in copied different_field; do
 done
 
 # Check exact unsigned operations on their admitted guard paths.
-word_range=tests/fixtures/residual_word_range.lkj
+word_range=tests/fixtures/residual_word_range.vva
 for check in checked_difference:checked-arithmetic:1 unchecked_difference:checked-arithmetic:0 \
     checked_shift:shift:1 unchecked_shift:shift:0 \
     checked_divisor:division-remainder:1 unchecked_divisor:division-remainder:0 \
@@ -297,8 +297,8 @@ for check in checked_difference:checked-arithmetic:1 unchecked_difference:checke
     kind=${kind_and_expected%:*}
     expected=${kind_and_expected#*:}
     "$compiler" ir "$word_range" --entry "$entry" --no-library \
-        --no-store -o "$test_directory/word-range-$entry.lkjir"
-    "$compiler" residual "$test_directory/word-range-$entry.lkjir" --entry "$entry" \
+        --no-store -o "$test_directory/word-range-$entry.vvair"
+    "$compiler" residual "$test_directory/word-range-$entry.vvair" --entry "$entry" \
         --no-store -o "$test_directory/word-range-$entry.report"
     awk -F '\t' -v kind="$kind" -v expected="$expected" '
         $1=="site" && $4==kind { count++; proved+=($5=="discharged") }
@@ -307,8 +307,8 @@ for check in checked_difference:checked-arithmetic:1 unchecked_difference:checke
 done
 
 "$compiler" ir "$word_range" --entry checked_range --no-library \
-    --no-store -o "$test_directory/word-range-checked_range.lkjir"
-"$compiler" residual "$test_directory/word-range-checked_range.lkjir" --entry checked_range \
+    --no-store -o "$test_directory/word-range-checked_range.vvair"
+"$compiler" residual "$test_directory/word-range-checked_range.vvair" --entry checked_range \
     --no-store -o "$test_directory/word-range-checked_range.report"
 awk -F '\t' '
     $1=="site" && $2==10 && $3==48 && $4=="range-bounds" && $5=="discharged" { found++ }
@@ -316,11 +316,11 @@ awk -F '\t' '
 ' "$test_directory/word-range-checked_range.report" || fail "weak endpoint guards omitted the checked range"
 
 # Follow normal checked arithmetic results into exact subsequent instructions.
-decimal_source=tests/fixtures/residual_decimal.lkj
+decimal_source=tests/fixtures/residual_decimal.vva
 for entry in bounded_prefix loose_prefix changed_digit full_width; do
     "$compiler" ir "$decimal_source" --entry "$entry" --no-library \
-        --no-store -o "$test_directory/decimal-$entry.lkjir"
-    "$compiler" residual "$test_directory/decimal-$entry.lkjir" --entry "$entry" \
+        --no-store -o "$test_directory/decimal-$entry.vvair"
+    "$compiler" residual "$test_directory/decimal-$entry.vvair" --entry "$entry" \
         --no-store -o "$test_directory/decimal-$entry.report"
 done
 awk -F '	' '
@@ -337,11 +337,11 @@ awk -F '	' '
     || fail "wrong unsigned result evidence at decimal arithmetic sites"
 
 # Loop boundaries preserve only relations between immutable parameter extents.
-extent_source=tests/fixtures/residual_extents.lkj
+extent_source=tests/fixtures/residual_extents.vva
 for entry in equal_extents one_coherent_pair one_order; do
     "$compiler" ir "$extent_source" --entry "$entry" --no-library \
-        --no-store -o "$test_directory/extents-$entry.lkjir"
-    "$compiler" residual "$test_directory/extents-$entry.lkjir" --entry "$entry" \
+        --no-store -o "$test_directory/extents-$entry.vvair"
+    "$compiler" residual "$test_directory/extents-$entry.vvair" --entry "$entry" \
         --no-store -o "$test_directory/extents-$entry.report"
 done
 awk -F '\t' '
@@ -357,9 +357,9 @@ awk -F '\t' '
     "$test_directory/extents-one_order.report" || fail "wrong index evidence for related parameter extents"
 
 # A closed representation checks creation and every preserving writer.
-cursor_source=tests/fixtures/residual_cursor.lkj
-"$compiler" ir "$cursor_source" --entry closed --no-store -o "$test_directory/cursor.lkjir"
-"$compiler" residual "$test_directory/cursor.lkjir" --entry closed --no-store -o "$test_directory/cursor.report"
+cursor_source=tests/fixtures/residual_cursor.vva
+"$compiler" ir "$cursor_source" --entry closed --no-store -o "$test_directory/cursor.vvair"
+"$compiler" residual "$test_directory/cursor.vvair" --entry closed --no-store -o "$test_directory/cursor.report"
 awk -F '\t' '
     $1=="cursor-invariant" { type=$2; invariants++ }
     $1=="cursor-site" && $2==type {
@@ -378,8 +378,8 @@ awk -F '\t' '
 
 # Add a separate writer that cannot preserve the invariant for all input sizes.
 sed '/let mut cursor = Cursor::new(bytes);/a\    cursor.reset();' \
-    "$cursor_source" > "$source_directory/unproved_cursor.lkj"
-cat >> "$source_directory/unproved_cursor.lkj" <<'SOURCE'
+    "$cursor_source" > "$source_directory/unproved_cursor.vva"
+cat >> "$source_directory/unproved_cursor.vva" <<'SOURCE'
 
 impl<'a> Cursor<'a> {
     fn reset(&mut self) -> Option<usize> {
@@ -388,9 +388,9 @@ impl<'a> Cursor<'a> {
     }
 }
 SOURCE
-"$compiler" ir "$source_directory/unproved_cursor.lkj" --entry closed \
-    --no-store -o "$test_directory/unproved-cursor.lkjir"
-"$compiler" residual "$test_directory/unproved-cursor.lkjir" --entry closed \
+"$compiler" ir "$source_directory/unproved_cursor.vva" --entry closed \
+    --no-store -o "$test_directory/unproved-cursor.vvair"
+"$compiler" residual "$test_directory/unproved-cursor.vvair" --entry closed \
     --no-store -o "$test_directory/unproved-cursor.report"
 awk -F '\t' '
     $1=="cursor-invariant" || $1=="cursor-site" { evidence++ }
@@ -404,24 +404,24 @@ awk -F '\t' '
 
 # A copied bounds check reports the callee's source file and source line in the
 # native trap record. Compare raw records, before the driver renders a path.
-cat > "$source_directory/main.lkj" <<'SOURCE'
+cat > "$source_directory/main.vva" <<'SOURCE'
 mod helper;
 pub fn probe(_errors: Stderr) -> i64 { helper::fail(1) }
 SOURCE
-cat > "$source_directory/helper.lkj" <<'SOURCE'
+cat > "$source_directory/helper.vva" <<'SOURCE'
 pub fn fail(index: usize) -> i64 {
     let values = [42i64];
     values[index]
 }
 SOURCE
-"$compiler" residual main.lkj --source-dir "$source_directory" --no-library --entry probe -o "$test_directory/trap-residual.report"
-awk -F '\t' -v path="$source_directory/helper.lkj" '$1=="site" && $4=="index-bounds" && $5=="residual" && $7==3 && $9=="\"" path "\"" {found=1} END {exit !found}' "$test_directory/trap-residual.report" || fail "copied bounds trap has no residual instruction"
+"$compiler" residual main.vva --source-dir "$source_directory" --no-library --entry probe -o "$test_directory/trap-residual.report"
+awk -F '\t' -v path="$source_directory/helper.vva" '$1=="site" && $4=="index-bounds" && $5=="residual" && $7==3 && $9=="\"" path "\"" {found=1} END {exit !found}' "$test_directory/trap-residual.report" || fail "copied bounds trap has no residual instruction"
 for limit in 0 64; do
     build "trap-$limit" --inline-limit "$limit" --grant _errors
     if "$test_directory/result" > "$test_directory/trap-$limit.out" 2> "$test_directory/trap-$limit.raw"; then
         fail "bounds trap returned success"
     fi
-    grep -q "$source_directory/helper.lkj:3: R0003 " "$test_directory/trap-$limit.raw" ||
+    grep -q "$source_directory/helper.vva:3: R0003 " "$test_directory/trap-$limit.raw" ||
         fail "raw cross-file trap lost its source"
 done
 (( $(field "$test_directory/trap-64.log" inline_accepted) > 0 )) ||
@@ -430,12 +430,12 @@ cmp "$test_directory/trap-0.raw" "$test_directory/trap-64.raw"
 
 # Lexical custom-message identity survives an earlier copied callee, including
 # authenticated closed-test replay. Compare complete records across both policies.
-cat > "$source_directory/main.lkj" <<'SOURCE'
+cat > "$source_directory/main.vva" <<'SOURCE'
 mod helper;
 pub fn probe() -> i64 { helper::alpha() }
 fn zeta() -> i64 { panic!("zeta"); 0 }
 SOURCE
-cat > "$source_directory/helper.lkj" <<'SOURCE'
+cat > "$source_directory/helper.vva" <<'SOURCE'
 pub fn alpha() -> i64 {
     panic!("alpha");
     42
@@ -460,7 +460,7 @@ cmp "$test_directory/messages-0-cold.out" "$test_directory/messages-64-cold.out"
 
 # Interpreted World programs embed the selected, rechecked native self-image.
 for engine in native interpreter; do
-    "$compiler" run tests/fixtures/world/self_spawn.lkj --engine "$engine" --inline-limit 64 --stats \
+    "$compiler" run tests/fixtures/world/self_spawn.vva --engine "$engine" --inline-limit 64 --stats \
         > "$test_directory/self-$engine.out" 2> "$test_directory/self-$engine.log"
     test "$(cat "$test_directory/self-$engine.out")" = 42 || fail "$engine self-image changed"
     (( $(field "$test_directory/self-$engine.log" inline_accepted) > 0 )) ||

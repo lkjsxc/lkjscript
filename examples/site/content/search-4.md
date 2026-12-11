@@ -194,7 +194,7 @@ Official-mainline governance does not alter the license or third-party permissio
 There is no current stability, compatibility, user-acquisition or support promise.
 
 The owner permits breaking changes without a required migration path, including
-resetting owner-authorized experimental lkjscript data. Do not reintroduce a blanket
+resetting owner-authorized experimental velvalia data. Do not reintroduce a blanket
 product-level confirmation or backwards-compatibility requirement. This permission
 does not extend to unrelated work, third-party data, credentials or access controls.
 An intentional compatibility cut is not permission to conceal corruption or relabel
@@ -219,4 +219,4 @@ illustrates checked transfer and immutable sharing; its
 also expose collection and inter-actor bookkeeping costs.
 [Koka](https://www.microsoft.com/en-us/research/project/koka/)
 provides a research reference for type/effect composition. None establishes that
-lkjscript already implements these models or can combine them without new proof.
+velvalia already implements these models or can combine them without new proof.

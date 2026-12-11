@@ -1,6 +1,6 @@
 import Calls
 
-namespace Lkj.Lending
+namespace Vva.Lending
 open Calls
 
 /-- The runtime referent is an allocation incarnation and a path relative to it.
@@ -219,4 +219,4 @@ theorem origin_preservation (p : Body) (actual : Nat → Ref) (storageEnd : Stor
     · simp [hi, hf, guard, failure] at ok
 
 #print axioms origin_preservation
-end Lkj.Lending
+end Vva.Lending

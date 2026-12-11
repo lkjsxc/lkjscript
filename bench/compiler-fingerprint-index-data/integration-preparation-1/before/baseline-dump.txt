@@ -1,4 +1,4 @@
-lkjscript-fingerprint-goldens 1
+velvalia-fingerprint-goldens 1
 case 0 multi-base
 some 752e231696fcc692c58024672e12b5cee58a412366ca7f965d9c6fb409056509 6
 body 0 empty

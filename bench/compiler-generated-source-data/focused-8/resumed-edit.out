@@ -1,5 +1,5 @@
 "body" level=source-claim operation-target
-"/home/coder/workspace/lkjscript-compiler-generated-source-20261116/target/compiler-generated-source.PYJKQm/source/main.lkj" level=source-claim file before=ebb49292b5bff8f1d0e77a6e5049e2d1aa1a1b438083f4e18893390b36efd7ca after=992ae6655d9a76d01cde27cfd8e8011df6a150165a1f1b2f0d0bd4cd3a8e8888
+"/home/coder/workspace/velvalia-compiler-generated-source-20261116/target/compiler-generated-source.PYJKQm/source/main.vva" level=source-claim file before=ebb49292b5bff8f1d0e77a6e5049e2d1aa1a1b438083f4e18893390b36efd7ca after=992ae6655d9a76d01cde27cfd8e8011df6a150165a1f1b2f0d0bd4cd3a8e8888
 transaction sites=1 files=1 identities=1
 "body" level=source-claim changed=body
 program level=checked-ir authority-delta=none

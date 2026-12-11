@@ -6,15 +6,15 @@ import {execFileSync} from 'node:child_process';
 const [stack, transferTable, out] = process.argv.slice(2);
 if (!out) throw Error('usage: audit.mjs STACK TRANSFER_TABLE_LEAN OUTPUT_LEAN');
 const read = p => fs.readFileSync(p, 'utf8');
-const kernel = read(`${stack}/src/check/kernel.lkj`);
-const text = read(`${stack}/src/ir_text.lkj`);
+const kernel = read(`${stack}/src/check/kernel.vva`);
+const text = read(`${stack}/src/ir_text.vva`);
 const docs = read(`${stack}/docs/ir.md`);
 const decoder = read(transferTable);
 // Pin the independently inspected compiler source. Unknown effect helpers in a
 // later stack require a new audit, rather than silently escaping the patterns.
 const git = (...args) => execFileSync('git', ['-C', stack, ...args], {encoding:'utf8'}).trim();
 if (git('rev-parse','HEAD') !== 'be4fe391788a97a34fdd28a30cd2a9dd65ee89e2') throw Error('audit stack changed');
-for (const file of ['src/check/kernel.lkj','src/check/kernel/spec_flow.lkj','src/check/kernel/spec_index.lkj','src/ir_text.lkj','docs/ir.md']) {
+for (const file of ['src/check/kernel.vva','src/check/kernel/spec_flow.vva','src/check/kernel/spec_index.vva','src/ir_text.vva','docs/ir.md']) {
   if (git('hash-object',file) !== git('rev-parse','HEAD:'+file)) throw Error('audit source changed: '+file);
 }
 
@@ -51,7 +51,7 @@ for (const [start, end, needles] of [
 // touched slots. The certificate must include their union with admission's
 // initialized/consumed slots, not just the concrete storage writes.
 function flowArms(file) {
-  const source = read(stack+'/src/check/kernel/'+file+'.lkj');
+  const source = read(stack+'/src/check/kernel/'+file+'.vva');
   const part = section(source, 'fn transfer(state:', '\n}\n');
   const lines = part.split('\n');
   const starts = lines.map((l,i)=>/^        Op::/.test(l)?i:-1).filter(i=>i>=0);
@@ -100,9 +100,9 @@ const cases = [
 ];
 // All transfer decoder alternatives must have sentinel coverage. The structured
 // decoder's special comparison/read/control cases are tested explicitly below.
-const transfer = section(decoder, '\ndef transfer :', '\nend Lkj.Bounds');
+const transfer = section(decoder, '\ndef transfer :', '\nend Vva.Bounds');
 for (const m of transfer.matchAll(/\["([a-z-]+)"[^\]]*\]/g)) requireThat(cases.some(c=>c[0]===m[1]), `untested transfer opcode ${m[1]}`);
-const output = ['import BoundsFacts', 'open Lkj.Bounds', 'set_option maxRecDepth 32768'];
+const output = ['import BoundsFacts', 'open Vva.Bounds', 'set_option maxRecDepth 32768'];
 for (const [op, sample, flow] of cases) {
   requireThat(docs.includes('`'+grammar[op]+'`'), `missing IR grammar ${op}`);
   const roles = grammar[op].split(' ');
@@ -147,7 +147,7 @@ for (const [op, sample, flow] of cases) {
   const symbolic = words.map((w,i)=>/^\d+$/.test(w)?'v'+i:JSON.stringify(w));
   const vars = symbolic.filter(w=>/^v\d+$/.test(w));
   const symbolList = '['+symbolic.join(', ')+']';
-  const num = p=>' (← Lkj.Input.decimal '+symbolic[p]+'.toList)';
+  const num = p=>' (← Vva.Input.decimal '+symbolic[p]+'.toList)';
   const expectedTransfer = flow
     ? '.'+flow+num(destPosition)+num(sourcePosition)
     : '.forget ['+writePositions.map(num).join(', ')+']';

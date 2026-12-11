@@ -17,7 +17,7 @@ use POSIX qw(WNOHANG);
 my $json=JSON::PP->new->canonical->utf8;
 my $text_json=JSON::PP->new->canonical;
 my $harness=abs_path("$FindBin::Bin/compiler-stranger.pl");
-my $fixture=tempdir('lkjscript-stranger-adapter.XXXXXX',TMPDIR=>1,CLEANUP=>1);
+my $fixture=tempdir('velvalia-stranger-adapter.XXXXXX',TMPDIR=>1,CLEANUP=>1);
 sub bytes {open my $f,'<:raw',$_[0] or die $!;local $/;return <$f>;}
 sub write_bytes {open my $f,'>:raw',$_[0] or die $!;print $f $_[1];close $f or die $!;}
 sub put {write_bytes($_[0],$json->encode($_[1])."\n");}
@@ -36,10 +36,10 @@ my $run="$fixture/utf8";
 make_path("$run/source/src","$run/logs");
 put("$run/state.json",{mode=>'files',calls=>0,max_calls=>2,payload_bytes=>0,response_bytes=>0,gates=>[],baseline=>{}});
 my $sample=pack('U*',0x3c0,0x1f642)."\n";
-write_bytes("$run/source/src/main.lkj",encode('UTF-8',$sample));
+write_bytes("$run/source/src/main.vva",encode('UTF-8',$sample));
 my @requests=(
-    {jsonrpc=>'2.0',id=>1,method=>'tools/call',params=>{name=>'read',arguments=>{path=>'src/main.lkj'}}},
-    {jsonrpc=>'2.0',id=>2,method=>'tools/call',params=>{name=>'write',arguments=>{path=>'src/main.lkj',text=>$sample}}},
+    {jsonrpc=>'2.0',id=>1,method=>'tools/call',params=>{name=>'read',arguments=>{path=>'src/main.vva'}}},
+    {jsonrpc=>'2.0',id=>2,method=>'tools/call',params=>{name=>'write',arguments=>{path=>'src/main.vva',text=>$sample}}},
     {jsonrpc=>'2.0',id=>3,method=>'tools/call',params=>{name=>'gate',arguments=>{}}},
 );
 my $wire=run(join('',map {$json->encode($_)."\n"} @requests),$^X,$harness,'serve',$run);
@@ -51,7 +51,7 @@ require_true($read->{text} eq $sample,'non-ASCII source changed in MCP transit')
 require_true($write->{written_bytes}==length(encode('UTF-8',$sample)),'written byte count');
 require_true($replies[2]{result}{isError},'exhausted gate must remain refused');
 require_true($text_json->decode($replies[2]{result}{content}[0]{text})->{error}=~/allowance exhausted/,'gate refusal reason');
-require_true(get("$run/gate-01-files.json")->{'src/main.lkj'} eq $sample,'first attempted gate candidate lost after budget refusal');
+require_true(get("$run/gate-01-files.json")->{'src/main.vva'} eq $sample,'first attempted gate candidate lost after budget refusal');
 for my $i (0..2) {
     my $record=get(sprintf("$run/logs/tool-%03d.json",$i+1));
     require_true($record->{payload_bytes}==length(encode('UTF-8',$replies[$i]{result}{content}[0]{text})),'payload byte count');
@@ -65,8 +65,8 @@ my $fake="$fixture/compiler";
 write_bytes($fake,<<'FAKE');
 #!/bin/sh
 if [ "$1" = --help ]; then printf 'fake help\n'; exit 0; fi
-if [ "$1" = build ] && [ "$2" = src/main.lkj ]; then
-    for arg do if [ "$arg" = --index ]; then printf 'LKJSCRIPT_SNAPSHOT %064d\n' 0; exit 0; fi; done
+if [ "$1" = build ] && [ "$2" = src/main.vva ]; then
+    for arg do if [ "$arg" = --index ]; then printf 'VELVALIA_SNAPSHOT %064d\n' 0; exit 0; fi; done
 fi
 exit 7
 FAKE
@@ -74,16 +74,16 @@ chmod 0755,$fake;
 for my $mode ('files','commands','hybrid') {
     my $trial="$fixture/access-$mode";
     make_path("$trial/source/src","$trial/logs");
-    write_bytes("$trial/source/src/main.lkj","original");
+    write_bytes("$trial/source/src/main.vva","original");
     put("$trial/state.json",{mode=>$mode,binary=>$fake,calls=>0,max_calls=>10,payload_bytes=>0,response_bytes=>0,gates=>[],baseline=>{}});
     my @calls=(
         ['list',{}],
-        ['replace',{path=>'src/main.lkj',old=>'original',new=>'changed'}],
-        ['read',{path=>'src/main.lkj'}],
+        ['replace',{path=>'src/main.vva',old=>'original',new=>'changed'}],
+        ['read',{path=>'src/main.vva'}],
         ['compiler',{argv=>['--help']}],
         ['compiler',{argv=>['build','--index']}],
         ['compiler',{argv=>['build','--index','--source-dir','/elsewhere']}],
-        ['write',{path=>'tests/hidden.lkj',text=>'bad'}],
+        ['write',{path=>'tests/hidden.vva',text=>'bad'}],
     );
     my @rpc=({jsonrpc=>'2.0',id=>0,method=>'tools/list'});
     for my $i (0..$#calls) {
@@ -96,7 +96,7 @@ for my $mode ('files','commands','hybrid') {
     require_true(!!$reply[4]{isError}==($mode eq 'files'),'compiler access policy');
     require_true(!!$reply[5]{isError}==($mode ne 'hybrid'),'index refresh access policy');
     require_true($reply[6]{isError} && $reply[7]{isError},'scope escaped through compiler or files');
-    require_true(bytes("$trial/source/src/main.lkj") eq ($mode eq 'commands'?'original':'changed'),'arm source mutation');
+    require_true(bytes("$trial/source/src/main.vva") eq ($mode eq 'commands'?'original':'changed'),'arm source mutation');
     require_true(get("$trial/state.json")->{calls}==7,'hybrid calls share one allowance');
 }
 
@@ -189,13 +189,13 @@ make_path($driver,$bin,map {"$history/$_"} qw(src library tools tests));
 copy($harness,"$driver/compiler-stranger.pl") or die $!;
 my $driver_harness="$driver/compiler-stranger.pl";
 run('','git','init','-q',$history);
-for my $name (qw(src library tools tests)) {write_bytes("$history/$name/item.lkj","parent\n");}
+for my $name (qw(src library tools tests)) {write_bytes("$history/$name/item.vva","parent\n");}
 run('','git','-C',$history,'add','.');
 run('','git','-C',$history,'-c','user.name=Fixture','-c','user.email=fixture@example.invalid','commit','-qm','parent');
-write_bytes("$history/src/item.lkj","target\n");
+write_bytes("$history/src/item.vva","target\n");
 run('','git','-C',$history,'-c','user.name=Fixture','-c','user.email=fixture@example.invalid','commit','-qam','target');
 my $revision=run('','git','-C',$history,'rev-parse','HEAD');chomp $revision;
-put("$driver/compiler-stranger-cases.json",{cases=>[map {{id=>$_,revision=>$revision,paths=>['src/item.lkj'],task=>'fixture'}} (1,2)]});
+put("$driver/compiler-stranger-cases.json",{cases=>[map {{id=>$_,revision=>$revision,paths=>['src/item.vva'],task=>'fixture'}} (1,2)]});
 for my $name (qw(git tar perl)) {
     my ($path)=grep {-x $_ && -f $_} map {"$_/$name"} split /:/,$ENV{PATH};
     die "missing fixture dependency $name" unless defined $path;

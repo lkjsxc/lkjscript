@@ -9,17 +9,17 @@ import IRStepRefineBindings
 set_option maxRecDepth 65536
 set_option maxHeartbeats 40000000
 namespace ConcreteVector
-open Lkj Lkj.IRStepConcrete Lkj.PointFacts
+open Vva Vva.IRStepConcrete Vva.PointFacts
 
 theorem safety : ExecutionSafe BaseProof.p := by
-  obtain ⟨q,hq,safe,_⟩ := Lkj.VectorBinding.bound_concrete BaseProof.cert BaseIR.rows BaseProof.site
+  obtain ⟨q,hq,safe,_⟩ := Vva.VectorBinding.bound_concrete BaseProof.cert BaseIR.rows BaseProof.site
     VectorInputs.baseline VectorInputs.text BaseProof.verified
   rw [BaseProof.decodedModel] at hq
   cases hq
   exact safe
 
 theorem refreshSafety : ExecutionSafe RefreshProof.p := by
-  obtain ⟨q,hq,safe,_⟩ := Lkj.VectorBinding.bound_concrete RefreshProof.cert RefreshIR.rows RefreshProof.site
+  obtain ⟨q,hq,safe,_⟩ := Vva.VectorBinding.bound_concrete RefreshProof.cert RefreshIR.rows RefreshProof.site
     VectorInputs.baseline VectorInputs.text RefreshProof.verified
   rw [RefreshProof.decodedModel] at hq
   cases hq

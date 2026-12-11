@@ -1,5 +1,5 @@
 "crate" level=source-claim operation-target
-"/home/coder/workspace/lkjscript/tests/fixtures/profile.lkj" level=source-claim file before=8899630364d9922f2de4c5ccfd667e1c582551dcad6800060c047a6a0534b7a5 after=184adbc8dd758c72474f268122602285468e99d2b21362216b9c5918b6e79fd4
+"/home/coder/workspace/velvalia/tests/fixtures/profile.vva" level=source-claim file before=8899630364d9922f2de4c5ccfd667e1c582551dcad6800060c047a6a0534b7a5 after=184adbc8dd758c72474f268122602285468e99d2b21362216b9c5918b6e79fd4
 transaction sites=1 files=1 identities=1
 "CopyRoleByte" level=source-claim changed=added
 "CopyRoleByte::field:value" level=source-claim changed=added

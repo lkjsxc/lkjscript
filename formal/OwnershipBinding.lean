@@ -3,7 +3,7 @@ import OwnershipControls
 
 namespace OwnershipBinding
 
-open Lkj
+open Vva
 
 structure Body where
   types : List String

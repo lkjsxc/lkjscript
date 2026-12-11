@@ -13,7 +13,7 @@ cleanup() {
     local status=$?
     trap - EXIT HUP INT TERM
     if ((status)); then [[ ! -f $work/error ]] || tail -n 40 "$work/error" >&2; fi
-    if [[ ${LKJSCRIPT_DERIVE_HASH_KEEP:-0} == 1 ]]; then printf 'retained_fixture=%s\n' "$work"; else rm -rf -- "$work"; fi
+    if [[ ${VELVALIA_DERIVE_HASH_KEEP:-0} == 1 ]]; then printf 'retained_fixture=%s\n' "$work"; else rm -rf -- "$work"; fi
     exit "$status"
 }
 trap cleanup EXIT
@@ -23,7 +23,7 @@ fail() { printf 'derive-hash: %s\n' "$*" >&2; exit 1; }
 exports=0 values=0 refusals=0 rust=0
 for mode in off on; do
     "$compiler" test tests/conformance/derive_hash --library-dir "$library" --debug-assertions "$mode" --jobs 1 --no-store
-    for source in tests/conformance/derive_hash/*.lkj; do
+    for source in tests/conformance/derive_hash/*.vva; do
         expectation=$(sed -n 's|^// expect: ||p' "$source")
         if [[ $expectation == 'reject '* ]]; then
             status=0
@@ -39,7 +39,7 @@ for mode in off on; do
             refusals=$((refusals + 1))
         else
             [[ $expectation == 'value 42' ]] || fail "$source unsupported value expectation"
-            ir=$work/$(basename "$source" .lkj).$mode.lkjir
+            ir=$work/$(basename "$source" .vva).$mode.vvair
             "$compiler" ir "$source" --library-dir "$library" --debug-assertions "$mode" --no-store -o "$ir" > "$work/output" 2> "$work/error" || fail "$source/$mode IR export"
             [[ -s $ir && ! -s $work/output && ! -s $work/error ]] || fail "$source/$mode IR export streams"
             exports=$((exports + 1))

@@ -2,7 +2,7 @@
 # Authored call identities select exact checked edits through the existing writer.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-compiler=$(realpath "${1:-target/lkjscript}")
+compiler=$(realpath "${1:-target/velvalia}")
 authored="$PWD/tools/fixtures/structure-call"
 mkdir -p target
 fixture=$(mktemp -d "$PWD/target/compiler-structure-call.XXXXXX")
@@ -26,21 +26,21 @@ mkdir "$fixture/store"
 fail() { printf 'structure-call: %s\n' "$*" >&2; exit 1; }
 replace_fixture() {
     local name=$1 source=$2
-    if ! cmp -s -- "$source" "$authored/$name.before.lkj"; then
+    if ! cmp -s -- "$source" "$authored/$name.before.vva"; then
         printf 'structure-call fixture: %s: unexpected input bytes\n' "$name" >&2
         return 1
     fi
-    cat < "$authored/$name.after.lkj" > "$source"
+    cat < "$authored/$name.after.vva" > "$source"
 }
 setup() {
     project="$fixture/$1"
     mkdir -p "$project"
-    common=(main.lkj --source-dir "$project" --no-library)
+    common=(main.vva --source-dir "$project" --no-library)
 }
 index() {
     "$compiler" build "${common[@]}" --index --store "$fixture/store" --store-key "$fixture/key" \
         -o "$fixture/image" > "$fixture/index" 2> "$fixture/error"
-    pin=$(awk '$1=="LKJSCRIPT_SNAPSHOT" { print $2 }' "$fixture/index")
+    pin=$(awk '$1=="VELVALIA_SNAPSHOT" { print $2 }' "$fixture/index")
     [[ ${#pin} == 64 ]] || fail 'missing snapshot identity'
 }
 query() {
@@ -80,8 +80,8 @@ request() { printf '{"version":1,"operations":[%s]}\n' "$1" > "$fixture/request.
 snapshot() {
     (
         cd "$project"
-        find . \( -name '*.lkj' -o -name '.lkjscript-edit.generation' \) -printf '%y %P %l\n'
-        find . -type f \( -name '*.lkj' -o -name '.lkjscript-edit.generation' \) -exec sha256sum {} +
+        find . \( -name '*.vva' -o -name '.velvalia-edit.generation' \) -printf '%y %P %l\n'
+        find . -type f \( -name '*.vva' -o -name '.velvalia-edit.generation' \) -exec sha256sum {} +
     ) | LC_ALL=C sort > "$1"
 }
 edit() {
@@ -91,7 +91,7 @@ edit() {
 apply() {
     edit
     grep -q 'mode=apply' "$fixture/plan" || fail 'missing apply receipt'
-    [[ ! -e "$project/.lkjscript-edit.pending" ]] || fail 'successful edit left pending state'
+    [[ ! -e "$project/.velvalia-edit.pending" ]] || fail 'successful edit left pending state'
 }
 refuse() {
     local expected=$1 status=0
@@ -103,7 +103,7 @@ refuse() {
     grep -Fq "$expected" "$fixture/error" || fail "missing refusal $expected"
     snapshot "$fixture/after"
     cmp "$fixture/before" "$fixture/after"
-    [[ ! -e "$project/.lkjscript-edit.pending" ]] || fail 'refusal left pending state'
+    [[ ! -e "$project/.velvalia-edit.pending" ]] || fail 'refusal left pending state'
 }
 value() {
     local engine actual
@@ -115,16 +115,16 @@ value() {
 
 # One of two equal calls, precedence, a trailing comment, and three files.
 setup primary
-cat > "$project/main.lkj" <<'SOURCE'
+cat > "$project/main.vva" <<'SOURCE'
 mod left;
 mod right;
 mod untouched;
 fn step(value: i64) -> i64 { value + 1i64 }
 fn main() -> i64 { left::run() + right::run() + step(4i64) + step(4i64) }
 SOURCE
-printf '%s\n' 'pub fn run() -> i64 { 2i64 * crate::step(1i64) }' > "$project/left.lkj"
-printf '%s\n' 'pub fn run() -> i64 { crate::step(2i64) }' > "$project/right.lkj"
-printf '%s\n' '// untouched bytes: π' 'pub fn unused() -> i64 { 7i64 }' > "$project/untouched.lkj"
+printf '%s\n' 'pub fn run() -> i64 { 2i64 * crate::step(1i64) }' > "$project/left.vva"
+printf '%s\n' 'pub fn run() -> i64 { crate::step(2i64) }' > "$project/right.vva"
+printf '%s\n' '// untouched bytes: π' 'pub fn unused() -> i64 { 7i64 }' > "$project/untouched.vva"
 index
 left=$(call_id left::run 'crate::step(1i64)')
 right=$(call_id right::run 'crate::step(2i64)')
@@ -139,10 +139,10 @@ edit --dry-run
 grep -q 'mode=dry-run' "$fixture/plan"
 snapshot "$fixture/after"
 cmp "$fixture/before" "$fixture/after"
-[[ ! -e "$project/.lkjscript-edit.pending" ]]
+[[ ! -e "$project/.velvalia-edit.pending" ]]
 apply
 mkdir "$fixture/desired"
-cat > "$fixture/desired/main.lkj" <<'SOURCE'
+cat > "$fixture/desired/main.vva" <<'SOURCE'
 mod left;
 mod right;
 mod untouched;
@@ -151,19 +151,19 @@ fn main() -> i64 { left::run() + right::run() + step(4i64) + (
 10i64
 ) }
 SOURCE
-cat > "$fixture/desired/left.lkj" <<'SOURCE'
+cat > "$fixture/desired/left.vva" <<'SOURCE'
 pub fn run() -> i64 { 2i64 * (
 3i64 + 4i64
 ) }
 SOURCE
-cat > "$fixture/desired/right.lkj" <<'SOURCE'
+cat > "$fixture/desired/right.vva" <<'SOURCE'
 pub fn run() -> i64 { (
 crate::step(4i64) // keep the closing group on its own line
 ) }
 SOURCE
-printf '%s\n' '// untouched bytes: π' 'pub fn unused() -> i64 { 7i64 }' > "$fixture/desired/untouched.lkj"
-for file in main left right untouched; do cmp "$project/$file.lkj" "$fixture/desired/$file.lkj"; done
-"$compiler" compare "${common[@]}" --against main.lkj --against-source-dir "$fixture/desired" \
+printf '%s\n' '// untouched bytes: π' 'pub fn unused() -> i64 { 7i64 }' > "$fixture/desired/untouched.vva"
+for file in main left right untouched; do cmp "$project/$file.vva" "$fixture/desired/$file.vva"; done
+"$compiler" compare "${common[@]}" --against main.vva --against-source-dir "$fixture/desired" \
     --no-store > "$fixture/comparison"
 grep -Fq 'verdict="text identical, checked IR identical"' "$fixture/comparison"
 value 34
@@ -200,38 +200,38 @@ fn escaped() -> i64 { 9i64 }
 { 1i64 } ) + (2i64
 FRAGMENTS
 # A token edit elsewhere in the same function invalidates the old body epoch.
-replace_fixture body-epoch "$project/main.lkj"
+replace_fixture body-epoch "$project/main.vva"
 request "$(operation "$current" '0i64')"
 refuse E_EDIT_IDENTITY
 
 
 # Token epochs survive trivia, while expect still binds exact selected bytes.
 setup trivia
-cat > "$project/main.lkj" <<'SOURCE'
+cat > "$project/main.vva" <<'SOURCE'
 fn step(value: i64) -> i64 { value + 1i64 }
 fn main() -> i64 { step(1i64) }
 SOURCE
 # A one-byte change outside the trivia insertion point must leave the input intact.
 changed_source='fn step(value: i64) -> i64 { value + 2i64 }
 fn main() -> i64 { step(1i64) }'
-printf '%s\n' "$changed_source" > "$fixture/changed.lkj"
+printf '%s\n' "$changed_source" > "$fixture/changed.vva"
 substitution_status=0
-substitution_error=$(replace_fixture body-trivia "$fixture/changed.lkj" 2>&1) || substitution_status=$?
+substitution_error=$(replace_fixture body-trivia "$fixture/changed.vva" 2>&1) || substitution_status=$?
 [[ $substitution_status == 1 ]] || fail "expected changed source refusal, got exit $substitution_status"
 [[ $substitution_error == 'structure-call fixture: body-trivia: unexpected input bytes' ]] ||
     fail "unexpected substitution diagnostic: $substitution_error"
-cmp "$fixture/changed.lkj" <(printf '%s\n' "$changed_source")
+cmp "$fixture/changed.vva" <(printf '%s\n' "$changed_source")
 index
 selected=$(call_id main 'step(1i64)')
 expected=$(digest "$selected")
-replace_fixture body-trivia "$project/main.lkj"
+replace_fixture body-trivia "$project/main.vva"
 request "$(operation "$selected" 'step(2i64)' "$expected")"
 apply
 value 3
 index
 selected=$(call_id main 'step(2i64)')
 expected=$(digest "$selected")
-replace_fixture call-trivia "$project/main.lkj"
+replace_fixture call-trivia "$project/main.vva"
 request "$(operation "$selected" 'step(4i64)' "$expected")"
 refuse E_EDIT_STALE
 request "$(operation "$selected" 'step(4i64)')"
@@ -239,7 +239,7 @@ apply
 value 5
 
 setup nested
-cat > "$project/main.lkj" <<'SOURCE'
+cat > "$project/main.vva" <<'SOURCE'
 fn step(value: i64) -> i64 { value + 1i64 }
 fn main() -> i64 { step(step(1i64)) }
 SOURCE
@@ -251,7 +251,7 @@ refuse E_EDIT_OVERLAP
 
 # Projection parentheses must not turn a bare comma list into a tuple expression.
 setup tuple
-cat > "$project/main.lkj" <<'SOURCE'
+cat > "$project/main.vva" <<'SOURCE'
 fn pair() -> (i64, i64) { (1i64, 2i64) }
 fn main() -> i64 { let values = pair(); values.0 + values.1 }
 SOURCE
@@ -266,15 +266,15 @@ value 42
 # A value slot admits block-led arithmetic and casts; statement parsing does not.
 while IFS='|' read -r name fragment; do
     setup "expression_$name"
-    printf '%s\n' 'fn step() -> i64 { 0i64 }' 'fn main() -> i64 { step() }' > "$project/main.lkj"
+    printf '%s\n' 'fn step() -> i64 { 0i64 }' 'fn main() -> i64 { step() }' > "$project/main.vva"
     index
     selected=$(call_id main 'step()')
     request "$(operation "$selected" "$fragment")"
     apply
     mkdir "$fixture/desired_$name"
-    printf 'fn step() -> i64 { 0i64 }\nfn main() -> i64 { (\n%s\n) }\n' "$fragment" > "$fixture/desired_$name/main.lkj"
-    cmp "$project/main.lkj" "$fixture/desired_$name/main.lkj"
-    "$compiler" compare "${common[@]}" --against main.lkj --against-source-dir "$fixture/desired_$name" \
+    printf 'fn step() -> i64 { 0i64 }\nfn main() -> i64 { (\n%s\n) }\n' "$fragment" > "$fixture/desired_$name/main.vva"
+    cmp "$project/main.vva" "$fixture/desired_$name/main.vva"
+    "$compiler" compare "${common[@]}" --against main.vva --against-source-dir "$fixture/desired_$name" \
         --no-store > "$fixture/comparison"
     grep -Fq 'verdict="text identical, checked IR identical"' "$fixture/comparison"
     value 42
@@ -288,7 +288,7 @@ EXPRESSIONS
 
 # The parser's grouping-free AST must not authorize an incomplete written span.
 setup grouped
-cat > "$project/main.lkj" <<'SOURCE'
+cat > "$project/main.vva" <<'SOURCE'
 struct Number { value: i64 }
 impl Number { fn read(&self) -> i64 { self.value } }
 fn step(value: i64) -> i64 { value + 1i64 }
@@ -303,7 +303,7 @@ done
 
 # Generic and method scopes are checked in place, with no detached name resolution.
 setup scoped
-cat > "$project/main.lkj" <<'SOURCE'
+cat > "$project/main.vva" <<'SOURCE'
 struct Number { value: i64 }
 impl Number { fn plus(&self, extra: i64) -> i64 { self.value + extra } }
 fn identity<T>(value: T) -> T { value }
@@ -318,7 +318,7 @@ apply
 value 7
 
 setup macro_replacement
-cat > "$project/main.lkj" <<'SOURCE'
+cat > "$project/main.vva" <<'SOURCE'
 macro_rules! increase { ($value:expr) => { $value + 1i64 }; }
 fn step(value: i64) -> i64 { value }
 fn main() -> i64 { step(1i64) }
@@ -331,8 +331,8 @@ value 6
 
 # Expansion anchors, including derive calls, are never writable call expressions.
 setup generated
-common=(main.lkj --source-dir "$project" --library-dir "$PWD/library")
-cat > "$project/main.lkj" <<'SOURCE'
+common=(main.vva --source-dir "$project" --library-dir "$PWD/library")
+cat > "$project/main.vva" <<'SOURCE'
 macro_rules! make { () => { fn generated() -> i64 { step(1i64) } }; }
 make!();
 #[derive(Debug)]
@@ -350,9 +350,9 @@ done
 # Editing an undemanded library call promotes the full library checking frontier.
 setup library_promotion
 mkdir "$project/library"
-common=(main.lkj --source-dir "$project" --library-dir "$project/library")
-printf '%s\n' 'fn main() -> i64 { 0i64 }' > "$project/main.lkj"
-cat > "$project/library/lib.lkj" <<'SOURCE'
+common=(main.vva --source-dir "$project" --library-dir "$project/library")
+printf '%s\n' 'fn main() -> i64 { 0i64 }' > "$project/main.vva"
+cat > "$project/library/lib.vva" <<'SOURCE'
 pub fn helper(value: i64) -> i64 { value + 1i64 }
 pub fn unused() -> i64 { helper(1i64) }
 SOURCE
@@ -363,16 +363,16 @@ refuse E_EDIT_CHECK
 request "$(operation "$selected" 'helper(4i64)')"
 apply
 grep -q 'library-validation=all' "$fixture/plan"
-printf '%s\n' 'fn main() -> i64 { std::unused() }' > "$project/probe.lkj"
+printf '%s\n' 'fn main() -> i64 { std::unused() }' > "$project/probe.vva"
 for engine in native interpreter; do
-    [[ $("$compiler" run probe.lkj --source-dir "$project" --library-dir "$project/library" --no-store --engine "$engine") == 5 ]]
+    [[ $("$compiler" run probe.vva --source-dir "$project" --library-dir "$project/library" --no-store --engine "$engine") == 5 ]]
 done
 # Value-expression validation retains its first refusal before any candidate edit.
 qualified_refusals=0
 for configuration in off on; do
     setup "qualified_fragments_$configuration"
     common+=(--debug-assertions "$configuration")
-    printf '%s\n' 'fn step() -> i64 { 0i64 }' 'fn main() -> i64 { step() }' > "$project/main.lkj"
+    printf '%s\n' 'fn step() -> i64 { 0i64 }' 'fn main() -> i64 { step() }' > "$project/main.vva"
     index
     selected=$(call_id main 'step()')
     while IFS='|' read -r fragment cause; do

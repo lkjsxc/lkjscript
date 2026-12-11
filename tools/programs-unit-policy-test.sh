@@ -2,7 +2,7 @@
 # Concrete export graphs only: no package identity or future-template ceiling.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-compiler=${1:-${LKJSCRIPT_BINARY:-target/lkjscript}}
+compiler=${1:-${VELVALIA_BINARY:-target/velvalia}}
 [[ $# -le 1 ]] || { printf 'usage: %s [COMPILER]\n' "$0" >&2; exit 2; }
 case "$compiler" in /*) ;; *) compiler="$PWD/$compiler" ;; esac
 mkdir -p target
@@ -21,50 +21,50 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' HUP TERM
-cat > "$work/compute.lkj" <<'LKJ'
+cat > "$work/compute.vva" <<'VVA'
 fn entry() -> i64 {
     let mut values = vec![1i64, 2i64, 3i64];
     values.push(4i64);
     let text = "hello".to_string();
     (values.len() + text.as_str().len()) as i64
 }
-LKJ
-cat > "$work/callback_pure.lkj" <<'LKJ'
+VVA
+cat > "$work/callback_pure.vva" <<'VVA'
 fn invoke<F: FnMut(i64) -> i64>(mut callback: F, value: i64) -> i64 { callback(value) }
 fn entry() -> i64 { let offset = 2i64; invoke(|value: i64| -> i64 { value + offset }, 40i64) }
-LKJ
-cat > "$work/file.lkj" <<'LKJ'
+VVA
+cat > "$work/file.vva" <<'VVA'
 fn entry(mut directory: ReadDirectory) { let _file = directory.open("source").unwrap(); }
-LKJ
-cat > "$work/socket.lkj" <<'LKJ'
+VVA
+cat > "$work/socket.vva" <<'VVA'
 fn entry(mut connector: Connector) { let _socket = connector.connect().unwrap(); }
-LKJ
-cat > "$work/callback.lkj" <<'LKJ'
+VVA
+cat > "$work/callback.vva" <<'VVA'
 fn invoke<F: FnMut()>(mut callback: F) { callback(); }
 fn entry(mut out: Stdout) { invoke(|| { out.write(b"callback"); }); }
-LKJ
-cat > "$work/custom_drop.lkj" <<'LKJ'
+VVA
+cat > "$work/custom_drop.vva" <<'VVA'
 struct Marker { out: Stdout }
 impl Drop for Marker { fn drop(&mut self) { self.out.write(b"drop"); } }
 fn entry(value: Marker) { }
-LKJ
-cat > "$work/structural_drop.lkj" <<'LKJ'
+VVA
+cat > "$work/structural_drop.vva" <<'VVA'
 struct Holder { file: File }
 fn entry(value: Holder) { }
-LKJ
-cat > "$work/literal.lkj" <<'LKJ'
+VVA
+cat > "$work/literal.vva" <<'VVA'
 fn entry() -> i64 { 42i64 }
-LKJ
-cat > "$work/literal_changed.lkj" <<'LKJ'
+VVA
+cat > "$work/literal_changed.vva" <<'VVA'
 fn entry() -> i64 { 43i64 }
-LKJ
+VVA
 for name in compute callback_pure file socket callback custom_drop structural_drop literal literal_changed; do
-    "$compiler" ir "${work#"$PWD/"}/$name.lkj" --source-dir . --library-dir library --no-store \
-        > "$work/$name.lkjir" 2> "$work/$name.err"
+    "$compiler" ir "${work#"$PWD/"}/$name.vva" --source-dir . --library-dir library --no-store \
+        > "$work/$name.vvair" 2> "$work/$name.err"
 done
-"$compiler" runtime-ir > "$work/runtime.lkjir" 2> "$work/runtime.err"
-"$compiler" build src/programs_unit_policy_main.lkj --source-dir . --library-dir library \
-    --runtime-source library/runtime.lkj --no-store -o "$work/policy" \
+"$compiler" runtime-ir > "$work/runtime.vvair" 2> "$work/runtime.err"
+"$compiler" build src/programs_unit_policy_main.vva --source-dir . --library-dir library \
+    --runtime-source library/runtime.vva --no-store -o "$work/policy" \
     > "$work/build.out" 2> "$work/build.err"
 producer=$(sha256sum "$compiler")
 producer=${producer%% *}

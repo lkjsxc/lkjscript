@@ -6,7 +6,7 @@
    "exit_code" : 0,
    "gnu_time" : {
       "bytes" : 87,
-      "path" : "/home/coder/workspace/lkjscript/target/compiler-fingerprint-index-golden-1/records/execution/build/time.tsv",
+      "path" : "/home/coder/workspace/velvalia/target/compiler-fingerprint-index-golden-1/records/execution/build/time.tsv",
       "sha256" : "cd6033bab74e74057c29eafe054c1967f25b1ed2cbbe276dca240ea89a5bf87e"
    },
    "load_after" : [
@@ -24,12 +24,12 @@
    "signal" : 0,
    "stderr" : {
       "bytes" : 793,
-      "path" : "/home/coder/workspace/lkjscript/target/compiler-fingerprint-index-golden-1/records/execution/build/stderr",
+      "path" : "/home/coder/workspace/velvalia/target/compiler-fingerprint-index-golden-1/records/execution/build/stderr",
       "sha256" : "7c8f9ca8643673c78bfd7eeefe696617d45508e9f153bd1da35eb848805e8e8f"
    },
    "stdout" : {
       "bytes" : 0,
-      "path" : "/home/coder/workspace/lkjscript/target/compiler-fingerprint-index-golden-1/records/execution/build/stdout",
+      "path" : "/home/coder/workspace/velvalia/target/compiler-fingerprint-index-golden-1/records/execution/build/stdout",
       "sha256" : "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
    },
    "timing_boundary" : "Wrapper ns begins immediately before fork and ends after wait; includes resource/process launch, stdout/stderr capture and terminal timestamp acquisition. Source/prod verification and metadata before/after are outside it. GNU time is separately retained.",

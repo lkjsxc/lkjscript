@@ -15,9 +15,9 @@ these acceptance cases.
 ## Implemented correspondence
 
 ```text
-lkjscript build SOURCE --profile --profile-ir PROGRAM.native.lkjir -o PROGRAM
-lkjscript profile PROGRAM.samples.PID --copy-sites \
-  --profile-ir PROGRAM.native.lkjir --limit 100 --bytes 65536
+velvalia build SOURCE --profile --profile-ir PROGRAM.native.vvair -o PROGRAM
+velvalia profile PROGRAM.samples.PID --copy-sites \
+  --profile-ir PROGRAM.native.vvair --limit 100 --bytes 65536
 ```
 
 The emitter and companion writer use the same `checked.native()` selection.
@@ -28,14 +28,14 @@ that IR, then validates every copy coordinate, role and width before returning
 a bounded reply. This whole-artifact work is separate from authenticated-store
 semantic-query latency.
 
-LKJPROF4 adds a selected-IR digest, 72-byte sampled copy rows and a 16-byte row
+VVAPROF4 adds a selected-IR digest, 72-byte sampled copy rows and a 16-byte row
 per selected function. Recorded coordinates use the actual post-inline body
 index, incoming-parameter sentinel and original constructor indices. Only
 existing KIND_COPY intervals participate. Runtime/allocator overrides,
 Replace, variable-width runtime copy and work outside those intervals remain
 excluded. Unknown attribution has an explicit unmapped counter.
 
-LKJCODE3/native-functions version 3 preserve relative metadata through cold
+VVACODE3/native-functions version 3 preserve relative metadata through cold
 emission and warmed fragments, with complete preflight before assembler
 mutation. Ordinary fragments have no copy-count field or rows. Ordinary
 emission does not allocate copy-site rows, construct semantic role/path metadata,
@@ -101,7 +101,7 @@ binds its complete before/after bytes.
 | Retained change | Added | Deleted | Operation-written lines |
 | --- | ---: | ---: | ---: |
 | Six src files | 1,108 | 98 | 1,206 |
-| tests/fixtures/profile.lkj | 102 | 0 | 102 |
+| tests/fixtures/profile.vva | 102 | 0 | 102 |
 | Total | 1,210 | 98 | 1,308 |
 
 All 1,308 retained language lines in this source commit went through 85
@@ -146,7 +146,7 @@ comparison.
 
 The short role artifact has zero samples as expected for this small execution;
 its 58 rows remain visible. Its exact 59,965-byte companion is retained as
-[roles.lkjir](compiler-copy-sites-data/roles.lkjir), SHA-256
+[roles.vvair](compiler-copy-sites-data/roles.vvair), SHA-256
 `b323c6407a905ef3f7097406bd4659f728b9c252b27a70452789da7233b0154b`.
 The compressed raw sample decompresses to
 `1f0912222954ccfc998e2ee27f8164c0e631381701b6ae1b04d1ae43907a27a1`.
@@ -225,7 +225,7 @@ with the fixed-point canonical image. Production source tree is
 `25bdb8ff8567b941790d3951c78e896b23e26e8e` and runtime blob
 `2fed59cd33d8a2ab80d562f160648b05f24b8c4c` are unchanged.
 
-[CI43872738366](https://github.com/lkjsxc/lkjscript/actions/runs/43872738366),
+[CI43872738366](https://github.com/lkjsxc/velvalia/actions/runs/43872738366),
 at exact head `f9e4581ae815ba041510d31421e6b588d66b4059`, completes successfully
 on attempt 1. Both native gate job `133317833855` and optional witness job
 `133317833494` pass. The native log reports **1,677.588 s (load 1.18 → 2.15)**,
@@ -244,7 +244,7 @@ and load windows; their difference is not a measured source-change speed ratio.
 
 ## Evidence and next measurement
 
-[The focused summary](https://github.com/lkjsxc/lkjscript/blob/589e11b5a5ede874d05917c2c8b9227c7af62fc5/bench/compiler-copy-sites-data/focused-summary.json) derives
+[The focused summary](https://github.com/lkjsxc/velvalia/blob/589e11b5a5ede874d05917c2c8b9227c7af62fc5/bench/compiler-copy-sites-data/focused-summary.json) derives
 the phase table from raw records. Source/proposal archives retain exact bytes,
 including refused candidates and the prevalidation role README. Its proposed
 projected-write coverage and standalone scalar output were corrected by the

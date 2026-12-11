@@ -15,7 +15,7 @@ function trim(value) {
 
 FILENAME == ARGV[1] {
     if ($0 ~ /^pub enum Op[[:space:]]*\{[[:space:]]*$/) {
-        if (enum_state) fail("src/ir.lkj: duplicate pub enum Op")
+        if (enum_state) fail("src/ir.vva: duplicate pub enum Op")
         enum_state = 1
     } else if (enum_state == 1) {
         if ($0 ~ /^\}[[:space:]]*$/) {
@@ -33,16 +33,16 @@ function parse_enum(body,    variant, fields, count, items, i, field) {
     body = trim(body)
     while (body != "") {
         if (!match(body, /^[A-Z][A-Za-z0-9_]*/))
-            fail("src/ir.lkj: invalid Op variant near " body)
+            fail("src/ir.vva: invalid Op variant near " body)
         variant = substr(body, 1, RLENGTH)
-        if (variant in declared) fail("src/ir.lkj: duplicate Op variant " variant)
+        if (variant in declared) fail("src/ir.vva: duplicate Op variant " variant)
         declared[variant] = 1
         enum_order[++enum_count] = variant
         body = trim(substr(body, RLENGTH + 1))
         if (substr(body, 1, 1) == "{") {
             record[variant] = 1
             if (!match(body, /^\{[^{}]*\}/))
-                fail("src/ir.lkj: invalid " variant " fields")
+                fail("src/ir.vva: invalid " variant " fields")
             fields = trim(substr(body, 2, RLENGTH - 2))
             body = trim(substr(body, RLENGTH + 1))
             sub(/,$/, "", fields)
@@ -50,17 +50,17 @@ function parse_enum(body,    variant, fields, count, items, i, field) {
             for (i = 1; i <= count; i++) {
                 fields = trim(items[i])
                 if (fields !~ /^[a-z_][a-z_0-9]*[[:space:]]*:[[:space:]]*[A-Za-z_][A-Za-z_0-9]*(<[A-Za-z_][A-Za-z_0-9]*>)?$/)
-                    fail("src/ir.lkj: invalid " variant " field " fields)
+                    fail("src/ir.vva: invalid " variant " field " fields)
                 field = fields
                 sub(/[[:space:]]*:.*/, "", field)
                 if ((variant, field) in declared_field)
-                    fail("src/ir.lkj: duplicate " variant "." field)
+                    fail("src/ir.vva: duplicate " variant "." field)
                 declared_field[variant, field] = 1
                 declared_fields[variant]++
             }
         }
         if (substr(body, 1, 1) != ",")
-            fail("src/ir.lkj: missing comma after " variant)
+            fail("src/ir.vva: missing comma after " variant)
         body = trim(substr(body, 2))
     }
 }
@@ -316,7 +316,7 @@ function write_lean(    i, line) {
     print "/-! The bounded-loop fragment's transfer decoder. Each admitted row forgets" > lean
     print "exactly the locals the kernel's generated scalar-fact invalidation forgets;" > lean
     print "unprojected copies and moves also carry the value. Other rows refuse. -/" > lean
-    print "namespace Lkj.Bounds" > lean
+    print "namespace Vva.Bounds" > lean
     print "open Input" > lean
     print "" > lean
     print "inductive Transfer where" > lean
@@ -334,12 +334,12 @@ function write_lean(    i, line) {
     }
     print "  | _ => none" > lean
     print "" > lean
-    print "end Lkj.Bounds" > lean
+    print "end Vva.Bounds" > lean
 }
 
 END {
     if (failed) exit 1
-    if (enum_state != 2) fail("src/ir.lkj: pub enum Op not found or unterminated")
+    if (enum_state != 2) fail("src/ir.vva: pub enum Op not found or unterminated")
     parse_enum(enum_body)
     check_variants()
     write_kernel()

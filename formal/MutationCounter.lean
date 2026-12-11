@@ -1,6 +1,6 @@
 import SealedMutation
 
-namespace Lkj.Sealed.Mutation.Counter
+namespace Vva.Sealed.Mutation.Counter
 
 def surface : Surface := ⟨⟨1, 3⟩, 7, 10, 11, 12, 13, 14, 1⟩
 def api : Interface := ⟨⟨⟨1, 2⟩, 0, surface⟩, 15⟩
@@ -222,4 +222,4 @@ theorem failedPrefix :
 #print axioms staleRefused
 #print axioms disjointObservation
 #print axioms failedPrefix
-end Lkj.Sealed.Mutation.Counter
+end Vva.Sealed.Mutation.Counter

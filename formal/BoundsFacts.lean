@@ -5,7 +5,7 @@ import TransferTable
 as its word and a shared slice descriptor as its *current element count*. Dead
 or otherwise unobserved slots can contain any word. This forgetful semantics
 includes trapping/overflowing arithmetic as extra possible normal paths. -/
-namespace Lkj.Bounds
+namespace Vva.Bounds
 open Bundle Input PointFacts
 
 abbrev Frame := Nat → Word
@@ -651,4 +651,4 @@ theorem file_two_visits (rows : List String) (fn pc : Nat) (h : visitsTwice rows
     | some v => exact ⟨p, rfl, by simpa [visitsTwice, hp, hv] using h, ⟨v⟩⟩
 
 #print axioms file_two_visits
-end Lkj.Bounds
+end Vva.Bounds

@@ -61,17 +61,17 @@ for name in empty methods borrowed_dyn borrowed_callable generic_good effect val
     prepare "$dir"
     case $name in
         empty|methods|borrowed_dyn|borrowed_callable|generic_good|effect)
-            fixture=tests/fixtures/authority_ceiling/$name.lkj ;;
-        *) fixture=tests/fixtures/spec_contracts_$name.lkj ;;
+            fixture=tests/fixtures/authority_ceiling/$name.vva ;;
+        *) fixture=tests/fixtures/spec_contracts_$name.vva ;;
     esac
-    cp "$fixture" "$dir/main.lkj"
+    cp "$fixture" "$dir/main.vva"
     cp "$corpus/$name.rs" "$dir/src/main.rs"
 done
 for name in document_units schedule_units; do
     dir=$work/base/$name
     prepare "$dir"
-    cp "examples/$name/"*.lkj "$dir/"
-    mv "$dir/whole.lkj" "$dir/main.lkj"
+    cp "examples/$name/"*.vva "$dir/"
+    mv "$dir/whole.vva" "$dir/main.vva"
     cp "$corpus/$name/"*.rs "$dir/src/"
     cp "examples/$name/expected.txt" "$dir/expected.txt"
 done
@@ -93,18 +93,18 @@ begin() {
     dir=$work/edits/$id
     [[ ! -e $dir ]] || fail "duplicate edit $id"
     prepare "$dir"
-    cp "$work/base/$program/"*.lkj "$dir/"
+    cp "$work/base/$program/"*.vva "$dir/"
     cp "$work/base/$program/src/"*.rs "$dir/src/"
     if [[ $kind == meaning ]]; then
         git -C "$dir" init -q
-        git -C "$dir" add -- "*.lkj" src/
+        git -C "$dir" add -- "*.vva" src/
         seed_commit "$dir" "baseline"
     fi
     printf '%s\t%s\t%s\t%s\n' "$kind" "$id" "$program" "$description" > "$dir/seed.tsv"
 }
-lk() { replace_once "$dir/main.lkj" "$1" "$2"; }
+lk() { replace_once "$dir/main.vva" "$1" "$2"; }
 rs() { replace_once "$dir/src/main.rs" "$1" "$2"; }
-lkf() { replace_once "$dir/$1.lkj" "$2" "$3"; }
+lkf() { replace_once "$dir/$1.vva" "$2" "$3"; }
 rsf() { replace_once "$dir/src/$1.rs" "$2" "$3"; }
 changed() {
     local path=$1 pattern=$2 file
@@ -114,11 +114,11 @@ changed() {
     return 1
 }
 end() {
-    changed "" "*.lkj" || fail "unchanged LK edit $id"
+    changed "" "*.vva" || fail "unchanged LK edit $id"
     changed "src/" "*.rs" || fail "unchanged Rust edit $id"
     if [[ $kind == meaning ]]; then
         [[ $description == refactor:* ]] || fail "missing refactor subject: $id"
-        git -C "$dir" add -- "*.lkj" src/
+        git -C "$dir" add -- "*.vva" src/
         seed_commit "$dir" "$description"
     fi
 }
@@ -127,7 +127,7 @@ source "$corpus/broad-edits.sh"
 # Static compiler errors count; crashes, timeouts and infrastructure errors do not.
 lk_check() {
     local dir=$1 status=0
-    timeout 180 "$compiler" check "$dir/main.lkj" --library-dir "$library" --no-store \
+    timeout 180 "$compiler" check "$dir/main.vva" --library-dir "$library" --no-store \
         >"$dir/lk.out" 2>"$dir/lk.err" || status=$?
     case $status in
         0) echo accept ;;
@@ -166,7 +166,7 @@ baseline() {
         [[ $(<"$dir/rust-run.out") == 42 ]] || fail "unexpected Rust baseline: $dir"
     fi
     for engine in native interpreter; do
-        timeout 180 "$compiler" run "$dir/main.lkj" --library-dir "$library" --no-store "${grants[@]}" --engine "$engine" \
+        timeout 180 "$compiler" run "$dir/main.vva" --library-dir "$library" --no-store "${grants[@]}" --engine "$engine" \
             >"$dir/$engine.out" 2>"$dir/$engine.err"
         cmp "$dir/rust-run.out" "$dir/$engine.out"
         cmp "$dir/rust-run.err" "$dir/$engine.err"
@@ -176,7 +176,7 @@ baseline() {
 certificate() {
     local dir=$1 kind=$2 program=$3 lk_result=$4 status=0
     if [[ -z $cert ]]; then echo unavailable; return; fi
-    timeout 180 "$cert" certificate main.lkj --against main.lkj --source-dir "$dir" \
+    timeout 180 "$cert" certificate main.vva --against main.vva --source-dir "$dir" \
         --against-source-dir "$work/base/$program" --library-dir "$library" \
         --against-library-dir "$library" --no-store --format json --limit 100000 \
         >"$dir/cert.json" 2>"$dir/cert.err" || status=$?
@@ -205,7 +205,7 @@ policy_certificate() {
     if [[ -z $cert ]]; then echo unavailable; return; fi
     local flag=--policy
     if [[ $kind == meaning || $kind == harmless ]]; then flag=--refactor; fi
-    timeout 180 "$cert" certificate main.lkj --against main.lkj --source-dir "$dir" \
+    timeout 180 "$cert" certificate main.vva --against main.vva --source-dir "$dir" \
         --against-source-dir "$work/base/$program" --library-dir "$library" \
         --against-library-dir "$library" --no-store "$flag" --format json --limit 100000 \
         >"$dir/policy.json" 2>"$dir/policy.err" || status=$?
@@ -270,7 +270,7 @@ fi
 batch baseline "$work"/base/*
 batch score "$work"/edits/*
 {
-    printf 'kind\tid\tprogram\tintent\tlkjscript\trust\tcertificate\tpolicy'
+    printf 'kind\tid\tprogram\tintent\tvelvalia\trust\tcertificate\tpolicy'
     if ((publish)); then printf '\trustc_exit\tclippy_exit'; fi
     printf '\n'
     cat "$work"/edits/*/result.tsv | LC_ALL=C sort
@@ -305,7 +305,7 @@ Regenerate from the repository root with an executable built from the recorded
 compiler source revision (see [bootstrap](../README.md#bootstrap-and-use)):
 
 \`\`\`sh
-bench/refusal-yield.sh --publish target/lkjscript $main_rev > docs/refusal-yield.md
+bench/refusal-yield.sh --publish target/velvalia $main_rev > docs/refusal-yield.md
 \`\`\`
 
 The command requires stable Rust, Clippy and jq. Set \`REFUSAL_YIELD_RESULTS\`
@@ -336,7 +336,7 @@ This is a static, whole-source score on selected seeds, not a population estimat
 It does not prove general behavioral equivalence, authenticated unit-interface
 selection, runtime safety of mutants or detection of arbitrary incorrect edits.
 
-| Seed kind | lkjscript check refused / total | rustc refused / total | Clippy refused / total | Advisory certificate reported / total (not admitted; errors) | Policy refused / total (not admitted; policy; errors) |
+| Seed kind | velvalia check refused / total | rustc refused / total | Clippy refused / total | Advisory certificate reported / total (not admitted; errors) | Policy refused / total (not admitted; policy; errors) |
 | --- | ---: | ---: | ---: | ---: | ---: |
 TEXT
 else
@@ -360,7 +360,7 @@ The certificate is advisory unless its policy flag is selected; policy acceptanc
 does not establish behavioral equivalence.
 The score is conditioned on clean baselines, not a population estimate.
 
-| Seed kind | lkjscript check refused / total | rustc + Clippy refused / total | Certificate branch reported / total (not admitted; errors) | Policy refused / total (not admitted; policy; errors) |
+| Seed kind | velvalia check refused / total | rustc + Clippy refused / total | Certificate branch reported / total (not admitted; errors) | Policy refused / total (not admitted; policy; errors) |
 | --- | ---: | ---: | ---: | ---: |
 TEXT
 fi

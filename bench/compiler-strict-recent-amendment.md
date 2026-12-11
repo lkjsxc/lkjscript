@@ -18,10 +18,10 @@ The inspected source files are byte-identical to the producer source at
 
 | File | SHA-256 |
 | --- | --- |
-| `src/driver.lkj` | `0b9a7784c025264a8b63d5101cb1089e9567a4e735a19e6c014aac4f6088c1e1` |
-| `src/driver/structure.lkj` | `b5511e8e6ee3ba68b4dd8e120f0e1d26d005b76b390efae9f3ed86b1a9afc411` |
-| `src/structure_replay.lkj` | `70354495e313022941950de54a34750fc8f9ec7e823e9ad9e1f2734bb5d5f484` |
-| `src/meaning.lkj` | `3079b5c92306abcdf9156e99bf970577174fadeda5818b4a80b5cce114adf6e1` |
+| `src/driver.vva` | `0b9a7784c025264a8b63d5101cb1089e9567a4e735a19e6c014aac4f6088c1e1` |
+| `src/driver/structure.vva` | `b5511e8e6ee3ba68b4dd8e120f0e1d26d005b76b390efae9f3ed86b1a9afc411` |
+| `src/structure_replay.vva` | `70354495e313022941950de54a34750fc8f9ec7e823e9ad9e1f2734bb5d5f484` |
+| `src/meaning.vva` | `3079b5c92306abcdf9156e99bf970577174fadeda5818b4a80b5cce114adf6e1` |
 
 `driver::structure::replay_target` copies the options, assigns the desired
 `--against` path, and clears `source_directory`.
@@ -34,9 +34,9 @@ The amended command runs from the exact `CASE/after` directory:
 
 ```text
 cwd = CASE/after
-COPIED_PRODUCER edit src/main.lkj
+COPIED_PRODUCER edit src/main.vva
   --source-dir CASE/before
-  --against src/main.lkj
+  --against src/main.vva
   --library-dir CASE/before/library
   --against-library-dir CASE/after/library
   --inline-limit 0
@@ -45,7 +45,7 @@ COPIED_PRODUCER edit src/main.lkj
 ```
 
 All `CASE/...` and `FIXTURE/...` arguments shown here are absolute paths.
-The two entry arguments are the literal relative `src/main.lkj`.
+The two entry arguments are the literal relative `src/main.vva`.
 
 | Use | Actual source/library Directory root |
 | --- | --- |
@@ -63,7 +63,7 @@ The archives still reject symlinks.
 ## Desired program and proof contract
 
 The relative desired entry names the same archived
-`CASE/after/src/main.lkj` bytes. The loader's diagnostic paths become relative
+`CASE/after/src/main.vva` bytes. The loader's diagnostic paths become relative
 for desired source files; before/candidate paths retain their absolute explicit
 source prefix, and both library prefixes remain explicit.
 
@@ -75,7 +75,7 @@ prefix. These six cases add no external source file or new root.
 
 `meaning::projection` removes source names and diagnostic file/line/column
 positions before `meaning::identity` hashes domain
-`lkjscript-checked-meaning-1`. It retains operations, literals, type graphs,
+`velvalia-checked-meaning-1`. It retains operations, literals, type graphs,
 authority, ownership contracts, and call edges. This static trace explains why
 diagnostic-path spelling does not itself alter the comparison domain. The
 actual candidate and desired programs must still independently check and compare

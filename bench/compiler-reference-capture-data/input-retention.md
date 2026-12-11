@@ -20,7 +20,7 @@ historical bytes were recovered.
 
 Both complete inputs are retained before any A/B release:
 
-- compiler-source.tar: 79aa24a9eb6f8e7940b4424fc20839759a79dd8d480b1b746f7e29b17171d806;
+- compiler-source.tar (decompress `setup2/artifacts/compiler-source.tar.gz`): 79aa24a9eb6f8e7940b4424fc20839759a79dd8d480b1b746f7e29b17171d806;
 - generated-100k.tar.gz: 57ead08d82ea53ba4d833b2689cbf1158550931b8cf288aac3363644d2dab07c.
 
 The independent audit verifies all 1,742 Git source members and both PAX

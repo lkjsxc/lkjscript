@@ -14,20 +14,20 @@
     "source_overlay": "New separately owned root selected by root; keep the unchanged compiler modules and library. Do not install the replacement fingerprint before baseline capture.",
     "files": [
       {
-        "destination": "src/main.lkj",
+        "destination": "src/main.vva",
         "proposal": "golden-main.txt"
       },
       {
-        "destination": "src/fingerprint_fixture.lkj",
+        "destination": "src/fingerprint_fixture.vva",
         "proposal": "incremental-fingerprint-module.txt"
       }
     ],
-    "entry": "src/main.lkj",
+    "entry": "src/main.vva",
     "output": "Whole deterministic UTF-8 dump; exactly seventeen named cases and complete shape/bodies or None. No candidate computation supplies expected values.",
     "executable_release": false
   },
   "closed_test_adoption": {
-    "destination": "src/semantic_tests/incremental_fingerprint.lkj",
+    "destination": "src/semantic_tests/incremental_fingerprint.vva",
     "proposal": "incremental-fingerprint-module.txt",
     "blocking_pending_item": "expected",
     "expected_installation": "Replace expected(case) with the seventeen exact per-case record strings extracted and independently reviewed from the original-function dump. Preserve empty body entries. No recomputation by the candidate.",
@@ -42,7 +42,7 @@
       },
       {
         "target": "closed_core",
-        "source": "src/semantic_main.lkj",
+        "source": "src/semantic_main.vva",
         "purpose": "change expected count 192 to196 after exactly four new groups are adopted"
       },
       {

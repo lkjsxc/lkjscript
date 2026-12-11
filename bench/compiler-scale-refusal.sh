@@ -83,7 +83,7 @@ umask 077
 mkdir "$evidence"
 cp "$release" "$evidence/release.json"
 sha256sum "$release" bench/compiler-scale-refusal-plan.md bench/compiler-scale-refusal.sh \
-    bench/compiler-scale-refusal.pl bench/scale.lkj > "$evidence/frozen-inputs.sha256"
+    bench/compiler-scale-refusal.pl bench/scale.vva > "$evidence/frozen-inputs.sha256"
 printf 'release_id=%s\nsource_revision=%s\nproducer_sha256=%s\n' "$release_id" "$source_revision" "$producer_sha" > "$evidence/protocol.meta"
 trap 'status=$?; trap - EXIT; printf "supervisor_exit=%s\ncompleted_utc=%s\n" "$status" "$(date -u +%FT%TZ)" >> "$evidence/completion"; exit "$status"' EXIT
 trap 'exit 130' HUP INT TERM
@@ -185,24 +185,24 @@ generator_sha=557d6b124fe739f17c678c77b92e5f6259d87ebca69c2a56aca411071c5ff1e9
 factory_producer_sha=adc0b26f2c6db38710971b48ca88a6598078537959e04accbaae60a07a82ccc7
 control_manifest_sha=315f2c153190f8f1f0b12fa0bd8d4f0200f0b17c407f2e018617f278f820794e
 accepted="$repository/bench/compiler-query-container-data/measurement-1"
-[[ $(sha256sum bench/scale.lkj | awk '{print $1}') == "$generator_sha" ]] || stop generator_source_mismatch
+[[ $(sha256sum bench/scale.vva | awk '{print $1}') == "$generator_sha" ]] || stop generator_source_mismatch
 [[ $(sha256sum "$accepted/shape" | awk '{print $1}') == "$shape_sha" ]] || stop shape_mismatch
 [[ $(sha256sum "$accepted/100000-S0-inputs.sha256" | awk '{print $1}') == "$control_manifest_sha" ]] || stop control_manifest_mismatch
 cp "$accepted/shape" "$evidence/shape"
 printf 'factory_revision=%s\nshape_revision=%s\nshape_sha256=%s\ngenerator_source_sha256=%s\nfactory_producer_sha256=%s\nseed=20261116\nspecimen_inline_limit=0\nstore_budget_bytes=2147483648\n' \
     "$factory_revision" "$shape_revision" "$shape_sha" "$generator_sha" "$factory_producer_sha" >> "$evidence/protocol.meta"
-git show 13c4e6fd:seed/lkjscript.gz | gzip -dc > "$fixture/factory-producer"
+git show 13c4e6fd:seed/velvalia.gz | gzip -dc > "$fixture/factory-producer"
 [[ $(sha256sum "$fixture/factory-producer" | awk '{print $1}') == "$factory_producer_sha" ]] || stop factory_producer_mismatch
 chmod 500 "$fixture/factory-producer"
 mkdir "$fixture/factory" "$fixture/frozen"
 git archive "$factory_revision" src library | tar -x -C "$fixture/factory"
 git archive "$shape_revision" library | tar -x -C "$fixture/frozen"
-cp bench/scale.lkj "$fixture/factory/src/main.lkj"
+cp bench/scale.vva "$fixture/factory/src/main.vva"
 inventory "$fixture/factory" "$evidence/factory-inputs.sha256"
 inventory "$fixture/frozen" "$evidence/specimen-library-inputs.sha256"
 run_phase generator-build setup "$fixture/factory" 4294967296 900 /dev/null \
-    "$fixture/factory-producer" build src/main.lkj --source-dir "$fixture/factory" \
-    --library-dir "$fixture/factory/library" --runtime-source "$fixture/factory/library/runtime.lkj" \
+    "$fixture/factory-producer" build src/main.vva --source-dir "$fixture/factory" \
+    --library-dir "$fixture/factory/library" --runtime-source "$fixture/factory/library/runtime.vva" \
     --inline-limit 0 --no-store -o "$fixture/generator" || stop generator_build_failed
 sha256sum "$fixture/generator" > "$evidence/generator.sha256"
 tree="$fixture/source-100000"
@@ -215,9 +215,9 @@ inventory "$tree" "$evidence/100000-inputs.sha256"
 cmp "$evidence/100000-inputs.sha256" "$accepted/100000-S0-inputs.sha256" || stop control_source_mismatch
 cp "$tree/workload.txt" "$evidence/100000-workload.txt"
 control_status=0
-run_phase 100000-cold build "$tree" 4294967296 900 /dev/null env LKJSCRIPT_STORE_IO=1 \
-    "$producer" build main.lkj --source-dir "$tree" --library-dir "$fixture/frozen/library" \
-    --runtime-source "$fixture/frozen/library/runtime.lkj" --store "$store" --store-key "$key" \
+run_phase 100000-cold build "$tree" 4294967296 900 /dev/null env VELVALIA_STORE_IO=1 \
+    "$producer" build main.vva --source-dir "$tree" --library-dir "$fixture/frozen/library" \
+    --runtime-source "$fixture/frozen/library/runtime.vva" --store "$store" --store-key "$key" \
     --store-bytes 2147483648 --inline-limit 0 --stats -o "$image" || control_status=$?
 retained_bytes 100000-cold "$store" "$image"
 ((control_status == 0)) || stop fresh_100k_control_failed
@@ -240,9 +240,9 @@ inventory "$tree" "$evidence/1000000-inputs.sha256"
 cp "$tree/workload.txt" "$evidence/1000000-workload.txt"
 primary_status=0
 primary_started=yes
-run_phase 1000000-cold build "$tree" "$memory" "$deadline" /dev/null env LKJSCRIPT_STORE_IO=1 \
-    "$producer" build main.lkj --source-dir "$tree" --library-dir "$fixture/frozen/library" \
-    --runtime-source "$fixture/frozen/library/runtime.lkj" --store "$store" --store-key "$key" \
+run_phase 1000000-cold build "$tree" "$memory" "$deadline" /dev/null env VELVALIA_STORE_IO=1 \
+    "$producer" build main.vva --source-dir "$tree" --library-dir "$fixture/frozen/library" \
+    --runtime-source "$fixture/frozen/library/runtime.vva" --store "$store" --store-key "$key" \
     --store-bytes 2147483648 --inline-limit 0 --stats -o "$image" || primary_status=$?
 retained_bytes 1000000-cold "$store" "$image"
 if ((primary_status == 0)); then
@@ -266,9 +266,9 @@ check_store="$fixture/store-1000000-check"
 mkdir "$check_store"
 check_status=0
 check_started=yes
-run_phase 1000000-check check "$tree" "$memory" "$deadline" /dev/null env LKJSCRIPT_STORE_IO=1 \
-    "$producer" check main.lkj --source-dir "$tree" --library-dir "$fixture/frozen/library" \
-    --runtime-source "$fixture/frozen/library/runtime.lkj" --store "$check_store" --store-key "$key" \
+run_phase 1000000-check check "$tree" "$memory" "$deadline" /dev/null env VELVALIA_STORE_IO=1 \
+    "$producer" check main.vva --source-dir "$tree" --library-dir "$fixture/frozen/library" \
+    --runtime-source "$fixture/frozen/library/runtime.vva" --store "$check_store" --store-key "$key" \
     --store-bytes 2147483648 --inline-limit 0 --stats || check_status=$?
 retained_bytes 1000000-check "$check_store" "$fixture/no-check-image"
 if ((check_status == 0)); then

@@ -23,19 +23,19 @@ status zero. Timing is sequential and observational; no time is an acceptance li
 
 | Program | Default workload | Observable result |
 | --- | --- | --- |
-| src/main.lkj | Complete self-build with explicit current library/runtime | Compiler artifact |
-| aggregate64.lkj | 10 million 64-byte records passed/returned through three call levels | All eight fields in recurrence checksum |
-| vector64.lkj | 1 million inline 64-byte records, then 10 million reads | All eight fields in sum |
-| aggregate.lkj | 20 million calls taking/returning a two-word Copy struct | Recurrence checksum |
-| scalar.lkj | 200 million multiply/add/xor iterations | Final word |
-| scalar_add.lkj | 200 million add/xor/mask iterations | Final word |
-| buffers.lkj | 200,000 fresh Vec<i64> buffers of 1,000 elements | Indexed checksum |
-| vector.lkj | 5 million Vec<i64> pushes, then 100 million reads | Sum |
-| http_parse.lkj | 200,000 changing HTTP/1.1 requests through the consumer parser | Header boundary, path byte/length, method, body length and persistence checksum |
-| string_map.lkj | 4,096 owned qualified String keys; 500,000 lookups with replacement/removal/reinsertion | Lookup and final ordered traversal checksum |
+| src/main.vva | Complete self-build with explicit current library/runtime | Compiler artifact |
+| aggregate64.vva | 10 million 64-byte records passed/returned through three call levels | All eight fields in recurrence checksum |
+| vector64.vva | 1 million inline 64-byte records, then 10 million reads | All eight fields in sum |
+| aggregate.vva | 20 million calls taking/returning a two-word Copy struct | Recurrence checksum |
+| scalar.vva | 200 million multiply/add/xor iterations | Final word |
+| scalar_add.vva | 200 million add/xor/mask iterations | Final word |
+| buffers.vva | 200,000 fresh Vec<i64> buffers of 1,000 elements | Indexed checksum |
+| vector.vva | 5 million Vec<i64> pushes, then 100 million reads | Sum |
+| http_parse.vva | 200,000 changing HTTP/1.1 requests through the consumer parser | Header boundary, path byte/length, method, body length and persistence checksum |
+| string_map.vva | 4,096 owned qualified String keys; 500,000 lookups with replacement/removal/reinsertion | Lookup and final ordered traversal checksum |
 
 Counts and seeds are runtime arguments. Call-chain functions use inline(never),
-which rustc honors. lkjscript IR has no source inline hints: use --inline-limit 0
+which rustc honors. velvalia IR has no source inline hints: use --inline-limit 0
 for retained-call ABI comparisons; an enabled pass may remove those calls. Choose
 thresholds using the compiler and the HTTP/String-map rows, which carry no hints.
 Vector timings include construction. Buffer reuse and large vector remapping remain separate
@@ -43,7 +43,7 @@ workloads. Reports include elapsed/user/kernel time, peak RSS and executable siz
 transient results and images stay beneath target/bench/. Each timing includes the
 1/5/15-minute load averages read immediately before that run on the shared host.
 
-The HTTP row stages the current `library/http_protocol.lkj` beside its native
+The HTTP row stages the current `library/http_protocol.vva` beside its native
 source; the Rust wrapper imports that same example file. There is no duplicate
 parser implementation. A path digit changes on every iteration, and the row also
 checks HEAD, URL decoding, query stripping, connection close and missing Host
@@ -61,8 +61,8 @@ costs as well as emitted-code costs. Neither new row applies inline hints.
 Optional comparisons:
 
 ```sh
-sh bench/run.sh --witness0 target/witness0/release/lkjscript --witness target/witness/release/lkjscript --rust
-sh bench/run.sh --compiler target/lkjscript --previous target/previous-lkjscript
+sh bench/run.sh --witness0 target/witness0/release/velvalia --witness target/witness/release/velvalia --rust
+sh bench/run.sh --compiler target/velvalia --previous target/previous-velvalia
 ```
 
 --inline-limit N selects the rechecked inliner threshold for the native compiler
@@ -106,12 +106,12 @@ execution of compiler code; warm image reuse is measured separately below.
 A profiled compiler can attribute its own build by function and emitted-code kind:
 
 ```sh
-target/lkjscript build src/main.lkj --library-dir library \
-    --runtime-source library/runtime.lkj --profile --no-store -o target/bench/compiler-profile
+target/velvalia build src/main.vva --library-dir library \
+    --runtime-source library/runtime.vva --profile --no-store -o target/bench/compiler-profile
 rm -f target/bench/compiler-profile.samples.*
-target/bench/compiler-profile build src/main.lkj --library-dir library \
-    --runtime-source library/runtime.lkj --no-store -o target/bench/profile-output
-target/lkjscript profile target/bench/compiler-profile.samples.*
+target/bench/compiler-profile build src/main.vva --library-dir library \
+    --runtime-source library/runtime.vva --no-store -o target/bench/profile-output
+target/velvalia profile target/bench/compiler-profile.samples.*
 ```
 
 The report has at most 37 lines: seven self functions, seven inclusive functions,
@@ -131,7 +131,7 @@ Measure reuse with the current compiler or an explicit executable:
 
 ```sh
 sh bench/reuse.sh
-sh bench/reuse.sh --compiler target/lkjscript
+sh bench/reuse.sh --compiler target/velvalia
 ```
 
 The script copies `src/` and `library/` into a private snapshot beneath
@@ -158,7 +158,7 @@ differ from the original image.
 Each row reports elapsed seconds, peak RSS in KiB, store bytes including directory
 metadata, and the 1-, 5- and 15-minute load averages before and after the build.
 Cold overhead is `100 * (cold elapsed / no-store elapsed - 1)` percent. Cold
-means an empty lkjscript store; filesystem caches remain in their ordinary state.
+means an empty velvalia store; filesystem caches remain in their ordinary state.
 Compare timings together with their loads on a shared host.
 
 A fresh private 32-byte key is created through `tools/store-key.sh`, outside
@@ -226,7 +226,7 @@ entries, swapped reports and failures have permanent attack cases.
 The fixed-root experiment freezes both `src/` and `library/` at
 `26bf2c3c021dd79810a81fa1d9054d59f3768b06`. Both producers compile that same
 snapshot, first unchanged and then with the first `error()` diagnostic column in
-`check.lkj` changed from 1 to 2 without changing spans. This measures the store
+`check.vva` changed from 1 to 2 without changing spans. This measures the store
 change before the complete new runtime-diagnostic generation; it is not a timing
 claim for later compiler or backend changes.
 
@@ -415,7 +415,7 @@ must also match the entry state. Dropping that destination while a view survives
 is rejected. Thus a view newly borrowed from the destination cannot survive into
 the next iteration and observe an earlier source initialization. This was
 reviewed against both `End` and targeted `Continue` validation. The permanent
-`aggregate_transfer_storage.lkj` fixture compares the baseline native route,
+`aggregate_transfer_storage.vva` fixture compares the baseline native route,
 candidate native route and original-IR interpreter, including Copy chains,
 source redefinitions, branches, loops, a later destination borrow and owned
 aggregate cleanup. A by-value Copy parameter plus a separately supplied mutable
@@ -554,7 +554,7 @@ The largest candidate self functions returned by the same profile were:
 
 | Function | Self samples | Self % | Inclusive % |
 | --- | --- | --- | --- |
-| `$std::sequence::__lkjscript_slice_order<T=t5;>` | 966 | 3.8 | 3.8 |
+| `$std::sequence::__velvalia_slice_order<T=t5;>` | 966 | 3.8 | 3.8 |
 | `$runtime::allocate` | 718 | 2.8 | 6.7 |
 | `$std::bytes::append_bytes` | 711 | 2.8 | 4.4 |
 | `$runtime::release` | 620 | 2.4 | 3.2 |
@@ -704,7 +704,7 @@ overlapping live-suite durations are not added as if they were sequential.
 ## Register allocation stopping table (2026-11-15)
 
 The requested plain allocation already exists at source/seed `26bf2c3c`:
-`native/registers.lkj` uses whole-function live intervals extended through loops,
+`native/registers.vva` uses whole-function live intervals extended through loops,
 retains values across blocks, and saves only selected callee-saved registers.
 The first experiment therefore preferred the consumed operand's register when
 allocating a destination and used an already allocated right operand directly
@@ -757,7 +757,7 @@ reviewed env:NAME selector. Ordinary fallible calls still return Result; explici
 matches can print their known operation/grant and std::io::errno_name without
 inventing formatting authority for a generic error.
 
-The private supervisor wire carries a fixed LKJTRAP2 identity and bounded line.
+The private supervisor wire carries a fixed VVATRAP2 identity and bounded line.
 Decoding validates the selected checked program/runtime source and message tables
 and reconstructs complete static text. Full machine observations, batch results,
 cache payloads and original-IR mutation comparisons retain complete messages;
@@ -1148,7 +1148,7 @@ not the unchanged-warm or same-input cross-producer result.
 ### Landed source, seed and CI
 
 Source 4048e172 and the observation/results follow-up 70680680 landed with the
-separate seed commit 695d0fca. [CI43734314339](https://github.com/lkjsxc/lkjscript/actions/runs/43734314339)
+separate seed commit 695d0fca. [CI43734314339](https://github.com/lkjsxc/velvalia/actions/runs/43734314339)
 ran exactly 695d0fcaed2a83b30d26ea081d7ced1611c20b5c and passed both jobs.
 The seed-only job starts with an empty store and no cargo, rustc or node
 executable. It ran all 5,356 reported requests freshly, plus the live suites.
@@ -1185,3 +1185,10 @@ load. The cold/CI 150-second target remains unmet.
 
 Only this result record and status change after the passing source/seed revision;
 no compiler, fixture, tool or seed bytes change in the result-only follow-up.
+
+## Historical reproductions
+
+Use the harness from a detached worktree at the recorded revision when a
+measurement reads historical files or invokes a historical seed. If the
+harness was added later, use the parent of the velvalia rename commit.
+Those worktrees preserve the original paths, options and pinned bytes.

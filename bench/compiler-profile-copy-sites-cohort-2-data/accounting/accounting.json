@@ -23,31 +23,31 @@
       "retained_input_semantics" : "hashes bind bytes read; no freshness or kernel-sealing claim",
       "semantic_eligibility" : "not assessed; no SROA, escape, ownership, traffic, removable-time or causal claims"
    },
-   "format" : "LKJPROF4",
+   "format" : "VVAPROF4",
    "inputs" : {
       "companion" : {
          "bytes" : "57649044",
-         "path" : "/home/coder/workspace/lkjscript/target/compiler-copy-sites-run.20261116-2/selected-native.lkjir",
+         "path" : "/home/coder/workspace/velvalia/target/compiler-copy-sites-run.20261116-2/selected-native.vvair",
          "sha256" : "32c0f43dbde125e43f2ca5a0c6d8548ba0f1774ce3b51bc62d94a6488af0fdca"
       },
       "detail" : {
          "bytes" : "53808",
-         "path" : "/home/coder/workspace/lkjscript/target/compiler-copy-sites-evidence.20261116-2/06-copy-detail/stdout",
+         "path" : "/home/coder/workspace/velvalia/target/compiler-copy-sites-evidence.20261116-2/06-copy-detail/stdout",
          "sha256" : "06093752531ea752f7081548166f33cc95c71aad381e72d2713e35f5bcaab25d"
       },
       "helper" : {
          "bytes" : "31550",
-         "path" : "/home/coder/workspace/lkjscript/target/compiler-copy-sites-run.20261116-2/accounting.pl",
+         "path" : "/home/coder/workspace/velvalia/target/compiler-copy-sites-run.20261116-2/accounting.pl",
          "sha256" : "0f938e92e961d94581f4424804f798c67cb168269af3de0734f4e7703d8fcb57"
       },
       "profile" : {
          "bytes" : "55464197",
-         "path" : "/home/coder/workspace/lkjscript/target/compiler-copy-sites-run.20261116-2/producer-profile64.samples.00000000000002892325",
+         "path" : "/home/coder/workspace/velvalia/target/compiler-copy-sites-run.20261116-2/producer-profile64.samples.00000000000002892325",
          "sha256" : "7849d4dd69906491d07664f493eb0f4fd8340cfde3760f6e4f168dbbde95f302"
       },
       "summary" : {
          "bytes" : "1363",
-         "path" : "/home/coder/workspace/lkjscript/target/compiler-copy-sites-evidence.20261116-2/05-summary/stdout",
+         "path" : "/home/coder/workspace/velvalia/target/compiler-copy-sites-evidence.20261116-2/05-summary/stdout",
          "sha256" : "868fcefd7af95d0995f9873aed3f0f64d14e9a5477d3b6634237a369428154bf"
       }
    },
@@ -98,7 +98,7 @@
       "uv_bytes" : "8",
       "version" : "5.38.2"
    },
-   "schema" : "lkjscript-copy-site-accounting-1",
+   "schema" : "velvalia-copy-site-accounting-1",
    "tables" : {
       "C" : "68092",
       "F" : "10072",

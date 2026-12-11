@@ -20,7 +20,7 @@ Production source is trial commit `767a341a6e8b1098cdfb5301d36abe5d7f2f7880`
 on baseline `71e3c9637aab74fdb860dbe1d5ff2ab9631b2f31`; the post-build
 namespace census was frozen in `c5c8b718`. The exact command scripts, raw
 outputs, stats and hashes are in [compiler-index-pages-data](compiler-index-pages-data/).
-The [SHA-256 manifest](https://github.com/lkjsxc/lkjscript/blob/589e11b5a5ede874d05917c2c8b9227c7af62fc5/bench/compiler-index-pages-proof.sha256) covers the retained evidence.
+The [SHA-256 manifest](https://github.com/lkjsxc/velvalia/blob/589e11b5a5ede874d05917c2c8b9227c7af62fc5/bench/compiler-index-pages-proof.sha256) covers the retained evidence.
 
 | Role | SHA-256 |
 |---|---|
@@ -137,7 +137,7 @@ Rendered strings are 78.211% of payload. Their distribution is:
 | **Total** | **2,902,333** | **470,782,475** |
 
 Visible references, visible uses, types and metadata alone account for 77.756%
-of rendered bytes. In [semantic_facts.lkj](../src/semantic_facts.lkj),
+of rendered bytes. In [semantic_facts.vva](../src/semantic_facts.vva),
 each source reference initially emits a visible and traversal row for
 references, uses and dependents. Source locations and identities are formatted
 repeatedly; sort/dedup occurs only after all facts have been constructed.
@@ -186,7 +186,7 @@ that behavior from budget eviction of a valid generation.
 
 ## Change and correctness boundary
 
-[semantic_store.lkj](../src/semantic_store.lkj) now keeps immutable
+[semantic_store.vva](../src/semantic_store.vva) now keeps immutable
 `Entry { name, hash, record, start, end, next, value_bytes }` descriptors
 and the sorted fact vectors. `node` borrows those vectors and calls the
 unchanged logical-page encoder only when writing a radix leaf. Size accounting
@@ -239,7 +239,7 @@ made by three checked replace-item operations. Request SHA-256:
 The complete before/after monitored-source manifests and request/output remain
 under `compiler-index-pages-data/operation/`.
 
-`src/semantic_store.lkj` before:
+`src/semantic_store.vva` before:
 `5cf9b7ed04ddc1c12d5f49f46da760de5d5fa44ecb17612697f5076b5751bb1e`;
 after:
 `6e8fe0882e0a3cebb8a480be9231bc0f1393f67d053c9f04a05402f27d304b34`.

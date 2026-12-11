@@ -19,14 +19,14 @@ After the ordinary stored-seed bootstrap:
 
 ```sh
 export LEAN=/absolute/path/to/lean-4.19.0-linux/bin/lean
-export LKJSCRIPT_GATE_JOBS=4
+export VELVALIA_GATE_JOBS=4
 sh tools/bootstrap.sh
 bash formal/lower-refine/check.sh
 # Optional empirical observation of these same saved ELF files; requires GDB:
-LKJSCRIPT_OBSERVE_ELF=1 bash formal/lower-refine/check.sh
+VELVALIA_OBSERVE_ELF=1 bash formal/lower-refine/check.sh
 ```
 
-The compiler can be selected with `LKJSCRIPT_COMPILER`. The script recompiles its
+The compiler can be selected with `VELVALIA_COMPILER`. The script recompiles its
 Lean dependencies into a fresh private directory, builds actual ELFs from the
 same checked canonical IR with optimization disabled, quotes the actual region
 bytes and numeric selected function, checks every certificate in Lean's kernel,
@@ -36,7 +36,7 @@ are quoted. It is a same-IR empirical cross-check. The theorem concerns the quot
 region under the stated entry, mapping, immutable-image and runtime contracts.
 Outputs, complete Lean logs and timings stay
 under `target/lower-refine/check/`. Nothing consumes a cached positive proof.
-The optional `LKJSCRIPT_OBSERVE_ELF=1` stage uses GDB to observe RAX at the exact
+The optional `VELVALIA_OBSERVE_ELF=1` stage uses GDB to observe RAX at the exact
 saved image's return/trap cutpoint, checks the subsequent inferior exit and
 checks that the on-disk image remains unchanged. Software breakpoints alter
 in-memory instruction bytes while debugging. This is debugger-observed empirical
@@ -48,8 +48,8 @@ The predecessor point/vector/loan-refresh checks remain separate:
 
 ```sh
 git worktree add --detach target/stack be4fe3917
-(cd target/stack && LKJSCRIPT_GATE_JOBS=4 sh tools/bootstrap.sh)
-export LKJSCRIPT_P7_RUNTIME=/absolute/path/to/runtime-mut1.lkj
+(cd target/stack && VELVALIA_GATE_JOBS=4 sh tools/bootstrap.sh)
+export VELVALIA_P7_RUNTIME=/absolute/path/to/runtime-mut1.vva
 bash formal/ir-step/replay.sh
 bash formal/ir-step/check-refine.sh
 ```
@@ -125,8 +125,8 @@ CONTEXT, clears EBP, calls the selected entry and immediately stores RAX into
 the runtime result slot. Profiling inserts a separate startup call, and grant,
 child, argument and wide-result setup are outside this admitted signature.
 
-The contract is derived from `src/x86.lkj`, `native.lkj`'s prologue/epilogue
-and `native/platform.lkj`'s entry, trap and completion paths:
+The contract is derived from `src/x86.vva`, `native.vva`'s prologue/epilogue
+and `native/platform.vva`'s entry, trap and completion paths:
 
 | Register class | Entry/exit obligation | Body policy |
 | --- | --- | --- |
@@ -141,14 +141,14 @@ preservation theorem applies this one stated policy to every admitted function.
 It preserves valid incoming cells rather than proving their initial validity.
 
 General function allocation is a different contract. The allocator pool includes
-RBX/R14/R15 and records them as saved when assigned. `native.lkj` emits frame
+RBX/R14/R15 and records them as saved when assigned. `native.vva` emits frame
 stores after setup and matching loads before its epilogue. This experiment
 refuses those memory instructions; it does not claim to prove that restoration.
 A real register-pressure specimen returns 36 in both engines but is refused as
 an unsupported saved-register frame. Its refusal is a scope control, not a
 negative control with a byte-certified baseline.
 
-The sample/unwind registers mentioned in `native/profiling.lkj` belong to its
+The sample/unwind registers mentioned in `native/profiling.vva` belong to its
 signal-handler helpers. The handler initializes that state from its context and
 the restore path uses `rt_sigreturn` to restore interrupted registers and flags.
 That is not a dedicated-register invariant of ordinary application bodies.

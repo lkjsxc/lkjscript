@@ -4,7 +4,7 @@ These twenty questions were selected from the compiler stream's actual searches 
 
 ## Reproduction and limits
 
-Run `bash bench/compiler-queries.sh ROOT BINARY STORE KEY SNAPSHOT`. The script runs from ROOT, uses source `src/main.lkj` and `--library-dir library`, requests depth 1, at most 96 facts, and at most 32,768 bytes. Every reply includes its protocol header and continuation line in the byte total. All twenty replies finished without a continuation.
+Run `bash bench/compiler-queries.sh ROOT BINARY STORE KEY SNAPSHOT`. The script runs from ROOT, uses source `src/main.vva` and `--library-dir library`, requests depth 1, at most 96 facts, and at most 32,768 bytes. Every reply includes its protocol header and continuation line in the byte total. All twenty replies finished without a continuation.
 
 The old-route byte column is a conservative, reproducible lower bound: the exact selected item's source span in this same authenticated snapshot. It excludes file-search results, surrounding context, navigation, and repeated reads. It is not a claim that historic tool responses consumed exactly that many bytes. Source-span paths and offsets are preserved in the TSV. A signature query can save a large body; an outline of a small type costs more bytes because it includes identities, levels, and the protocol. The aggregate here is 41687 source bytes versus 47370 reply bytes (1.136×); there is no aggregate byte saving on this deliberately varied set.
 
@@ -39,7 +39,7 @@ The 100 ms whole-command target is **not met**. These commands took 248–282 ms
 
 ## Shared retrieval evidence and whole-file bounds
 
-The parent session's actual IR read was `sed -n '1,175p;535,735p' src/ir.lkj`: **9,238 bytes shared across the six IR questions**, not six separate reads. Its current file SHA-256 exactly matches the pinned snapshot. The parent also reported a full driver read of approximately 130 kB followed by focused ranges; the exact historical response is not retained here, so it is not substituted for the lower-bound numbers. Several framework files were read in full while preparing guarded edits. Their same-snapshot whole-file sizes, where recoverable, give a realistic alternative to an oracle selecting just the desired item.
+The parent session's actual IR read was `sed -n '1,175p;535,735p' src/ir.vva`: **9,238 bytes shared across the six IR questions**, not six separate reads. Its current file SHA-256 exactly matches the pinned snapshot. The parent also reported a full driver read of approximately 130 kB followed by focused ranges; the exact historical response is not retained here, so it is not substituted for the lower-bound numbers. Several framework files were read in full while preparing guarded edits. Their same-snapshot whole-file sizes, where recoverable, give a realistic alternative to an oracle selecting just the desired item.
 
 | Source shared by questions | Same-snapshot full-file bytes | Evidence |
 |---|---:|---|
@@ -56,8 +56,8 @@ These shared reads are not added once per question or combined into a purported 
 
 ## Exact baseline identity
 
-- Binary: `/home/coder/workspace/lkjscript/target/compiler-structure-indexed`, 18,256,053 bytes.
-- Store: `/home/coder/workspace/lkjscript/target/compiler-structure-store`, explicit 2 GiB budget.
+- Binary: `/home/coder/workspace/velvalia/target/compiler-structure-indexed`, 18,256,053 bytes.
+- Store: `/home/coder/workspace/velvalia/target/compiler-structure-store`, explicit 2 GiB budget.
 - Snapshot: `abc628654e12a0bec9c049b5da2c263452d315b05f0576c4e5f418e1c1e1b43b`.
 - Source identity: `989aa1cfe0c9927bc259e8f7293b7d5d345d15586475d9a85631e0d259be1902`.
 - Checked IR identity: `b475ba40bf758b424538d8a636af0a1f2120297ef8356e910a39b2d6add8afba`.

@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="lkjscript: a meaning-oriented language and application platform. Explore the language, its implementation and its current limits."><title>Trust and security · lkjscript</title><link rel="stylesheet" href="/assets/site.css"></head><body><a class="skip" href="#content">Skip to content</a><header><a class="brand" href="/">lkj<span>script</span><span class="badge">EXPERIMENTAL</span></a><nav aria-label="Primary"><a href="/docs/start">Learn</a><a href="/docs/direction">Design</a><a href="/docs/status">Status</a><a href="https://github.com/lkjsxc/lkjscript">Source ↗</a></nav></header><main id="content"><div class="docs"><aside class="sidebar"><p class="eyebrow">DOCUMENTATION</p><a href="/docs/start">Your first program</a><a href="/docs/web">Build for the web</a><a href="/docs/http">HTTP applications</a><a href="/docs/forms">Typed form handling</a><a href="/docs/direction">Language direction</a><a href="/docs/architecture">Architecture</a><a href="/docs/status">Development status</a><a href="/docs/security" aria-current="page">Trust and security</a><a class="source-link" href="https://github.com/lkjsxc/lkjscript/blob/2e72b47897452627e41c48e6311373927110e9c7/docs/security.md">View this source ↗</a></aside><div class="document"><div class="document-meta"><span>REPOSITORY SNAPSHOT</span><a href="/search">Search ↗</a></div><article><h1 id="security-and-trust-model">Security and trust model</h1>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="velvalia: a meaning-oriented language and application platform. Explore the language, its implementation and its current limits."><title>Trust and security · velvalia</title><link rel="stylesheet" href="/assets/site.css"></head><body><a class="skip" href="#content">Skip to content</a><header><a class="brand" href="/">vva<span>script</span><span class="badge">EXPERIMENTAL</span></a><nav aria-label="Primary"><a href="/docs/start">Learn</a><a href="/docs/direction">Design</a><a href="/docs/status">Status</a><a href="https://github.com/lkjsxc/velvalia">Source ↗</a></nav></header><main id="content"><div class="docs"><aside class="sidebar"><p class="eyebrow">DOCUMENTATION</p><a href="/docs/start">Your first program</a><a href="/docs/web">Build for the web</a><a href="/docs/http">HTTP applications</a><a href="/docs/forms">Typed form handling</a><a href="/docs/direction">Language direction</a><a href="/docs/architecture">Architecture</a><a href="/docs/status">Development status</a><a href="/docs/security" aria-current="page">Trust and security</a></aside><div class="document"><div class="document-meta"><span>REPOSITORY SNAPSHOT</span><a href="/search">Search ↗</a></div><article><h1 id="security-and-trust-model">Security and trust model</h1>
 <p>This threat model covers the canonical graph platform and <code>lkjournal</code>. It does not grant a
 hostile-code sandbox or distributed-system guarantee.</p>
 <h2 id="trust-boundaries">Trust boundaries</h2>
@@ -10,7 +10,7 @@ handles, deployment descriptors, HTTP input, JSON, object responses, queue recor
 values are hostile decoding inputs. WebSocket upgrade headers, masked frames, fragmentation,
 control payloads, text, close codes, and close reasons are hostile transport inputs. Outbound DNS answers, certificate chains, HTTP responses, and
 named PEM-root secret bytes are also hostile at their owning validation boundaries.</p>
-<p>Accepted lkjscript meaning is validated and resource-bounded but is not isolated as hostile tenant
+<p>Accepted velvalia meaning is validated and resource-bounded but is not isolated as hostile tenant
 code. A process, package digest, repository ID, data-store identity, or runtime task is not an
 application actor identity.</p>
 <h2 id="canonical-graph-threats">Canonical graph threats</h2>
@@ -102,7 +102,7 @@ reproducible-build provenance, binary signing, or universal Linux compatibility.
 remains an unclosed historical recovery point after a workflow-only cross-application equality
 defect; none of its external objects was changed during additive recovery.</p>
 <h2 id="explicit-non-claims">Explicit non-claims</h2>
-<p>The system does not isolate hostile lkjscript programs, native dependencies, an OS administrator,
+<p>The system does not isolate hostile velvalia programs, native dependencies, an OS administrator,
 data-root/object-store administrators or co-resident processes. It does not provide
 tenant CPU/RSS isolation, encrypted stores/backups, artifact signatures, authenticated provenance,
 distributed consensus, multi-node publication, cross-authority transactions, inbound certificate
@@ -110,7 +110,7 @@ management, CSRF middleware, audit-log durability, or production portability bey
 exact Linux x86-64 target and userland evidence.</p>
 <p>The inbound HTTP/RFC 6455 listener is plaintext, and first-party data roots/backups are not
 encrypted. The transport negotiates no WebSocket extension or subprotocol and does not provide
-application authentication, origin, browser, proxy, or NIP-01 policy. lkjscript does not implement
+application authentication, origin, browser, proxy, or NIP-01 policy. velvalia does not implement
 inbound TLS termination, certificate issuance/rotation, ACME, outbound WebSocket clients, outbound
 client certificates, insecure trust bypass, a browser trust UI, or a pinning framework. Outbound
 HTTPS authenticates only the exact deployment endpoint under locked public roots or one named PEM

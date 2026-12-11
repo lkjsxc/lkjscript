@@ -8,13 +8,13 @@ import IRStepRefineBindings
 set_option maxRecDepth 65536
 set_option maxHeartbeats 40000000
 namespace ConcretePoint
-open Lkj Lkj.IRStepConcrete Lkj.PointFacts
+open Vva Vva.IRStepConcrete Vva.PointFacts
 
 def p : IRStep.Program := (IRStep.decodeProgram Base.rows BaseProof.site.function).getD ⟨.point,[],[]⟩
 theorem decoded : IRStep.decodeProgram Base.rows BaseProof.site.function = some p := by decide
 
 theorem safety : ExecutionSafe p := by
-  obtain ⟨q,hq,safe⟩ := Lkj.PointBinding.bound_concrete BaseProof.cert Base.rows
+  obtain ⟨q,hq,safe⟩ := Vva.PointBinding.bound_concrete BaseProof.cert Base.rows
     BaseProof.site BaseProof.verified
   rw [decoded] at hq
   cases hq

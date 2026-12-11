@@ -4,7 +4,7 @@ set -euo pipefail
 compiler=$1
 out=$2
 fixtures=formal/vec-field-loan
-flow=src/check/kernel/spec_flow.lkj
+flow=src/check/kernel/spec_flow.vva
 
 extract_builder() {
     awk -v signature="$1" '
@@ -46,10 +46,10 @@ emit_body() {
     printf '    ]);\n'
 }
 
-source=$out/control-observer.lkj
+source=$out/control-observer.vva
 binary=$out/control-observer.elf
 {
-    cat "$fixtures/control-observe.lkj"
+    cat "$fixtures/control-observe.vva"
     awk '
         frame {
             if ($0 !~ /^struct Frame /) exit 1
@@ -67,12 +67,12 @@ binary=$out/control-observer.elf
         END { if (!found || frame) exit 1 }
     ' "$flow"
     extract_builder 'pub(super) fn edges(' "$flow"
-    extract_builder 'pub(crate) fn control_jumps(' src/interpreter.lkj
+    extract_builder 'pub(crate) fn control_jumps(' src/interpreter.vva
     printf 'pub fn main(mut world: World) {\n    let mut out = world.stdout();\n'
-    emit_body push "$out/Push.lkjir" record
-    emit_body incoming "$out/Incoming.lkjir" record
-    emit_body targeted "$out/TargetedLoop.lkjir" probe
-    emit_body sentinel "$fixtures/control-sentinel.lkjir" probe
+    emit_body push "$out/Push.vvair" record
+    emit_body incoming "$out/Incoming.vvair" record
+    emit_body targeted "$out/TargetedLoop.vvair" probe
+    emit_body sentinel "$fixtures/control-sentinel.vvair" probe
     printf '}\n'
 } > "$source"
 "$compiler" build "$source" --no-opt --no-store -o "$binary"

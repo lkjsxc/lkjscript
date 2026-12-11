@@ -15,7 +15,7 @@ cleanup() {
             [[ ! -s $log ]] || tail -n 30 "$log" >&2
         done
     fi
-    if [[ ${LKJSCRIPT_SPEC_KEEP:-0} == 1 ]]; then echo "retained_fixture=$work" >&2; else rm -rf "$work"; fi
+    if [[ ${VELVALIA_SPEC_KEEP:-0} == 1 ]]; then echo "retained_fixture=$work" >&2; else rm -rf "$work"; fi
     exit "$status"
 }
 trap cleanup EXIT
@@ -25,12 +25,12 @@ fail() { echo "proved-bounds: $*" >&2; exit 1; }
 umask 077
 if [[ ${2:-} != --core-only ]]; then
 mkdir "$work/source" "$work/store"
-cp tests/fixtures/proved_bounds.lkj "$work/source/main.lkj"
+cp tests/fixtures/proved_bounds.vva "$work/source/main.vva"
 head -c 32 /dev/urandom > "$work/key"
 options=(--source-dir "$work/source" --library-dir "$library" --store "$work/store" --store-key "$work/key")
-"$compiler" build main.lkj "${options[@]}" --index -o "$work/image" > "$work/build.out" 2> "$work/build.err" || fail 'source index build'
+"$compiler" build main.vva "${options[@]}" --index -o "$work/image" > "$work/build.out" 2> "$work/build.err" || fail 'source index build'
 query() {
-    "$compiler" query main.lkj "${options[@]}" --kind contracts --id "$1" > "$work/query" 2> "$work/build.err" || fail "query $1"
+    "$compiler" query main.vva "${options[@]}" --kind contracts --id "$1" > "$work/query" 2> "$work/build.err" || fail "query $1"
 }
 positive=0
 absent=0
@@ -76,7 +76,7 @@ routes=0
 for entry in main trap_boundary trap_empty trap_max trap_dynamic trap_vec trap_subview trap_reassign trap_other trap_one_merge trap_inverted trap_overwrite trap_forged_length trap_loan trap_capture trap_forged_call; do
     for engine in native interpreter; do
         status=0
-        "$compiler" run main.lkj "${options[@]}" --entry "$entry" --engine "$engine" > "$work/$engine.out" 2> "$work/$engine.err" || status=$?
+        "$compiler" run main.vva "${options[@]}" --entry "$entry" --engine "$engine" > "$work/$engine.out" 2> "$work/$engine.err" || status=$?
         if [[ $entry == main ]]; then
             [[ $status == 0 && $(< "$work/$engine.out") == 42 && ! -s "$work/$engine.err" ]] || fail "$entry/$engine value"
         else
@@ -89,9 +89,9 @@ for entry in main trap_boundary trap_empty trap_max trap_dynamic trap_vec trap_s
     cmp "$work/native.err" "$work/interpreter.err" || fail "$entry stderr disagreement"
 done
 mkdir "$work/refused"
-cp tests/fixtures/proved_bounds_capture_refused.lkj "$work/refused/main.lkj"
+cp tests/fixtures/proved_bounds_capture_refused.vva "$work/refused/main.vva"
 status=0
-"$compiler" check main.lkj --source-dir "$work/refused" --library-dir "$library" --no-store > "$work/refused.out" 2> "$work/build.err" || status=$?
+"$compiler" check main.vva --source-dir "$work/refused" --library-dir "$library" --no-store > "$work/refused.out" 2> "$work/build.err" || status=$?
 [[ $status == 1 ]] && grep -Fq "E_BORROW write changes external view provenance without a declared mutation contract" "$work/build.err" || fail "captured descriptor mutation not refused"
 echo "ok proved bounds capture: 1 checker refusal; admitted captured-length overwrite has zero proof"
 echo "ok proved bounds source: $positive positive functions, $rows index proof rows, $absent proof-absence functions, $routes differential execution routes"
@@ -99,26 +99,26 @@ fi
 [[ ${2:-} != --source-only ]] || exit 0
 
 mkdir "$work/core"
-sh tools/harness-closure.sh tests/fixtures/proved_bounds_core.lkj "$work/core"
+sh tools/harness-closure.sh tests/fixtures/proved_bounds_core.vva "$work/core"
 for engine in native interpreter; do
-    "$compiler" run main.lkj --source-dir "$work/core" --library-dir "$library" --grant out --engine "$engine" --no-store > "$work/core-$engine.out" 2> "$work/core-$engine.err" || fail "raw checker $engine"
+    "$compiler" run main.vva --source-dir "$work/core" --library-dir "$library" --grant out --engine "$engine" --no-store > "$work/core-$engine.out" 2> "$work/core-$engine.err" || fail "raw checker $engine"
     grep -Fxq 'proved bounds core: 15 positive, 39 unsupported, 9 rejected checker routes; text and 2 binary proof forgeries refused' "$work/core-$engine.out" || fail "raw checker $engine output"
     [[ ! -s "$work/core-$engine.err" ]] || fail "raw checker $engine stderr"
 done
 cmp "$work/core-native.out" "$work/core-interpreter.out" || fail 'raw harness output disagreement'
 grep '^proved bounds core:' "$work/core-native.out"
 awk -v dir="$work" '
-    $1=="BEGIN_RAW" { file=dir "/raw-" $2 ".lkjir"; print $2, $3 >> (dir "/raw-cases"); next }
+    $1=="BEGIN_RAW" { file=dir "/raw-" $2 ".vvair"; print $2, $3 >> (dir "/raw-cases"); next }
     $0=="END_RAW" { close(file); file=""; next }
     file!="" { print > file }
 ' "$work/core-native.out"
 [[ $(wc -l < "$work/raw-cases") == 18 ]] || fail 'raw fixture population'
 raw_routes=0
 while read -r variant expected; do
-    [[ -s "$work/raw-$variant.lkjir" ]] || fail "$variant raw fixture missing"
+    [[ -s "$work/raw-$variant.vvair" ]] || fail "$variant raw fixture missing"
     for engine in native interpreter; do
         status=0
-        "$compiler" run "$work/raw-$variant.lkjir" --no-store --engine "$engine" > "$work/$engine.out" 2> "$work/$engine.err" || status=$?
+        "$compiler" run "$work/raw-$variant.vvair" --no-store --engine "$engine" > "$work/$engine.out" 2> "$work/$engine.err" || status=$?
         if [[ $expected == OK ]]; then
             [[ $status == 0 && $(< "$work/$engine.out") == 42 && ! -s "$work/$engine.err" ]] || fail "$variant raw/$engine value"
         else

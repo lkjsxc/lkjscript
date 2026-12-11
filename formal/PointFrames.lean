@@ -4,7 +4,7 @@ import CallRules
 /-! Point facts over formal2's local frame and direct-call rules. The scalar
 fragment has no heap. For a reference value, preserving its carrier alone
 would not establish that its backing storage or extent still exists. -/
-namespace Lkj.PointFacts
+namespace Vva.PointFacts
 open Calls
 
 /-- An edge across a scalar instruction or a returning acyclic scalar call.
@@ -12,7 +12,7 @@ The latter consumes actuals, runs the callee and fills the result slot. -/
 inductive FrameStep (fs : List Function) : {n : Nat} →
     Stmt n → Slots n Word → Slots n Word → Prop where
   | scalar {s t : Slots n Word} {i : Instr n} :
-      Lkj.step id Bin.eval s i = some t → FrameStep fs (.scalar i) s t
+      Vva.step id Bin.eval s i = some t → FrameStep fs (.scalar i) s t
   | call {s retained t : Slots n Word} {args g d xs w} :
       takeArgs s args = some (xs, retained) → Returns fs g xs w →
       put retained d w = some t → FrameStep fs (.call d g args) s t
@@ -65,46 +65,46 @@ private theorem takeArgs_other {s t : Slots n α} {xs : List α} {args : List (F
         simpa [setSlot, hj.1] using ih hr hj.2
 
 private theorem scalar_other {s t : Slots n Word} {i : Instr n} {j : Fin n}
-    (run : Lkj.step id Bin.eval s i = some t) (other : j ∉ touched (.scalar i)) :
+    (run : Vva.step id Bin.eval s i = some t) (other : j ∉ touched (.scalar i)) :
     t j = s j := by
   cases i with
   | lit d w => exact put_other run (by simpa [touched] using other)
   | copy d a =>
     cases h : s a with
-    | none => simp [Lkj.step, h] at run
+    | none => simp [Vva.step, h] at run
     | some w =>
-      exact put_other (by simpa [Lkj.step,h] using run : put s d w = some t)
+      exact put_other (by simpa [Vva.step,h] using run : put s d w = some t)
         (by simpa [touched] using other)
   | transfer d a =>
     have hj : j ≠ a ∧ j ≠ d := by simpa [touched] using other
     cases h : s a with
-    | none => simp [Lkj.step, h] at run
+    | none => simp [Vva.step, h] at run
     | some w => simpa [setSlot, hj.1] using
-        put_other (by simpa [Lkj.step,h] using run : put (setSlot s a none) d w = some t) hj.2
+        put_other (by simpa [Vva.step,h] using run : put (setSlot s a none) d w = some t) hj.2
   | assign a d =>
     have hj : j ≠ a ∧ j ≠ d := by simpa [touched] using other
     by_cases h : a = d
-    · simp [Lkj.step, h] at run
+    · simp [Vva.step, h] at run
     · cases hs : s a with
-      | none => simp [Lkj.step, hs, h] at run
+      | none => simp [Vva.step, hs, h] at run
       | some w => simpa [setSlot, hj.1] using
-          put_other (by simpa [Lkj.step,hs,h] using run : put (setSlot s a none) d w = some t) hj.2
+          put_other (by simpa [Vva.step,hs,h] using run : put (setSlot s a none) d w = some t) hj.2
   | binary d op a b =>
     have hj : j ≠ a ∧ j ≠ b ∧ j ≠ d := by simpa [touched] using other
     cases hx : s a with
-    | none => simp [Lkj.step, hx] at run
+    | none => simp [Vva.step, hx] at run
     | some x =>
       cases hy : (setSlot s a none) b with
-      | none => simp [Lkj.step, hx, hy] at run
+      | none => simp [Vva.step, hx, hy] at run
       | some y => simpa [setSlot, hj.1, hj.2.1] using
-          put_other (by simpa [Lkj.step,hx,hy] using run :
+          put_other (by simpa [Vva.step,hx,hy] using run :
             put (setSlot (setSlot s a none) b none) d (op.eval x y) = some t) hj.2.2
   | drop a =>
     have hj : j ≠ a := by simpa [touched] using other
     cases h : s a with
-    | none => simp [Lkj.step,h] at run
+    | none => simp [Vva.step,h] at run
     | some w =>
-      simp [Lkj.step,h] at run
+      simp [Vva.step,h] at run
       subst t
       simp [setSlot,hj]
 
@@ -127,4 +127,4 @@ theorem frame_fact {fs : List Function} {s t : Slots n Word} {i : Stmt n}
 
 #print axioms steps_cons
 #print axioms frame_fact
-end Lkj.PointFacts
+end Vva.PointFacts

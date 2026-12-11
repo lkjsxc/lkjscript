@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 root=$PWD
 out=$(realpath "${1:-target/point-binding}")
-stock=$root/target/stack/target/lkjscript
+stock=$root/target/stack/target/velvalia
 experiment=$root/target/stack/target/point-binding-experiment
 cd "$out/cases"
 run_case() {
@@ -42,43 +42,43 @@ build_pair() {
         "$tool" build "$image" --entry "$entry" --no-store --no-opt -o "$label.$mode.elf"
     done
 }
-run_case base.selected.lkjir probe 42 base
+run_case base.selected.vvair probe 42 base
 for c in shadow descriptor branch overwrite backedge; do
-    run_case "$c.selected.lkjir" probe R0003 "$c"
-    trap_site "$c.selected.lkjir" "$c.site" "$c"
-    build_pair "$c.selected.lkjir" probe "$c"
+    run_case "$c.selected.vvair" probe R0003 "$c"
+    trap_site "$c.selected.vvair" "$c.site" "$c"
+    build_pair "$c.selected.vvair" probe "$c"
     cmp "$c.stock.elf" "$c.experiment.elf"
     printf '%s: complete guarded native ELF byte-identical\n' "$c"
 done
 for tuple in 'probe 42' 'zero 0' 'one 20' 'many 42' 'bad_entry R0009' 'retarget R0003'; do
     read -r entry expected <<< "$tuple"
-    run_case matrix.selected.lkjir "$entry" "$expected" "matrix.$entry"
+    run_case matrix.selected.vvair "$entry" "$expected" "matrix.$entry"
     # Optimization must also agree with original interpreter on these inputs.
     rc=0
-    "$stock" run matrix.original.lkjir --entry "$entry" --engine interpreter --no-store --no-opt > "matrix.$entry.original.out" 2> "matrix.$entry.original.err" || rc=$?
+    "$stock" run matrix.original.vvair --entry "$entry" --engine interpreter --no-store --no-opt > "matrix.$entry.original.out" 2> "matrix.$entry.original.err" || rc=$?
     if [[ $expected == R* ]]; then [[ $rc == 1 ]]; else [[ $rc == 0 ]]; fi
     cmp "matrix.$entry.original.out" "matrix.$entry.interpreter.out"
     cmp "matrix.$entry.original.err" "matrix.$entry.interpreter.err"
 done
 # Same certified matrix bytes, another numeric function/site; guard unchanged.
-trap_site matrix.selected.lkjir matrix.retarget.site matrix.retarget
-build_pair matrix.selected.lkjir retarget matrix.retarget
+trap_site matrix.selected.vvair matrix.retarget.site matrix.retarget
+build_pair matrix.selected.vvair retarget matrix.retarget
 cmp matrix.retarget.stock.elf matrix.retarget.experiment.elf
 printf 'retarget: complete guarded native ELF byte-identical\n'
 # Different image, identical total body/site: the certificate cannot follow it.
-run_case matrix.original.lkjir probe 42 matrix.original
-build_pair matrix.original.lkjir probe matrix.original
+run_case matrix.original.vvair probe 42 matrix.original
+build_pair matrix.original.vvair probe matrix.original
 cmp matrix.original.stock.elf matrix.original.experiment.elf
 printf 'pre-optimization image: complete guarded native ELF byte-identical\n'
 # Input-file identity is not canonicalization of arbitrary raw input.
 rm -f noncanonical.elf
-{ cat base.selected.lkjir; printf '# trailing comment\n'; } > base.noncanonical.lkjir
+{ cat base.selected.vvair; printf '# trailing comment\n'; } > base.noncanonical.vvair
 rc=0
-"$experiment" build base.noncanonical.lkjir --no-store --no-opt --entry probe -o noncanonical.elf > noncanonical.out 2> noncanonical.err || rc=$?
+"$experiment" build base.noncanonical.vvair --no-store --no-opt --entry probe -o noncanonical.elf > noncanonical.out 2> noncanonical.err || rc=$?
 [[ $rc != 0 && ! -e noncanonical.elf ]]
 grep -q 'E_POINT_EXPERIMENT input is not the exact canonical checked text' noncanonical.err
 for c in base matrix; do
-    build_pair "$c.selected.lkjir" probe "$c"
+    build_pair "$c.selected.vvair" probe "$c"
     ! cmp -s "$c.stock.elf" "$c.experiment.elf"
     for mode in stock experiment; do
         bin="$c.$mode.elf"

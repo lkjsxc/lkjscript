@@ -4,10 +4,10 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 root=$PWD
 stack=$root/target/stack
-compiler=$stack/target/lkjscript
+compiler=$stack/target/velvalia
 out=$root/target/ir-step/vector-replay
 lean=${LEAN:-lean}
-export LKJSCRIPT_GATE_JOBS=4
+export VELVALIA_GATE_JOBS=4
 export LEAN_PATH=$out/lean
 mkdir -p "$LEAN_PATH"
 test "$(git -C "$stack" rev-parse HEAD)" = be4fe391788a97a34fdd28a30cd2a9dd65ee89e2
@@ -21,12 +21,12 @@ timed() {
     /usr/bin/time -a -o "$out/replay.tsv" -f "$name\t%e\t%M" "$@"
 }
 # The formal6 correspondence guards, on the actual detached D3 stack.
-runtime=$stack/library/runtime.lkj
+runtime=$stack/library/runtime.vva
 awk '/^(pub )?fn (add_extent|payload_class|take_region|allocate|release)\(/ {p=1} p{print} p&&/^}$/ {p=0}' "$runtime" > "$out/helpers"
-awk '/^    fn intrinsic_vec_push\(/ {p=1} p{print} p&&/^    }$/ {exit}' "$stack/src/native/intrinsics.lkj" > "$out/native-push"
-awk '/^        TypeKind::Vec \{ inner \} \| TypeKind::Array \{ inner, \.\. \} => \{/ {p=1} p{print} p&&/^        }$/ {exit}' "$stack/src/native.lkj" > "$out/native-cleanup"
-awk '/^            TypeKind::Vec \{ \.\. \} => \{/ {p=1} p{print} p&&/^            }$/ {exit}' "$stack/src/native/layout.lkj" > "$out/native-layout"
-awk '/^    a.bind\(p.remap\);/ {p=1} p{print} p&&/^    a.ret\(\);$/ {exit}' "$stack/src/native/platform.lkj" > "$out/native-remap"
+awk '/^    fn intrinsic_vec_push\(/ {p=1} p{print} p&&/^    }$/ {exit}' "$stack/src/native/intrinsics.vva" > "$out/native-push"
+awk '/^        TypeKind::Vec \{ inner \} \| TypeKind::Array \{ inner, \.\. \} => \{/ {p=1} p{print} p&&/^        }$/ {exit}' "$stack/src/native.vva" > "$out/native-cleanup"
+awk '/^            TypeKind::Vec \{ \.\. \} => \{/ {p=1} p{print} p&&/^            }$/ {exit}' "$stack/src/native/layout.vva" > "$out/native-layout"
+awk '/^    a.bind\(p.remap\);/ {p=1} p{print} p&&/^    a.ret\(\);$/ {exit}' "$stack/src/native/platform.vva" > "$out/native-remap"
 (cd "$out" && sha256sum --check --strict <<'HASH'
 9927e88ffcc9cc49a58233bb43c43057772438eeb57267daad383ceaad89defc  helpers
 d6eed1386959a84a400d6c39e43a8bcb3b7ae0986e7151c09229beafd148227e  native-push
@@ -35,12 +35,12 @@ d6eed1386959a84a400d6c39e43a8bcb3b7ae0986e7151c09229beafd148227e  native-push
 d32af0bda9da59782f20a18f5a1d910cca0892f3d1b536475360bee2532965f5  native-remap
 HASH
 )
-sed 's/if bytes <= old_size {/if bytes <= old_size * 2 {/' "$runtime" > "$out/p7-runtime.lkj"
-if [[ -n ${LKJSCRIPT_P7_RUNTIME:-} ]]; then
-    cmp "$out/p7-runtime.lkj" "$LKJSCRIPT_P7_RUNTIME"
+sed 's/if bytes <= old_size {/if bytes <= old_size * 2 {/' "$runtime" > "$out/p7-runtime.vva"
+if [[ -n ${VELVALIA_P7_RUNTIME:-} ]]; then
+    cmp "$out/p7-runtime.vva" "$VELVALIA_P7_RUNTIME"
     echo 'P7 historical mutant: byte-identical'
 fi
-sed '/^pub fn reallocate(pointer: u64, bytes: u64) -> u64 {/a\    if pointer != 0 { return raw_fail(); }' "$runtime" > "$out/refuse-runtime.lkj"
+sed '/^pub fn reallocate(pointer: u64, bytes: u64) -> u64 {/a\    if pointer != 0 { return raw_fail(); }' "$runtime" > "$out/refuse-runtime.vva"
 # Quote the complete body and exact native emitter slices, as in formal6.
 emit_text() {
     printf 'def %s : List String := [\n' "$1"
@@ -55,8 +55,8 @@ emit_runtime() {
     echo 'import VectorBinding'
     echo 'namespace VectorInputs'
     emit_runtime baseline "$runtime"
-    emit_runtime p7Source "$out/p7-runtime.lkj"
-    emit_runtime refusalSource "$out/refuse-runtime.lkj"
+    emit_runtime p7Source "$out/p7-runtime.vva"
+    emit_runtime refusalSource "$out/refuse-runtime.vva"
     emit_text nativePush "$out/native-push"
     emit_text nativeCleanup "$out/native-cleanup"
     emit_text nativeLayout "$out/native-layout"
@@ -65,20 +65,20 @@ emit_runtime() {
 } > "$LEAN_PATH/VectorInputs.lean"
 
 for name in base stale refresh; do
-    source="formal/vector-binding/$name.lkj"
-    if [[ $name == refresh ]]; then source=formal/ir-step/loan-refresh.lkj; fi
-    "$compiler" ir "$source" --no-store -o "$out/$name.original.lkjir"
-    "$compiler" build "$out/$name.original.lkjir" --entry probe --no-store --profile --profile-ir "$out/$name.selected.lkjir" -o "$out/$name.profile"
-    "$compiler" check "$out/$name.selected.lkjir" --no-store
+    source="formal/vector-binding/$name.vva"
+    if [[ $name == refresh ]]; then source=formal/ir-step/loan-refresh.vva; fi
+    "$compiler" ir "$source" --no-store -o "$out/$name.original.vvair"
+    "$compiler" build "$out/$name.original.vvair" --entry probe --no-store --profile --profile-ir "$out/$name.selected.vvair" -o "$out/$name.profile"
+    "$compiler" check "$out/$name.selected.vvair" --no-store
 done
 for name in p7 refuse; do
-    "$compiler" build "$out/base.original.lkjir" --entry probe --no-store --profile --profile-ir "$out/$name.selected.lkjir" --runtime-source "$out/$name-runtime.lkj" -o "$out/$name.profile"
-    cmp "$out/base.selected.lkjir" "$out/$name.selected.lkjir"
+    "$compiler" build "$out/base.original.vvair" --entry probe --no-store --profile --profile-ir "$out/$name.selected.vvair" --runtime-source "$out/$name-runtime.vva" -o "$out/$name.profile"
+    cmp "$out/base.selected.vvair" "$out/$name.selected.vvair"
 done
 # An admitted, benign instruction outside the subset must still be refused.
-sed 's/binary 19 "+" 18 17/binary 19 "wrapping_add" 18 17/' "$out/base.selected.lkjir" > "$out/outside.selected.lkjir"
-! cmp -s "$out/base.selected.lkjir" "$out/outside.selected.lkjir"
-"$compiler" check "$out/outside.selected.lkjir" --no-store
+sed 's/binary 19 "+" 18 17/binary 19 "wrapping_add" 18 17/' "$out/base.selected.vvair" > "$out/outside.selected.vvair"
+! cmp -s "$out/base.selected.vvair" "$out/outside.selected.vvair"
+"$compiler" check "$out/outside.selected.vvair" --no-store
 # Raw IR twin of the rejected source, with live shared projected reference
 # held across the push and read afterwards. No admitted image is produced.
 awk '
@@ -87,8 +87,8 @@ awk '
 /^@9:9 borrow 15 mut 1$/ {print "@9:1 int 30 0\n@9:1 borrow 31 shared 1 index 30"}
 {print}
 /^@9:9 intrinsic 16 "vec_push" 15 14$/ {print "@9:1 read 32 copy 31 deref field 0\n@9:1 drop 32\n@9:1 drop 31\n@9:1 drop 30"}
-' "$out/base.selected.lkjir" > "$out/loan.raw.lkjir"
-if "$compiler" check "$out/loan.raw.lkjir" --no-store > "$out/loan.check.log" 2>&1; then
+' "$out/base.selected.vvair" > "$out/loan.raw.vvair"
+if "$compiler" check "$out/loan.raw.vvair" --no-store > "$out/loan.check.log" 2>&1; then
     echo "unexpected loan admission" >&2; exit 1
 fi
 grep -F E_BORROW "$out/loan.check.log"
@@ -103,25 +103,25 @@ run_case() {
 }
 {
     for e in native interpreter; do
-        run_case base "$out/base.selected.lkjir" "$e" 0 45 --no-opt
-        run_case stale "$out/stale.selected.lkjir" "$e" 0 45 --no-opt
-        run_case refresh "$out/refresh.selected.lkjir" "$e" 0 15 --no-opt
-        run_case outside "$out/outside.selected.lkjir" "$e" 0 45 --no-opt
-        run_case p7 "$out/p7.selected.lkjir" "$e" 0 45 --no-opt --runtime-source "$out/p7-runtime.lkj"
-        run_case loan-source formal/vector-binding/loan.lkj "$e" 1 ''
+        run_case base "$out/base.selected.vvair" "$e" 0 45 --no-opt
+        run_case stale "$out/stale.selected.vvair" "$e" 0 45 --no-opt
+        run_case refresh "$out/refresh.selected.vvair" "$e" 0 15 --no-opt
+        run_case outside "$out/outside.selected.vvair" "$e" 0 45 --no-opt
+        run_case p7 "$out/p7.selected.vvair" "$e" 0 45 --no-opt --runtime-source "$out/p7-runtime.vva"
+        run_case loan-source formal/vector-binding/loan.vva "$e" 1 ''
         grep -F 'E_BORROW' "$out/loan-source.$e.stderr"
-        run_case loan-raw "$out/loan.raw.lkjir" "$e" 1 '' --no-opt
+        run_case loan-raw "$out/loan.raw.vvair" "$e" 1 '' --no-opt
         grep -F 'E_BORROW' "$out/loan-raw.$e.stderr"
     done
-    run_case refuse "$out/refuse.selected.lkjir" native 1 '' --no-opt --runtime-source "$out/refuse-runtime.lkj"
+    run_case refuse "$out/refuse.selected.vvair" native 1 '' --no-opt --runtime-source "$out/refuse-runtime.vva"
     grep -F 'R0006' "$out/refuse.native.stderr"
-    run_case refuse "$out/refuse.selected.lkjir" interpreter 0 45 --no-opt --runtime-source "$out/refuse-runtime.lkj"
+    run_case refuse "$out/refuse.selected.vvair" interpreter 0 45 --no-opt --runtime-source "$out/refuse-runtime.vva"
     # Exact historical P7 shape (Copy i64, a distinct experiment).
     for e in native interpreter; do
-        run_case historical-good formal/vector-binding/p7-historical.lkj "$e" 0 2080 --runtime-source "$runtime"
+        run_case historical-good formal/vector-binding/p7-historical.vva "$e" 0 2080 --runtime-source "$runtime"
     done
-    run_case historical-p7 formal/vector-binding/p7-historical.lkj native 0 1662 --runtime-source "$out/p7-runtime.lkj"
-    run_case historical-p7 formal/vector-binding/p7-historical.lkj interpreter 0 2080 --runtime-source "$out/p7-runtime.lkj"
+    run_case historical-p7 formal/vector-binding/p7-historical.vva native 0 1662 --runtime-source "$out/p7-runtime.vva"
+    run_case historical-p7 formal/vector-binding/p7-historical.vva interpreter 0 2080 --runtime-source "$out/p7-runtime.vva"
 } | tee "$out/engines.log"
 
 {
@@ -135,11 +135,11 @@ quote() {
     printf 'end %s\n' "$name" >> "$LEAN_PATH/$name.lean"
     timed "$name" "$lean" -DwarningAsError=true -o "$LEAN_PATH/$name.olean" "$LEAN_PATH/$name.lean"
 }
-quote BaseIR "$out/base.selected.lkjir"
-quote StaleIR "$out/stale.selected.lkjir"
-quote RefreshIR "$out/refresh.selected.lkjir"
-quote LoanIR "$out/loan.raw.lkjir"
-quote OutsideIR "$out/outside.selected.lkjir"
+quote BaseIR "$out/base.selected.vvair"
+quote StaleIR "$out/stale.selected.vvair"
+quote RefreshIR "$out/refresh.selected.vvair"
+quote LoanIR "$out/loan.raw.vvair"
+quote OutsideIR "$out/outside.selected.vvair"
 timed VectorInputs "$lean" -DwarningAsError=true -o "$LEAN_PATH/VectorInputs.olean" "$LEAN_PATH/VectorInputs.lean"
 
 # Read numeric operands independently from the selected text. The Lean
@@ -164,8 +164,8 @@ proof() {
 }
 for case in base refresh; do
     name=${case^}
-    site=$(push_site "$out/$case.selected.lkjir")
-    read -r readpc dst desc ix < <(read_site "$out/$case.selected.lkjir")
+    site=$(push_site "$out/$case.selected.vvair")
+    read -r readpc dst desc ix < <(read_site "$out/$case.selected.vvair")
     readlen=6; readtag=".plain"; if [[ $case == refresh ]]; then readlen=5; readtag="(.seen $desc $readlen)"; fi
     printf '%s push=%s read=%s/%s/%s/%s\n' "$case" "$site" "$readpc" "$dst" "$desc" "$ix"
     cat > "$LEAN_PATH/${name}Proof.lean" <<PROOF
@@ -175,7 +175,7 @@ import VectorControls
 set_option maxRecDepth 65536
 set_option maxHeartbeats 40000000
 namespace ${name}Proof
-open Lkj Lkj.VectorBinding Lkj.VectorBinding.Controls Lkj.VectorPoint Lkj.IRStepTrace Lkj.PointFacts
+open Vva Vva.VectorBinding Vva.VectorBinding.Controls Vva.VectorPoint Vva.IRStepTrace Vva.PointFacts
 open AllocatorRefinement VectorInputs
 def site : PushSite := $site
 def cert : Binding := ⟨${name}IR.rows,site,baseline,text⟩
@@ -214,11 +214,11 @@ PROOF
     proof "${name}Proof"
 done
 
-staleSite=$(push_site "$out/stale.selected.lkjir")
-loanSite=$(push_site "$out/loan.raw.lkjir")
-outsideSite=$(push_site "$out/outside.selected.lkjir")
-read -r staleRead _ _ _ < <(read_site "$out/stale.selected.lkjir")
-loanBorrow=$(awk '$1=="fn" {pc=0;active=($2=="\"probe\"")} /^@/{if(active && $2=="borrow" && $4=="mut" && prev~/borrow .* shared .* index/) {print pc;exit} prev=$0;pc++}' "$out/loan.raw.lkjir")
+staleSite=$(push_site "$out/stale.selected.vvair")
+loanSite=$(push_site "$out/loan.raw.vvair")
+outsideSite=$(push_site "$out/outside.selected.vvair")
+read -r staleRead _ _ _ < <(read_site "$out/stale.selected.vvair")
+loanBorrow=$(awk '$1=="fn" {pc=0;active=($2=="\"probe\"")} /^@/{if(active && $2=="borrow" && $4=="mut" && prev~/borrow .* shared .* index/) {print pc;exit} prev=$0;pc++}' "$out/loan.raw.vvair")
 test -n "$loanBorrow"
 printf 'stale push=%s bad read=%s; loan push=%s bad borrow=%s; outside push=%s\n' "$staleSite" "$staleRead" "$loanSite" "$loanBorrow" "$outsideSite"
 cat > "$LEAN_PATH/NegativeProof.lean" <<PROOF
@@ -230,7 +230,7 @@ import VectorControls
 set_option maxRecDepth 65536
 set_option maxHeartbeats 40000000
 namespace NegativeProof
-open Lkj Lkj.VectorBinding Lkj.VectorBinding.Controls Lkj.VectorPoint Lkj.IRStepTrace Lkj.PointFacts
+open Vva Vva.VectorBinding Vva.VectorBinding.Controls Vva.VectorPoint Vva.IRStepTrace Vva.PointFacts
 open AllocatorRefinement VectorInputs
 def staleSite : PushSite := $staleSite
 def loanSite : PushSite := $loanSite

@@ -2,7 +2,7 @@
 # Default language gate: no C or Rust compilation, no helper used to launch children.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-compiler=target/lkjscript
+compiler=target/velvalia
 while (($#)); do
     case "$1" in
         --compiler) compiler=$2; shift 2 ;;
@@ -23,8 +23,8 @@ cleanup() {
 trap cleanup EXIT
 before=$(cat /proc/loadavg)
 started=$(date +%s%N)
-export LKJSCRIPT_FOREIGN_ROOT="$work/root"
-root="$LKJSCRIPT_FOREIGN_ROOT"
+export VELVALIA_FOREIGN_ROOT="$work/root"
+root="$VELVALIA_FOREIGN_ROOT"
 mkdir -p "$root/.runtime" "$work/outside"
 cp -L /lib64/ld-linux-x86-64.so.2 "$root/.runtime/ld.so"
 cp -L /lib/x86_64-linux-gnu/libc.so.6 "$root/.runtime/libc.so.6"
@@ -35,8 +35,8 @@ for repository in "$root" "$work/outside"; do
 done
 printf 'inside\n' >"$root/inside.txt"
 printf 'outside secret\n' >"$work/outside/secret.txt"
-fixture=tests/fixtures/authority/foreign_git.lkj
-grants=(--grant tool=/usr/bin/git --grant root=env:LKJSCRIPT_FOREIGN_ROOT --grant sink --grant arguments --grant output)
+fixture=tests/fixtures/authority/foreign_git.vva
+grants=(--grant tool=/usr/bin/git --grant root=env:VELVALIA_FOREIGN_ROOT --grant sink --grant arguments --grant output)
 "$compiler" build "$fixture" --library-dir library --no-store "${grants[@]}" -o "$work/foreign" 2>"$work/build.err"
 "$compiler" build examples/foreign-status --library-dir library --no-store -o "$work/git-status" 2>>"$work/build.err"
 "$compiler" authority examples/foreign-status --library-dir library >"$work/authority"

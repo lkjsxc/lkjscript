@@ -20,7 +20,7 @@ last-300 window.
 | Original ordinal | 3 |
 | Revision | `0a410badb7e96ed9f6cf185df7d1f781d71c5fdb` |
 | First parent | `579cf55e88177b9c9a4c59e2ff6c1bf7829e2878` |
-| Entry, both sides | `src/main.lkj` |
+| Entry, both sides | `src/main.vva` |
 | Library, both sides | Exact physical historical library, unchanged within the pair |
 | Producer/source and gate | `62fa76f4f863a169b906094f0dd9998c8421e77a` |
 | Executing producer SHA-256 | `34491766f5258dd3af3caf92db6b92dfeba09b405c00a8dd19cd955205c0d377` |
@@ -77,22 +77,22 @@ The emitted replay proof reports both desired and published checked meaning as:
 2c178793d5b3aaefe27c4fce4dd36f90a69745e4f9b82878a5218a80eae70802
 ```
 
-Its identity domain is `lkjscript-checked-meaning-1`.
+Its identity domain is `velvalia-checked-meaning-1`.
 The exact source snapshot before the transaction was
 `4b0fa976d9dea035b01292771da50bd1153c2182a691a0de73e2783ad7d99838`;
 after publication it was
 `a98fe9d52544c223023264d7ee15f84a0ba321a7342d1582ba6d0a721fb44725`.
 
-All changed paths under src/library and all changed .lkj/.rs paths anywhere
+All changed paths under src/library and all changed .vva/.rs paths anywhere
 in the revision were covered. These are exactly the five required files:
 
 | File | Before equals first-parent Git blob | Published bytes equal after proof | Exact desired text |
 | --- | --- | --- | --- |
-| src/ast.lkj | Yes | Yes | No |
-| src/semantic.lkj | Yes | Yes | No |
-| src/source.lkj | Yes | Yes | Yes |
-| src/structure_edit.lkj | Yes | Yes | No |
-| src/structure_replay.lkj | Yes | Yes | Yes |
+| src/ast.vva | Yes | Yes | No |
+| src/semantic.vva | Yes | Yes | No |
+| src/source.vva | Yes | Yes | Yes |
+| src/structure_edit.vva | Yes | Yes | No |
+| src/structure_replay.vva | Yes | Yes | Yes |
 
 Every full before/proof-after/published/desired SHA-256 is retained in the
 per-case `.files.tsv`. Publication facts are unique and remain inside the
@@ -124,7 +124,7 @@ The committed proof auditor verified the producer/pin and source associations,
 exact argv/cwd/key exclusion, timestamp/load records, one applied transaction,
 canonical meaning equality, every required path and all publication digests.
 Its output is [the proof table](compiler-strict-derived.proofs.tsv), with its
-[full audit log](https://github.com/lkjsxc/lkjscript/blob/589e11b5a5ede874d05917c2c8b9227c7af62fc5/bench/compiler-strict-derived.audit.log).
+[full audit log](https://github.com/lkjsxc/velvalia/blob/589e11b5a5ede874d05917c2c8b9227c7af62fc5/bench/compiler-strict-derived.audit.log).
 
 The separate live archive auditor checked **two archives and 3,695 file
 instances**: 1,847 before files and 1,848 desired files. Every desired file/path
@@ -137,10 +137,10 @@ language source.
 The runtime bytes matched within the pair:
 `eeeb173d23c597d7b666aca949a32ba171fa5407be4173ad4626abe1ad295d14`.
 Both retained source include expressions remain
-`Some(include_str!("../library/runtime.lkj").to_string())`.
+`Some(include_str!("../library/runtime.vva").to_string())`.
 The [archive table](compiler-strict-derived.archives.tsv),
 [runtime table](compiler-strict-derived.runtime-inputs.tsv), and
-[state-audit log](https://github.com/lkjsxc/lkjscript/blob/589e11b5a5ede874d05917c2c8b9227c7af62fc5/bench/compiler-strict-derived.state-audit.log) retain those checks.
+[state-audit log](https://github.com/lkjsxc/velvalia/blob/589e11b5a5ede874d05917c2c8b9227c7af62fc5/bench/compiler-strict-derived.state-audit.log) retain those checks.
 
 The proof auditor also rechecked named-window membership and disjointness:
 
@@ -159,7 +159,7 @@ The old0/6 contributes zero. No quota substitution or extra candidate was added.
 The owned fixture remains intact pending root's independent acceptance:
 
 ```text
-/home/coder/workspace/lkjscript-compiler-strict-derived-20261116/target/compiler-strict-derived.ZQv7cu
+/home/coder/workspace/velvalia-compiler-strict-derived-20261116/target/compiler-strict-derived.ZQv7cu
 ```
 
 It retains the exact copied producer, before/desired archives, private key and

@@ -1,4 +1,4 @@
-# Prospective LKJPROF4 accounting helper
+# Prospective VVAPROF4 accounting helper
 
 This untracked proposal implements the offline phase specified in
 compiler-profile-copy-sites-measurement-plan.md, reviewed draft SHA-256
@@ -28,9 +28,9 @@ or reconstruct the next omitted type-name string to prove maximal page filling. 
 
 ## Input and format boundary
 
-The implementation was read from current main src/native/profiling.lkj,
+The implementation was read from current main src/native/profiling.vva,
 SHA-256 59a6bdc97617130af9b7a0fbd3964952b31a48f2aa11dfac73416a0dad22fbe5,
-with the finite tag matrix in src/x86.lkj. The later gated production/source
+with the finite tag matrix in src/x86.vva. The later gated production/source
 pins still have to be supplied and checked before measurement.
 
 All inputs must open as regular files without following the final path
@@ -40,7 +40,7 @@ asserts filesystem freshness or kernel sealing.
 
 The decoder validates:
 
-- LKJPROF4, 160-byte header, exact 1 ms requested period, reserved zeros;
+- VVAPROF4, 160-byte header, exact 1 ms requested period, reserved zeros;
 - all contiguous 64-byte symbol rows/names and code ranges, valid UTF-8,
   per-symbol count bounds and checked function-self sum;
 - all ordered 16-byte kind intervals, 16 counters, canonical section offsets;
@@ -93,8 +93,8 @@ computed. Zero-count sites remain in bucket site totals and in the retained
 raw table. Inclusive function counts overlap and are not total CPU samples.
 
 The 72*C + 16*F + 80-byte increment is a calculation against an otherwise equal
-LKJPROF3 schema, with zero table alignment padding, not an observed old/new
-producer delta. Both complete raw LKJPROF4 and selected IR remain separately
+VVAPROF3 schema, with zero table alignment padding, not an observed old/new
+producer delta. Both complete raw VVAPROF4 and selected IR remain separately
 retained according to the launcher protocol.
 
 ## Preparation and fixture validation

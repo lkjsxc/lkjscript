@@ -10,7 +10,7 @@ compiler_query_snapshot=${5:?snapshot identity}
 cd "$compiler_query_root"
 compiler_query_temporary=$(mktemp -d "${TMPDIR:-/tmp}/compiler-query.XXXXXX")
 trap 'rm -rf "$compiler_query_temporary"' EXIT HUP INT TERM
-common=(query src/main.lkj --library-dir library --store "$compiler_query_store" --store-key "$compiler_query_key" --store-bytes 2147483648 --snapshot "$compiler_query_snapshot")
+common=(query src/main.vva --library-dir library --store "$compiler_query_store" --store-key "$compiler_query_key" --store-bytes 2147483648 --snapshot "$compiler_query_snapshot")
 printf 'kind\tidentity\told_span\told_bytes\tquery_bytes\tfacts\tcontinuation\telapsed_ms\tproducer_ms\tindex_ms\tload_before\tload_after\n'
 while IFS=$'\t' read -r kind identity; do
     "$compiler_query_binary" "${common[@]}" --kind meta --id "$identity" --limit 96 --bytes 32768 > "$compiler_query_temporary/meta"
@@ -29,7 +29,7 @@ my $stats = read_text("$directory/stats");
 my ($file, $start, $end) = $meta =~ /fact=item\t[^\n]*? file=("(?:\\.|[^"])*") start=(\d+) end=(\d+)/;
 die "missing source item $identity\n" unless defined($end);
 $file = decode_json($file);
-my ($json) = $stats =~ /LKJSCRIPT_STATS (\{[^\n]*\})/;
+my ($json) = $stats =~ /VELVALIA_STATS (\{[^\n]*\})/;
 my $timing = decode_json($json);
 my ($cursor, $facts) = $answer =~ /fact=continuation\tcursor=([^ ]+) facts=(\d+)/;
 die "missing continuation $identity\n" unless defined($facts);

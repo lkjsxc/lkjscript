@@ -1,5 +1,5 @@
---- desired/src/ast.lkj
-+++ published/src/ast.lkj
+--- desired/src/ast.vva
++++ published/src/ast.vva
 @@ -445,7 +445,6 @@
  }
  
@@ -8,8 +8,8 @@
  #[derive(Clone)]
  pub struct LoadedModule {
      pub scope: ModuleId,
---- desired/src/semantic.lkj
-+++ published/src/semantic.lkj
+--- desired/src/semantic.vva
++++ published/src/semantic.vva
 @@ -37,7 +37,6 @@
      pub end: usize,
  }
@@ -18,8 +18,8 @@
  #[derive(Clone)]
  pub struct ModuleSource {
      pub identity: String,
---- desired/src/structure_edit.lkj
-+++ published/src/structure_edit.lkj
+--- desired/src/structure_edit.vva
++++ published/src/structure_edit.vva
 @@ -39,8 +39,6 @@
      pub after: Vec<u8>,
  }

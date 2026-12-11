@@ -1,7 +1,7 @@
 "generic::Record" level=source-claim operation-target
 "generic::Record<T>::new" level=source-claim operation-target
 "main" level=source-claim operation-target
-"target/semantic-query.nCphJu/self-source/main.lkj" level=source-claim file before=ad444baab1e5d2a54f727431c926267a57a886d6cda72ddc3febe868da349237 after=e81947e6fcd84128f1ed7ea1086cb66bbfb7e3a55cbb735da2314ca59f86248f
+"target/semantic-query.nCphJu/self-source/main.vva" level=source-claim file before=ad444baab1e5d2a54f727431c926267a57a886d6cda72ddc3febe868da349237 after=e81947e6fcd84128f1ed7ea1086cb66bbfb7e3a55cbb735da2314ca59f86248f
 transaction sites=3 files=1 identities=3
 "generic" level=source-claim changed=text-only
 "generic::Record" level=source-claim changed=signature

@@ -11,7 +11,7 @@ Library tree: 25bdb8ff8567b941790d3951c78e896b23e26e8e.
 Tests tree in both commits: e2b30ac0f2fa8f897f366293189d6af552a41980.
 
 The inventory covers only the following 13 closed directories below
-/home/coder/workspace/lkjscript-compiler-scalar-20261116/target.
+/home/coder/workspace/velvalia-compiler-scalar-20261116/target.
 It records every regular file; no symlink/special file was accepted.
 The two bulky archive/native-image members were statted only, not read.
 
@@ -38,10 +38,10 @@ argv.nul and similar captures are raw records, not assumed UTF-8 prose.
 
 ## Small retained package after the gate
 
-1. Retain all 386 records without filtering successful/failed status. One deterministic compressed archive is sufficient, using only the explicit inventory paths, no recursive target traversal. Preserve original member names, including the duplicate test_generators.lkj proposal. This avoids another loose source tree while retaining exact proposal bytes; it earns no additional adoption credit. Store the per-member SHA-256 inventory next to it and verify every decompressed member against that inventory.
+1. Retain all 386 records without filtering successful/failed status. One deterministic compressed archive is sufficient, using only the explicit inventory paths, no recursive target traversal. Preserve original member names, including the duplicate test_generators.vva proposal. This avoids another loose source tree while retaining exact proposal bytes; it earns no additional adoption credit. Store the per-member SHA-256 inventory next to it and verify every decompressed member against that inventory.
 2. Keep this proposal/inventory and both independent adoption-audit JSON files. The audits are already members of the 386-record scope. Preserve source hashes, nonblank-only desired differences, and the distinction between 12 mutation operations and 11 sites.
 3. Export the saved gateway-only failed auditor result compiler-scalar-core-audit-1309 (exit 255; Perl compilation error before file reads), plus successful auditor compiler-scalar-publications-audit-1320. Their stdout/stderr/result metadata are small additional records; they must not be silently represented as compiler failures. Recovery paths are in retention.json. The new inventory/planning commands can be kept as documentary records; no workload is involved.
-4. Preserve the final desired-tree difference with an overlay of exactly three files: desired src/driver.lkj, src/reuse.lkj, and src/semantic_tests/optimizer.lkj. The complete final desired manifest already survives in the mutation capture. The prior independent audit proved all other 1,741 paths equal actual source bytes. Copy/hash the three overlay files after the gate, and recheck their listed expected hashes before relying on this recovery. Do not claim the overlay is already archived.
+4. Preserve the final desired-tree difference with an overlay of exactly three files: desired src/driver.vva, src/reuse.vva, and src/semantic_tests/optimizer.vva. The complete final desired manifest already survives in the mutation capture. The prior independent audit proved all other 1,741 paths equal actual source bytes. Copy/hash the three overlay files after the gate, and recheck their listed expected hashes before relying on this recovery. Do not claim the overlay is already archived.
 5. Retain the exact source commit in the thin Git bundle described below.
 6. Keep the current gate evidence separate. No active gate file is in this proposal; root can append a distinct closed-gate package later.
 
@@ -59,7 +59,7 @@ Retain:
 
 Remove only that temporary ref using expected-value compare-and-delete, after bundle verification. This is future root work, not performed here. Restoring requires a repository with the e0 prerequisite; this is not described as a standalone all-history backup. If the prerequisite cannot be guaranteed, root must retain a separate base bundle or exact base archive before any source-copy disposal.
 
-The commit already contains all nine changed .lkj paths, the integrated tool hooks and tests. Its tracked source remains the truth; operation requests/logs establish how those bytes were published. The source bundle does not need to duplicate desired source except the three blank-line overlay files.
+The commit already contains all nine changed .vva paths, the integrated tool hooks and tests. Its tracked source remains the truth; operation requests/logs establish how those bytes were published. The source bundle does not need to duplicate desired source except the three blank-line overlay files.
 
 ## Later binary/archive choices
 
@@ -67,12 +67,12 @@ Use gzip -n with a fixed level (recommend -9 after gate), record compressed and 
 
 | Object | Original identity / bytes | Choice |
 | --- | --- | --- |
-| target/lkjscript | f85624e3cc694f6a3a3e10c33f822789ae6084e2d5a5b41c3b1fc8fcc9bd2d64 / 32,761,734 B | Preserve one content-addressed gzip after gate; this is the focused/gate producer. Path is excluded from the current inventory/read and must be revalidated then. Do not replace the active executable or main seed. |
+| target/velvalia | f85624e3cc694f6a3a3e10c33f822789ae6084e2d5a5b41c3b1fc8fcc9bd2d64 / 32,761,734 B | Preserve one content-addressed gzip after gate; this is the focused/gate producer. Path is excluded from the current inventory/read and must be revalidated then. Do not replace the active executable or main seed. |
 | compiler-scalar-live-preliminary-1/live | fff89090526d3c9f0ed6081f57bd54121e51773912b833bff62db31e531a1b85 / 21,251,056 B | Preserve one gzip; label as preliminary old-emitter semantic suite, not final candidate validation. Hash is from retained before/after records, not a new binary read. |
 | compiler-scalar-proposals/desired-tests-input.tar | 556b02937776b789adc51e04127ba4ff919400c8be047509970f28418f47e156 / 5,376,000 B | Preserve gzip of the exact tar bytes. e0 tests tree recovers extracted source, but gzip also retains the original preparation archive without inventing a byte-identical regeneration. |
 | Existing bootstrap seed | Git blob bdd99cabbb0a2154257c9a536eb002be8fa32a1f; gzip SHA-256 505be947525d53b4db1bff6c85cb77622cb2f5dc7e7d7fe92b772ee3b8ffc3e2 | Reuse exact committed base/seed artifact; no second decompressed producer copy needed. Do not read or mutate the main executable/key. |
 
-The thin bundle is already packed; it needs no additional gzip. Duplicate canonical executables elsewhere should be retained once by content identity only after their equality is actually checked. No equality between the current active gate's private images and target/lkjscript is inferred here.
+The thin bundle is already packed; it needs no additional gzip. Duplicate canonical executables elsewhere should be retained once by content identity only after their equality is actually checked. No equality between the current active gate's private images and target/velvalia is inferred here.
 
 ## Recovery and disposal boundaries
 
@@ -81,7 +81,7 @@ After root has committed and independently verified the retained records, archiv
 The complete compiler-scalar-desired copy is a future disposable duplicate only after its final manifest and three-file overlay match the recovered 5b source. It was not traversed in this inventory. The signed compiler-scalar-bootstrap-store-1 cache is optional regeneration data, not unique source evidence; its deletion requires a separate root-owned scope/closed-state check. Neither directory is included in the 388-file cleanup candidate.
 
 Explicitly excluded from reads, archives, and any proposed cleanup here:
-target/gate; target/compiler-scalar-cold-store-1; target/compiler-scalar-cold-gate-1; target/bootstrap.nG4W90; all keys/credentials and durable .lkjscript-edit.* metadata; main worktree; unrelated worktrees. target/lkjscript is only a later binary-retention candidate and remains untouched while gate runs.
+target/gate; target/compiler-scalar-cold-store-1; target/compiler-scalar-cold-gate-1; target/bootstrap.nG4W90; all keys/credentials and durable .velvalia-edit.* metadata; main worktree; unrelated worktrees. target/velvalia is only a later binary-retention candidate and remains untouched while gate runs.
 
 No failed attempt is overwritten. Source-check success, preliminary native success, focused success, current gate, and any future benchmark remain distinct evidence levels. The frozen benchmark example/policy in proposals is not a launch authorization.
 

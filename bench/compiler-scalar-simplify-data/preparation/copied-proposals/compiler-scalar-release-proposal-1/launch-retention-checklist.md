@@ -41,7 +41,7 @@ Prospective commands, not executed by this proposal:
 
 The final source record should identify that this bundle includes the tracked experimental source/tests/plan, not untracked focused results, the live candidate executable or future performance artifacts. Keep the ref until the retained bundle/recovery proof is accepted; deleting refs is not authorized here.
 
-The candidate commit's seed/lkjscript.gz is Git blob bdd99cabbb0a2154257c9a536eb002be8fa32a1f. It has not been decompressed in this review and must not be described as containing producer f85624e3. Preserve actual emitter bytes separately. Frozen workload seed/lkjscript.gz is blob af5341ff14f1e978bc50e2d3209146664f04203d; the harness independently decompresses and checks its expected output at launch.
+The candidate commit's seed/velvalia.gz is Git blob bdd99cabbb0a2154257c9a536eb002be8fa32a1f. It has not been decompressed in this review and must not be described as containing producer f85624e3. Preserve actual emitter bytes separately. Frozen workload seed/velvalia.gz is blob af5341ff14f1e978bc50e2d3209146664f04203d; the harness independently decompresses and checks its expected output at launch.
 
 ## Performance artifact retention and recovery
 
@@ -52,7 +52,7 @@ The harness leaves everything in the declared results scope; no cleanup mode exi
 | Final pin, protocol copy, focused/full-gate evidence, outer launcher capture | Retain exact bytes, hashes and source/producer relationship. These are not reconstructed from a success summary. |
 | raw directory, rows.tsv, parity.tsv, summary.json, metadata, checkpoint, outcome, endpoints/load | Retain every record, including empty stderr, failed rows and any missing-completion condition. Construction and runtime costs remain separate. |
 | fixture/emitter | Retain the actual f85624e3 bytes or an explicitly verified later archive. The source bundle and an old seed do not substitute for this artifact. |
-| fixture/source.tar, source manifests, input-artifacts.sha256, source/seed/lkjscript.gz | Retain archive identity and exact source/runtime selection evidence. The extracted source is reconstructible only after the archive/Git controls are accepted; no deletion is authorized now. |
+| fixture/source.tar, source manifests, input-artifacts.sha256, source/seed/velvalia.gz | Retain archive identity and exact source/runtime selection evidence. The extracted source is reconstructible only after the archive/Git controls are accepted; no deletion is authorized now. |
 | fixture/producer-A and fixture/producer-B | Retain both actual constructed executables plus exact construction argv/stats/times. Path-sensitive construction bytes cannot be claimed recoverable from source hashes alone. |
 | fixture/expected and fixture/output-A1, output-B1, output-B2, output-A2, output-A3, output-B3 | Retain all seven files through raw byte-comparison acceptance. Every observed output must equal SHA-256 8ca3225bebb5738376479d7556cd6d88b666805391fd2477331523ee6c666132 and 16,228,028 bytes. Only after acceptance could root choose deduplicated retention/recovery from the exact frozen seed; all six observation/parity records still remain. |
 | final-input-check.*, final-artifacts.sha256, constructed-producers.sha256 | Retain exact final unchanged-input/artifact checks, not merely their reported pass. |

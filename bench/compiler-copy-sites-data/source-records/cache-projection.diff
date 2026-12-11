@@ -1,7 +1,7 @@
-diff --git a/target/compiler-copy-sites-integrated/src/native/cache.lkj b/src/native/cache.lkj
+diff --git a/target/compiler-copy-sites-integrated/src/native/cache.vva b/src/native/cache.vva
 index c2608513..29bde8a5 100644
---- a/target/compiler-copy-sites-integrated/src/native/cache.lkj
-+++ b/src/native/cache.lkj
+--- a/target/compiler-copy-sites-integrated/src/native/cache.vva
++++ b/src/native/cache.vva
 @@ -9,6 +9,7 @@ pub(super) struct Context<'a> {
      pub records: &'a mut Records,
      pub prefix: usize,

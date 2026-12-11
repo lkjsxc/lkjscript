@@ -2,7 +2,7 @@
 
 A reader starts at position `p = 0` in an immutable input slice `B` of length `L`. The identity of `B` includes its backing storage, starting offset, extent and live shared loan. An offset provider stores `at = p`. A remaining-count provider stores `left = L - p` and recovers `p = L - left`. For both, the cursor word lies in `0..=L`. The constructor must establish this relation for every input, including a subslice of a larger allocation. Every public operation must preserve it.
 
-The client supplies ordinary total model functions, selected by its unit manifest as in the [counter experiment](https://github.com/lkjsxc/lkjscript-archive/tree/0d839ca0da029cb09e4216edc7601b9cab4ce21a/formal/examples/import-law/transition). For a valid position, the step below returns success, byte count and next position. The success payload is the interval `B[p..next]`. Failure returns `None`.
+The client supplies ordinary total model functions, selected by its unit manifest as in the counter experiment. For a valid position, the step below returns success, byte count and next position. The success payload is the interval `B[p..next]`. Failure returns `None`.
 
 ```rust
 pub fn initial() -> usize { 0 }
@@ -16,7 +16,7 @@ pub fn step(len: usize, p: usize, n: usize, exact: bool) -> (bool, usize, usize)
 
 Both request modes succeed with an empty interval for `n = 0`, including at EOF. An up-to request for four bytes with two left returns those two and reaches EOF. At EOF it succeeds with an empty interval. An exact request for four with two left fails and preserves both bytes for a subsequent read. Splitting the modes lets the client ask for a short success and also require an atomic fixed-width read.
 
-The [offset and remaining-count fixtures](examples/import-law/reader/) model the exact one- and eight-byte reads used by [the IR decoder](../src/ir_binary.lkj). The fixture provider uses a sealed product with private fields and inherent methods for representation access. The manifest binds the view read to the exact `Reader::take` instance. The other public operations forward through the checked provider. On success the two exact roles project the first byte and the unsigned little-endian word, respectively. For the word, byte `B[p+i]` supplies bits `8*i..8*i+7` for each `i` from 0 to 7. A client that also reaches the view read checks its exact and up-to modes. A second reader over the same `B` retains its own position `q` on every exit. The two receiver slots are disjoint, the selected call has exclusive access to the first, and its only shared storage is immutable input. Replay checks the entire selected call and cleanup closure for that frame.
+The [offset and remaining-count fixtures](examples/import-law/reader/) model the exact one- and eight-byte reads used by [the IR decoder](../src/ir_binary.vva). The fixture provider uses a sealed product with private fields and inherent methods for representation access. The manifest binds the view read to the exact `Reader::take` instance. The other public operations forward through the checked provider. On success the two exact roles project the first byte and the unsigned little-endian word, respectively. For the word, byte `B[p+i]` supplies bits `8*i..8*i+7` for each `i` from 0 to 7. A client that also reaches the view read checks its exact and up-to modes. A second reader over the same `B` retains its own position `q` on every exit. The two receiver slots are disjoint, the selected call has exclusive access to the first, and its only shared storage is immutable input. Replay checks the entire selected call and cleanup closure for that frame.
 
 ## Replay and refusal
 
@@ -72,11 +72,11 @@ iterations under those bounds.
 
 ## Production decoder
 
-The [staged compiler unit manifest](../examples/compiler_check_units/cursor_units.lkj)
+The [staged compiler unit manifest](../examples/compiler_check_units/cursor_units.vva)
 selects the actual binary IR decoder through the checked call from
 `cursor_probe::main` to `ir_binary::read`. The constructor establishes offset
 zero over the supplied slice. Each method starts with an arbitrary valid
-offset and is paired with an ordinary [client model](../examples/compiler_check_units/cursor_probe.lkj).
+offset and is paired with an ordinary [client model](../examples/compiler_check_units/cursor_probe.vva).
 Replay compares the optional payload and next offset independently on each
 joint exit. Construction, byte, fixed and boolean are four separate roots.
 The constructor and methods must be members of the same checked nominal
@@ -94,7 +94,7 @@ seal. The boolean body also calls the production byte method during replay.
 | Exact slice | Request `n > L - p` | `None` | `p` |
 | Exact slice | Request `n <= L - p` | `Some(B[p..p + n])` | `p + n` |
 
-The [exact-slice manifest](../examples/compiler_check_units/cursor_slice_units.lkj)
+The [exact-slice manifest](../examples/compiler_check_units/cursor_slice_units.vva)
 adds an arbitrary request word and selects `Reader::take` through the
 decoder's length-prefixed byte-copy path. Construction and the two slice
 branches are three symbolic exits. Replay accepts empty requests including
@@ -105,14 +105,14 @@ lifetime and an exclusive receiver. The input and other receivers retain
 their own storage and lifetime. The larger decoder supplies the checked call
 roots. The full decoder and decoded program validity require separate proofs.
 
-Run `sh tools/production-reader-law-test.sh target/lkjscript` for three paired
+Run `sh tools/production-reader-law-test.sh target/velvalia` for three paired
 measurements, native and interpreter controls, and the cold/warm refusals.
 The exact-slice replay refuses a changed start endpoint on both cache paths.
 Each refusal must preserve the last accepted executable byte for byte.
 
 ## Reproduction and cost
 
-Run `sh tools/reader-law-test.sh target/lkjscript`. The suite builds the two
+Run `sh tools/reader-law-test.sh target/velvalia`. The suite builds the two
 implementations through the same unit manifest, compares their native and
 whole-interpreter observations, and checks that an encoding replacement
 reuses the authenticated client. The offset provider reads its exact view with

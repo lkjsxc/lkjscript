@@ -1,7 +1,7 @@
-diff --git a/target/compiler-copy-sites-integrated/src/native/profiling.lkj b/src/native/profiling.lkj
+diff --git a/target/compiler-copy-sites-integrated/src/native/profiling.vva b/src/native/profiling.vva
 index 96168a6b..2e676e75 100644
---- a/target/compiler-copy-sites-integrated/src/native/profiling.lkj
-+++ b/src/native/profiling.lkj
+--- a/target/compiler-copy-sites-integrated/src/native/profiling.vva
++++ b/src/native/profiling.vva
 @@ -5,6 +5,7 @@ use crate::x86::*;
  use std::collections::BTreeMap;
  
@@ -50,7 +50,7 @@ index 96168a6b..2e676e75 100644
 +
  fn parse_profile(bytes: &[u8]) -> Result<Profile, String> {
      let invalid = "E_PROFILE invalid or incomplete samples file";
-     if bytes.len() < HEADER || &bytes[..8] != b"LKJPROF4" || get(bytes, 16) != PERIOD_US * 1000
+     if bytes.len() < HEADER || &bytes[..8] != b"VVAPROF4" || get(bytes, 16) != PERIOD_US * 1000
 @@ -831,6 +838,7 @@ pub fn report(bytes: &[u8]) -> Result<String, String> {
      }
      Ok(out)

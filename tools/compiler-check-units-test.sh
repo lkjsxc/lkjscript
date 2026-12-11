@@ -2,7 +2,7 @@
 # Real checker partition: exact unit reuse, live relink, admission and effect closure.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-compiler=$(realpath "${1:-target/lkjscript}")
+compiler=$(realpath "${1:-target/velvalia}")
 library=$PWD/library
 umask 077
 mkdir -p target
@@ -11,10 +11,10 @@ cleanup() {
     status=$?
     if ((status)); then
         for f in "$work"/*.log; do
-            [[ ! -f $f ]] || { echo "=== $f" >&2; grep -E '^E_|E_[A-Z]+ |^LKJSCRIPT_UNITS|^LKJSCRIPT_UNIT_DETAIL|^wall=' "$f" | tail -30 >&2 || :; }
+            [[ ! -f $f ]] || { echo "=== $f" >&2; grep -E '^E_|E_[A-Z]+ |^VELVALIA_UNITS|^VELVALIA_UNIT_DETAIL|^wall=' "$f" | tail -30 >&2 || :; }
         done
     fi
-    if ((status)) || [[ ${LKJSCRIPT_COMPILER_CHECK_KEEP:-0} == 1 ]]; then
+    if ((status)) || [[ ${VELVALIA_COMPILER_CHECK_KEEP:-0} == 1 ]]; then
         echo "retained_fixture=$work"
     else rm -rf "$work"; fi
     exit "$status"
@@ -25,9 +25,9 @@ sh tools/stage-compiler-check-units.sh "$work/source"
 mkdir "$work/store" "$work/whole-store"
 head -c 32 /dev/urandom > "$work/key"
 common=(--source-dir "$work/source" --library-dir "$library" --store-key "$work/key")
-kernel=$work/source/compiler_check/check/kernel.lkj
-foundation=$work/source/compiler_ir/mod.lkj
-probe=$work/source/compiler_check_probe.lkj
+kernel=$work/source/compiler_check/check/kernel.vva
+foundation=$work/source/compiler_ir/mod.vva
+probe=$work/source/compiler_check_probe.vva
 cp "$kernel" "$work/kernel.original"
 cp "$foundation" "$work/foundation.original"
 cp "$probe" "$work/probe.original"
@@ -41,24 +41,24 @@ measure() {
 }
 build() {
     local phase=$1
-    measure "$phase" "$compiler" build-units units.lkj "${common[@]}" --store "$work/store" --grant out --stats -o "$work/$phase.image"
+    measure "$phase" "$compiler" build-units units.vva "${common[@]}" --store "$work/store" --grant out --stats -o "$work/$phase.image"
     "$work/$phase.image" > "$work/$phase.output"
     sha256sum "$work/$phase.image" > "$work/$phase.sha256"
     wc -c < "$work/$phase.image" > "$work/$phase.bytes"
 }
 whole() {
     local phase=$1
-    measure "$phase" "$compiler" build whole.lkj "${common[@]}" --store "$work/whole-store" --grant out --stats -o "$work/$phase.image"
+    measure "$phase" "$compiler" build whole.vva "${common[@]}" --store "$work/whole-store" --grant out --stats -o "$work/$phase.image"
     "$work/$phase.image" > "$work/$phase.output"
     sha256sum "$work/$phase.image" > "$work/$phase.sha256"
     wc -c < "$work/$phase.image" > "$work/$phase.bytes"
 }
-counts() { grep -Fq "LKJSCRIPT_UNITS checked=$2 reused=$3 emitted=$4 total=3" "$work/$1.log" || fail "$1 unit counts"; }
+counts() { grep -Fq "VELVALIA_UNITS checked=$2 reused=$3 emitted=$4 total=3" "$work/$1.log" || fail "$1 unit counts"; }
 # D/F: fresh and repeated source, then a same-width private diagnostic change.
 build cold; counts cold 3 0 3
 whole whole-cold
 cmp "$work/cold.output" "$work/whole-cold.output"
-"$compiler" run whole.lkj "${common[@]}" --no-store --grant out --engine interpreter > "$work/interpreter.output"
+"$compiler" run whole.vva "${common[@]}" --no-store --grant out --engine interpreter > "$work/interpreter.output"
 cmp "$work/cold.output" "$work/interpreter.output"
 build noop; counts noop 0 3 0
 whole whole-noop
@@ -78,21 +78,21 @@ sed -i '/^#\[authority()\]$/{N;/\npub fn proved_result_bounds(/s/authority()/aut
 grep -B1 '^pub fn proved_result_bounds(' "$kernel" | grep -Fq '#[authority(file_close)]' || fail 'ceiling mutation did not apply'
 # Refusal preserves an already published image.
 cp "$work/body.image" "$work/previous.image"
-if measure interface "$compiler" build-units units.lkj "${common[@]}" --store "$work/store" --grant out --stats -o "$work/body.image"; then
+if measure interface "$compiler" build-units units.vva "${common[@]}" --store "$work/store" --grant out --stats -o "$work/body.image"; then
     fail 'interface mutation did not invalidate the consumer'
 fi
 grep -Eq 'E_AUTHORITY function compiler_check_probe::main.*file_close' "$work/interface.log" || fail 'interface refusal not an authority diagnostic'
 cmp "$work/previous.image" "$work/body.image"
-if measure whole-interface "$compiler" build whole.lkj "${common[@]}" --store "$work/whole-store" --grant out --stats -o "$work/whole-body.image"; then
+if measure whole-interface "$compiler" build whole.vva "${common[@]}" --store "$work/whole-store" --grant out --stats -o "$work/whole-body.image"; then
     fail 'monolithic interface mutation accepted'
 fi
 cp "$work/kernel.original" "$kernel"
 # F: receipts are diagnostic observations, not proof authority.
-detail() { grep -F "LKJSCRIPT_UNIT_DETAIL name=$2 " "$work/$1.log"; }
+detail() { grep -F "VELVALIA_UNIT_DETAIL name=$2 " "$work/$1.log"; }
 field() { detail "$1" "$2" | tr ' ' '\n' | sed -n "s/^$3=//p"; }
 for phase in cold noop body; do
-    grep -F 'LKJSCRIPT_UNIT_AUTHORITY unit=compiler_check function=compiler_check::check::kernel::check_all declared="" host=""' "$work/$phase.log"
-    grep -F 'LKJSCRIPT_UNIT_AUTHORITY unit=compiler_check function=compiler_check::check::kernel::proved_result_bounds declared="" host=""' "$work/$phase.log"
+    grep -F 'VELVALIA_UNIT_AUTHORITY unit=compiler_check function=compiler_check::check::kernel::check_all declared="" host=""' "$work/$phase.log"
+    grep -F 'VELVALIA_UNIT_AUTHORITY unit=compiler_check function=compiler_check::check::kernel::proved_result_bounds declared="" host=""' "$work/$phase.log"
 done
 for unit in compiler_ir compiler_check compiler_check_probe; do
     test "$(field cold "$unit" checked_bodies)" -gt 0
@@ -123,7 +123,7 @@ impl Drop for OwnedOutput {
 SOURCE
 reject_effect() {
     local phase=$1
-    if measure "$phase" "$compiler" check-units units.lkj "${common[@]}" --store "$work/store" --stats; then fail "$phase accepted"; fi
+    if measure "$phase" "$compiler" check-units units.vva "${common[@]}" --store "$work/store" --stats; then fail "$phase accepted"; fi
     grep -E 'E_AUTHORITY.*stdout_write' "$work/$phase.log" || fail "$phase did not refuse host authority"
 }
 cat >> "$kernel" <<'SOURCE'
@@ -151,7 +151,7 @@ pub fn effect_probe(out: &mut Stdout) { crate::compiler_ir::effect(out); }
 pub fn cleanup_probe(value: crate::compiler_ir::OwnedOutput) { drop(value); }
 SOURCE
 # Expose the injected positive-control APIs only in this staged mutant.
-printf '\npub use self::kernel::{effect_probe, cleanup_probe};\n' >> "$work/source/compiler_check/check.lkj"
+printf '\npub use self::kernel::{effect_probe, cleanup_probe};\n' >> "$work/source/compiler_check/check.vva"
 sed -i '/pub fn main(mut out: Stdout) {/a\    check::effect_probe(\&mut out);' "$probe"
 # Run typed positive host-bearing control; the destructor is independently checked.
 build host-control
@@ -169,7 +169,7 @@ fn forge(domain: &crate::compiler_ir::reuse::ProofDomain, payload: crate::compil
 }
 SOURCE
     fi
-    if measure "privacy-$attack" "$compiler" build-units units.lkj "${common[@]}" --store "$work/store" --grant out --stats -o "$work/attack.image"; then fail "unit privacy $attack accepted"; fi
+    if measure "privacy-$attack" "$compiler" build-units units.vva "${common[@]}" --store "$work/store" --grant out --stats -o "$work/attack.image"; then fail "unit privacy $attack accepted"; fi
     grep -Fq E_PRIVACY "$work/privacy-$attack.log" || fail "unit privacy $attack wrong diagnostic"
 done
 echo 'ok real compiler checker units (reuse, live relink, authority, privacy)'

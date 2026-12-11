@@ -29,14 +29,14 @@ run() {
     return "$status"
 }
 reuse=()
-store_path=${LKJSCRIPT_STORE:-target/store}
-key_path=${LKJSCRIPT_STORE_KEY:-}
+store_path=${VELVALIA_STORE:-target/store}
+key_path=${VELVALIA_STORE_KEY:-}
 if [[ "$store_path" != /* ]]; then store_path="$repo/$store_path"; fi
 if [[ -n "$key_path" ]]; then
     if [[ "$key_path" != /* ]]; then key_path="$repo/$key_path"; fi
     reuse=(--store "$store_path" --store-key "$key_path")
 fi
-run "$compiler" ir "$source" --library-dir library "${reuse[@]}" -o "$work/checked.lkjir"
+run "$compiler" ir "$source" --library-dir library "${reuse[@]}" -o "$work/checked.vvair"
 # The source frontend fixes unit at type zero. Refuse unsupported signatures
 # instead of silently dropping an observation from this closed-only helper.
 awk '
@@ -49,20 +49,20 @@ awk '
         print name; count++
     }
     END { if (!count) exit 1 }
-' "$work/checked.lkjir" >"$work/entries"
+' "$work/checked.vvair" >"$work/entries"
 mapfile -t entries <"$work/entries"
 count=${#entries[@]}
 mkdir "$work/native" "$work/model"
 artifacts=()
 for index in "${!entries[@]}"; do artifacts+=(--artifact "native-$index=${entries[$index]}"); done
-run "$compiler" build-entries "$work/checked.lkjir" --library-dir library \
+run "$compiler" build-entries "$work/checked.vvair" --library-dir library \
     -o "$work/native" "${artifacts[@]}" "${reuse[@]}"
 
 # Keep module/source names stable across fresh directories and producers. Only
 # these independent model sources are needed; no frontend/checker is linked.
-cp "$work/checked.lkjir" "$work/model/checked.lkjir"
+cp "$work/checked.vvair" "$work/model/checked.vvair"
 printf '%s\n' "$count" >"$work/model/count"
-cat >"$work/model/units.lkj" <<'SOURCE'
+cat >"$work/model/units.vva" <<'SOURCE'
 pub mod diagnostic;
 pub mod ir;
 pub mod ir_text;
@@ -70,7 +70,7 @@ pub mod runtime_memory;
 pub mod interpreter;
 
 pub fn main() {
-    let program = ir_text::read(include_str!("checked.lkjir")).unwrap();
+    let program = ir_text::read(include_str!("checked.vvair")).unwrap();
     let expected = std::str::trim_ascii(include_str!("count")).parse::<usize>().unwrap();
     let mut observed = 0usize;
     for (entry, function) in program.functions.iter().enumerate() {
@@ -89,13 +89,13 @@ pub fn main() {
     assert_eq!(observed, expected);
 }
 SOURCE
-sh tools/harness-closure.sh "$work/model/units.lkj" "$work/model" units.lkj
+sh tools/harness-closure.sh "$work/model/units.vva" "$work/model" units.vva
 # Native entry reports below require no grants/reachable effects, so the model
 # receives no host capabilities. Its Vec host captures output; all other effects
 # are unavailable. Normal unit completion and empty output are explicit checks.
 run bash -c 'cd "$1"; shift; exec "$@"' programs-unit-model "$work/model" "$compiler" \
-    build-entries units.lkj --library-dir "$repo/library" -o . --artifact interpreted=main "${reuse[@]}"
-run "$compiler" build src/gate_reuse_main.lkj --library-dir library "${reuse[@]}" -o "$work/runner"
+    build-entries units.vva --library-dir "$repo/library" -o . --artifact interpreted=main "${reuse[@]}"
+run "$compiler" build src/gate_reuse_main.vva --library-dir library "${reuse[@]}" -o "$work/runner"
 reused=0
 rerun=0
 observe() {
@@ -105,7 +105,7 @@ observe() {
         || { cat "$work/observation" >&2; return 1; }
     [[ $(wc -l <"$work/observation") -eq 1 ]] || { cat "$work/observation" >&2; return 1; }
     read -r tag cached fresh proof closure extra <"$work/observation"
-    [[ "$tag" == LKJSCRIPT_CLOSED_GATE && "$proof" == proof=authenticated-checked-closure-exact-runner-sealed-ELF-and-input-contract \
+    [[ "$tag" == VELVALIA_CLOSED_GATE && "$proof" == proof=authenticated-checked-closure-exact-runner-sealed-ELF-and-input-contract \
         && "$closure" =~ ^closure=[0-9a-f]{64}$ && -z "$extra" ]] \
         || { cat "$work/observation" >&2; return 1; }
     if [[ "$cached" == "reused=$cases" && "$fresh" == rerun=0 ]]; then
@@ -121,5 +121,5 @@ observe() {
 for index in "${!entries[@]}"; do observe "$work/native/native-$index" 1 "${entries[$index]}"; done
 observe "$work/model/interpreted" "$count" main
 [[ $((reused + rerun)) -eq $((count * 2)) ]]
-printf 'LKJSCRIPT_UNIT_GATE cases=%s observations=%s reused=%s rerun=%s source=%s\n' \
+printf 'VELVALIA_UNIT_GATE cases=%s observations=%s reused=%s rerun=%s source=%s\n' \
     "$count" "$((count * 2))" "$reused" "$rerun" "$source"

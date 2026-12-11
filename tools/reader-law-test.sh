@@ -1,20 +1,20 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")/.."
-compiler=${1:-target/lkjscript}
+compiler=${1:-target/velvalia}
 fixtures=formal/examples/import-law/reader
-offset="$fixtures/offset.lkj"
+offset="$fixtures/offset.vva"
 mkdir -p target
 tmp=$(mktemp -d "$PWD/target/reader-law.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/src"
 key=$(XDG_STATE_HOME="$tmp/state" sh tools/store-key.sh)
-cp "$fixtures/client.lkj" "$fixtures/units.lkj" "$fixtures/whole.lkj" "$tmp/src/"
-provider="$tmp/src/owner.lkj"
+cp "$fixtures/client.vva" "$fixtures/units.vva" "$fixtures/whole.vva" "$tmp/src/"
+provider="$tmp/src/owner.vva"
 printf '42\n' >"$tmp/expected"
 
 build() {
-    "$compiler" build-units units.lkj --source-dir "$tmp/src" --store "$store" \
+    "$compiler" build-units units.vva --source-dir "$tmp/src" --store "$store" \
         --store-key "$key" --grant out -o "$tmp/image" --stats
 }
 
@@ -58,7 +58,7 @@ sample fixed-continue cold 'checked=2 reused=0 emitted=2' 8
 
 # Each pair uses a fresh store, followed by the same authenticated unit bodies.
 for layout in offset remaining; do
-    cp "$fixtures/$layout.lkj" "$provider"
+    cp "$fixtures/$layout.vva" "$provider"
     for pair in 1 2 3; do
         store="$tmp/$layout-$pair"
         mkdir "$store"
@@ -67,17 +67,17 @@ for layout in offset remaining; do
         sample "$layout" "warm-$pair" 'checked=0 reused=2 emitted=0' 8
         cmp "$tmp/image" "$tmp/previous"
     done
-    "$compiler" run whole.lkj --source-dir "$tmp/src" --engine interpreter >"$tmp/actual"
+    "$compiler" run whole.vva --source-dir "$tmp/src" --engine interpreter >"$tmp/actual"
     cmp "$tmp/expected" "$tmp/actual"
 done
 
 # Switch provider with the same checked client and the same authenticated store.
 store="$tmp/offset-1"
-cp "$fixtures/offset.lkj" "$provider"
+cp "$fixtures/offset.vva" "$provider"
 accept 8
-identity=$(sed -n 's/^LKJSCRIPT_UNIT_DETAIL name=owner .* interface=\([0-9a-f]*\) .*/\1/p' "$tmp/log")
+identity=$(sed -n 's/^VELVALIA_UNIT_DETAIL name=owner .* interface=\([0-9a-f]*\) .*/\1/p' "$tmp/log")
 test "${#identity}" -eq 64
-cp "$fixtures/remaining.lkj" "$provider"
+cp "$fixtures/remaining.vva" "$provider"
 accept 8
 grep -F "interface=$identity" "$tmp/log" | grep -F 'name=owner disposition=checked'
 grep -F 'name=client disposition=reused' "$tmp/log"
@@ -109,7 +109,7 @@ refuse_pair() {
 }
 
 sed 's/i < bytes.len()/i <= bytes.len()/' "$offset" >"$provider"
-refuse_pair read-past-end 'reader replay in owner::fixed: unproved input byte index' 'owner\.lkj:31:19'
+refuse_pair read-past-end 'reader replay in owner::fixed: unproved input byte index' 'owner\.vva:31:19'
 sed 's/else if exact { return None; }/else if exact { reader.cursor = len; return None; }/' "$offset" >"$provider"
 refuse_pair consume-on-failure 'reader cursor differs'
 sed '/let bytes = Reader::take(reader, 8, true)?;/,$d' "$offset" >"$provider"
@@ -131,61 +131,61 @@ cp "$offset" "$provider"
 printf '\npub fn rewind(reader: &mut Reader) { let _ = Reader::take(reader, 0usize, true); }\n' >>"$provider"
 refuse_pair extra-export 'extra provider export owner::rewind'
 cp "$offset" "$provider"
-sed 's/(true, left, len)/(true, left, p)/' "$fixtures/client.lkj" >"$tmp/src/client.lkj"
+sed 's/(true, left, len)/(true, left, p)/' "$fixtures/client.vva" >"$tmp/src/client.vva"
 refuse_pair invalid-model 'client emitted an invalid successful reader interval'
-cp "$fixtures/client.lkj" "$tmp/src/client.lkj"
+cp "$fixtures/client.vva" "$tmp/src/client.vva"
 # A different Reader's cursor is outside the selected receiver's frame.
 sed 's/    Reader { data, cursor: len - len }/    let mut reader = Reader { data, cursor: len };\n    reader.cursor = len - len;\n    reader/' "$offset" >"$provider"
-refuse_pair outside-frame 'write outside the receiver cursor' 'owner\.lkj:6:5'
+refuse_pair outside-frame 'write outside the receiver cursor' 'owner\.vva:6:5'
 
 # Both exact projections still work when take's unused up-to mode is wrong.
 # Use the for-loop provider to isolate role selection.
-cp "$fixtures/client-bytes.lkj" "$tmp/src/client.lkj"
-sed 's/else { len }/else { at }/' "$fixtures/remaining.lkj" >"$provider"
+cp "$fixtures/client-bytes.vva" "$tmp/src/client.vva"
+sed 's/else { len }/else { at }/' "$fixtures/remaining.vva" >"$provider"
 store="$tmp/bytes-only"
 mkdir "$store"
 sample bytes-only cold 'checked=2 reused=0 emitted=2' 4
 cp "$tmp/image" "$tmp/previous"
 sample bytes-only warm 'checked=0 reused=2 emitted=0' 4
 cmp "$tmp/image" "$tmp/previous"
-"$compiler" run whole.lkj --source-dir "$tmp/src" --engine interpreter >"$tmp/actual"
+"$compiler" run whole.vva --source-dir "$tmp/src" --engine interpreter >"$tmp/actual"
 cmp "$tmp/expected" "$tmp/actual"
 sed -i 's/Some(bytes\[0\])/Some(42u8)/' "$provider"
-refuse_pair wrong-byte 'reader did not return the input octets' 'owner\.lkj:21:5'
+refuse_pair wrong-byte 'reader did not return the input octets' 'owner\.vva:21:5'
 
 # Moving byte behind an authenticated adapter must preserve the obligation.
-cp "$tmp/src/units.lkj" "$tmp/original-units.lkj"
-sed -e 's/"client=client.lkj"/"adapter=adapter.lkj", "client=client.lkj"/' \
+cp "$tmp/src/units.vva" "$tmp/original-units.vva"
+sed -e 's/"client=client.vva"/"adapter=adapter.vva", "client=client.vva"/' \
     -e 's/"client=owner"/"adapter=owner", "client=owner", "client=adapter"/' \
-    "$tmp/original-units.lkj" >"$tmp/src/units.lkj"
-cat >"$tmp/src/adapter.lkj" <<'EOF'
+    "$tmp/original-units.vva" >"$tmp/src/units.vva"
+cat >"$tmp/src/adapter.vva" <<'EOF'
 use crate::owner::{self, Reader};
 
 pub fn byte<'a>(reader: &mut Reader<'a>) -> Option<u8> { owner::byte(reader) }
 EOF
-sed -i 's/{byte, fixed, make};/{fixed, make};\nuse crate::adapter::byte;/' "$tmp/src/client.lkj"
+sed -i 's/{byte, fixed, make};/{fixed, make};\nuse crate::adapter::byte;/' "$tmp/src/client.vva"
 store="$tmp/adapter"
 mkdir "$store"
-refuse 'reader did not return the input octets' 'owner\.lkj:21:5'
+refuse 'reader did not return the input octets' 'owner\.vva:21:5'
 sed -i 's/Some(42u8)/Some(bytes[0])/' "$provider"
 store="$tmp/adapter-pass"
 mkdir "$store"
 sample adapter cold 'checked=3 reused=0 emitted=3' 4
-mv "$tmp/original-units.lkj" "$tmp/src/units.lkj"
+mv "$tmp/original-units.vva" "$tmp/src/units.vva"
 
 # The entry calls an erased closure, and only its Bind edge leads to byte.
 # The concrete input is 42, so the wrong-byte provider agrees on this one run.
-cp "$fixtures/client-bind.lkj" "$tmp/src/client.lkj"
-cp "$fixtures/remaining.lkj" "$provider"
+cp "$fixtures/client-bind.vva" "$tmp/src/client.vva"
+cp "$fixtures/remaining.vva" "$provider"
 store="$tmp/bind-byte"
 mkdir "$store"
 sample bind-byte cold 'checked=2 reused=0 emitted=2' 2
 cp "$tmp/image" "$tmp/previous"
-sed 's/Some(bytes\[0\])/Some(42u8)/' "$fixtures/remaining.lkj" >"$provider"
-refuse_pair bind-wrong-byte 'reader did not return the input octets' 'owner\.lkj:21:5'
+sed 's/Some(bytes\[0\])/Some(42u8)/' "$fixtures/remaining.vva" >"$provider"
+refuse_pair bind-wrong-byte 'reader did not return the input octets' 'owner\.vva:21:5'
 
-cp "$fixtures/client.lkj" "$tmp/src/client.lkj"
-cp "$fixtures/remaining.lkj" "$provider"
+cp "$fixtures/client.vva" "$tmp/src/client.vva"
+cp "$fixtures/remaining.vva" "$provider"
 store="$tmp/remaining-1"
-"$compiler" check-units units.lkj --source-dir "$tmp/src" --store "$store" --store-key "$key"
+"$compiler" check-units units.vva --source-dir "$tmp/src" --store "$store" --store-key "$key"
 printf 'ok authored Reader cursor law, shared provider interface %s\n' "$identity"

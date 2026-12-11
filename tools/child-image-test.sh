@@ -2,7 +2,7 @@
 # Compiler/image proof gate; optional C is an independent Linux startup witness.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-compiler=${1:-target/lkjscript}
+compiler=${1:-target/velvalia}
 native=no
 if (($#)); then shift; fi
 if (($#)); then [[ $1 == --native-witness ]] || exit 2; native=yes; shift; fi
@@ -30,16 +30,16 @@ head -c 32 /dev/urandom > "$work/key"
 head -c 32 /dev/urandom > "$work/other-key"
 printf 'inside\n' > "$work/root/inside.txt"
 printf 'outside\n' > "$work/outside.txt"
-"$compiler" build src/child_image_cases.lkj --library-dir library --no-store -o "$work/cases" 2>"$work/build.err"
+"$compiler" build src/child_image_cases.vva --library-dir library --no-store -o "$work/cases" 2>"$work/build.err"
 "$work/cases"
-"$compiler" build tests/fixtures/authority/sealed_file.lkj --library-dir library --no-store -o "$work/sealed" 2>"$work/build.err"
+"$compiler" build tests/fixtures/authority/sealed_file.vva --library-dir library --no-store -o "$work/sealed" 2>"$work/build.err"
 "$work/sealed" > "$work/output"
 for engine in native interpreter; do
-    "$compiler" run tests/fixtures/authority/sealed_file.lkj --library-dir library --no-store --engine "$engine" > "$work/output" 2>"$work/error"
+    "$compiler" run tests/fixtures/authority/sealed_file.vva --library-dir library --no-store --engine "$engine" > "$work/output" 2>"$work/error"
     grep -q '^ok sealed file aliases$' "$work/output"
 done
 build() {
-    "$compiler" build-child child_image.lkj --source-dir tests/fixtures/authority --library-dir library --no-store --entry "$1" --image-key "$work/key" -o "$work/$1" > "$work/$1.authority" 2>"$work/error"
+    "$compiler" build-child child_image.vva --source-dir tests/fixtures/authority --library-dir library --no-store --entry "$1" --image-key "$work/key" -o "$work/$1" > "$work/$1.authority" 2>"$work/error"
 }
 verify() {
     "$compiler" image-authority "$work/child" --image-key "$work/key" "$@" > "$work/authority" 2>"$work/error"
@@ -76,26 +76,26 @@ cp "$compiler" "$work/other-compiler"
 printf x >> "$work/other-compiler"
 reject "$work/other-compiler" image-authority "$work/child" --image-key "$work/key"
 for kind in World Process ForeignCommand Stop Child; do
-    printf 'pub fn child(value: %s) {}\n' "$kind" > "$work/source/main.lkj"
-    reject "$compiler" build-child main.lkj --source-dir "$work/source" --library-dir library --no-store --entry child --image-key "$work/key" -o "$work/refused"
+    printf 'pub fn child(value: %s) {}\n' "$kind" > "$work/source/main.vva"
+    reject "$compiler" build-child main.vva --source-dir "$work/source" --library-dir library --no-store --entry child --image-key "$work/key" -o "$work/refused"
     [[ ! -e $work/refused && ! -e $work/refused.admission ]]
 done
 # Key content must not reach a producer, whether copied or hardlinked into its root.
 for kind in copy link; do
     if [[ $kind == copy ]]; then cp "$work/key" "$work/source/key-bytes"; else ln "$work/key" "$work/source/key-bytes"; fi
-    printf 'pub fn child() -> usize { include_bytes!("key-bytes").len() }\n' > "$work/source/main.lkj"
-    reject "$compiler" build-child main.lkj --source-dir "$work/source" --library-dir library --no-store --entry child --image-key "$work/key" -o "$work/refused"
+    printf 'pub fn child() -> usize { include_bytes!("key-bytes").len() }\n' > "$work/source/main.vva"
+    reject "$compiler" build-child main.vva --source-dir "$work/source" --library-dir library --no-store --entry child --image-key "$work/key" -o "$work/refused"
     grep -q 'private admission key' "$work/error"
     rm "$work/source/key-bytes"
 done
-cp "$work/key" "$work/source/main.lkj"
-reject "$compiler" build-child main.lkj --source-dir "$work/source" --library-dir library --no-store --image-key "$work/key" -o "$work/refused"
+cp "$work/key" "$work/source/main.vva"
+reject "$compiler" build-child main.vva --source-dir "$work/source" --library-dir library --no-store --image-key "$work/key" -o "$work/refused"
 grep -q 'private admission key' "$work/error"
-ln "$work/key" "$work/source/key-ir.lkjir"
-reject "$compiler" build-child "$work/source/key-ir.lkjir" --library-dir library --no-store --image-key "$work/key" -o "$work/refused"
+ln "$work/key" "$work/source/key-ir.vvair"
+reject "$compiler" build-child "$work/source/key-ir.vvair" --library-dir library --no-store --image-key "$work/key" -o "$work/refused"
 grep -q 'private admission key' "$work/error"
-printf 'pub fn child() -> i64 { 37 }\n' > "$work/source/main.lkj"
-reject "$compiler" build-child main.lkj --source-dir "$work/source" --library-dir library --no-store --entry child --runtime-source "$work/source/key-ir.lkjir" --image-key "$work/key" -o "$work/refused"
+printf 'pub fn child() -> i64 { 37 }\n' > "$work/source/main.vva"
+reject "$compiler" build-child main.vva --source-dir "$work/source" --library-dir library --no-store --entry child --runtime-source "$work/source/key-ir.vvair" --image-key "$work/key" -o "$work/refused"
 grep -q 'private admission key' "$work/error"
 if [[ $native == yes ]]; then
     cc -std=c11 -O2 -Wall -Wextra -Werror tools/child-image-witness.c -o "$work/witness"

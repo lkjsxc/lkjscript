@@ -1,5 +1,5 @@
 #!/usr/bin/env perl
-# Static Git/proof inventory only. Never invokes lkjscript or rewrites history.
+# Static Git/proof inventory only. Never invokes velvalia or rewrites history.
 use strict; use warnings; use Digest::SHA qw(sha256_hex);
 my ($repo,$prefix,$mode)=@ARGV;
 defined $prefix && @ARGV<=3 && (!defined $mode || $mode eq '--check')
@@ -33,12 +33,12 @@ $out{'order'}=join("\n",@selected)."\n";
 sha256_hex($out{'order'}) eq 'dbefff80f9fd1164e81bf429a73a5978ef783868312309578e06cdf5ea1e4d21'
     or die "selected order differs\n";
 my %expected=(
-    $selected[0]=>[qw(src/semantic_facts.lkj)],
-    $selected[1]=>[qw(src/structure_edit.lkj src/structure_write.lkj)],
-    $selected[2]=>[qw(src/ast.lkj src/semantic.lkj src/source.lkj src/structure_edit.lkj src/structure_replay.lkj)],
-    $selected[3]=>[qw(src/structure_write.lkj)],
-    $selected[4]=>[qw(src/semantic_store.lkj)],
-    $selected[5]=>[qw(src/driver.lkj src/store.lkj)],
+    $selected[0]=>[qw(src/semantic_facts.vva)],
+    $selected[1]=>[qw(src/structure_edit.vva src/structure_write.vva)],
+    $selected[2]=>[qw(src/ast.vva src/semantic.vva src/source.vva src/structure_edit.vva src/structure_replay.vva)],
+    $selected[3]=>[qw(src/structure_write.vva)],
+    $selected[4]=>[qw(src/semantic_store.vva)],
+    $selected[5]=>[qw(src/driver.vva src/store.vva)],
 );
 my @prior=(
     ['self-use-23','bench/compiler-strict-history-imported.tsv',
@@ -67,15 +67,15 @@ for my $i (0..$#selected) {
     my $rev=$selected[$i]; exists $rank{$rev} && !$proved{$rev} or die "selected membership/overlap\n";
     my $parent=line(git('rev-parse',"$rev^"));
     my @all=grep {length} split /\0/,git('diff','--name-only','--no-renames','-z',$parent,$rev);
-    my @required=grep {m{^(src|library)/} || /\.(lkj|rs)$/} @all;
+    my @required=grep {m{^(src|library)/} || /\.(vva|rs)$/} @all;
     join("\0",@required) eq join("\0",@{$expected{$rev}}) or die "$rev full required scope differs\n";
     my $status=git('diff','--name-status','--no-renames',$parent,$rev,'--',@required);
     $status eq join('',map {"M\t$_\n"} @required) or die "selected file set is not existing modifications\n";
     for my $side ($parent,$rev) {
-        my $root=git('show',"$side:src/main.lkj");
+        my $root=git('show',"$side:src/main.vva");
         $root!~/\#\s*\[\s*cfg\b/ or die "root has configuration attributes; needs manual scope decision\n";
         for my $path (@required) {
-            $path=~m{^src/([A-Za-z_][A-Za-z0-9_]*)\.lkj$} or die "selected file is not direct-root module\n";
+            $path=~m{^src/([A-Za-z_][A-Za-z0-9_]*)\.vva$} or die "selected file is not direct-root module\n";
             my $module=$1;
             $root=~/^(?:pub\s+)?mod\s+\Q$module\E\s*;/m or die "$side root omits $module\n";
         }
@@ -84,7 +84,7 @@ for my $i (0..$#selected) {
     for (split /\n/,git('diff','--numstat',$parent,$rev,'--',@required)) {
         my ($add,$del)=split /\t/; $add=~/^\d+$/ && $del=~/^\d+$/ or die "binary source\n"; $weight+=$add+$del;
     }
-    $out{'candidates.tsv'}.=join("\t",$i+1,$rev,$parent,'src/main.lkj',$weight,scalar(@required),
+    $out{'candidates.tsv'}.=join("\t",$i+1,$rev,$parent,'src/main.vva',$weight,scalar(@required),
         map {line(git('rev-parse',$_))} ("$parent:src","$rev:src","$parent:library","$rev:library"))."\n";
     for my $path (@required) {
         $out{'required-paths.tsv'}.=join("\t",$i+1,$rev,$path,'M',
@@ -102,7 +102,7 @@ $out{'population-paths.tsv'}="revision\tpath\n";
 my $population_count=0;
 for my $rev (split /\n/,git('rev-list','--reverse','--topo-order',"$previous..$head")) {
     my $parent=line(git('rev-parse',"$rev^"));
-    my @paths=grep {length} split /\0/,git('diff','--name-only','--no-renames','-z',$parent,$rev,'--','*.lkj','*.rs');
+    my @paths=grep {length} split /\0/,git('diff','--name-only','--no-renames','-z',$parent,$rev,'--','*.vva','*.rs');
     next unless @paths;
     exists $classification{$rev} or die "unclassified language commit $rev\n";
     my $subject=line(git('show','-s','--format=%s',$rev));

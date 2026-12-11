@@ -18,7 +18,7 @@ The companion is diagnostic text, not new admission authority or repository trut
 
 ## Fixed table representation
 
-Use a new `LKJPROF4` format, with no older-format fallback in the new reader. Keep the sixteen existing kind counters and function self/inclusive marginals. Do not add a counter to every kind region: the historical policy64 file already has 3,106,452 × 16 = 49,703,232 bytes of kind regions in a 50,400,056-byte file; another word per region alone would add 24,851,616 bytes.
+Use a new `VVAPROF4` format, with no older-format fallback in the new reader. Keep the sixteen existing kind counters and function self/inclusive marginals. Do not add a counter to every kind region: the historical policy64 file already has 3,106,452 × 16 = 49,703,232 bytes of kind regions in a 50,400,056-byte file; another word per region alone would add 24,851,616 bytes.
 
 The 160-byte header retains the old field meanings/offsets through byte 79 (reserved byte 72 word stays zero), then adds:
 
@@ -73,7 +73,7 @@ Collect only intervals classified as existing **KIND_COPY**. Runtime/allocator r
 
 Extend `Assembler`, `Checkpoint` and `Fragment` with profile-only relative site metadata. Extraction rebases both interval endpoints; append preflights the entire table before changing bytes, labels or symbols. Require contained/nonoverlapping intervals, valid local coordinates and profile-mode agreement. Current reuse graph keys bind ordered types/signatures; do not weaken that binding.
 
-Bump the native fragment codec/domain to `LKJCODE3` / native-functions version 3. Ordinary fragments keep empty kind/site metadata and encode **no site-count field or rows**; profiled fragments encode site count/rows after the existing kind section. Decode is unambiguous from the existing profile-kind presence rule, and rejects old/malformed fragments rather than silently losing attribution. Hot fragment reuse must reproduce cold metadata after relocation.
+Bump the native fragment codec/domain to `VVACODE3` / native-functions version 3. Ordinary fragments keep empty kind/site metadata and encode **no site-count field or rows**; profiled fragments encode site count/rows after the existing kind section. Decode is unambiguous from the existing profile-kind presence rule, and rejects old/malformed fragments rather than silently losing attribution. Hot fragment reuse must reproduce cold metadata after relocation.
 
 The existing SIGPROF handler performs an allocation-free O(log C) lookup **only after KIND_COPY is selected**. Increment the matching site's counter, or explicit unmapped-copy counter, **before** the existing KIND_COPY counter. Preserve RIP/base/stack-unwind registers and the existing blocked-SIGPROF rule. No per-execution application counter and no new observer are needed.
 

@@ -1,7 +1,7 @@
-diff --git a/target/compiler-copy-sites-integrated/src/x86.lkj b/src/x86.lkj
+diff --git a/target/compiler-copy-sites-integrated/src/x86.vva b/src/x86.vva
 index 5d46f519..e35451ae 100644
---- a/target/compiler-copy-sites-integrated/src/x86.lkj
-+++ b/src/x86.lkj
+--- a/target/compiler-copy-sites-integrated/src/x86.vva
++++ b/src/x86.vva
 @@ -44,21 +44,35 @@ pub const KIND_RETURN: u8 = 15;
  pub const KIND_COUNT: usize = 16;
  

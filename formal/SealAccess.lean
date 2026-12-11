@@ -3,7 +3,7 @@ import SealedOwners
 /-! A second pass over already typed, admitted ordinary operations. This
     small text reader is for two-unit controls, not the production decoder.
     Unsupported syntax has a distinct result from an authority refusal. -/
-namespace Lkj.Sealed.Raw
+namespace Vva.Sealed.Raw
 
 inductive Fault
   | malformed
@@ -166,4 +166,4 @@ theorem controls :
 
 #print axioms foreignMember
 #print axioms controls
-end Lkj.Sealed.Raw
+end Vva.Sealed.Raw

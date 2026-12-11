@@ -230,7 +230,7 @@
       "fact": "The '?' format specification returns E_UNSUPPORTED unconditionally in the observed producer source; all24 diagnostic coordinates remain observed causes.",
       "git_revision": "e6d13590b7bb2d665d668727f1a8d1ee4f76c33d",
       "lines": [81,85],
-      "path": "/home/coder/workspace/lkjscript-programs-20261115/src/syntax/formatting.lkj",
+      "path": "/home/coder/workspace/velvalia-programs-20261115/src/syntax/formatting.vva",
       "sha256": "e1699026a980f60cc0cee32666847b0e282a010eb623234d12c5b1764891ef8a"
     }
   },
@@ -277,7 +277,7 @@
         "observations_equal": 2,
         "observer_label_difference": null,
         "package_equal_except_observer_label": true,
-        "receipt": "/home/coder/workspace/lkjscript-specimens/evidence/dom_query-0.28.0-unmodified.json",
+        "receipt": "/home/coder/workspace/velvalia-specimens/evidence/dom_query-0.28.0-unmodified.json",
         "receipt_sha256": "0b2c95970214ac8137d440cea09b3f3ca9ef5f3462669458bcdaaebb77b9eb90"
       },
       {
@@ -287,7 +287,7 @@
         "observations_equal": 2,
         "observer_label_difference": null,
         "package_equal_except_observer_label": true,
-        "receipt": "/home/coder/workspace/lkjscript-specimens/evidence/dom_query-0.28.0-unmodified-units-9db99295.json",
+        "receipt": "/home/coder/workspace/velvalia-specimens/evidence/dom_query-0.28.0-unmodified-units-9db99295.json",
         "receipt_sha256": "f8b182ec72fd5f610382dca10a4378a3435d911d7ad08866401fcf413cdc7ae2"
       },
       {
@@ -297,7 +297,7 @@
         "observations_equal": 2,
         "observer_label_difference": null,
         "package_equal_except_observer_label": true,
-        "receipt": "/home/coder/workspace/lkjscript-specimens/evidence/dom_query-0.28.0-unmodified-units-2a761133.json",
+        "receipt": "/home/coder/workspace/velvalia-specimens/evidence/dom_query-0.28.0-unmodified-units-2a761133.json",
         "receipt_sha256": "685e1805333793254fecc891b6e08b70e7d4fad248d4cfb6852361376e0ef0b0"
       }
     ],
@@ -313,7 +313,7 @@
     "probe_sha256": "afc7174933a0e67862e43d2f5d0f991a093609b86bb08c6e42ff39d6ccb9cbff",
     "projection_manifest_sha256": "7eef776218daecb22822d613a609a00039600c34cea05a6047216111148272c9",
     "projector_sha256": "622f63b9d22c23beb6db3f3dd77ef2cc6a1a0aa20d8620ac36a6730baafa0f95",
-    "receipt": "/home/coder/workspace/lkjscript-specimens/evidence/dom_query-0.28.0-unmodified-units-eb08fbaa.json",
+    "receipt": "/home/coder/workspace/velvalia-specimens/evidence/dom_query-0.28.0-unmodified-units-eb08fbaa.json",
     "receipt_sha256": "1e6e0b9eab83c826e041888e067a4e4029f6f7de733ebec4a93d32da22509abb",
     "source_commit": "20412b9a49a726e48273b0a07943bb77d1117058",
     "timing_and_rss_are_identity_fields": false
@@ -461,9 +461,9 @@
     }
   },
   "evidence": {
-    "command": ["/home/coder/workspace/lkjscript-programs-20261115/target/lkjscript","check","src/lib.lkj","--source-dir","/home/coder/workspace/lkjscript-specimens/projections/dom_query-0.28.0","--library-dir","/home/coder/workspace/lkjscript-programs-20261115/library"],
+    "command": ["/home/coder/workspace/velvalia-programs-20261115/target/velvalia","check","src/lib.vva","--source-dir","/home/coder/workspace/velvalia-specimens/projections/dom_query-0.28.0","--library-dir","/home/coder/workspace/velvalia-programs-20261115/library"],
     "compiler": {
-      "path": "/home/coder/workspace/lkjscript-programs-20261115/target/lkjscript",
+      "path": "/home/coder/workspace/velvalia-programs-20261115/target/velvalia",
       "sha256": "60149069984ecfe491e322eba406238555c13acc90375c5468e5d5d4954a83ca"
     },
     "exit_status": 1,
@@ -473,17 +473,17 @@
       "name": "dom_query",
       "object_format": "sha1",
       "origin": "https://github.com/niklak/dom_query.git",
-      "root": "/home/coder/workspace/lkjscript-specimens/dom_query-0.28.0",
+      "root": "/home/coder/workspace/velvalia-specimens/dom_query-0.28.0",
       "version": "0.28.0"
     },
-    "path": "/home/coder/workspace/lkjscript-specimens/evidence/dom_query-0.28.0-unmodified.json",
+    "path": "/home/coder/workspace/velvalia-specimens/evidence/dom_query-0.28.0-unmodified.json",
     "projection_manifest_sha256": "7eef776218daecb22822d613a609a00039600c34cea05a6047216111148272c9",
     "route": "suffix_projection",
     "sha256": "0b2c95970214ac8137d440cea09b3f3ca9ef5f3462669458bcdaaebb77b9eb90",
     "stderr_sha256": "d9f836b240b8d881dbf9295603785a639ae6844f25f885f81fe9ea25682bdb05",
     "timestamp_utc": "2026-11-17T01:09:26Z"
   },
-  "interpretation": ["Historical observations from compiler SHA601490...; no re-probe or compiler/dependency build was performed for this report.","This was one complete crate-root check over the byte-identical suffix projection. No standalone-file errors are promoted to root refusals.","The probe supplied no Cargo package/feature/test configuration. Upstream-default annotations describe Cargo.toml/source expectations, not proof that lkjscript matched that configuration.","Counts are diagnosed source coordinates, not exhaustive feature refusals. Three coincident impl-item messages are recovery duplicates; 99 E_BLOCKED annotations add no new refusal sites.","Seven sites attached to or inside src/dom_tree/tree.rs #[cfg(test)] mod tests remain visible as test-only inventory and are excluded from default-library candidate requirements.","Affected-file coverage counts whole physical source files containing sites. Groups overlap; their coverages are not additive and are not causal blocked-line estimates.","Core dependency source inventories below are measured named packages, not compiler admission or upstream test-result accounting. Separate Rust baseline runs are outside this report. Source hashes, notices and archive/lock checksums remain attached."],
+  "interpretation": ["Historical observations from compiler SHA601490...; no re-probe or compiler/dependency build was performed for this report.","This was one complete crate-root check over the byte-identical suffix projection. No standalone-file errors are promoted to root refusals.","The probe supplied no Cargo package/feature/test configuration. Upstream-default annotations describe Cargo.toml/source expectations, not proof that velvalia matched that configuration.","Counts are diagnosed source coordinates, not exhaustive feature refusals. Three coincident impl-item messages are recovery duplicates; 99 E_BLOCKED annotations add no new refusal sites.","Seven sites attached to or inside src/dom_tree/tree.rs #[cfg(test)] mod tests remain visible as test-only inventory and are excluded from default-library candidate requirements.","Affected-file coverage counts whole physical source files containing sites. Groups overlap; their coverages are not additive and are not causal blocked-line estimates.","Core dependency source inventories below are measured named packages, not compiler admission or upstream test-result accounting. Separate Rust baseline runs are outside this report. Source hashes, notices and archive/lock checksums remain attached."],
   "kind": "independent_foreign_refusal_frontier",
   "named_core_stack": {
     "benchmark_physical_lines_excluded": 506,
@@ -634,7 +634,7 @@
             "physical_lines": 420
           }
         },
-        "root": "/home/coder/workspace/lkjscript-specimens/dom_query-0.28.0",
+        "root": "/home/coder/workspace/velvalia-specimens/dom_query-0.28.0",
         "version": "0.28.0"
       },
       {
@@ -698,7 +698,7 @@
           }
         ],
         "provenance": {
-          "archive_path": "/home/coder/workspace/lkjscript-specimens/rust-cache/registry/cache/index.crates.io-1949cf8c6b5b557f/html5ever-0.39.0.crate",
+          "archive_path": "/home/coder/workspace/velvalia-specimens/rust-cache/registry/cache/index.crates.io-1949cf8c6b5b557f/html5ever-0.39.0.crate",
           "archive_sha256": "46a1761807faccc9a19e86944bbf40610014066306f96edcdedc2fb714bcb7b8",
           "lock_checksum": "46a1761807faccc9a19e86944bbf40610014066306f96edcdedc2fb714bcb7b8",
           "origin": "https://github.com/servo/html5ever",
@@ -732,7 +732,7 @@
             "physical_lines": 7712
           }
         },
-        "root": "/home/coder/workspace/lkjscript-specimens/rust-cache/registry/src/index.crates.io-1949cf8c6b5b557f/html5ever-0.39.0",
+        "root": "/home/coder/workspace/velvalia-specimens/rust-cache/registry/src/index.crates.io-1949cf8c6b5b557f/html5ever-0.39.0",
         "version": "0.39.0"
       },
       {
@@ -780,7 +780,7 @@
           }
         ],
         "provenance": {
-          "archive_path": "/home/coder/workspace/lkjscript-specimens/rust-cache/registry/cache/index.crates.io-1949cf8c6b5b557f/markup5ever-0.39.0.crate",
+          "archive_path": "/home/coder/workspace/velvalia-specimens/rust-cache/registry/cache/index.crates.io-1949cf8c6b5b557f/markup5ever-0.39.0.crate",
           "archive_sha256": "7122d987ec5f704ee56f6e5b41a7d93722e9aae27ae07cafa4036c4d3f9757de",
           "lock_checksum": "7122d987ec5f704ee56f6e5b41a7d93722e9aae27ae07cafa4036c4d3f9757de",
           "origin": "https://github.com/servo/html5ever",
@@ -796,7 +796,7 @@
             "physical_lines": 1290
           }
         },
-        "root": "/home/coder/workspace/lkjscript-specimens/rust-cache/registry/src/index.crates.io-1949cf8c6b5b557f/markup5ever-0.39.0",
+        "root": "/home/coder/workspace/velvalia-specimens/rust-cache/registry/src/index.crates.io-1949cf8c6b5b557f/markup5ever-0.39.0",
         "version": "0.39.0"
       },
       {
@@ -850,7 +850,7 @@
         "name": "selectors",
         "notices": [],
         "provenance": {
-          "archive_path": "/home/coder/workspace/lkjscript-specimens/rust-cache/registry/cache/index.crates.io-1949cf8c6b5b557f/selectors-0.38.0.crate",
+          "archive_path": "/home/coder/workspace/velvalia-specimens/rust-cache/registry/cache/index.crates.io-1949cf8c6b5b557f/selectors-0.38.0.crate",
           "archive_sha256": "8adfa1c298912827b8a28b223b3b874357397ae706e6190acd9bf28cee99114d",
           "lock_checksum": "8adfa1c298912827b8a28b223b3b874357397ae706e6190acd9bf28cee99114d",
           "origin": "https://github.com/servo/stylo",
@@ -872,7 +872,7 @@
             "physical_lines": 8918
           }
         },
-        "root": "/home/coder/workspace/lkjscript-specimens/rust-cache/registry/src/index.crates.io-1949cf8c6b5b557f/selectors-0.38.0",
+        "root": "/home/coder/workspace/velvalia-specimens/rust-cache/registry/src/index.crates.io-1949cf8c6b5b557f/selectors-0.38.0",
         "version": "0.38.0"
       },
       {
@@ -922,7 +922,7 @@
           }
         ],
         "provenance": {
-          "archive_path": "/home/coder/workspace/lkjscript-specimens/rust-cache/registry/cache/index.crates.io-1949cf8c6b5b557f/cssparser-0.37.0.crate",
+          "archive_path": "/home/coder/workspace/velvalia-specimens/rust-cache/registry/cache/index.crates.io-1949cf8c6b5b557f/cssparser-0.37.0.crate",
           "archive_sha256": "8c9cdaae01d5ed7882b04d795e7f752f46ff52d2fa3b50a20d28c464510bba98",
           "lock_checksum": "8c9cdaae01d5ed7882b04d795e7f752f46ff52d2fa3b50a20d28c464510bba98",
           "origin": "https://github.com/servo/rust-cssparser",
@@ -938,7 +938,7 @@
             "physical_lines": 6487
           }
         },
-        "root": "/home/coder/workspace/lkjscript-specimens/rust-cache/registry/src/index.crates.io-1949cf8c6b5b557f/cssparser-0.37.0",
+        "root": "/home/coder/workspace/velvalia-specimens/rust-cache/registry/src/index.crates.io-1949cf8c6b5b557f/cssparser-0.37.0",
         "version": "0.37.0"
       }
     ],
@@ -952,7 +952,7 @@
     "category": "source naming/admission convention",
     "code": "E_SOURCE_EXTENSION",
     "count": 1,
-    "stderr": "src/lib.rs: E_SOURCE_EXTENSION source files use .lkj; checked IR uses .lkjir"
+    "stderr": "src/lib.rs: E_SOURCE_EXTENSION source files use .vva; checked IR uses .vvair"
   },
   "primary_site_columns": ["coordinate_in_original_rs","cause","diagnostic_code","partition"],
   "primary_sites": [
@@ -1099,7 +1099,7 @@
       "probe_sha256": "afc7174933a0e67862e43d2f5d0f991a093609b86bb08c6e42ff39d6ccb9cbff",
       "projection_manifest_sha256": "7eef776218daecb22822d613a609a00039600c34cea05a6047216111148272c9",
       "projector_sha256": "622f63b9d22c23beb6db3f3dd77ef2cc6a1a0aa20d8620ac36a6730baafa0f95",
-      "receipt": "/home/coder/workspace/lkjscript-specimens/evidence/dom_query-0.28.0-unmodified-units-9db99295.json",
+      "receipt": "/home/coder/workspace/velvalia-specimens/evidence/dom_query-0.28.0-unmodified-units-9db99295.json",
       "receipt_sha256": "f8b182ec72fd5f610382dca10a4378a3435d911d7ad08866401fcf413cdc7ae2",
       "source_commit": "d095ba7cd32a44bea7e7964767f02fa5195c3462"
     },
@@ -1130,7 +1130,7 @@
           "observations_equal": 2,
           "observer_label_difference": null,
           "package_equal_except_observer_label": true,
-          "receipt": "/home/coder/workspace/lkjscript-specimens/evidence/dom_query-0.28.0-unmodified.json",
+          "receipt": "/home/coder/workspace/velvalia-specimens/evidence/dom_query-0.28.0-unmodified.json",
           "receipt_sha256": "0b2c95970214ac8137d440cea09b3f3ca9ef5f3462669458bcdaaebb77b9eb90"
         },
         {
@@ -1140,7 +1140,7 @@
           "observations_equal": 2,
           "observer_label_difference": null,
           "package_equal_except_observer_label": true,
-          "receipt": "/home/coder/workspace/lkjscript-specimens/evidence/dom_query-0.28.0-unmodified-units-9db99295.json",
+          "receipt": "/home/coder/workspace/velvalia-specimens/evidence/dom_query-0.28.0-unmodified-units-9db99295.json",
           "receipt_sha256": "f8b182ec72fd5f610382dca10a4378a3435d911d7ad08866401fcf413cdc7ae2"
         }
       ],
@@ -1156,7 +1156,7 @@
       "probe_sha256": "afc7174933a0e67862e43d2f5d0f991a093609b86bb08c6e42ff39d6ccb9cbff",
       "projection_manifest_sha256": "7eef776218daecb22822d613a609a00039600c34cea05a6047216111148272c9",
       "projector_sha256": "622f63b9d22c23beb6db3f3dd77ef2cc6a1a0aa20d8620ac36a6730baafa0f95",
-      "receipt": "/home/coder/workspace/lkjscript-specimens/evidence/dom_query-0.28.0-unmodified-units-2a761133.json",
+      "receipt": "/home/coder/workspace/velvalia-specimens/evidence/dom_query-0.28.0-unmodified-units-2a761133.json",
       "receipt_sha256": "685e1805333793254fecc891b6e08b70e7d4fad248d4cfb6852361376e0ef0b0",
       "source_commit": "8ddb023f804d511799cdf9b9f007e14f53f61639",
       "timing_and_rss_are_identity_fields": false

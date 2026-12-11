@@ -5,7 +5,7 @@ succeeded**. The **1M build and its separately permitted cold check both refused
 under the selected 8 GiB address-space ceiling, each reporting:
 
 ```text
-src/elaborate.lkj:2618: R0008 stack exhausted
+src/elaborate.vva:2618: R0008 stack exhausted
 ```
 
 Both refusals have complete wall/CPU/RSS/load and matching wrapper/GNU exit
@@ -18,7 +18,7 @@ additional workload. The original incomplete 1M cohort remains unchanged.
 ## Protocol, producer and execution
 
 The [protocol](compiler-scale-refusal-plan.md) and corrected harness/helper were
-committed before execution. The [actual release](https://github.com/lkjsxc/lkjscript/blob/589e11b5a5ede874d05917c2c8b9227c7af62fc5/bench/compiler-scale-refusal-release-62fa76f4.json)
+committed before execution. The [actual release](https://github.com/lkjsxc/velvalia/blob/589e11b5a5ede874d05917c2c8b9227c7af62fc5/bench/compiler-scale-refusal-release-62fa76f4.json)
 was committed at `15171eeaddd0029b23cbae17d4657b4252896b3e`, JSON SHA-256
 `790022df0306aa06f6543caaa9c51a8dbf24bea2b0626fe60ffe45f9ccebb494`.
 Root independently inspected that input and ran its release validator, then
@@ -71,7 +71,7 @@ This was not a missing-supervisor or timeout result.
 The 100k control passed the predeclared no-reuse, no-inlining, positive instance/
 image and error-free Store-counter checks. Its current-producer statistics
 report 4,209 IR functions, 896,361 instructions and 11,194.718 ms total.
-Neither 1M command emitted `LKJSCRIPT_STATS` or a Store I/O summary.
+Neither 1M command emitted `VELVALIA_STATS` or a Store I/O summary.
 Their phase totals, checked instance counts and compiler-reported retained
 bytes therefore remain unavailable.
 
@@ -156,19 +156,19 @@ trap location in this producer. No stack trace, dynamic recursion depth,
 allocation-site proof or OS observer was added.
 
 A read-only review of the declared producer source narrows the interpretation.
-In [elaborate.lkj](../src/elaborate.lkj), `Compiler::instantiate` queues a source
+In [elaborate.vva](../src/elaborate.vva), `Compiler::instantiate` queues a source
 instance and creates its declared function, while `elaborate_definitions`
 drains `pending_functions` iteratively. Ordinary callee bodies are not compiled
 by recursively following each call. Definition inference's
-[`header_signature`](../src/elaborate/definition_types.lkj) reads the declared
+[`header_signature`](../src/elaborate/definition_types.vva) reads the declared
 generic, parameter and result contract. The frozen generator's
-[`make_function` and `root_source`](scale.lkj) use shallow statement templates
+[`make_function` and `root_source`](scale.vva) use shallow statement templates
 and dispatch groups of at most 32 calls. Its calls to earlier generated
 functions therefore do not establish growing callee-body elaboration depth.
 
-[`native::stack_available`](../src/native.lkj) reports R0008 for an
+[`native::stack_available`](../src/native.vva) reports R0008 for an
 unrepresentable downward stack request or for a failed growth request.
-[`platform::stack`](../src/native/platform.lkj) attempts adjacent stack
+[`platform::stack`](../src/native/platform.vva) attempts adjacent stack
 mappings, reduces a refused request toward the required size, and returns
 Boolean failure after replacing the final mapping result with zero. The
 captured trap thus cannot distinguish actual stack/frame demand, address-space
@@ -178,11 +178,11 @@ a speculative work-queue repair.
 
 | Statically reviewed file at the declared source tree | SHA-256 |
 | --- | --- |
-| `src/elaborate.lkj` | `f6df272d50928d3bc22b1f55412a081ba74839523bb9193b9f375917e3d97d90` |
-| `src/elaborate/definition_types.lkj` | `163766449e8cbcc5d4d48a6979f26172db6ff8f08980038b1114a62c0338adf8` |
-| `src/native.lkj` | `36b9063ac248741a4c92d3aff1ec165e3c4fce2012804ad4f5ed459759137d49` |
-| `src/native/platform.lkj` | `ce8b3fdf826a878abbb9e75832c611eae48560dd1e39e7162029d96070bdd0e5` |
-| `bench/scale.lkj` | `557d6b124fe739f17c678c77b92e5f6259d87ebca69c2a56aca411071c5ff1e9` |
+| `src/elaborate.vva` | `f6df272d50928d3bc22b1f55412a081ba74839523bb9193b9f375917e3d97d90` |
+| `src/elaborate/definition_types.vva` | `163766449e8cbcc5d4d48a6979f26172db6ff8f08980038b1114a62c0338adf8` |
+| `src/native.vva` | `36b9063ac248741a4c92d3aff1ec165e3c4fce2012804ad4f5ed459759137d49` |
+| `src/native/platform.vva` | `ce8b3fdf826a878abbb9e75832c611eae48560dd1e39e7162029d96070bdd0e5` |
+| `bench/scale.vva` | `557d6b124fe739f17c678c77b92e5f6259d87ebca69c2a56aca411071c5ff1e9` |
 
 The old 1M observation used another producer and source population and reported
 a different trap with missing completion metrics. Neither its missing values
@@ -214,7 +214,7 @@ invocation, complete supervisor output and fixture ownership metadata.
 Private key bytes are not copied.
 
 The live fixture remains:
-`/home/coder/workspace/lkjscript-compiler-scale-refusal-20261116/target/compiler-scale-refusal-run.tCSZMe`.
+`/home/coder/workspace/velvalia-compiler-scale-refusal-20261116/target/compiler-scale-refusal-run.tCSZMe`.
 Its external key directory is `/tmp/compiler-scale-refusal-key.aD8jW6`.
 The supervisor has ended. No cleanup has run; source trees, stores, images,
 generator and copied producer remain available for independent root acceptance.

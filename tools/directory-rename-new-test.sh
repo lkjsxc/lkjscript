@@ -2,7 +2,7 @@
 # Capability and syscall contracts for absent-only publication and pinned regular reads.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-compiler=${1:-target/lkjscript}
+compiler=${1:-target/velvalia}
 shift $(( $# > 0 ? 1 : 0 ))
 witness=
 if (($#)); then
@@ -28,15 +28,15 @@ started=$(date +%s%N)
 load_before=$(cat /proc/loadavg)
 bounded() { prlimit --as=4294967296 -- timeout --kill-after=5s 900s "$@"; }
 fail() { printf 'directory rename_new: %s\n' "$*" >&2; exit 1; }
-cat >"$work/specimen.lkj" <<'SOURCE'
+cat >"$work/specimen.vva" <<'SOURCE'
 fn data(root: &mut Directory, name: &str) -> Vec<u8> {
     let mut file = root.open_regular(name).unwrap();
     file.read_to_end().unwrap()
 }
 fn invalid_raw(root: &mut Directory, name: &[u8]) {
-    assert_eq!(root.__lkjscript_rename_new(name, b"unused\0"), -22i64);
-    assert_eq!(root.__lkjscript_rename_new(b"collision\0", name), -22i64);
-    assert!(matches!(root.__lkjscript_open_regular(name), Err(22)));
+    assert_eq!(root.__velvalia_rename_new(name, b"unused\0"), -22i64);
+    assert_eq!(root.__velvalia_rename_new(b"collision\0", name), -22i64);
+    assert!(matches!(root.__velvalia_open_regular(name), Err(22)));
 }
 fn occupied(root: &mut Directory, name: &str) {
     assert_eq!(root.rename_new("collision", name).err().unwrap(), 17i64);
@@ -85,8 +85,8 @@ pub fn main(mut root: Directory, mut devices: Directory, mut input: Stdin) {
         invalid_raw(&mut root, b"unterminated");
         root.rename_new("κ", "λ").unwrap();
         assert_eq!(data(&mut root, "λ"), b"unicode\n"[..].to_vec());
-        assert_eq!(root.__lkjscript_rename_new(b"\xff\0", b"\xfe\0"), 0i64);
-        let mut raw = root.__lkjscript_open_regular(b"\xfe\0").unwrap();
+        assert_eq!(root.__velvalia_rename_new(b"\xff\0", b"\xfe\0"), 0i64);
+        let mut raw = root.__velvalia_open_regular(b"\xfe\0").unwrap();
         assert_eq!(raw.read_to_end().unwrap(), b"raw\n"[..].to_vec());
         let mut readonly = root.open_regular("published").unwrap();
         assert_eq!(readonly.write(b"bad").err().unwrap(), 9i64);
@@ -109,8 +109,8 @@ pub fn main(mut root: Directory, mut devices: Directory, mut input: Stdin) {
 }
 SOURCE
 bounded cc -std=c11 -O2 -Wall -Wextra -Werror tools/directory-rename-new-witness.c -o "$work/boundary"
-args=("$work/specimen.lkj" --library-dir "$root/library" --no-store
-    --grant root=env:LKJSCRIPT_RENAME_NEW_ROOT --grant devices=/dev --grant input)
+args=("$work/specimen.vva" --library-dir "$root/library" --no-store
+    --grant root=env:VELVALIA_RENAME_NEW_ROOT --grant devices=/dev --grant input)
 bounded "$compiler" build "${args[@]}" -o "$work/native" >"$work/build.out" 2>"$work/build.err"
 bounded "$compiler" authority "${args[@]}" >"$work/authority" 2>>"$work/build.err"
 grep -Fq directory_rename_new "$work/authority" || fail 'authority omitted no-replace effect'
@@ -119,10 +119,10 @@ routes=(native interpreter)
 if [[ -n $witness ]]; then
     {
         printf '#![allow(dead_code, unused_imports)]\n#[path = "%s/witness/bridge/output.rs"] mod host;\n' "$root"
-        printf 'mod specimen { use super::host::{Directory, Stdin}; include!("%s/specimen.lkj"); }\n' "$work"
+        printf 'mod specimen { use super::host::{Directory, Stdin}; include!("%s/specimen.vva"); }\n' "$work"
         cat <<'RUST'
 fn enter(mut world: host::World) {
-    let root = world.directory(&std::env::var("LKJSCRIPT_RENAME_NEW_ROOT").unwrap()).unwrap();
+    let root = world.directory(&std::env::var("VELVALIA_RENAME_NEW_ROOT").unwrap()).unwrap();
     let devices = world.directory("/dev").unwrap();
     let input = world.stdin();
     specimen::main(root, devices, input);
@@ -148,7 +148,7 @@ for route in "${routes[@]}"; do
     ln -s collision "$directory/linked"
     ln "$directory/collision" "$directory/hardlink"
     mkfifo "$directory/fifo"
-    export LKJSCRIPT_RENAME_NEW_ROOT="$directory"
+    export VELVALIA_RENAME_NEW_ROOT="$directory"
     stat -c '%n %d %i %F' "$directory/occupied" "$directory/dangling" "$directory/folder" "$directory/fifo" "$directory/linked" "$directory/hardlink" >"$work/$route-before"
     printf b >"$work/input"
     bounded "${command[@]}" <"$work/input" >"$work/run.out" 2>"$work/run.err"
@@ -163,7 +163,7 @@ for route in "${routes[@]}"; do
         mkdir "$directory"
         if [[ $kind == rename-race ]]; then printf 'original\n' >"$directory/source"; printf r >"$work/input"
         else printf 'original\n' >"$directory/observed"; printf p >"$work/input"; fi
-        export LKJSCRIPT_RENAME_NEW_ROOT="$directory"
+        export VELVALIA_RENAME_NEW_ROOT="$directory"
         bounded "$work/boundary" "$kind" "$directory" "${command[@]}" <"$work/input" >"$work/run.out" 2>"$work/run.err"
         cat "$work/run.out"
         [[ ! -s "$work/run.err" ]] || fail "$route $kind wrote diagnostics"
@@ -173,14 +173,14 @@ for route in "${routes[@]}"; do
         mkdir "$directory"
         printf 'original\n' >"$directory/source"
         if ((error == 38)); then printf e >"$work/input"; else printf u >"$work/input"; fi
-        export LKJSCRIPT_RENAME_NEW_ROOT="$directory"
+        export VELVALIA_RENAME_NEW_ROOT="$directory"
         bounded "$work/boundary" deny "$error" "${command[@]}" <"$work/input" >"$work/run.out" 2>"$work/run.err"
         [[ ! -s "$work/run.err" && ! -e "$directory/denied" ]] || fail "$route failure did not stay closed"
     done
     printf 'ok directory rename_new %s: ENOSYS/EOPNOTSUPP propagate without a replacing fallback\n' "$route"
 done
-cat >"$work/ref-good.lkjir" <<'IR'
-lkjscript-ir 1
+cat >"$work/ref-good.vvair" <<'IR'
+velvalia-ir 1
 type "()" unit
 type "bool" bool
 type "i32" int 32 signed
@@ -201,21 +201,21 @@ local "result" 3 let
 @2 return 3
 endfn
 IR
-bounded "$compiler" check "$work/ref-good.lkjir" --no-store >"$work/check.out" 2>"$work/run.err"
+bounded "$compiler" check "$work/ref-good.vvair" --no-store >"$work/check.out" 2>"$work/run.err"
 for bad in immutable read-authority result arity bytes read-result; do
     case $bad in
-        read-authority) sed 's/type "Directory" directory/type "Directory" read_directory/' "$work/ref-good.lkjir" >"$work/bad.lkjir";;
-        immutable) sed 's/ref mut 7/ref shared 7/' "$work/ref-good.lkjir" >"$work/bad.lkjir";;
-        result) sed -e 's/fn "probe" 3 3/fn "probe" 3 4/' -e 's/local "result" 3 let/local "result" 4 let/' "$work/ref-good.lkjir" >"$work/bad.lkjir";;
-        arity) sed 's/"directory_rename_new" 0 1 2/"directory_rename_new" 0 1/' "$work/ref-good.lkjir" >"$work/bad.lkjir";;
-        bytes) sed 's/ref shared 9/ref mut 9/' "$work/ref-good.lkjir" >"$work/bad.lkjir";;
-        read-result) sed 's/"directory_rename_new" 0 1 2/"directory_open_regular" 0 1/' "$work/ref-good.lkjir" >"$work/bad.lkjir";;
+        read-authority) sed 's/type "Directory" directory/type "Directory" read_directory/' "$work/ref-good.vvair" >"$work/bad.vvair";;
+        immutable) sed 's/ref mut 7/ref shared 7/' "$work/ref-good.vvair" >"$work/bad.vvair";;
+        result) sed -e 's/fn "probe" 3 3/fn "probe" 3 4/' -e 's/local "result" 3 let/local "result" 4 let/' "$work/ref-good.vvair" >"$work/bad.vvair";;
+        arity) sed 's/"directory_rename_new" 0 1 2/"directory_rename_new" 0 1/' "$work/ref-good.vvair" >"$work/bad.vvair";;
+        bytes) sed 's/ref shared 9/ref mut 9/' "$work/ref-good.vvair" >"$work/bad.vvair";;
+        read-result) sed 's/"directory_rename_new" 0 1 2/"directory_open_regular" 0 1/' "$work/ref-good.vvair" >"$work/bad.vvair";;
     esac
-    if bounded "$compiler" check "$work/bad.lkjir" --no-store >"$work/check.out" 2>"$work/run.err"; then fail "forged $bad signature accepted"; fi
+    if bounded "$compiler" check "$work/bad.vvair" --no-store >"$work/check.out" 2>"$work/run.err"; then fail "forged $bad signature accepted"; fi
     grep -Fq E_TYPE "$work/run.err" || fail "forged $bad did not fail type admission"
 done
-cat >"$work/read-good.lkjir" <<'IR'
-lkjscript-ir 1
+cat >"$work/read-good.vvair" <<'IR'
+velvalia-ir 1
 type "()" unit
 type "bool" bool
 type "i32" int 32 signed
@@ -240,16 +240,16 @@ local "result" 12 let
 @2 return 2
 endfn
 IR
-bounded "$compiler" check "$work/read-good.lkjir" --no-store >"$work/check.out" 2>"$work/run.err"
+bounded "$compiler" check "$work/read-good.vvair" --no-store >"$work/check.out" 2>"$work/run.err"
 for bad in immutable read-authority arity bytes result; do
     case $bad in
-        immutable) sed 's/ref mut 7/ref shared 7/' "$work/read-good.lkjir" >"$work/bad.lkjir";;
-        read-authority) sed 's/type "Directory" directory/type "Directory" read_directory/' "$work/read-good.lkjir" >"$work/bad.lkjir";;
-        arity) sed 's/"directory_open_regular" 0 1/"directory_open_regular" 0/' "$work/read-good.lkjir" >"$work/bad.lkjir";;
-        bytes) sed 's/ref shared 9/ref mut 9/' "$work/read-good.lkjir" >"$work/bad.lkjir";;
-        result) sed 's/variant "Ok" "value" 11/variant "Ok" "value" 0/' "$work/read-good.lkjir" >"$work/bad.lkjir";;
+        immutable) sed 's/ref mut 7/ref shared 7/' "$work/read-good.vvair" >"$work/bad.vvair";;
+        read-authority) sed 's/type "Directory" directory/type "Directory" read_directory/' "$work/read-good.vvair" >"$work/bad.vvair";;
+        arity) sed 's/"directory_open_regular" 0 1/"directory_open_regular" 0/' "$work/read-good.vvair" >"$work/bad.vvair";;
+        bytes) sed 's/ref shared 9/ref mut 9/' "$work/read-good.vvair" >"$work/bad.vvair";;
+        result) sed 's/variant "Ok" "value" 11/variant "Ok" "value" 0/' "$work/read-good.vvair" >"$work/bad.vvair";;
     esac
-    if bounded "$compiler" check "$work/bad.lkjir" --no-store >"$work/check.out" 2>"$work/run.err"; then fail "forged regular-read $bad accepted"; fi
+    if bounded "$compiler" check "$work/bad.vvair" --no-store >"$work/check.out" 2>"$work/run.err"; then fail "forged regular-read $bad accepted"; fi
     grep -Fq E_TYPE "$work/run.err" || fail "forged regular-read $bad did not fail type admission"
 done
 printf 'ok directory rename_new: independent checked-IR mutable authority, ReadDirectory refusal, arity, byte-view and result signatures\n'

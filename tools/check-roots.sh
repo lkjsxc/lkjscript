@@ -12,9 +12,9 @@ if [ "$#" -gt 1 ] || [ "${argument#-}" != "$argument" ]; then
 fi
 cd "${1:-$(dirname "$0")/..}"
 if [ "$mode" = native ]; then
-    set -- src/main.lkj src/programs_admission_main.lkj
+    set -- src/main.vva src/programs_admission_main.vva
 else
-    set -- src/main.lkj witness/bridge/lib.rs witness/build.rs
+    set -- src/main.vva witness/bridge/lib.rs witness/build.rs
 fi
 awk -v mode="$mode" '
 # Only root bindings, wrapper includes and the producer array are inventoried.
@@ -197,8 +197,8 @@ function producers(    i, j, start, end, table_end, tables, entries, file, name)
 }
 function finish_file() {
     if (block || quoted || raw != "") fail(current ": unterminated comment or literal")
-    if (current == "src/main.lkj") roots("main")
-    else if (current == "src/programs_admission_main.lkj") roots("admission")
+    if (current == "src/main.vva") roots("main")
+    else if (current == "src/programs_admission_main.vva") roots("admission")
     else if (current == "witness/bridge/lib.rs") roots("bridge")
     else if (current == "witness/build.rs") producers()
 }
@@ -213,10 +213,10 @@ FNR == 1 {
 { lex($0) }
 END {
     if (current != "") finish_file()
-    if (!("driver" in main)) fail("src/main.lkj: no driver module parsed; refusing a vacuous check")
+    if (!("driver" in main)) fail("src/main.vva: no driver module parsed; refusing a vacuous check")
     if (mode == "native") {
-        for (m in main) if (!(m in admission)) fail("src/programs_admission_main.lkj: missing driver-root module " m)
-        for (m in admission) if (!(m in main)) fail("src/programs_admission_main.lkj: module " m " is absent from src/main.lkj")
+        for (m in main) if (!(m in admission)) fail("src/programs_admission_main.vva: missing driver-root module " m)
+        for (m in admission) if (!(m in main)) fail("src/programs_admission_main.vva: module " m " is absent from src/main.vva")
     } else {
         if (!producer_parsed) fail("witness/build.rs: no single nonempty producer table parsed; refusing a vacuous check")
         # Cargo checks the bridge definitions and the generated wrapper pairing is symmetric.

@@ -3,7 +3,7 @@ import IRStep
 /-! Independent mathematical x86-64 arithmetic and flag semantics.
 Their correspondence to the physical ISA is an explicit modeling boundary.
 No machine instruction definition invokes the IR transition relation. -/
-namespace Lkj.LowerArith
+namespace Vva.LowerArith
 open IRStep
 
 def modulus : Nat := 2^64
@@ -275,4 +275,4 @@ theorem signed_min_mul_negative_one :
 #print axioms signed_min_sub_one
 #print axioms signed_min_mul_negative_one
 
-end Lkj.LowerArith
+end Vva.LowerArith

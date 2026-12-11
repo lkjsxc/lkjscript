@@ -15,16 +15,16 @@
       "At execution, exact committed bundle, all retained counterparts, historical seed and every live path/type/metadata/hash still match; no extra entries."
    ],
    "preserved_paths" : [
-      "/home/coder/workspace/lkjscript/target/gate",
-      "/home/coder/workspace/lkjscript/target/compiler-copy-sites-integration-evidence",
-      "/home/coder/workspace/lkjscript/target/compiler-copy-sites-driver-candidate",
-      "/home/coder/.local/state/lkjscript/store-key",
+      "/home/coder/workspace/velvalia/target/gate",
+      "/home/coder/workspace/velvalia/target/compiler-copy-sites-integration-evidence",
+      "/home/coder/workspace/velvalia/target/compiler-copy-sites-driver-candidate",
+      "/home/coder/.local/state/velvalia/store-key",
       "/tmp/compiler-container-key.m4u6F6"
    ],
    "preserved_scope_rule" : "Everything outside the seven literal root_target child paths, including all copy-sites directories, shared target, worktrees, credentials and this inventory bundle, is outside deletion scope.",
    "proposed_deleted_cache_bytes" : 318819150,
    "proposed_deleted_cache_files" : 16049,
-   "root_target" : "/home/coder/workspace/lkjscript/target",
+   "root_target" : "/home/coder/workspace/velvalia/target",
    "scopes" : [
       "compiler-container-root-audit",
       "compiler-current50-root-audit",

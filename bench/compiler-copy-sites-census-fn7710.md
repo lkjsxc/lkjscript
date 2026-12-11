@@ -1,6 +1,6 @@
 # Complete Span review in selected function 7710
 
-The complete [retained body](compiler-copy-sites-census-extraction-data/fn7710.lkjir)
+The complete [retained body](compiler-copy-sites-census-extraction-data/fn7710.vvair)
 is `elaborate::expr_with_inference$f1147<Self=t122;>` in the exact accepted
 selected companion. The name is a producer label; numeric coordinates and
 body SHA-256 `2dd35e998d34896cf8e255f30a365da643f65abe71d6d50c897c366d07f1a435` bind this instance.
@@ -37,6 +37,6 @@ The two intervals have 11 samples in total. Replace and any other work outside
 the existing KIND_COPY classification are not added to that count. Nothing
 here predicts removed time or classifies another function.
 
-[Structured review](https://github.com/lkjsxc/lkjscript/blob/589e11b5a5ede874d05917c2c8b9227c7af62fc5/bench/compiler-copy-sites-census-extraction-data/fn7710-review.json)
+[Structured review](https://github.com/lkjsxc/velvalia/blob/589e11b5a5ede874d05917c2c8b9227c7af62fc5/bench/compiler-copy-sites-census-extraction-data/fn7710-review.json)
 records all six locals, both complete chains and the separate interpretation
 limits. No compiler, extractor, join, profile or transformation was rerun.

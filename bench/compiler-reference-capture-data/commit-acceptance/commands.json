@@ -3,7 +3,7 @@
       "argv" : [
          "/usr/bin/git",
          "-C",
-         "/home/coder/workspace/lkjscript",
+         "/home/coder/workspace/velvalia",
          "show",
          "bd8a9050a3786de9f227c6c4037f5acd43205f71:bench/compiler-reference-capture-data/adoption/acceptance.json"
       ],
@@ -15,7 +15,7 @@
       "argv" : [
          "/usr/bin/git",
          "-C",
-         "/home/coder/workspace/lkjscript",
+         "/home/coder/workspace/velvalia",
          "show",
          "bd8a9050a3786de9f227c6c4037f5acd43205f71:bench/compiler-reference-capture-data/adoption/live-actual.sha256"
       ],
@@ -27,7 +27,7 @@
       "argv" : [
          "/usr/bin/git",
          "-C",
-         "/home/coder/workspace/lkjscript",
+         "/home/coder/workspace/velvalia",
          "show",
          "bd8a9050a3786de9f227c6c4037f5acd43205f71:bench/compiler-reference-capture-data/adoption/manifest.sha256"
       ],
@@ -39,7 +39,7 @@
       "argv" : [
          "/usr/bin/git",
          "-C",
-         "/home/coder/workspace/lkjscript",
+         "/home/coder/workspace/velvalia",
          "rev-parse",
          "bd8a9050a3786de9f227c6c4037f5acd43205f71^"
       ],
@@ -51,7 +51,7 @@
       "argv" : [
          "/usr/bin/git",
          "-C",
-         "/home/coder/workspace/lkjscript",
+         "/home/coder/workspace/velvalia",
          "rev-parse",
          "bd8a9050a3786de9f227c6c4037f5acd43205f71:src"
       ],
@@ -63,7 +63,7 @@
       "argv" : [
          "/usr/bin/git",
          "-C",
-         "/home/coder/workspace/lkjscript",
+         "/home/coder/workspace/velvalia",
          "rev-parse",
          "bd8a9050a3786de9f227c6c4037f5acd43205f71:library"
       ],
@@ -75,7 +75,7 @@
       "argv" : [
          "/usr/bin/git",
          "-C",
-         "/home/coder/workspace/lkjscript",
+         "/home/coder/workspace/velvalia",
          "rev-parse",
          "0b0b27803d27b932a5b91cde2d766bd3c8bb82b9:src"
       ],
@@ -87,7 +87,7 @@
       "argv" : [
          "/usr/bin/git",
          "-C",
-         "/home/coder/workspace/lkjscript",
+         "/home/coder/workspace/velvalia",
          "rev-parse",
          "d03ad66bf672b3338ec7dd073560cf599e182303:src"
       ],
@@ -99,7 +99,7 @@
       "argv" : [
          "/usr/bin/git",
          "-C",
-         "/home/coder/workspace/lkjscript",
+         "/home/coder/workspace/velvalia",
          "rev-parse",
          "bd8a9050a3786de9f227c6c4037f5acd43205f71:src"
       ],
@@ -111,7 +111,7 @@
       "argv" : [
          "/usr/bin/git",
          "-C",
-         "/home/coder/workspace/lkjscript",
+         "/home/coder/workspace/velvalia",
          "rev-parse",
          "0b0b27803d27b932a5b91cde2d766bd3c8bb82b9:library"
       ],
@@ -123,7 +123,7 @@
       "argv" : [
          "/usr/bin/git",
          "-C",
-         "/home/coder/workspace/lkjscript",
+         "/home/coder/workspace/velvalia",
          "rev-parse",
          "d03ad66bf672b3338ec7dd073560cf599e182303:library"
       ],
@@ -135,7 +135,7 @@
       "argv" : [
          "/usr/bin/git",
          "-C",
-         "/home/coder/workspace/lkjscript",
+         "/home/coder/workspace/velvalia",
          "rev-parse",
          "bd8a9050a3786de9f227c6c4037f5acd43205f71:library"
       ],
@@ -147,7 +147,7 @@
       "argv" : [
          "/usr/bin/git",
          "-C",
-         "/home/coder/workspace/lkjscript",
+         "/home/coder/workspace/velvalia",
          "rev-parse",
          "0b0b27803d27b932a5b91cde2d766bd3c8bb82b9:tests"
       ],
@@ -159,7 +159,7 @@
       "argv" : [
          "/usr/bin/git",
          "-C",
-         "/home/coder/workspace/lkjscript",
+         "/home/coder/workspace/velvalia",
          "rev-parse",
          "d03ad66bf672b3338ec7dd073560cf599e182303:tests"
       ],
@@ -171,7 +171,7 @@
       "argv" : [
          "/usr/bin/git",
          "-C",
-         "/home/coder/workspace/lkjscript",
+         "/home/coder/workspace/velvalia",
          "rev-parse",
          "bd8a9050a3786de9f227c6c4037f5acd43205f71:tests"
       ],
@@ -183,7 +183,7 @@
       "argv" : [
          "/usr/bin/git",
          "-C",
-         "/home/coder/workspace/lkjscript",
+         "/home/coder/workspace/velvalia",
          "ls-tree",
          "-r",
          "-z",
@@ -202,7 +202,7 @@
       "argv" : [
          "/usr/bin/git",
          "-C",
-         "/home/coder/workspace/lkjscript",
+         "/home/coder/workspace/velvalia",
          "cat-file",
          "--batch"
       ],
@@ -213,7 +213,7 @@
       "argv" : [
          "/usr/bin/git",
          "-C",
-         "/home/coder/workspace/lkjscript",
+         "/home/coder/workspace/velvalia",
          "diff",
          "--numstat",
          "--no-renames",
@@ -221,7 +221,7 @@
          "d03ad66bf672b3338ec7dd073560cf599e182303",
          "bd8a9050a3786de9f227c6c4037f5acd43205f71",
          "--",
-         "*.lkj"
+         "*.vva"
       ],
       "exit" : 0,
       "stdout_bytes" : 354,
@@ -231,7 +231,7 @@
       "argv" : [
          "/usr/bin/git",
          "-C",
-         "/home/coder/workspace/lkjscript",
+         "/home/coder/workspace/velvalia",
          "diff",
          "--numstat",
          "--no-renames",
@@ -239,7 +239,7 @@
          "0b0b27803d27b932a5b91cde2d766bd3c8bb82b9",
          "bd8a9050a3786de9f227c6c4037f5acd43205f71",
          "--",
-         "*.lkj"
+         "*.vva"
       ],
       "exit" : 0,
       "stdout_bytes" : 354,
@@ -249,7 +249,7 @@
       "argv" : [
          "/usr/bin/git",
          "-C",
-         "/home/coder/workspace/lkjscript",
+         "/home/coder/workspace/velvalia",
          "diff",
          "--name-only",
          "--no-renames",
@@ -269,7 +269,7 @@
       "argv" : [
          "/usr/bin/git",
          "-C",
-         "/home/coder/workspace/lkjscript",
+         "/home/coder/workspace/velvalia",
          "diff",
          "--name-only",
          "--diff-filter=A",
@@ -286,7 +286,7 @@
       "argv" : [
          "/usr/bin/git",
          "-C",
-         "/home/coder/workspace/lkjscript",
+         "/home/coder/workspace/velvalia",
          "show",
          "0b0b27803d27b932a5b91cde2d766bd3c8bb82b9:docs/status.md"
       ],
@@ -298,7 +298,7 @@
       "argv" : [
          "/usr/bin/git",
          "-C",
-         "/home/coder/workspace/lkjscript",
+         "/home/coder/workspace/velvalia",
          "show",
          "d03ad66bf672b3338ec7dd073560cf599e182303:docs/status.md"
       ],
@@ -310,7 +310,7 @@
       "argv" : [
          "/usr/bin/git",
          "-C",
-         "/home/coder/workspace/lkjscript",
+         "/home/coder/workspace/velvalia",
          "show",
          "bd8a9050a3786de9f227c6c4037f5acd43205f71:docs/status.md"
       ],
@@ -322,7 +322,7 @@
       "argv" : [
          "/usr/bin/git",
          "-C",
-         "/home/coder/workspace/lkjscript",
+         "/home/coder/workspace/velvalia",
          "show",
          "bd8a9050a3786de9f227c6c4037f5acd43205f71:bench/compiler-reference-capture-data/source-publication/initial-whitespace-check.md"
       ],
@@ -334,7 +334,7 @@
       "argv" : [
          "/usr/bin/git",
          "-C",
-         "/home/coder/workspace/lkjscript",
+         "/home/coder/workspace/velvalia",
          "show",
          "bd8a9050a3786de9f227c6c4037f5acd43205f71:bench/compiler-reference-capture-data/source-publication/initial-whitespace-check.stdout"
       ],
@@ -346,7 +346,7 @@
       "argv" : [
          "/usr/bin/git",
          "-C",
-         "/home/coder/workspace/lkjscript",
+         "/home/coder/workspace/velvalia",
          "show",
          "bd8a9050a3786de9f227c6c4037f5acd43205f71:bench/compiler-reference-capture-data/bootstrap/canonical.sha256"
       ],

@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")/.."
-compiler=$(realpath "${1:-target/lkjscript}")
+compiler=$(realpath "${1:-target/velvalia}")
 library=$PWD/library
 spec=$PWD/tests/beyond-census/18-decoder-cursor
 umask 077
@@ -10,7 +10,7 @@ work=$(mktemp -d "$PWD/target/production-reader-law.XXXXXX")
 cleanup() {
     status=$?
     rm -f "$work/key"
-    if [ "$status" -ne 0 ] || [ "${LKJSCRIPT_READER_LAW_KEEP:-0}" = 1 ]; then
+    if [ "$status" -ne 0 ] || [ "${VELVALIA_READER_LAW_KEEP:-0}" = 1 ]; then
         printf 'Reader evidence retained at %s\n' "$work" >&2
     else
         rm -rf "$work"
@@ -20,12 +20,12 @@ cleanup() {
 trap cleanup EXIT
 sh tools/stage-compiler-check-units.sh "$work/source"
 head -c 32 /dev/urandom > "$work/key"
-provider=$work/source/compiler_ir/ir_binary.lkj
+provider=$work/source/compiler_ir/ir_binary.vva
 cp "$provider" "$work/decoder"
-cp "$spec/behavior_main.lkj" "$work/source/"
+cp "$spec/behavior_main.vva" "$work/source/"
 printf 'decoded\n' > "$work/expected"
 printf 'true 1 2 true 578437695752307201 9\ntrue true true 42 true 23 true\n' > "$work/behavior.expected"
-manifest=cursor_units.lkj
+manifest=cursor_units.vva
 states=9
 
 unit() {
@@ -36,7 +36,7 @@ unit() {
 }
 
 build() { unit build-units --grant out -o "$work/image"; }
-disposition() { grep -Fq "LKJSCRIPT_UNITS $2 total=2" "$1" || { cat "$1" >&2; exit 1; }; }
+disposition() { grep -Fq "VELVALIA_UNITS $2 total=2" "$1" || { cat "$1" >&2; exit 1; }; }
 state_count() {
     grep -Eq "\"unit_transition_valid_states\":$states[,}]" "$1" || { cat "$1" >&2; exit 1; }
 }
@@ -64,10 +64,10 @@ unit check-units > "$work/check-units.log" 2>&1
 state_count "$work/check-units.log"
 
 behavior() {
-    "$compiler" run behavior_main.lkj --source-dir "$work/source" --library-dir "$library" \
+    "$compiler" run behavior_main.vva --source-dir "$work/source" --library-dir "$library" \
         --no-store --engine "$1" --grant out
 }
-cat "$spec/behavior.lkj" >> "$provider"
+cat "$spec/behavior.vva" >> "$provider"
 for engine in native interpreter; do
     behavior "$engine" > "$work/behavior.$engine"
     cmp "$work/behavior.expected" "$work/behavior.$engine"
@@ -89,7 +89,7 @@ for edit in "$spec"/wrong-*.sed; do
             printf 'unexpected Reader publication for %s %s\n' "$name" "$phase" >&2
             exit 1
         fi
-        grep -E '(ir_binary|cursor_probe)\.lkj:[0-9]+:[0-9]+: E_UNIT_LAW ' "$log" |
+        grep -E '(ir_binary|cursor_probe)\.vva:[0-9]+:[0-9]+: E_UNIT_LAW ' "$log" |
             grep -F "$reason" || { cat "$log" >&2; exit 1; }
         detail=checked
         if [ "$phase" = warm ]; then detail=reused; fi
@@ -98,7 +98,7 @@ for edit in "$spec"/wrong-*.sed; do
         cmp "$work/previous" "$work/image"
     done
 
-    cat "$spec/behavior.lkj" >> "$provider"
+    cat "$spec/behavior.vva" >> "$provider"
     behavior interpreter > "$work/$name.behavior"
     if [ "$name" = wrong-decoy-boolean ] || [ "$name" = wrong-unseal ]; then
         cmp "$work/behavior.expected" "$work/$name.behavior"
@@ -109,7 +109,7 @@ for edit in "$spec"/wrong-*.sed; do
 done
 printf 'ok production Reader law (9 symbolic exits, native/interpreter controls, cold/warm refusal)\n'
 
-manifest=cursor_slice_units.lkj
+manifest=cursor_slice_units.vva
 states=3
 cp "$work/decoder" "$provider"
 store=$work/slice
@@ -133,7 +133,7 @@ for detail in checked reused; do
         printf 'unexpected Reader slice publication on %s path\n' "$detail" >&2
         exit 1
     fi
-    grep -E 'ir_binary\.lkj:[0-9]+:[0-9]+: E_UNIT_LAW ' "$log" |
+    grep -E 'ir_binary\.vva:[0-9]+:[0-9]+: E_UNIT_LAW ' "$log" |
         grep -F 'reader payload differs from the client method model' || { cat "$log" >&2; exit 1; }
     grep -Fq "name=compiler_ir disposition=$detail" "$log"
     grep -Fq "name=cursor_probe disposition=$detail" "$log"

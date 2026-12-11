@@ -23,9 +23,9 @@ checkout-prefix comparison repairs. The binary was copied before each campaign.
 These are current-checker proofs of historical source, not claims that a
 historical compiler binary was reproduced.
 
-The selected root is `src/main.lkj` when both trees have that CLI root, otherwise
-`src/lib.lkj` when both have the library root. Legacy `.rs` files are retained
-byte for byte and also copied under `.lkj` filenames for the current loader.
+The selected root is `src/main.vva` when both trees have that CLI root, otherwise
+`src/lib.vva` when both have the library root. Legacy `.rs` files are retained
+byte for byte and also copied under `.vva` filenames for the current loader.
 Compiler string literals are never rewritten. When both historical library
 roots exist, each side uses its own root. Otherwise both use the same frozen
 compiler's embedded library; that compatibility environment is explicit in
@@ -38,7 +38,7 @@ A counted replay requires all of the following:
 - A nonempty transaction applied through the structural edit command.
 - The candidate is elaborated and checked by the normal compiler path.
 - The driver prints equal desired/candidate checked-meaning identities in
-  domain `lkjscript-checked-meaning-1`.
+  domain `velvalia-checked-meaning-1`.
 - Every changed historical `src/` or `library/` filename, with only the stated
   `.rs` filename projection, appears in the transaction's exact file facts.
   This last test excludes compiler-only changes whose accompanying test sources
@@ -112,8 +112,8 @@ split into eight strict successes, five narrower equalities, 21 file-pairing
 refusals and one changed include-data refusal.
 
 The 21 `E_REPLAY_FILES` cases expose a concrete missing operation path: mostly
-newly loaded files such as `src/native/storage_plan.lkj`, diagnostic modules,
-`src/reuse.lkj`, and `src/host_network.lkj`. One extension-transition case lacks
+newly loaded files such as `src/native/storage_plan.vva`, diagnostic modules,
+`src/reuse.vva`, and `src/host_network.vva`. One extension-transition case lacks
 an unambiguous old/new include-file counterpart. These are refusals at the first
 unsupported step; adding file creation alone is not evidence that all later
 framing checks would pass. The single `E_REPLAY_DATA` case changes
@@ -181,16 +181,16 @@ matching the recorded producer hash to reproduce this exact producer run; a
 new binary yields new evidence and needs a distinct output basename. Example:
 
 ```sh
-LKJSCRIPT_HISTORY_HEAD=1f48bd24 bash bench/compiler-history.sh \
+VELVALIA_HISTORY_HEAD=1f48bd24 bash bench/compiler-history.sh \
   replay /absolute/repository /absolute/compiler /private/store-key \
   target/compiler-history-replay.tsv 30 300
-LKJSCRIPT_HISTORY_HEAD=1f48bd24 bash bench/compiler-history.sh \
+VELVALIA_HISTORY_HEAD=1f48bd24 bash bench/compiler-history.sh \
   compare /absolute/repository /absolute/compiler /private/store-key \
   target/compiler-history-compare.tsv 50 300
 ```
 
 Creating `OUTPUT.stop` pauses after the active bounded subprocess. Resume with
-`LKJSCRIPT_HISTORY_RESUME=1` and the same arguments. The harness requires the
+`VELVALIA_HISTORY_RESUME=1` and the same arguments. The harness requires the
 same history head, producer hash, limits and schema, skips completed revisions,
 and records that the resumed store is cold. A completed-success resume witness
 runs no new compiler process; a different-producer witness refuses before store
@@ -198,5 +198,5 @@ creation. The final campaigns did not need a pause or resume.
 
 Supporting data: [population inventory](compiler-history-population.tsv),
 [replay measurements](compiler-history-replay.tsv),
-[replay metadata](https://github.com/lkjsxc/lkjscript/blob/589e11b5a5ede874d05917c2c8b9227c7af62fc5/bench/compiler-history-replay.meta), and
-[comparison metadata](https://github.com/lkjsxc/lkjscript/blob/589e11b5a5ede874d05917c2c8b9227c7af62fc5/bench/compiler-history-compare.meta).
+[replay metadata](https://github.com/lkjsxc/velvalia/blob/589e11b5a5ede874d05917c2c8b9227c7af62fc5/bench/compiler-history-replay.meta), and
+[comparison metadata](https://github.com/lkjsxc/velvalia/blob/589e11b5a5ede874d05917c2c8b9227c7af62fc5/bench/compiler-history-compare.meta).

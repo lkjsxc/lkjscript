@@ -7,12 +7,12 @@ part of this procedure.
 
 | Candidate | Exact path |
 | --- | --- |
-| Run | `/home/coder/workspace/lkjscript-compiler-scale-refusal-20261116/target/compiler-scale-refusal-run.tCSZMe` |
+| Run | `/home/coder/workspace/velvalia-compiler-scale-refusal-20261116/target/compiler-scale-refusal-run.tCSZMe` |
 | External key directory | `/tmp/compiler-scale-refusal-key.aD8jW6` |
-| Target evidence mirror | `/home/coder/workspace/lkjscript-compiler-scale-refusal-20261116/target/compiler-scale-refusal-evidence.62fa76f4-1` |
+| Target evidence mirror | `/home/coder/workspace/velvalia-compiler-scale-refusal-20261116/target/compiler-scale-refusal-evidence.62fa76f4-1` |
 
 All commands run in
-`/home/coder/workspace/lkjscript-compiler-scale-refusal-20261116`.
+`/home/coder/workspace/velvalia-compiler-scale-refusal-20261116`.
 The existing worktree remains; the canonical producer in the main worktree
 and all other fixtures remain outside this procedure.
 
@@ -37,7 +37,7 @@ supervisor and live-reference checks. It writes six recovery records under
 the target evidence directory before completing: four owner files,
 `store-apparent-bytes`, and `action`.
 
-The new [read-only guard](https://github.com/lkjsxc/lkjscript/blob/589e11b5a5ede874d05917c2c8b9227c7af62fc5/bench/compiler-scale-refusal-cleanup-check.pl), SHA-256
+The new [read-only guard](https://github.com/lkjsxc/velvalia/blob/589e11b5a5ede874d05917c2c8b9227c7af62fc5/bench/compiler-scale-refusal-cleanup-check.pl), SHA-256
 `e8585f1416c8a671819e4deb8eec727bc60b4aaef8b8c443f5f967f930565a6e`,
 performs no cleanup. Its `before` mode binds the accepted result and root
 acceptance identities, verifies the 92 original mirror files against their

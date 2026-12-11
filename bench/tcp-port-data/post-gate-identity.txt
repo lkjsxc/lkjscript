@@ -1,2 +1,2 @@
-target/lkjscript: OK
-seed/lkjscript.gz: OK
+target/velvalia: OK
+seed/velvalia.gz: OK

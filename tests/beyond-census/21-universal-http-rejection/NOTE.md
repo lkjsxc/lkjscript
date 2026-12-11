@@ -1,7 +1,7 @@
 # Universal rejection of invalid header names
 
 Every request whose header name contains a byte outside the token set gets 400
-from [`http_protocol::parse_with_methods`](../../../library/http_protocol.lkj).
+from [`http_protocol::parse_with_methods`](../../../library/http_protocol.vva).
 One universal obligation remains open.
 
 The offline fixture independently specifies the token alphabet. It passes 93

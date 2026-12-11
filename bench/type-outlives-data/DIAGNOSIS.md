@@ -21,7 +21,7 @@ Source commit: 57efff2ee20d047464478a95d976d572d0ff17e4.
 
 Only tools/check.sh and tools/macro-origin-test.sh change. The complete host suite gets a finite 1,800-second watchdog plus the existing 10-second termination allowance. This adjusts a test watchdog, not a language acceptance or performance threshold. Every original assertion and compiler/native/interpreter command is byte-identical after removing only instrumentation.
 
-The script records each phase and preserves the original exit status during cleanup. Default fixtures are removed. Explicit LKJSCRIPT_MACRO_KEEP=1 retention removes the ephemeral key first. Fresh final-revision controls verify default failure, default TERM, and explicit-retention TERM, including no key output and no default fixture left behind. HUP, INT and TERM have their conventional distinct statuses.
+The script records each phase and preserves the original exit status during cleanup. Default fixtures are removed. Explicit VELVALIA_MACRO_KEEP=1 retention removes the ephemeral key first. Fresh final-revision controls verify default failure, default TERM, and explicit-retention TERM, including no key output and no default fixture left behind. HUP, INT and TERM have their conventional distinct statuses.
 
 The local pair ran the frozen first instrumentation revision, which is archived with its hashes. The final revision changes only cleanup/status handling and the explanatory comment; separate controls verify those final changes. Both earlier retained real fixtures have had their ephemeral keys removed.
 

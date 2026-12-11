@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 [[ $# -le 2 ]] || { printf 'usage: %s [compiler [rustc]]\n' "$0" >&2; exit 2; }
-compiler=$(realpath "${1:-target/lkjscript}")
+compiler=$(realpath "${1:-target/velvalia}")
 witness=${2:-}
 [[ -z $witness ]] || witness=$(command -v "$witness")
 library=$PWD/library
@@ -18,7 +18,7 @@ cleanup() {
         done
     fi
     rm -f -- "$work/edit-key"
-    if [[ ${LKJSCRIPT_CONTAINER_CLOSURE_KEEP:-0} == 1 ]]; then printf 'retained_fixture=%s\n' "$work" >&2
+    if [[ ${VELVALIA_CONTAINER_CLOSURE_KEEP:-0} == 1 ]]; then printf 'retained_fixture=%s\n' "$work" >&2
     else rm -rf -- "$work"; fi
     exit "$status"
 }
@@ -27,8 +27,8 @@ trap 'exit 130' INT
 trap 'exit 143' HUP TERM
 fail() { printf 'container-closure: %s\n' "$*" >&2; exit 1; }
 mkdir "$work/cases" "$work/valid" "$work/edit"
-cp tests/fixtures/container_closure/*.lkj "$work/cases/"
-"$compiler" build tests/fixtures/partial_nominal_derive_verify.lkj --library-dir "$library" --no-store \
+cp tests/fixtures/container_closure/*.vva "$work/cases/"
+"$compiler" build tests/fixtures/partial_nominal_derive_verify.vva --library-dir "$library" --no-store \
     -o "$work/verify" > "$work/output" 2> "$work/verifier-error" || fail 'independent verifier build'
 head -c 32 /dev/urandom > "$work/edit-key"
 printf '%s\n' '{"version":1,"operations":[{"op":"replace-body","id":"probe","source":"{ 0i64 }"}]}' > "$work/edit-request"
@@ -36,8 +36,8 @@ cases=(alias borrowed_element boxed competing_from enum_fields helper_competitor
 valid=(string struct_fields enum_fields alias boxed source_vec)
 for name in "${valid[@]}"; do
     # Only the deliberately unrelated refusal is removed; all nominal source is exact.
-    [[ $(grep -c '^fn refusal() { println!("unrelated"); }$' "$work/cases/$name.lkj") == 1 ]] || fail "$name refusal marker"
-    sed '/^fn refusal() { println!("unrelated"); }$/d' "$work/cases/$name.lkj" > "$work/valid/$name.lkj"
+    [[ $(grep -c '^fn refusal() { println!("unrelated"); }$' "$work/cases/$name.vva") == 1 ]] || fail "$name refusal marker"
+    sed '/^fn refusal() { println!("unrelated"); }$/d' "$work/cases/$name.vva" > "$work/valid/$name.vva"
 done
 inventories=0 refusals=0 edits=0 values=0 oracle_mutants=0 rust_values=0 rust_refusals=0
 refuse_routes() {
@@ -48,7 +48,7 @@ refuse_routes() {
             --no-store --engine "$engine" > "$work/output" 2> "$work/error" || status=$?
         [[ $status == 1 && ! -s $work/output ]] || fail "$(basename "$source")/$mode/$engine executed refused source"
         grep -Fqx -- "$primary" "$work/error" || fail 'execution lost the exact original diagnostic'
-        ! grep -q '^LKJSCRIPT_ITEMS ' "$work/error" || fail 'partial facts escaped through execution'
+        ! grep -q '^VELVALIA_ITEMS ' "$work/error" || fail 'partial facts escaped through execution'
         refusals=$((refusals + 1))
     done
     for command in build ir; do
@@ -66,25 +66,25 @@ refuse_routes() {
 refuse_edit() {
     local source=$1 primary=$2 mode=$3 operation status cause
     cause=${primary#"$source:"}
-    cp "$source" "$work/edit/main.lkj"
+    cp "$source" "$work/edit/main.vva"
     cp "$source" "$work/edit-before"
     for operation in dry-run apply; do
         flags=()
         [[ $operation != dry-run ]] || flags=(--dry-run)
         status=0
-        "$compiler" edit main.lkj --source-dir "$work/edit" --library-dir "$library" --debug-assertions "$mode" \
+        "$compiler" edit main.vva --source-dir "$work/edit" --library-dir "$library" --debug-assertions "$mode" \
             --no-store --store-key "$work/edit-key" --request "$work/edit-request" "${flags[@]}" \
             > "$work/output" 2> "$work/error" || status=$?
         [[ $status == 1 && ! -s $work/output ]] || fail "$mode/$operation edited refused source"
-        grep -Fqx -- "main.lkj:$cause" "$work/error" || fail 'checked edit lost the exact original diagnostic'
-        cmp "$work/edit-before" "$work/edit/main.lkj" || fail 'refused edit changed source'
-        [[ ! -e $work/edit/.lkjscript-edit.pending ]] || fail 'refused edit left pending publication'
+        grep -Fqx -- "main.vva:$cause" "$work/error" || fail 'checked edit lost the exact original diagnostic'
+        cmp "$work/edit-before" "$work/edit/main.vva" || fail 'refused edit changed source'
+        [[ ! -e $work/edit/.velvalia-edit.pending ]] || fail 'refused edit left pending publication'
         edits=$((edits + 1))
     done
 }
 for mode in off on; do
     for name in "${cases[@]}"; do
-        source="$work/cases/$name.lkj"
+        source="$work/cases/$name.vva"
         status=0
         "$compiler" check "$source" --library-dir "$library" --debug-assertions "$mode" --no-store \
             > "$work/output" 2> "$work/error" || status=$?
@@ -97,17 +97,17 @@ for mode in off on; do
         inventories=$((inventories + 1))
         refuse_routes "$source" "$primary" "$mode"
         if [[ $name == string || $name == struct_fields ]]; then refuse_edit "$source" "$primary" "$mode"; fi
-        cmp "tests/fixtures/container_closure/$name.lkj" "$source" || fail 'specimen changed'
+        cmp "tests/fixtures/container_closure/$name.vva" "$source" || fail 'specimen changed'
         if [[ $mode == on ]]; then cmp "$work/$name-off.check" "$work/$name-on.check" || fail "$name debug-mode catalog drift"; fi
     done
     for name in "${valid[@]}"; do
-        source="$work/valid/$name.lkj"
+        source="$work/valid/$name.vva"
         "$compiler" ir "$source" --entry probe --library-dir "$library" --debug-assertions "$mode" --no-store \
-            -o "$work/valid.lkjir" > "$work/output" 2> "$work/error" || fail "$name/$mode ordinary container IR"
+            -o "$work/valid.vvair" > "$work/output" 2> "$work/error" || fail "$name/$mode ordinary container IR"
         for engine in native interpreter; do
-            for input in "$source" "$work/valid.lkjir"; do
+            for input in "$source" "$work/valid.vvair"; do
                 input_flags=()
-                [[ $input != *.lkj ]] || input_flags=(--library-dir "$library" --debug-assertions "$mode")
+                [[ $input != *.vva ]] || input_flags=(--library-dir "$library" --debug-assertions "$mode")
                 actual=$("$compiler" run "$input" --entry probe "${input_flags[@]}" --no-store --engine "$engine" 2> "$work/error") \
                     || fail "$name/$mode/$engine ordinary container value"
                 [[ $actual == 42 ]] || fail "$name ordinary container value changed: $actual"
@@ -131,7 +131,7 @@ for mutation in totals status identity span cause reason dependency; do
     ! cmp -s "$work/string-on.check" "$work/mutant" || fail "$mutation mutant did not change input"
     status=0
     cat tests/fixtures/container_closure/string.expect "$work/mutant" |
-        "$work/verify" "${work}/cases/string.lkj" string "$library" > "$work/output" 2> "$work/verifier-error" || status=$?
+        "$work/verify" "${work}/cases/string.vva" string "$library" > "$work/output" 2> "$work/verifier-error" || status=$?
     [[ $status != 0 ]] || fail "$mutation oracle mutant survived"
     oracle_mutants=$((oracle_mutants + 1))
 done
@@ -142,23 +142,23 @@ library_inventories=0 library_refusals=0
 for mutation in field body; do
     cp -R "$library" "$work/library-$mutation"
     if [[ $mutation == field ]]; then
-        sed '0,/bytes: Vec<u8>/s/bytes: Vec<u8>/bytes: Vec<Missing>/' "$library/string.lkj" > "$work/library-$mutation/string.lkj"
+        sed '0,/bytes: Vec<u8>/s/bytes: Vec<u8>/bytes: Vec<Missing>/' "$library/string.vva" > "$work/library-$mutation/string.vva"
     else
-        sed 's/        String::from_str(value)/        let wrong: i64 = false; String::from_str(value)/' "$library/string.lkj" > "$work/library-$mutation/string.lkj"
+        sed 's/        String::from_str(value)/        let wrong: i64 = false; String::from_str(value)/' "$library/string.vva" > "$work/library-$mutation/string.vva"
     fi
-    ! cmp -s "$library/string.lkj" "$work/library-$mutation/string.lkj" || fail "$mutation library mutant did not change source"
+    ! cmp -s "$library/string.vva" "$work/library-$mutation/string.vva" || fail "$mutation library mutant did not change source"
     for mode in off on; do
         status=0
-        "$compiler" check "$work/cases/string.lkj" --library-dir "$work/library-$mutation" --debug-assertions "$mode" --no-store \
+        "$compiler" check "$work/cases/string.vva" --library-dir "$work/library-$mutation" --debug-assertions "$mode" --no-store \
             > "$work/output" 2> "$work/error" || status=$?
         [[ $status == 1 && ! -s $work/output ]] || fail "$mutation library supplied checked source"
         cat tests/fixtures/container_closure/library_refused.expect "$work/error" | \
-            "$work/verify" "$work/cases/string.lkj" "$mutation-library" "$work/library-$mutation" \
+            "$work/verify" "$work/cases/string.vva" "$mutation-library" "$work/library-$mutation" \
             > "$work/catalog" 2> "$work/verifier-error" || fail "$mutation library escaped ordinary validation"
         library_inventories=$((library_inventories + 1))
         for engine in native interpreter; do
             status=0
-            "$compiler" run "$work/valid/string.lkj" --entry probe --library-dir "$work/library-$mutation" \
+            "$compiler" run "$work/valid/string.vva" --entry probe --library-dir "$work/library-$mutation" \
                 --debug-assertions "$mode" --no-store --engine "$engine" > "$work/output" 2> "$work/error" || status=$?
             [[ $status == 1 && ! -s $work/output ]] || fail "$mutation library executed through $engine/$mode"
             library_refusals=$((library_refusals + 1))
@@ -173,11 +173,11 @@ for mode in off on; do
     for engine in native interpreter; do
         for pair in default_before:0 default_after:refuse scalar_before:9 scalar_after:99 drop_before:9 drop_after:trap; do
             name=${pair%:*}; expected=${pair#*:}; status=0
-            "$compiler" run "tests/fixtures/container_closure_controls/$name.lkj" --entry probe --library-dir "$library" \
+            "$compiler" run "tests/fixtures/container_closure_controls/$name.vva" --entry probe --library-dir "$library" \
                 --debug-assertions "$mode" --no-store --engine "$engine" > "$work/output" 2> "$work/error" || status=$?
             if [[ $expected == refuse ]]; then
                 [[ $status == 1 && ! -s $work/output ]] || fail 'foreign inherent implementation executed'
-                grep -Fq "default_after.lkj:2:1: E_TRAIT inherent implementations require the type's defining crate" "$work/error" \
+                grep -Fq "default_after.vva:2:1: E_TRAIT inherent implementations require the type's defining crate" "$work/error" \
                     || fail 'foreign inherent implementation refused for another reason'
             elif [[ $expected == trap ]]; then
                 [[ $status != 0 && ! -s $work/output ]] || fail 'omitted destructor control did not trap'
@@ -193,20 +193,20 @@ done
 # A valid new library body can still introduce a provider-dependent scalar method.
 cp -R "$library" "$work/library-scalar"
 awk '{ if ($0 == "        String::from_str(value)") print "        let n = 8i64; let r = &n; let _ = r.wrapping_add(1i64); String::from_str(value)"; else print }' \
-    "$library/string.lkj" > "$work/library-scalar/string.lkj"
-! cmp -s "$library/string.lkj" "$work/library-scalar/string.lkj" || fail 'scalar library mutation absent'
+    "$library/string.vva" > "$work/library-scalar/string.vva"
+! cmp -s "$library/string.vva" "$work/library-scalar/string.vva" || fail 'scalar library mutation absent'
 audit_controls=0
 for mode in off on; do
     status=0
-    "$compiler" check "$work/cases/opaque_constructor.lkj" --library-dir "$work/library-scalar" \
+    "$compiler" check "$work/cases/opaque_constructor.vva" --library-dir "$work/library-scalar" \
         --debug-assertions "$mode" --no-store > "$work/output" 2> "$work/error" || status=$?
     [[ $status == 1 && ! -s $work/output ]] || fail 'open scalar member supplied checked source'
     cat tests/fixtures/container_closure/library_open_scalar.expect "$work/error" | \
-        "$work/verify" "$work/cases/opaque_constructor.lkj" scalar-library "$work/library-scalar" \
+        "$work/verify" "$work/cases/opaque_constructor.vva" scalar-library "$work/library-scalar" \
         > "$work/catalog" 2> "$work/verifier-error" || fail 'scalar member escaped fixed-provider validation'
     audit_controls=$((audit_controls + 1))
     for engine in native interpreter; do
-        actual=$("$compiler" run "$work/valid/string.lkj" --entry probe --library-dir "$work/library-scalar" \
+        actual=$("$compiler" run "$work/valid/string.vva" --entry probe --library-dir "$work/library-scalar" \
             --debug-assertions "$mode" --no-store --engine "$engine" 2> "$work/error") \
             || fail 'scalar audit mutant is not ordinary valid source'
         [[ $actual == 42 ]] || fail 'scalar audit mutant changed the control value'
@@ -236,22 +236,22 @@ helper && $0 == "}" {
 helper { print "    " $0; next; }
 { print; }
 END { if (starts != 1 || ends != 1 || helper) exit 1; }
-' "$library/bytes.lkj" > "$work/library-hidden-helper/bytes.lkj" || fail 'hidden helper library mutation extent'
-! cmp -s "$library/bytes.lkj" "$work/library-hidden-helper/bytes.lkj" || fail 'hidden helper library mutation absent'
-cp tests/fixtures/container_closure_controls/hidden_helper.lkj "$work/cases/hidden_helper.lkj"
+' "$library/bytes.vva" > "$work/library-hidden-helper/bytes.vva" || fail 'hidden helper library mutation extent'
+! cmp -s "$library/bytes.vva" "$work/library-hidden-helper/bytes.vva" || fail 'hidden helper library mutation absent'
+cp tests/fixtures/container_closure_controls/hidden_helper.vva "$work/cases/hidden_helper.vva"
 hidden_helper_inventories=0 hidden_helper_values=0
 for mode in off on; do
     status=0
-    "$compiler" check "$work/cases/hidden_helper.lkj" --library-dir "$work/library-hidden-helper" \
+    "$compiler" check "$work/cases/hidden_helper.vva" --library-dir "$work/library-hidden-helper" \
         --debug-assertions "$mode" --no-store > "$work/output" 2> "$work/error" || status=$?
     [[ $status == 1 && ! -s $work/output ]] || fail 'known hidden helper supplied checked source'
     cat tests/fixtures/container_closure_controls/hidden_helper.expect "$work/error" | \
-        "$work/verify" "$work/cases/hidden_helper.lkj" hidden-helper "$work/library-hidden-helper" \
+        "$work/verify" "$work/cases/hidden_helper.vva" hidden-helper "$work/library-hidden-helper" \
         > "$work/catalog" 2> "$work/verifier-error" || fail 'known hidden helper escaped its source provider boundary'
     cp "$work/error" "$work/hidden-helper-$mode.check"
     hidden_helper_inventories=$((hidden_helper_inventories + 1))
     for engine in native interpreter; do
-        actual=$("$compiler" run "$work/valid/string.lkj" --entry probe --library-dir "$work/library-hidden-helper" \
+        actual=$("$compiler" run "$work/valid/string.vva" --entry probe --library-dir "$work/library-hidden-helper" \
             --debug-assertions "$mode" --no-store --engine "$engine" 2> "$work/error") \
             || fail 'hidden helper mutation is not ordinary valid source'
         [[ $actual == 42 ]] || fail 'hidden helper mutation changed the control value'
@@ -266,11 +266,11 @@ printf 'ok hidden library helper: %s inventories, %s ordinary values\n' "$hidden
 # Keep this separate from the existing loaded String destructor controls.
 source_drop_checks=0 source_drop_values=0 source_drop_traps=0 source_drop_inventories=0 source_drop_refusals=0
 for name in source_drop_before source_drop_after source_drop_hidden; do
-    cp "tests/fixtures/container_closure_controls/$name.lkj" "$work/cases/$name.lkj"
+    cp "tests/fixtures/container_closure_controls/$name.vva" "$work/cases/$name.vva"
 done
 for mode in off on; do
     for name in source_drop_before source_drop_after; do
-        source="$work/cases/$name.lkj"
+        source="$work/cases/$name.vva"
         "$compiler" check "$source" --library-dir "$library" --debug-assertions "$mode" --no-store \
             > "$work/output" 2> "$work/error" || fail "$name/$mode ordinary whole-source checking"
         [[ ! -s $work/output && ! -s $work/error ]] || fail "$name/$mode whole-source checking was not silent"
@@ -290,7 +290,7 @@ for mode in off on; do
             fi
         done
     done
-    source="$work/cases/source_drop_hidden.lkj"
+    source="$work/cases/source_drop_hidden.vva"
     status=0
     "$compiler" check "$source" --library-dir "$library" --debug-assertions "$mode" --no-store \
         > "$work/output" 2> "$work/error" || status=$?
@@ -312,7 +312,7 @@ for mode in off on; do
             --no-store --engine "$engine" > "$work/output" 2> "$work/error" || status=$?
         [[ $status == 1 && ! -s $work/output ]] || fail "$mode/$engine executed the refused source destructor"
         grep -Fqx -- "$primary" "$work/error" || fail "$mode/$engine lost the exact destructor refusal"
-        ! grep -q '^LKJSCRIPT_ITEMS ' "$work/error" || fail "$mode/$engine partial destructor facts escaped through execution"
+        ! grep -q '^VELVALIA_ITEMS ' "$work/error" || fail "$mode/$engine partial destructor facts escaped through execution"
         source_drop_refusals=$((source_drop_refusals + 1))
     done
 done
@@ -325,10 +325,10 @@ printf 'ok hidden source destructor: %s whole checks, %s values, %s traps, %s in
 # A complete unrelated implementation of a generic library nominal is disjoint.
 unrelated_option_inventories=0 unrelated_option_values=0
 for name in unrelated_option_whole unrelated_option_partial; do
-    cp "tests/fixtures/container_closure_controls/$name.lkj" "$work/cases/$name.lkj"
+    cp "tests/fixtures/container_closure_controls/$name.vva" "$work/cases/$name.vva"
 done
 for mode in off on; do
-    source="$work/cases/unrelated_option_partial.lkj"
+    source="$work/cases/unrelated_option_partial.vva"
     status=0
     "$compiler" check "$source" --library-dir "$library" --debug-assertions "$mode" --no-store \
         > "$work/output" 2> "$work/error" || status=$?
@@ -339,7 +339,7 @@ for mode in off on; do
     cp "$work/error" "$work/unrelated-option-$mode.check"
     unrelated_option_inventories=$((unrelated_option_inventories + 1))
     for engine in native interpreter; do
-        "$compiler" run "$work/cases/unrelated_option_whole.lkj" --entry probe --library-dir "$library" \
+        "$compiler" run "$work/cases/unrelated_option_whole.vva" --entry probe --library-dir "$library" \
             --debug-assertions "$mode" --no-store --engine "$engine" > "$work/output" 2> "$work/error" \
             || fail "$mode/$engine unrelated generic nominal is not ordinary valid source"
         [[ $(cat "$work/output") == 42 && ! -s $work/error ]] || fail "$mode/$engine unrelated generic nominal control value"
@@ -352,11 +352,11 @@ printf 'ok unrelated generic nominal: %s inventories, %s ordinary values\n' "$un
 
 # An omitted generic library provider itself requires the fixed-dispatch audit.
 # This source has only a known println refusal, with no unknown producer.
-cp tests/fixtures/container_closure_controls/unrelated_option_audit.lkj "$work/cases/unrelated_option_audit.lkj"
+cp tests/fixtures/container_closure_controls/unrelated_option_audit.vva "$work/cases/unrelated_option_audit.vva"
 unrelated_option_audits=0
 [[ -d $work/library-scalar ]] || fail 'generic-provider audit requires the ordinary-valid scalar library control'
 for mode in off on; do
-    source="$work/cases/unrelated_option_audit.lkj"
+    source="$work/cases/unrelated_option_audit.vva"
     status=0
     "$compiler" check "$source" --library-dir "$work/library-scalar" --debug-assertions "$mode" --no-store \
         > "$work/output" 2> "$work/error" || status=$?
@@ -381,7 +381,7 @@ for mode in off on; do
     for engine in native interpreter; do
         for pair in vec_before:1 vec_same:1 vec_glob:1 scalar_before:9 scalar_same:99 scalar_glob:99 vec_overload_u16:1 literal_trait_before:8 literal_inherent_after:16; do
             name=${pair%:*}; expected=${pair#*:}
-            actual=$("$compiler" run "tests/fixtures/container_closure_controls/byvalue_$name.lkj" --entry probe \
+            actual=$("$compiler" run "tests/fixtures/container_closure_controls/byvalue_$name.vva" --entry probe \
                 --library-dir "$library" --debug-assertions "$mode" --no-store --engine "$engine" 2> "$work/error") \
                 || fail "$name/$mode/$engine by-value ordinary control"
             [[ $actual == "$expected" && ! -s $work/error ]] || fail "$name/$mode/$engine by-value result changed"
@@ -389,8 +389,8 @@ for mode in off on; do
         done
     done
     for name in hidden_vec_same hidden_vec_glob hidden_slice_same hidden_slice_glob hidden_string_same hidden_string_glob hidden_scalar_same hidden_scalar_glob hidden_overload_same hidden_overload_glob hidden_overload_foreign; do
-        source="$work/cases/byvalue_$name.lkj"
-        cp "tests/fixtures/container_closure_controls/byvalue_$name.lkj" "$source"
+        source="$work/cases/byvalue_$name.vva"
+        cp "tests/fixtures/container_closure_controls/byvalue_$name.vva" "$source"
         status=0
         "$compiler" check "$source" --library-dir "$library" --debug-assertions "$mode" --no-store \
             > "$work/output" 2> "$work/error" || status=$?
@@ -410,7 +410,7 @@ if [[ -n $witness ]]; then
     for mode in off on; do
         for engine in native interpreter; do
             for name in slice_before slice_same slice_glob string_before string_same string_glob; do
-                actual=$("$compiler" run "tests/fixtures/container_closure_controls/byvalue_$name.lkj" --entry probe \
+                actual=$("$compiler" run "tests/fixtures/container_closure_controls/byvalue_$name.vva" --entry probe \
                     --library-dir "$library" --debug-assertions "$mode" --no-store --engine "$engine" 2> "$work/error") \
                     || fail "$name/$mode/$engine optional by-value ordinary control"
                 [[ $actual == 3 && ! -s $work/error ]] || fail "$name/$mode/$engine optional by-value result changed"
@@ -424,16 +424,16 @@ fi
 
 # Alias substitution admits local extensions and refuses a foreign String extension.
 alias_provider_values=0 alias_provider_refusals=0 alias_provider_inventories=0
-cp tests/fixtures/container_closure_controls/alias_provider_hidden.lkj "$work/cases/alias_provider_hidden.lkj"
+cp tests/fixtures/container_closure_controls/alias_provider_hidden.vva "$work/cases/alias_provider_hidden.vva"
 for mode in off on; do
     for engine in native interpreter; do
-        actual=$("$compiler" run tests/fixtures/container_closure_controls/alias_provider_accepted.lkj --entry probe \
+        actual=$("$compiler" run tests/fixtures/container_closure_controls/alias_provider_accepted.vva --entry probe \
             --library-dir "$library" --debug-assertions "$mode" --no-store --engine "$engine" 2> "$work/error") \
             || fail 'ordinary alias-target implementation refused'
         [[ $actual == 7 && ! -s $work/error ]] || fail 'ordinary alias-target member selected incorrectly'
         alias_provider_values=$((alias_provider_values + 1))
     done
-    source=tests/fixtures/container_closure_controls/alias_provider_overlap.lkj
+    source=tests/fixtures/container_closure_controls/alias_provider_overlap.vva
     printf "%s:2:1: E_TRAIT inherent implementations require the type's defining crate\n%s:1:1: E_BLOCKED remaining semantic analysis: declaration resolution failed; dependent definition and IR analysis was not attempted\n" \
         "$source" "$source" > "$work/alias-provider-overlap.expected"
     for engine in check native interpreter; do
@@ -446,7 +446,7 @@ for mode in off on; do
         cmp "$work/alias-provider-overlap.expected" "$work/error" || fail 'foreign alias impl did not refuse at its header'
         alias_provider_refusals=$((alias_provider_refusals + 1))
     done
-    source="$work/cases/alias_provider_hidden.lkj"
+    source="$work/cases/alias_provider_hidden.vva"
     status=0
     "$compiler" check "$source" --library-dir "$library" --debug-assertions "$mode" --no-store \
         > "$work/output" 2> "$work/error" || status=$?
@@ -464,16 +464,16 @@ printf 'ok alias providers: %s ordinary values, %s header refusals, %s blocked i
 # A generic nominal declaration keeps its inherent members. A type parameter
 # alone cannot own an inherent implementation.
 generic_provider_values=0 generic_provider_refusals=0 generic_provider_inventories=0
-cp tests/fixtures/container_closure_controls/generic_provider_hidden.lkj "$work/cases/generic_provider_hidden.lkj"
+cp tests/fixtures/container_closure_controls/generic_provider_hidden.vva "$work/cases/generic_provider_hidden.vva"
 for mode in off on; do
     for engine in native interpreter; do
-        actual=$("$compiler" run tests/fixtures/container_closure_controls/generic_provider_accepted.lkj --entry probe \
+        actual=$("$compiler" run tests/fixtures/container_closure_controls/generic_provider_accepted.vva --entry probe \
             --library-dir "$library" --debug-assertions "$mode" --no-store --engine "$engine" 2> "$work/error") \
             || fail 'ordinary generic-target implementation refused'
         [[ $actual == 7 && ! -s $work/error ]] || fail 'ordinary generic-target member selected incorrectly'
         generic_provider_values=$((generic_provider_values + 1))
     done
-    source=tests/fixtures/container_closure_controls/generic_provider_overlap.lkj
+    source=tests/fixtures/container_closure_controls/generic_provider_overlap.vva
     printf '%s:1:1: E_TRAIT inherent implementation target must be a nominal type\n%s:1:1: E_BLOCKED remaining semantic analysis: declaration resolution failed; dependent definition and IR analysis was not attempted\n' \
         "$source" "$source" > "$work/generic-provider-overlap.expected"
     for engine in check native interpreter; do
@@ -486,7 +486,7 @@ for mode in off on; do
         cmp "$work/generic-provider-overlap.expected" "$work/error" || fail 'nonnominal impl did not refuse at its header'
         generic_provider_refusals=$((generic_provider_refusals + 1))
     done
-    source="$work/cases/generic_provider_hidden.lkj"
+    source="$work/cases/generic_provider_hidden.vva"
     status=0
     "$compiler" check "$source" --library-dir "$library" --debug-assertions "$mode" --no-store \
         > "$work/output" 2> "$work/error" || status=$?
@@ -502,10 +502,10 @@ cmp "$work/generic-provider-off.check" "$work/generic-provider-on.check" || fail
 printf 'ok generic providers: %s ordinary values, %s header refusals, %s blocked inventories\n' "$generic_provider_values" "$generic_provider_refusals" "$generic_provider_inventories"
 
 # A named generic receiver in a poisoned owner module is not a blanket T receiver.
-cp tests/fixtures/container_closure_controls/named_generic_poisoned.lkj "$work/cases/named_generic_poisoned.lkj"
+cp tests/fixtures/container_closure_controls/named_generic_poisoned.vva "$work/cases/named_generic_poisoned.vva"
 named_generic_inventories=0
 for mode in off on; do
-    source="$work/cases/named_generic_poisoned.lkj"
+    source="$work/cases/named_generic_poisoned.vva"
     status=0
     "$compiler" check "$source" --library-dir "$library" --debug-assertions "$mode" --no-store \
         > "$work/output" 2> "$work/error" || status=$?
@@ -525,8 +525,8 @@ printf 'ok named generic owner: %s independent String inventories\n' "$named_gen
 
 for mode in off on; do
     for name in text_receiver text_receiver_competing text_receiver_drop; do
-        source="$work/cases/$name.lkj"
-        cp "tests/fixtures/container_closure_controls/$name.lkj" "$source"
+        source="$work/cases/$name.vva"
+        cp "tests/fixtures/container_closure_controls/$name.vva" "$source"
         status=0
         "$compiler" check "$source" --library-dir "$library" --debug-assertions "$mode" --no-store \
             > "$work/output" 2> "$work/error" || status=$?
@@ -544,7 +544,7 @@ if [[ -n $witness ]]; then
     for mode in off on; do
         for opt in 0 3; do
             for name in "${valid[@]}"; do
-                cp "$work/valid/$name.lkj" "$work/rust.rs"
+                cp "$work/valid/$name.vva" "$work/rust.rs"
                 printf '\nfn main() { println!("{}", probe()); }\n' >> "$work/rust.rs"
                 "$witness" --edition=2021 --crate-name container_closure -Awarnings -C "debug-assertions=$mode" \
                     -C "opt-level=$opt" "$work/rust.rs" -o "$work/rust-bin" > "$work/output" 2> "$work/rust-error" \
@@ -554,7 +554,7 @@ if [[ -n $witness ]]; then
                 rust_values=$((rust_values + 1))
             done
             for name in unknown_element source_vec_unknown shadow_std; do
-                sed '/^fn refusal() { println!("unrelated"); }$/d' "$work/cases/$name.lkj" > "$work/rust.rs"
+                sed '/^fn refusal() { println!("unrelated"); }$/d' "$work/cases/$name.vva" > "$work/rust.rs"
                 printf '\nfn main() {}\n' >> "$work/rust.rs"
                 rm -f "$work/rust-bin"
                 status=0

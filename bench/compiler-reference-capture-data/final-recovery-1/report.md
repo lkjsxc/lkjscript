@@ -6,7 +6,7 @@ All retained benchmark coordinates are pinned to commit `d84cac6edcee59e2c2ad631
 
 ## Exact scopes
 
-Every scope below is directly under `/home/coder/workspace/lkjscript/target/`.
+Every scope below is directly under `/home/coder/workspace/velvalia/target/`.
 
 | Scope | Files | Directories | Logical bytes |
 | --- | ---: | ---: | ---: |
@@ -28,8 +28,8 @@ The last scope is dependency-only now that the comparison is closed. This propos
 Providers use only the existing retained data:
 
 - **Comparison and outer capture:** `bench/compiler-reference-capture-data/comparison-recovery/recovery.tar.gz`, SHA-256 `2451a0a876fc2ddf839e5774280a39c500500b17d65a494028c1a18002af1833`, with exact member names from the committed inventory. Each original output alias was separately compared with its actual archived representative.
-- **A/B executables and seed gzip:** exact `seed/lkjscript.gz` blobs from `7d0731e99aeaf241c4334fc5ff065a341fb388c8` and `e5294c339d9aefbbafc2e951c997f4fefabcc9ad`, using the recorded compressed or expanded bytes. Git blob identities and full SHA-256/size pins accompany every recipe.
-- **Compiler input and factory:** the existing `setup2/artifacts/compiler-source.tar`, SHA-256 `79aa24a9eb6f8e7940b4424fc20839759a79dd8d480b1b746f7e29b17171d806`, supplies all 1,742 compiler-input files and all factory files except its one declared `src/main.lkj` overlay. That overlay is the retained `setup2/artifacts/scale-generator-source.lkj.txt`. The two source-archive per-file PAX path records were interpreted by the previously reviewed bounded parser; their exact raw offsets and associations are retained in `source-archive-pax.json`.
+- **A/B executables and seed gzip:** exact `seed/velvalia.gz` blobs from `7d0731e99aeaf241c4334fc5ff065a341fb388c8` and `e5294c339d9aefbbafc2e951c997f4fefabcc9ad`, using the recorded compressed or expanded bytes. Git blob identities and full SHA-256/size pins accompany every recipe.
+- **Compiler input and factory:** `setup2/artifacts/compiler-source.tar.gz` decompresses to the original tar, SHA-256 `79aa24a9eb6f8e7940b4424fc20839759a79dd8d480b1b746f7e29b17171d806`. That tar supplies all 1,742 compiler-input files and all factory files except its one declared `src/main.vva` overlay. That overlay is the retained `setup2/artifacts/scale-generator-source.vva.txt`. The two source-archive per-file PAX path records were interpreted by the previously reviewed bounded parser; their exact raw offsets and associations are retained in `source-archive-pax.json`.
 - **Generated input and generator:** the existing `setup2/artifacts/generated-100k.tar.gz` supplies all 170 generated members and the exact decompressed tar. The existing `setup2/artifacts/generator.gz` supplies the actual generator executable. These were decoded and compared; nothing was generated or recompressed.
 - **Remaining setup, trial, acceptance, recovery and dependency records:** exact committed blobs beneath their existing `bench/compiler-reference-capture-data/` destinations.
 
@@ -41,7 +41,7 @@ The map contains 2,716 provider records and introduces **no new payload archive 
 
 The completed packaging capture explicitly invokes:
 
-`/usr/bin/perl /home/coder/workspace/lkjscript/target/compiler-reference-capture-comparison-recovery-2/package.pl`
+`/usr/bin/perl /home/coder/workspace/velvalia/target/compiler-reference-capture-comparison-recovery-2/package.pl`
 
 That original `capture/argv.json` is SHA-256 `075bfa8138f5d5ad804897f91d4e75fee4a3d178675d9401c16d79c6d90af773`. The actual interpreter was confirmed by reading this existing capture, without rerunning the package. The retained helper uses Perl Archive::Tar, IO::Compress::Gzip and IO::Uncompress::Gunzip. The new finite mapper and its wrapper likewise use Perl and shell only. `interpreter-confirmation.json` records the exact captured argv and digest.
 

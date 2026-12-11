@@ -35,7 +35,7 @@ scratch=$(mktemp -d)
 trap 'rm -rf -- "$scratch"' EXIT
 trap 'exit 1' HUP INT TERM
 LC_ALL=C awk -v kernel="$scratch/kernel" -v lean="$scratch/lean" \
-    -f "$root/tools/ir-effects.awk" "$root/src/ir.lkj" "$table"
+    -f "$root/tools/ir-effects.awk" "$root/src/ir.vva" "$table"
 
 failed=0
 outputs=
@@ -55,7 +55,7 @@ write_output() {
     outputs=$outputs${outputs:+, }$path
 }
 
-[ "$only" = lean ] || write_output kernel src/check/kernel/spec_flow/effects.lkj
+[ "$only" = lean ] || write_output kernel src/check/kernel/spec_flow/effects.vva
 [ "$only" = kernel ] || write_output lean formal/TransferTable.lean
 [ "$failed" -eq 0 ] || exit "$failed"
 if "$check"; then

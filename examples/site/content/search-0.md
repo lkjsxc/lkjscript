@@ -1,6 +1,6 @@
 # Your first native command
 
-Start with one compatible lkjscript executable in a new working directory.
+Start with one compatible velvalia executable in a new working directory.
 This guide uses the same public operations on released v0.1.44 and the local
 v0.1.45 development product. It does not require a compiler checkout, Cargo,
 Python or a host-language semantic generator. Ordinary file copying and editing
@@ -9,22 +9,22 @@ are host operations, not hidden program-authoring interfaces.
 ## Create, check and run
 
 ```sh
-lkjscript new hello --template command --name hello
-lkjscript --project hello status
-lkjscript --project hello check
-lkjscript --project hello run main
-lkjscript --project hello build --output hello/generated/application.lkja
-lkjscript run --deployment hello/command.deployment.json
+velvalia new hello --template command --name hello
+velvalia --project hello status
+velvalia --project hello check
+velvalia --project hello run main
+velvalia --project hello build --output hello/generated/application.vvaa
+velvalia run --deployment hello/command.deployment.json
 ```
 
 Both runs return `"hello"`. Project execution of a pure command compares two
 independent evaluators. Deployment execution runs production once. The generated
-descriptor points to `generated/application.lkja` relative to itself; building an
+descriptor points to `generated/application.vvaa` relative to itself; building an
 unrelated filename does not update that descriptor.
 
 ## Author your own function, test and target
 
-Save the following [literal native unit](examples/squares.lkjc) as `squares.lkjc`.
+Save the following [literal native unit](examples/squares.vvac) as `squares.vvac`.
 Replace `BASE` with the exact `revision id=rev_...` from the current `status`.
 Do not include `id=` in the replacement. These identifiers are observed values,
 not names to invent or copy from another project.
@@ -58,10 +58,10 @@ language as larger libraries; this is not a special demonstration primitive.
 ## Review before publication
 
 ```sh
-lkjscript --project hello change plan --input-file squares.lkjc --output squares.logical-plan
-lkjscript --project hello change apply --input-file squares.lkjc --plan TOKEN
-lkjscript --project hello check
-lkjscript --project hello run squares
+velvalia --project hello change plan --input-file squares.vvac --output squares.logical-plan
+velvalia --project hello change apply --input-file squares.vvac --plan TOKEN
+velvalia --project hello check
+velvalia --project hello run squares
 ```
 
 Inspect the proposed owners, tests and semantic effects. Replace `TOKEN` with the
@@ -76,22 +76,22 @@ An invalid or stale request must not partially publish meaning.
 Discover the accepted module, using its observed `mod_...` identity:
 
 ```sh
-lkjscript --project hello query find module math
-lkjscript --project hello change draft --owner MODULE --output math-draft.lkjc
-lkjscript --project hello change plan --input-file math-draft.lkjc
+velvalia --project hello query find module math
+velvalia --project hello change draft --owner MODULE --output math-draft.vvac
+velvalia --project hello change plan --input-file math-draft.vvac
 ```
 
 Replace `MODULE` with that exact identity. An untouched draft reports
 `outcome=unchanged`: it needs no application step and no plan-output destination.
 Edit that proposal, review a new plan and apply its exact token to change the
 program. The draft is reconstructed from accepted meaning, not from the saved
-`squares.lkjc` file. There is no second synchronized source authority.
+`squares.vvac` file. There is no second synchronized source authority.
 
 With a v0.1.53 development executable, [recent history](native-history.md) shows
 which changes were actually accepted, separately from a current check:
 
 ```sh
-lkjscript --project hello inspect history --limit 5
+velvalia --project hello inspect history --limit 5
 ```
 
 This reads existing revision and receipt records, not the original proposal files.
@@ -103,24 +103,24 @@ Create a new runtime directory and build the accepted bundle there:
 
 ```sh
 mkdir runtime
-lkjscript --project hello build --output runtime/squares.lkja
+velvalia --project hello build --output runtime/squares.vvaa
 cp hello/command.deployment.json runtime/squares.deployment.json
 ```
 
 Edit only these two deployment fields, keeping the other generated fields intact:
 
 ```json
-"artifact": "squares.lkja",
+"artifact": "squares.vvaa",
 "target": "squares"
 ```
 
 This is a fragment of the existing object, not a complete descriptor. It selects
 an accepted target; it does not author a new function or grant a capability.
-Copy your actual executable into `runtime/lkjscript`, then run there:
+Copy your actual executable into `runtime/velvalia`, then run there:
 
 ```sh
 cd runtime
-./lkjscript run --deployment squares.deployment.json
+./velvalia run --deployment squares.deployment.json
 ```
 
 The result remains `144`. Runtime files are just the executable, bundle and

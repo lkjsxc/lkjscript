@@ -43,7 +43,7 @@ f32_project() {
     local dir=$work/$1
     mkdir -p "$dir/project/tools" "$dir/project/tests/fixtures/f32" "$dir/project/library" "$dir/pids"
     cp tools/f32-witness.sh "$dir/project/tools/"
-    : > "$dir/project/tests/fixtures/f32/witness.lkj"
+    : > "$dir/project/tests/fixtures/f32/witness.vva"
     # rustc: $2 == fail fails setup in the debug-assertions=yes mode; the built program prints one line.
     cat > "$dir/rustc" <<STUB
 #!/usr/bin/env bash
@@ -71,21 +71,21 @@ STUB
 # 1. A second-mode rustc failure leaves no run behind: setup ends before any run.
 f32_project rustc fail never 30
 status=0
-(cd "$work/rustc/project" && LKJSCRIPT_WITNESS_JOBS=4 bash tools/f32-witness.sh "$work/rustc/compiler" "$work/rustc/rustc") \
+(cd "$work/rustc/project" && VELVALIA_WITNESS_JOBS=4 bash tools/f32-witness.sh "$work/rustc/compiler" "$work/rustc/rustc") \
     > "$work/rustc.log" 2>&1 || status=$?
 ((status != 0)) || fail 'second-mode rustc failure passed'
 none_alive "$work/rustc" 'second-mode rustc failure'
 [[ ! -e $work/rustc/peak ]] || fail 'a run started before Rust setup finished'
 
 # 2. A failed run stops the other runs at once instead of waiting for them.
-f32_project failing pass '*matrix.lkj --library-dir*native*' 30
+f32_project failing pass '*matrix.vva --library-dir*native*' 30
 start=$SECONDS
 status=0
-(cd "$work/failing/project" && LKJSCRIPT_WITNESS_JOBS=4 bash tools/f32-witness.sh "$work/failing/compiler" "$work/failing/rustc") \
+(cd "$work/failing/project" && VELVALIA_WITNESS_JOBS=4 bash tools/f32-witness.sh "$work/failing/compiler" "$work/failing/rustc") \
     > "$work/failing.log" 2>&1 || status=$?
 ((status != 0)) || fail 'failed run passed'
 ((SECONDS - start < 20)) || fail 'failed run waited for its siblings'
-grep -Fq 'f32 witness off-native-lkj failed' "$work/failing.log" || fail 'failed run was not named'
+grep -Fq 'f32 witness off-native-vva failed' "$work/failing.log" || fail 'failed run was not named'
 # The designated run failed and at least one sibling was actually running beside it.
 compgen -G "$work/failing/pids/fail.*" > /dev/null || fail 'the designated failing run never started'
 compgen -G "$work/failing/pids/run.*" > /dev/null || fail 'no sibling run started beside the failing run'
@@ -107,7 +107,7 @@ reaped() {
 
 # 3. A signal stops every run.
 f32_project signal pass never 30
-(cd "$work/signal/project" && LKJSCRIPT_WITNESS_JOBS=4 exec bash tools/f32-witness.sh "$work/signal/compiler" "$work/signal/rustc") \
+(cd "$work/signal/project" && VELVALIA_WITNESS_JOBS=4 exec bash tools/f32-witness.sh "$work/signal/compiler" "$work/signal/rustc") \
     > "$work/signal.log" 2>&1 &
 suite=$!
 for ((tries = 0; tries < 200; tries++)); do
@@ -123,7 +123,7 @@ none_alive "$work/signal" 'signalled witness'
 # 4. The eight runs respect the declared budget and all pass when they match.
 for budget in 1 2 4; do
     f32_project budget-$budget pass never 0.3
-    (cd "$work/budget-$budget/project" && LKJSCRIPT_WITNESS_JOBS=$budget bash tools/f32-witness.sh \
+    (cd "$work/budget-$budget/project" && VELVALIA_WITNESS_JOBS=$budget bash tools/f32-witness.sh \
         "$work/budget-$budget/compiler" "$work/budget-$budget/rustc") > "$work/budget-$budget.log" 2>&1 ||
         { cat "$work/budget-$budget.log" >&2; fail "budget $budget run failed"; }
     [[ $(ls "$work/budget-$budget/pids" | wc -l) == 8 ]] || fail "budget $budget did not run eight programs"
@@ -132,7 +132,7 @@ for budget in 1 2 4; do
 done
 f32_project refused pass never 0
 status=0
-(cd "$work/refused/project" && LKJSCRIPT_WITNESS_JOBS=5 bash tools/f32-witness.sh "$work/refused/compiler" "$work/refused/rustc") \
+(cd "$work/refused/project" && VELVALIA_WITNESS_JOBS=5 bash tools/f32-witness.sh "$work/refused/compiler" "$work/refused/rustc") \
     > "$work/refused.log" 2>&1 || status=$?
 [[ $status == 2 && ! -e $work/refused/peak ]] || fail 'an out-of-range budget was accepted'
 

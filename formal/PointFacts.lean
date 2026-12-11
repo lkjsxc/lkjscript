@@ -4,7 +4,7 @@ import Bundle
 and invocation. Its meaning is universal over finite execution prefixes,
 including arbitrarily many trips around a loop. The state type selects which
 observations must be retained (e.g. a complete descriptor, not its name). -/
-namespace Lkj.PointFacts
+namespace Vva.PointFacts
 
 variable {σ : Type} {start : Nat → σ → Prop} {edge : Nat → σ → Nat → σ → Prop}
 
@@ -52,4 +52,4 @@ theorem refuted {p : Nat} {s : σ} {P : σ → Prop}
 
 #print axioms invariant
 #print axioms all_predecessors
-end Lkj.PointFacts
+end Vva.PointFacts

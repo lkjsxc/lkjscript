@@ -13,7 +13,7 @@ mkdir -p "$(dirname "$results")"
 work=$(mktemp -d "$results.work.XXXXXX")
 trap 'rm -rf -- "$work"' EXIT
 trap 'exit 130' HUP INT TERM
-common=(query src/main.lkj --source-dir "$source_root" --library-dir "$source_root/library" --store "$store" --store-key "$key" --store-bytes 2147483648 --snapshot "$snapshot" --depth 1 --limit 96 --bytes 32768)
+common=(query src/main.vva --source-dir "$source_root" --library-dir "$source_root/library" --store "$store" --store-key "$key" --store-bytes 2147483648 --snapshot "$snapshot" --depth 1 --limit 96 --bytes 32768)
 printf 'phase\tkind\tidentity\told_span_bytes\tanswer_bytes\tfacts\tcontinuation\twall_ms\tcompiler_ms\tproducer_ms\tindex_ms\tuser_s\tkernel_s\trss_kib\tload_before\tload_after\n' > "$results"
 while IFS=$'\t' read -r question identity; do
     prlimit --as=2147483648 -- timeout --kill-after=10s 30s "$compiler" "${common[@]}" --kind meta --id "$identity" > "$work/meta"
@@ -34,7 +34,7 @@ my $meta=read_text("$work/meta"); my $answer=read_text("$work/answer"); my $stat
 my ($from,$to)=$meta=~/fact=item\t[^\n]*? start=(\d+) end=(\d+)/;
 my ($cursor,$facts)=$answer=~/fact=continuation\tcursor=([^ ]+) facts=(\d+)/;
 die "missing metadata/continuation for $identity\n" unless defined($from) && defined($facts);
-my ($json)=$stats=~/LKJSCRIPT_STATS (\{[^\n]*\})/; my $timing=decode_json($json);
+my ($json)=$stats=~/VELVALIA_STATS (\{[^\n]*\})/; my $timing=decode_json($json);
 my ($wall,$user,$kernel,$rss)=read_text("$work/time")=~/([\d.]+) ([\d.]+) ([\d.]+) (\d+)\n?\z/;
 die "missing completed timing\n" unless defined $rss;
 $before=~s/ /\//g; $after=~s/ /\//g;

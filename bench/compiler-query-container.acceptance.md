@@ -66,7 +66,7 @@ preserves the complete-snapshot storage cost. Its warm generated-rung queries
 are not measurements of the integrated current compiler.
 
 Root separately confirmed the source adoption boundary: 945 operation-backed
-`src/` lines, plus 58 manually authored retained `.lkj` probe-specimen lines.
+`src/` lines, plus 58 manually authored retained `.vva` probe-specimen lines.
 The latter remain uncredited, so this bundle contributes 945/1,003 to the
 all-retained-language-lines metric, not 945/945.
 

@@ -49,9 +49,9 @@ sub plain_path {
 }
 my$c=decode_json(read_regular($controls_path));
 my$r=decode_json(read_regular($release_path));
-die "wrong trial scope\n" unless $run eq '/home/coder/workspace/lkjscript/target/compiler-reference-capture-comparison-2'
-    && $c->{run_root} eq $run && $c->{setup_root} eq '/home/coder/workspace/lkjscript/target/compiler-reference-capture-measurement-2'
-    && $c->{repository} eq '/home/coder/workspace/lkjscript' && $c->{cohort} eq 'compiler-reference-capture-20261116-2';
+die "wrong trial scope\n" unless $run eq '/home/coder/workspace/velvalia/target/compiler-reference-capture-comparison-2'
+    && $c->{run_root} eq $run && $c->{setup_root} eq '/home/coder/workspace/velvalia/target/compiler-reference-capture-measurement-2'
+    && $c->{repository} eq '/home/coder/workspace/velvalia' && $c->{cohort} eq 'compiler-reference-capture-20261116-2';
 my$repo=$c->{repository};my$setup=$c->{setup_root};
 my@root=lstat$run;
 die "unsafe owned trial root\n" unless @root && S_ISDIR($root[2]) && $root[4]==$> && abs_path($run) eq $run;
@@ -240,7 +240,7 @@ if($mode eq 'row'){
         die "resource wrapper argv mismatch\n" unless$json->encode($wrapper)eq$json->encode($expected_wrapper);
         my$stdout=read_regular("$record/stdout");my$stderr=read_regular("$record/stderr");
         die "measured command failed with status $status\n" if$status!=0;
-        my@stats=($stdout."\n".$stderr)=~/^LKJSCRIPT_STATS (.+)$/mg;
+        my@stats=($stdout."\n".$stderr)=~/^VELVALIA_STATS (.+)$/mg;
         die "missing/repeated compiler statistics\n" unless@stats==1;
         my$stats=decode_json($stats[0]);$row->{stats}=$stats;
         die "compiler did not finish\n" unless$stats->{route}eq'compiler' && $stats->{stopped_stage}eq'done';
@@ -250,7 +250,7 @@ if($mode eq 'row'){
         for my$key(qw(store_hits store_misses store_rejected store_writes store_retained_bytes store_evicted)){
             die "unexpected store activity $key\n" if exists($stats->{$key}) && (!unsigned_json_integer($stats->{$key}) || $stats->{$key}!=0);
         }
-        die "unexpected cache attribution row\n" if ($stdout."\n".$stderr)=~/^LKJSCRIPT_CACHE_IO(?:_SUMMARY)? /m;
+        die "unexpected cache attribution row\n" if ($stdout."\n".$stderr)=~/^VELVALIA_CACHE_IO(?:_SUMMARY)? /m;
         die "successful output missing\n" unless$row->{output_slot_retained};
         my$image=read_regular($entry->{retained_output});
         die "image is not ELF or emitted size differs\n" unless substr($image,0,4)eq"\x7fELF"

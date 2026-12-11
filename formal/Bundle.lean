@@ -2,7 +2,7 @@ import Input
 
 /-! Parse canonical function blocks without renumbering direct call targets.
     The driver supplies every type and every complete body in file order. -/
-namespace Lkj.Bundle
+namespace Vva.Bundle
 open Input
 
 structure Table where
@@ -21,7 +21,7 @@ private def blocks (closed : List (List String)) (body : List String) :
     else blocks closed (s :: body) ss
 
 def parse (lines : List String) : Option Table := do
-  let "lkjscript-ir 1" :: rest := lines | none
+  let "velvalia-ir 1" :: rest := lines | none
   let (_, rest) := rest.span (fun s => (words s).head? == some "source")
   let (decls, rest) := rest.span (fun s => [some "type", some "seal-members"].contains (words s).head?)
   let mut types := []
@@ -74,4 +74,4 @@ def wordViewForwarder (block : List String) (name : String) (target : Nat) : Boo
         ["drop","0"],["return","2"]]
   | [] => false
 
-end Lkj.Bundle
+end Vva.Bundle

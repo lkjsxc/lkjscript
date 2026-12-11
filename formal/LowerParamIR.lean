@@ -5,7 +5,7 @@ import IRStepConcreteRun
 /-! Parameter entry and proof-carrying symbolic execution of scalar transfers.
 The selected IR is independently decoded. Arbitrary words inhabit parameter
 atoms; no sample value is used to establish the transition derivations. -/
-namespace Lkj.LowerParamIR
+namespace Vva.LowerParamIR
 open IRStep LowerParamStorage
 
 abbrev SVal := Ty × Atom
@@ -300,4 +300,4 @@ theorem every_cut_reachable {p params q} (member : q ∈ cuts p params) :
 #print axioms step
 #print axioms initial_reachable
 #print axioms every_cut_reachable
-end Lkj.LowerParamIR
+end Vva.LowerParamIR

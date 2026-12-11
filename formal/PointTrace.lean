@@ -5,7 +5,7 @@ wrapper, checked entry guard and loop with small nonnegative values. This
 observer returns the first failing element access, with its live operands.
 Unmodeled rows, other unsuccessful operations and fuel exhaustion give none.
 Its finite runs are independent of the universal bounds checker. -/
-namespace Lkj.PointTrace
+namespace Vva.PointTrace
 open Input
 
 private inductive Op where
@@ -167,4 +167,4 @@ def probe (rows : List String) (fuel : Nat) : Option Observation := do
   let [(entry,i)] := fs.zipIdx.filter (fun pair => pair.1.name == "\"probe\"") | none
   execute fs i entry 0 (← fresh entry []) [] fuel
 
-end Lkj.PointTrace
+end Vva.PointTrace

@@ -6,20 +6,20 @@ submitted argv; the argument list below is reconstructed from the invocation
 transcript. It is not a predeclared or contemporaneously saved argv file.
 
 Gateway compiler-container-case-apply-922 (request 1 refusal):
-cwd /home/coder/workspace/lkjscript-compiler-query-container-20261116/target/compiler-container-case-migration
-producer /home/coder/workspace/lkjscript-compiler-query-container-20261116/target/compiler-container-baseline
+cwd /home/coder/workspace/velvalia-compiler-query-container-20261116/target/compiler-container-case-migration
+producer /home/coder/workspace/velvalia-compiler-query-container-20261116/target/compiler-container-baseline
 producer SHA256 adc0b26f2c6db38710971b48ca88a6598078537959e04accbaae60a07a82ccc7
 compiler arguments:
-  edit src/query_store_cases.lkj
-  --source-dir /home/coder/workspace/lkjscript-compiler-query-container-20261116/target/compiler-container-case-migration
-  --library-dir /home/coder/workspace/lkjscript-compiler-query-container-20261116/target/compiler-container-case-migration/library
+  edit src/query_store_cases.vva
+  --source-dir /home/coder/workspace/velvalia-compiler-query-container-20261116/target/compiler-container-case-migration
+  --library-dir /home/coder/workspace/velvalia-compiler-query-container-20261116/target/compiler-container-case-migration/library
   --no-store
   --store-key (private external key selected by operation-key.path)
-  --request /home/coder/workspace/lkjscript-compiler-query-container-20261116/target/compiler-container-evidence/cases-request-1.json
+  --request /home/coder/workspace/velvalia-compiler-query-container-20261116/target/compiler-container-evidence/cases-request-1.json
 
 Gateway compiler-container-case-apply2-928 (request 2 applied):
 same cwd, producer, source selector, library selector, no-store and private key;
-request /home/coder/workspace/lkjscript-compiler-query-container-20261116/target/compiler-container-evidence/cases-request-2.json
+request /home/coder/workspace/velvalia-compiler-query-container-20261116/target/compiler-container-evidence/cases-request-2.json
 
 Both used the retained 4,294,967,296-byte address-space limit and 900-second
 timeout with 10-second grace. The exact before/after file inventories, request

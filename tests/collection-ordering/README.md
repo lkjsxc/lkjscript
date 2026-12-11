@@ -8,7 +8,7 @@ or `T: Clone`; key sorting does not need `T: Ord`.
 Run the complete qualification with a freshly bootstrapped compiler:
 
 ```sh
-LKJSCRIPT_GATE_JOBS=4 bash tools/collection-ordering-test.sh target/lkjscript
+VELVALIA_GATE_JOBS=4 bash tools/collection-ordering-test.sh target/velvalia
 ```
 
 It is also the `collection-ordering` suite in `tools/check.sh`, shard 8.
@@ -58,7 +58,7 @@ return. Traps are terminal; unwinding and cleanup after traps are not claimed.
 Inputs include empty/singleton values, all-equal and repeated keys, ascending
 and descending structure, odd sizes and merge boundaries through 257 elements,
 a mutating key closure, owned String keys, and non-Copy String/Box/Drop payloads.
-A separate `sort_cost` case runs on both lkjscript engines and bounds key calls
+A separate `sort_cost` case runs on both velvalia engines and bounds key calls
 by `2 * n * ceil(log2(n))`, rejecting a quadratic key-sort substitution on the
 larger inputs. It qualifies this implementation. The shared Rust witness in
 `sort_edges` retains only content, rank, stability and affine-payload laws: Rust
@@ -70,7 +70,7 @@ Returned heap views cannot survive mutation; non-ordered key types refuse.
 
 Current ordinary `Ord` support cannot order a struct containing `Stdout`, which
 our destructor observation needs. The focused harness appends
-`heap_drop_extension.lkj` and one export to an isolated copy of the library.
+`heap_drop_extension.vva` and one export to an isolated copy of the library.
 It invokes the exact production private comparator/transfer bodies with
 `CollectionDropMark`. The production module and public API gain no test-only
 entry or comparator-switching operation. Public Ord wrappers are separately

@@ -26,7 +26,7 @@ and does not change the shared formal entry point.
   five false positive proofs and requires Lean's `decide` to reject them.
 
 The allocator model is a hand translation of the relevant branches in
-`library/runtime.lkj`, not a source/IR semantics equivalence theorem. A digest
+`library/runtime.vva`, not a source/IR semantics equivalence theorem. A digest
 of six relevant functions detects source drift before replay; it is a review
 tripwire, not an admission proof. `raw_fail` in the current runtime traps.
 The modeled refusal exposes the pre-trap logical state; the recoverable

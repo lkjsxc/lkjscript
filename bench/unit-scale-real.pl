@@ -47,7 +47,7 @@ my ($repository, $directory) = @arguments;
 die "real specimen destination already exists\n" if -e $directory || -l $directory;
 my $source = "$repository/examples/real_programs/levenshtein";
 my $manifest = decode_json(read_file("$source/upstream.json"));
-my $projection = read_file("$source/upstream.lkj");
+my $projection = read_file("$source/upstream.vva");
 my $boundary = "\n// UPSTREAM INTEGRATION TESTS: exact bodies, package header removed.\n";
 my @parts = split /\Q$boundary\E/, $projection, -1;
 @parts == 2 or die "invalid integration boundary\n";
@@ -74,15 +74,15 @@ $license_sha eq 'ca4662cb5d1b738fbe5350c0d5485ba11773b4b7208974082ae6e129a52d631
 $manifest->{name} eq 'levenshtein' && $manifest->{version} eq '1.0.5'
     && $manifest->{commit} eq '9c4730b1973d4e61e187f8fe6d5f299ad5c991fc'
     or die "unexpected upstream identity\n";
-my $corpus = read_file("$source/corpus.lkj");
+my $corpus = read_file("$source/corpus.vva");
 my $app = "pub fn main(mut output: Stdout) {\n"
     . "    let values = crate::corpus::output();\n"
     . "    output.write(values.as_bytes());\n}\n";
 my $unit_manifest = <<'SOURCE';
 const UNITS: &[&str] = &[
-    "upstream=upstream.lkj",
-    "corpus=corpus.lkj",
-    "app=app.lkj",
+    "upstream=upstream.vva",
+    "corpus=corpus.vva",
+    "app=app.vva",
 ];
 const DEPENDS: &[&str] = &[
     "corpus=upstream",
@@ -93,7 +93,7 @@ SOURCE
 my @files;
 my ($lines, $bytes, $largest, $functions) = (0,0,0,0);
 make_path($directory);
-for my $entry (['upstream.lkj',$library], ['corpus.lkj',$corpus], ['app.lkj',$app]) {
+for my $entry (['upstream.vva',$library], ['corpus.vva',$corpus], ['app.vva',$app]) {
     my ($path, $contents) = @$entry;
     write_file("$directory/$path", $contents);
     my $count = () = $contents =~ /\n/g;
@@ -102,7 +102,7 @@ for my $entry (['upstream.lkj',$library], ['corpus.lkj',$corpus], ['app.lkj',$ap
     $largest = $count if $count > $largest;
     $functions += () = $contents =~ /^\s*(?:pub\s+)?fn\s+/mg;
 }
-write_file("$directory/units.lkj", $unit_manifest);
+write_file("$directory/units.vva", $unit_manifest);
 write_file("$directory/LICENSE", $license);
 my $oracle_path = 'tests/fixtures/real_programs_levenshtein.output.gz';
 my $metadata = {
@@ -116,16 +116,16 @@ my $metadata = {
         commit=>$manifest->{commit}, original_library_sha256=>$original_sha,
         original_library_lines=>$library_lines, original_tests_sha256=>$tests_sha,
         license_sha256=>$license_sha, algorithm_adaptations=>0,
-        source_projection=>'exact src/lib.rs bytes in upstream.lkj; only extension and module boundary differ',
+        source_projection=>'exact src/lib.rs bytes in upstream.vva; only extension and module boundary differ',
     },
     historical_projection=>{
-        path=>'examples/real_programs/levenshtein/upstream.lkj', sha256=>sha256_hex($projection),
+        path=>'examples/real_programs/levenshtein/upstream.vva', sha256=>sha256_hex($projection),
         receipt_sha256=>file_hash("$source/upstream.json"),
         normalized_range_expressions=>1, removed_integration_header_lines=>2,
         usage=>'read-only provenance input; not compiled in this unit cohort',
     },
     adapters=>{
-        corpus=>'byte-for-byte existing corpus.lkj; same crate::upstream::levenshtein import',
+        corpus=>'byte-for-byte existing corpus.vva; same crate::upstream::levenshtein import',
         corpus_sha256=>sha256_hex($corpus),
         entry=>'four-line public Stdout entry calling crate::corpus::output',
         unit_manifest=>'three named units and two dependency edges',

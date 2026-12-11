@@ -11,7 +11,7 @@ oracle=$4
 commit=9c4730b1973d4e61e187f8fe6d5f299ad5c991fc
 declare -Ar pinned=(
     [upstream.json]=3a1b46ae88949473a2f10ac38a565ce6048ade9198275f2e6e8ffc7030285a5e
-    [upstream.lkj]=e118333ead31f962a23f2d6e1439b192bc007af3f5b58bffc400bff694d9ad0a
+    [upstream.vva]=e118333ead31f962a23f2d6e1439b192bc007af3f5b58bffc400bff694d9ad0a
     [LICENSE]=ca4662cb5d1b738fbe5350c0d5485ba11773b4b7208974082ae6e129a52d631d
     [src/lib.rs]=6f295e027783399df21c081465b2ebc2d3a499895635a839c1c00aae4455f267
     [tests/lib.rs]=88c8be4758d544673107a4b932e5c00cef6cd7972dc7f9293ccfaa4e5e672665
@@ -36,12 +36,12 @@ compare() {
 }
 
 mkdir -p "$oracle/inputs" "$oracle/controls" "$oracle/src" "$oracle/tests"
-for name in upstream.json upstream.lkj LICENSE; do
+for name in upstream.json upstream.vva LICENSE; do
     regular "$specimen/$name" || refuse "provenance refusal: not a regular file: $name"
     cp -P -- "$specimen/$name" "$oracle/inputs/$name"
     require_pin "$oracle/inputs/$name" "$name"
 done
-projection="$oracle/inputs/upstream.lkj"
+projection="$oracle/inputs/upstream.vva"
 library="$oracle/src/lib.rs"
 tests="$oracle/tests/lib.rs"
 # The reviewed manifest describes a 65-line library with one range adaptation,
@@ -91,7 +91,7 @@ $test_facts
    },
    "inverse_range_replacements": 1,
    "kind": "levenshtein-upstream-provenance",
-   "projection_sha256": "${pinned[upstream.lkj]}",
+   "projection_sha256": "${pinned[upstream.vva]}",
    "restored_header_lines": 2,
    "schema": 1,
    "test_count": $test_count,
@@ -115,19 +115,19 @@ while IFS='|' read -r name label edit; do
         refuse "expected provenance refusal for $label, got $status"
     fi
 done <<'MUTATIONS'
-upstream.lkj|missing-range-normalization|s/std::iter::range_from(1)/(1..)/
-upstream.lkj|extra-normalized-expression|1i\// std::iter::range_from(1)
-upstream.lkj|algorithm-change|s/cache\[index_a\] = result;/cache[index_a] = result + 1;/
-upstream.lkj|deleted-assertion|/assert_eq!(levenshtein("", "a"), 1);/d
-upstream.lkj|changed-expected-value|s/assert_eq!(levenshtein("", "a"), 1);/assert_eq!(levenshtein("", "a"), 0);/
-upstream.lkj|renamed-test|s/fn empty_left()/fn replaced_left()/
-upstream.lkj|excluded-test|:a;N;$!ba;s/\n#\[test\]\nfn empty_left()/\n#[cfg(any())]\n#[test]\nfn empty_left()/
-upstream.lkj|injected-test|$a\\n#[test]\nfn injected() {}
-upstream.lkj|changed-test-literal|s/"DwAyNE"/"DWAYNE"/
-upstream.lkj|changed-boundary|s|^// UPSTREAM INTEGRATION TESTS:.*$|// changed boundary|
-upstream.lkj|duplicate-boundary|$a\\n// UPSTREAM INTEGRATION TESTS: exact bodies, package header removed.
-upstream.lkj|unexpected-integration-header|/UPSTREAM INTEGRATION TESTS/a\extern crate levenshtein;\nuse levenshtein::levenshtein;
-upstream.lkj|trailing-source|$a\// unrecorded source
+upstream.vva|missing-range-normalization|s/std::iter::range_from(1)/(1..)/
+upstream.vva|extra-normalized-expression|1i\// std::iter::range_from(1)
+upstream.vva|algorithm-change|s/cache\[index_a\] = result;/cache[index_a] = result + 1;/
+upstream.vva|deleted-assertion|/assert_eq!(levenshtein("", "a"), 1);/d
+upstream.vva|changed-expected-value|s/assert_eq!(levenshtein("", "a"), 1);/assert_eq!(levenshtein("", "a"), 0);/
+upstream.vva|renamed-test|s/fn empty_left()/fn replaced_left()/
+upstream.vva|excluded-test|:a;N;$!ba;s/\n#\[test\]\nfn empty_left()/\n#[cfg(any())]\n#[test]\nfn empty_left()/
+upstream.vva|injected-test|$a\\n#[test]\nfn injected() {}
+upstream.vva|changed-test-literal|s/"DwAyNE"/"DWAYNE"/
+upstream.vva|changed-boundary|s|^// UPSTREAM INTEGRATION TESTS:.*$|// changed boundary|
+upstream.vva|duplicate-boundary|$a\\n// UPSTREAM INTEGRATION TESTS: exact bodies, package header removed.
+upstream.vva|unexpected-integration-header|/UPSTREAM INTEGRATION TESTS/a\extern crate levenshtein;\nuse levenshtein::levenshtein;
+upstream.vva|trailing-source|$a\// unrecorded source
 LICENSE|changed-license|$G
 upstream.json|reordered-test-names|:a;N;$!ba;s/"should_work",\n    "unicode"/"unicode",\n    "should_work"/
 upstream.json|false-source-count|s/"source_lines": 65/"source_lines": 66/
@@ -144,7 +144,7 @@ MUTATIONS
 awk '
     BEGIN {
         printf "%s", "{\"operations\":[{\"id\":\"crate\",\"op\":\"add-item\",\"projection\":{" \
-            "\"path\":\"examples/real_programs/levenshtein/upstream.lkj\",\"source\":\""
+            "\"path\":\"examples/real_programs/levenshtein/upstream.vva\",\"source\":\""
     }
     /[[:cntrl:]]/ { invalid = 1; exit }
     {

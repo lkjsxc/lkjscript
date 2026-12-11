@@ -24,5 +24,5 @@ JSON
         ;;
     *) printf 'unknown operation: %s\n' "$kind" >&2; exit 2 ;;
 esac
-"$compiler" edit main.lkj --source-dir "$tree" --store "$store" --store-key "$key" \
+"$compiler" edit main.vva --source-dir "$tree" --store "$store" --store-key "$key" \
     --store-bytes "$store_bytes" --stats --request "$request"

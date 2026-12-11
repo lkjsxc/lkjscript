@@ -3,13 +3,13 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 [[ $# == 1 ]] || { printf 'usage: %s COMPILER\n' "$0" >&2; exit 2; }
 compiler=$(realpath "$1")
-fixture=$PWD/tests/fixtures/invariant_boundaries.lkj
+fixture=$PWD/tests/fixtures/invariant_boundaries.vva
 library=$PWD/library
 mkdir -p target
 work=$(mktemp -d "$PWD/target/invariant-boundaries.XXXXXX")
 trap 'rm -rf -- "$work"' EXIT
 
-"$compiler" ir "$fixture" --library-dir "$library" --no-store -o "$work/lawful.lkjir"
+"$compiler" ir "$fixture" --library-dir "$library" --no-store -o "$work/lawful.vvair"
 awk -v work="$work" '
     function with_operand(row, position, operand, tokens, count, field, result) {
         count = split(row, tokens, /[[:space:]]+/)
@@ -43,10 +43,10 @@ awk -v work="$work" '
                 exit 1
             }
         }
-        missing = work "/missing.lkjir"
-        owner = work "/wrong-owner.lkjir"
-        stale = work "/stale.lkjir"
-        redirected = work "/decoy.lkjir"
+        missing = work "/missing.vvair"
+        owner = work "/wrong-owner.vvair"
+        stale = work "/stale.vvair"
+        redirected = work "/decoy.vvair"
         for (line = 1; line <= NR; line++) {
             if (line < second || line >= second + 4)
                 print lines[line] > missing
@@ -61,22 +61,22 @@ awk -v work="$work" '
                 print lines[line] > stale
         }
     }
-' "$work/lawful.lkjir"
+' "$work/lawful.vvair"
 
 mkdir "$work/core"
-sh tools/harness-closure.sh tests/fixtures/invariant_binary_verify.lkj "$work/core"
-"$compiler" build main.lkj --source-dir "$work/core" --library-dir "$library" --no-store -o "$work/binary"
-"$work/binary" 0 < "$work/lawful.lkjir"
+sh tools/harness-closure.sh tests/fixtures/invariant_binary_verify.vva "$work/core"
+"$compiler" build main.vva --source-dir "$work/core" --library-dir "$library" --no-store -o "$work/binary"
+"$work/binary" 0 < "$work/lawful.vvair"
 for engine in native interpreter; do
     [[ $("$compiler" run "$fixture" --engine "$engine" --library-dir "$library" --no-store) == 60 ]]
-    [[ $("$compiler" run "$work/lawful.lkjir" --engine "$engine" --no-store) == 60 ]]
+    [[ $("$compiler" run "$work/lawful.vvair" --engine "$engine" --no-store) == 60 ]]
     while read -r name line; do
-        if "$compiler" run "$work/$name.lkjir" --engine "$engine" --no-store > "$work/out" 2> "$work/error"; then
+        if "$compiler" run "$work/$name.vvair" --engine "$engine" --no-store > "$work/out" 2> "$work/error"; then
             printf 'accepted %s through %s\n' "$name" "$engine" >&2
             exit 1
         fi
         [[ ! -s $work/out ]]
-        if ! grep -Fq "$work/$name.lkjir:$line:13: E_CONTRACT " "$work/error"; then
+        if ! grep -Fq "$work/$name.vvair:$line:13: E_CONTRACT " "$work/error"; then
             cat "$work/error" >&2
             exit 1
         fi
@@ -88,7 +88,7 @@ decoy 12
 CASES
 done
 while read -r name line; do
-    "$work/binary" "$line" < "$work/$name.lkjir"
+    "$work/binary" "$line" < "$work/$name.vvair"
 done <<'CASES'
 missing 15
 wrong-owner 12

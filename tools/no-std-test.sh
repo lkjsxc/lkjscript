@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-compiler=$(realpath "${1:-target/lkjscript}")
+compiler=$(realpath "${1:-target/velvalia}")
 witness=${2:-}
 mkdir -p target
 work=$(mktemp -d "$PWD/target/no-std.XXXXXX")
@@ -15,10 +15,10 @@ specimen() {
     cases+=("$1")
     expected[$1]=$2
     rust_code[$1]=${3:-}
-    cat > "$work/$1.lkj"
+    cat > "$work/$1.vva"
 }
 
-specimen core 42 <<'LKJ'
+specimen core 42 <<'VVA'
 #![no_std]
 use core::default::Default;
 use ::core::option::Option as Shared;
@@ -31,12 +31,12 @@ pub fn probe() -> i32 {
     let value: Shared<i32> = Some(child::value().unwrap());
     value.unwrap() + Number::default().value
 }
-LKJ
-specimen cfg_selected 42 <<'LKJ'
+VVA
+specimen cfg_selected 42 <<'VVA'
 #![cfg_attr(not(feature = "std"), cfg_attr(all(), no_std))]
 pub fn probe() -> i32 { ::core::mem::size_of::<i32>() as i32 + 38i32 }
-LKJ
-specimen core_alias 42 <<'LKJ'
+VVA
+specimen core_alias 42 <<'VVA'
 #![no_std]
 extern crate core as thin;
 use thin::time::Duration;
@@ -47,8 +47,8 @@ pub fn probe() -> i32 {
     let seconds = Duration::from_secs(38u64).as_secs() as i32;
     Some(seconds + size as i32).unwrap()
 }
-LKJ
-specimen core_utf8_alias 42 <<'LKJ'
+VVA
+specimen core_utf8_alias 42 <<'VVA'
 #![no_std]
 extern crate core as thin;
 use thin::str::from_utf8 as decode;
@@ -62,20 +62,20 @@ pub fn probe() -> i32 {
         0i32
     }
 }
-LKJ
-specimen cfg_inactive 42 <<'LKJ'
+VVA
+specimen cfg_inactive 42 <<'VVA'
 #![cfg_attr(feature = "std", no_std)]
 pub fn probe() -> i32 { Vec::<i32>::new().len() as i32 + String::from("x").len() as i32 + 41i32 }
-LKJ
-specimen cfg_by_mode 42 <<'LKJ'
+VVA
+specimen cfg_by_mode 42 <<'VVA'
 #![cfg_attr(debug_assertions, no_std)]
 #[cfg(debug_assertions)]
 extern crate alloc;
 #[cfg(debug_assertions)]
 use alloc::string::String;
 pub fn probe() -> i32 { String::from("x").len() as i32 + 41i32 }
-LKJ
-specimen alloc_aliases 42 <<'LKJ'
+VVA
+specimen alloc_aliases 42 <<'VVA'
 #![no_std]
 extern crate alloc as heap;
 use heap::boxed::Box as Owned;
@@ -93,8 +93,8 @@ pub fn probe() -> i32 {
     let owned: Owned<i32> = Owned::new(values.len() as i32);
     *owned + values[0usize]
 }
-LKJ
-specimen alloc_declarations 42 <<'LKJ'
+VVA
+specimen alloc_declarations 42 <<'VVA'
 #![no_std]
 mod owner {
     pub extern crate alloc as heap;
@@ -106,8 +106,8 @@ pub fn probe() -> i32 {
     let value: local::string::String = String::from("a");
     value.len() as i32 + owner::value() as i32 + 40i32
 }
-LKJ
-specimen alloc_collections 42 <<'LKJ'
+VVA
+specimen alloc_collections 42 <<'VVA'
 #![no_std]
 extern crate alloc;
 use alloc::borrow::ToOwned;
@@ -118,8 +118,8 @@ pub fn probe() -> i32 {
     let label = "entry".to_owned();
     *values.get(&1i32).unwrap() + label.len() as i32 - 5i32
 }
-LKJ
-specimen glob_alloc 42 <<'LKJ'
+VVA
+specimen glob_alloc 42 <<'VVA'
 #![no_std]
 extern crate alloc;
 use alloc::boxed::*;
@@ -129,8 +129,8 @@ pub fn probe() -> i32 {
     let n: Box<i32> = Box::new(v.len() as i32 + 42i32);
     *n
 }
-LKJ
-specimen no_std_std_alias 42 <<'LKJ'
+VVA
+specimen no_std_std_alias 42 <<'VVA'
 #![no_std]
 extern crate std as host;
 use host::io::ErrorKind;
@@ -138,8 +138,8 @@ pub fn probe() -> i32 {
     let kind = ::host::io::ErrorKind::NotFound;
     if kind == ErrorKind::NotFound { 42i32 } else { 0i32 }
 }
-LKJ
-specimen lexical_shadow 42 <<'LKJ'
+VVA
+specimen lexical_shadow 42 <<'VVA'
 #![no_std]
 extern crate alloc;
 mod local { pub fn value() -> i32 { 41i32 } }
@@ -151,8 +151,8 @@ mod child {
 }
 mod std { pub fn value() -> i32 { 0i32 } }
 pub fn probe() -> i32 { child::value() + std::value() }
-LKJ
-specimen hoisted_shadow 42 <<'LKJ'
+VVA
+specimen hoisted_shadow 42 <<'VVA'
 #![no_std]
 extern crate alloc;
 mod replacement { pub mod string { pub fn value() -> i32 { 42i32 } } }
@@ -162,137 +162,137 @@ mod child {
     pub fn answer() -> i32 { value() }
 }
 pub fn probe() -> i32 { child::answer() }
-LKJ
-specimen missing_std '3:5: E_NAME std is unavailable in this no_std crate' E0433 <<'LKJ'
+VVA
+specimen missing_std '3:5: E_NAME std is unavailable in this no_std crate' E0433 <<'VVA'
 #![no_std]
 pub fn probe() -> i32 {
     std::io::ErrorKind::NotFound;
     42i32
 }
-LKJ
-specimen absolute_std '3:5: E_NAME std is unavailable in this no_std crate' E0433 <<'LKJ'
+VVA
+specimen absolute_std '3:5: E_NAME std is unavailable in this no_std crate' E0433 <<'VVA'
 #![no_std]
 pub fn probe() -> i32 {
     ::std::mem::drop(42i32);
     42i32
 }
-LKJ
-specimen explicit_ambient '4:5: E_CAPABILITY' boundary <<'LKJ'
+VVA
+specimen explicit_ambient '4:5: E_CAPABILITY' boundary <<'VVA'
 #![no_std]
 extern crate std as host;
 pub fn probe() -> i32 {
     host::env::args();
     42i32
 }
-LKJ
-specimen no_vec '3:13: E_NAME unresolved name Vec' E0433 <<'LKJ'
+VVA
+specimen no_vec '3:13: E_NAME unresolved name Vec' E0433 <<'VVA'
 #![no_std]
 pub fn probe() -> i32 {
     let v = Vec::new();
     v.len() as i32
 }
-LKJ
-specimen no_box '3:13: E_NAME unresolved name Box' E0433 <<'LKJ'
+VVA
+specimen no_box '3:13: E_NAME unresolved name Box' E0433 <<'VVA'
 #![no_std]
 pub fn probe() -> i32 {
     let v = Box::new(42i32);
     *v
 }
-LKJ
-specimen no_string '3:13: E_NAME unresolved name String' E0433 <<'LKJ'
+VVA
+specimen no_string '3:13: E_NAME unresolved name String' E0433 <<'VVA'
 #![no_std]
 pub fn probe() -> i32 {
     let v = String::from("a");
     v.len() as i32
 }
-LKJ
-specimen no_macro '3:13: E_NAME vec! is unavailable in the core prelude' 'cannot find macro' <<'LKJ'
+VVA
+specimen no_macro '3:13: E_NAME vec! is unavailable in the core prelude' 'cannot find macro' <<'VVA'
 #![no_std]
 pub fn probe() -> i32 {
     let v = vec![42i32];
     v[0usize]
 }
-LKJ
-specimen no_alloc '3:13: E_NAME unresolved name alloc' E0433 <<'LKJ'
+VVA
+specimen no_alloc '3:13: E_NAME unresolved name alloc' E0433 <<'VVA'
 #![no_std]
 pub fn probe() -> i32 {
     let v = alloc::vec::Vec::new();
     v.len() as i32
 }
-LKJ
-specimen renamed_alloc '4:13: E_NAME unresolved name alloc' E0433 <<'LKJ'
+VVA
+specimen renamed_alloc '4:13: E_NAME unresolved name alloc' E0433 <<'VVA'
 #![no_std]
 extern crate alloc as heap;
 pub fn probe() -> i32 {
     let v = alloc::vec::Vec::new();
     v.len() as i32
 }
-LKJ
-specimen nested_alloc '4:13: E_NAME unresolved name' E0433 <<'LKJ'
+VVA
+specimen nested_alloc '4:13: E_NAME unresolved name' E0433 <<'VVA'
 #![no_std]
 mod child { extern crate alloc; }
 pub fn probe() -> i32 {
     let v = ::alloc::vec::Vec::new();
     v.len() as i32
 }
-LKJ
-specimen alloc_is_not_std '3:1: E_IMPORT' E0432 <<'LKJ'
+VVA
+specimen alloc_is_not_std '3:1: E_IMPORT' E0432 <<'VVA'
 #![no_std]
 extern crate alloc;
 use alloc::collections::HashMap;
 pub fn probe() -> i32 { 42i32 }
-LKJ
-specimen alloc_private_reexport '4:5: E_PRIVACY' E0365 <<'LKJ'
+VVA
+specimen alloc_private_reexport '4:5: E_PRIVACY' E0365 <<'VVA'
 #![no_std]
 extern crate alloc;
 use alloc::vec::Vec as Private;
 pub use self::Private as Values;
 pub fn probe() -> i32 { 42i32 }
-LKJ
-specimen no_owned '2:25: E_TRAIT method trait is not in scope' E0599 <<'LKJ'
+VVA
+specimen no_owned '2:25: E_TRAIT method trait is not in scope' E0599 <<'VVA'
 #![no_std]
 pub fn probe() -> i32 { "a".to_owned().len() as i32 }
-LKJ
-specimen core_borrow_alias '3:1: E_IMPORT' E0432 <<'LKJ'
+VVA
+specimen core_borrow_alias '3:1: E_IMPORT' E0432 <<'VVA'
 #![no_std]
 use core::borrow as borrowed;
 use borrowed::ToOwned;
 pub fn probe() -> i32 { 42i32 }
-LKJ
-specimen core_borrow_glob '4:5: E_TRAIT method trait is not in scope' E0599 <<'LKJ'
+VVA
+specimen core_borrow_glob '4:5: E_TRAIT method trait is not in scope' E0599 <<'VVA'
 #![no_std]
 use core::borrow::*;
 pub fn probe() -> i32 {
     "a".to_owned().len() as i32
 }
-LKJ
-specimen renamed_std '4:5: E_NAME std is unavailable in this no_std crate' E0433 <<'LKJ'
+VVA
+specimen renamed_std '4:5: E_NAME std is unavailable in this no_std crate' E0433 <<'VVA'
 #![no_std]
 extern crate std as hosted;
 pub fn probe() -> i32 {
     std::mem::drop(42i32);
     42i32
 }
-LKJ
-specimen malformed '1:1: E_PARSE no_std requires a bare attribute' 'malformed' <<'LKJ'
+VVA
+specimen malformed '1:1: E_PARSE no_std requires a bare attribute' 'malformed' <<'VVA'
 #![no_std(dummy)]
 pub fn probe() -> i32 { 42i32 }
-LKJ
-specimen outer '1:1: E_UNSUPPORTED no_std requires an authored inner crate attribute' boundary <<'LKJ'
+VVA
+specimen outer '1:1: E_UNSUPPORTED no_std requires an authored inner crate attribute' boundary <<'VVA'
 #[no_std]
 pub fn probe() -> i32 { 42i32 }
-LKJ
-specimen late '2:1: E_UNSUPPORTED no_std requires an authored inner crate attribute' 'inner attribute' <<'LKJ'
+VVA
+specimen late '2:1: E_UNSUPPORTED no_std requires an authored inner crate attribute' 'inner attribute' <<'VVA'
 pub fn probe() -> i32 { 42i32 }
 #![no_std]
-LKJ
+VVA
 
 routes=0
 rust_routes=0
 printf 'extern crate specimen;\nfn main() { println!("{}", specimen::probe()); }\n' > "$work/driver.rs"
 for mode in off on; do
     for case in "${cases[@]}"; do
-        source="$work/$case.lkj"
+        source="$work/$case.vva"
         value=${expected[$case]}
         for engine in native interpreter; do
             status=0
@@ -324,17 +324,17 @@ for mode in off on; do
         rust_routes=$((rust_routes + 1))
     done
 done
-cat > "$work/authority.lkj" <<'LKJ'
+cat > "$work/authority.vva" <<'VVA'
 #![no_std]
 pub fn probe(mut out: Stdout) { out.write(b"granted\n"); }
-LKJ
+VVA
 for engine in native interpreter; do
     status=0
-    "$compiler" run "$work/authority.lkj" --entry probe --engine "$engine" --no-store \
+    "$compiler" run "$work/authority.vva" --entry probe --engine "$engine" --no-store \
         > "$work/output" 2> "$work/error" || status=$?
     [[ $status == 1 && ! -s $work/output ]] && grep -Fq 'missing --grant out' "$work/error" ||
         fail "authority/$engine accepted a missing grant"
-    "$compiler" run "$work/authority.lkj" --entry probe --engine "$engine" --no-store --grant out \
+    "$compiler" run "$work/authority.vva" --entry probe --engine "$engine" --no-store --grant out \
         > "$work/output" 2> "$work/error" || fail "authority/$engine explicit grant"
     [[ $(cat "$work/output") == granted && ! -s $work/error ]] || fail "authority/$engine output"
     routes=$((routes + 2))

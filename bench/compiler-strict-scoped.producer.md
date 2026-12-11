@@ -16,7 +16,7 @@ and record the later release/CI evidence alongside the actual campaign.
 
 | Field | Frozen value |
 | --- | --- |
-| Canonical executable | `/home/coder/workspace/lkjscript/target/lkjscript` |
+| Canonical executable | `/home/coder/workspace/velvalia/target/velvalia` |
 | Executable SHA-256 | `ab2fa80787261e2fec6d872d989099d3b1dd0984c26ac59bf89c7237d9e97504` |
 | Executable bytes | 31,724,996 |
 | Producer source commit | `830896f51b449532e99c203a6531844fa399fb50` |
@@ -47,7 +47,7 @@ zero case reuse and the 128-mutant gate. GNU time separately records
 exit zero. These are gate observations, not replay measurements.
 
 The original gate artifacts are under
-`/home/coder/workspace/lkjscript/target/`:
+`/home/coder/workspace/velvalia/target/`:
 
 | Artifact | SHA-256 |
 | --- | --- |
@@ -66,8 +66,8 @@ After the separate explicit release, the single permitted campaign invocation
 uses these actual pins:
 
 ```sh
-bench/compiler-strict-scoped.sh /home/coder/workspace/lkjscript \
-  /home/coder/workspace/lkjscript/target/lkjscript \
+bench/compiler-strict-scoped.sh /home/coder/workspace/velvalia \
+  /home/coder/workspace/velvalia/target/velvalia \
   ab2fa80787261e2fec6d872d989099d3b1dd0984c26ac59bf89c7237d9e97504 \
   830896f51b449532e99c203a6531844fa399fb50 \
   bench/compiler-strict-scoped.tsv \

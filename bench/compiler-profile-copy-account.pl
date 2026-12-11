@@ -1,5 +1,5 @@
 #!/usr/bin/env perl
-# Prospective bench-only LKJPROF4 accounting. This does not check or execute IR.
+# Prospective bench-only VVAPROF4 accounting. This does not check or execute IR.
 use strict;
 use warnings;
 use Config;
@@ -166,8 +166,8 @@ sub extent {
     $count <= $available or refuse("section exceeds file: $label");
     return $start + $count * $width;
 }
-$length >= $HEADER && substr($profile, 0, 8) eq 'LKJPROF4'
-    or refuse("not a complete LKJPROF4 header");
+$length >= $HEADER && substr($profile, 0, 8) eq 'VVAPROF4'
+    or refuse("not a complete VVAPROF4 header");
 word(16) == 1000000 && word(72) == 0 && word(152) == 0
     or refuse("period or reserved header fields differ");
 unpack('H*', substr($profile, 80, 32)) eq $inputs{companion}{sha256}
@@ -594,8 +594,8 @@ write_file('width-roles.tsv', $joint_tsv);
 
 my $increment = big($copy_count)->bmul($COPY_ROW)->badd(big($map_count)->bmul(16))->badd(80);
 my $accounting = {
-    schema => 'lkjscript-copy-site-accounting-1',
-    format => 'LKJPROF4',
+    schema => 'velvalia-copy-site-accounting-1',
+    format => 'VVAPROF4',
     complete => JSON::PP::true,
     integers => 'all observed integer values are exact decimal strings',
     inputs => \%inputs,
@@ -658,7 +658,7 @@ for my $name (sort keys %output_hashes) {
 }
 write_file('manifest.sha256', $manifest);
 print $json->encode({
-    status => 'ok', schema => 'lkjscript-copy-site-accounting-1',
+    status => 'ok', schema => 'velvalia-copy-site-accounting-1',
     output => $args{output}, manifest_sha256 => $output_hashes{'manifest.sha256'}{sha256},
     profile_sha256 => $inputs{profile}{sha256}, companion_sha256 => $inputs{companion}{sha256},
     C => dec($copy_count), F => dec($map_count), completed_T => dec($total->bstr),

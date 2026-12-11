@@ -2,9 +2,9 @@
 # Exact repository service settings, fresh roots/ports, and a stand-in relay.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-compiler=${1:-target/lkjscript}
+compiler=${1:-target/velvalia}
 work=$(mktemp -d "$PWD/target/programs-desk-systemd.XXXXXX")
-unit=lkjscript-programs-desk-$(basename "$work" | tr . -)
+unit=velvalia-programs-desk-$(basename "$work" | tr . -)
 wake_unit=$unit-wake
 active=0
 wake_active=0
@@ -116,7 +116,7 @@ systemctl show "$unit.service" -p NoNewPrivileges -p ProtectSystem -p ProtectHom
     -p CapabilityBoundingSet -p AmbientCapabilities -p RestrictAddressFamilies -p MemoryCurrent -p MemoryPeak
 stop_service
 cp -a examples/desk "$work/program"
-sed -i "s/127.0.0.1:0/127.0.0.1:$fixed_port/" "$work/program/program.lkj"
+sed -i "s/127.0.0.1:0/127.0.0.1:$fixed_port/" "$work/program/program.vva"
 "$compiler" build "$work/program" --library-dir library --no-store -o "$work/rebound" 2>"$work/build.err"
 mv "$work/rebound" "$work/server"
 port=

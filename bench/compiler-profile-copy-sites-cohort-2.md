@@ -8,7 +8,7 @@ launcher and distinct cohort did not replace that record.
 
 Root accepts the [independent proof](compiler-profile-copy-sites-cohort-2-acceptance/README.md)
 and has compared every retained evidence file with its original.
-The [raw evidence](https://github.com/lkjsxc/lkjscript/blob/589e11b5a5ede874d05917c2c8b9227c7af62fc5/bench/compiler-profile-copy-sites-cohort-2-data/manifest.sha256)
+The [raw evidence](https://github.com/lkjsxc/velvalia/blob/589e11b5a5ede874d05917c2c8b9227c7af62fc5/bench/compiler-profile-copy-sites-cohort-2-data/manifest.sha256)
 contains all 175 files, 20,380,632 payload bytes, including the two complete
 compressed artifacts. The separate [acceptance archive](compiler-profile-copy-sites-cohort-2-acceptance/raw-audit.tar.gz)
 contains all 208 audit files, 2,060,223 logical bytes, with every member checked
@@ -26,7 +26,7 @@ Release JSON SHA-256: cdf8f17528800d6d152e8f7986e389f37da9712bbcd740547b59452e63
 Launcher SHA-256: abf52e1d5f22370a999e6e7765c4b28fe34671ff16430aa93da8d7112fd71bd6.
 Producer SHA-256: 6cd52308aba91d6f84396e6f999ffba6d97eb7ccbacbb6bec654c31fee7bdacc.
 
-Inputs were restricted to /home/coder/workspace/lkjscript/target/compiler-copy-sites-evidence.20261116-2, its held run directory, the exact release inputs, and their pinned Git objects. No compiler, measured image, official profile reader, frozen accounting helper, extractor, extra detail page, cleanup, or later census input was executed or opened.
+Inputs were restricted to /home/coder/workspace/velvalia/target/compiler-copy-sites-evidence.20261116-2, its held run directory, the exact release inputs, and their pinned Git objects. No compiler, measured image, official profile reader, frozen accounting helper, extractor, extra detail page, cleanup, or later census input was executed or opened.
 
 ## What the audit established
 

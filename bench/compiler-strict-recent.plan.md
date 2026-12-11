@@ -16,7 +16,7 @@ SHA-256 `dbefff80f9fd1164e81bf429a73a5978ef783868312309578e06cdf5ea1e4d21`.
 There is no adaptive replacement, threshold search, retry, resume, or quota stop.
 
 The released candidate is expected to be the root session's
-`/home/coder/workspace/lkjscript/target/lkjscript`, 31,716,730 bytes,
+`/home/coder/workspace/velvalia/target/velvalia`, 31,716,730 bytes,
 SHA-256 `adc0b26f2c6db38710971b48ca88a6598078537959e04accbaae60a07a82ccc7`,
 built from `4f8c213559b7de96b3b6bd6199da661dfc95f778` (production change
 `08b94d9a`). The harness requires those exact producer and source pins, copies
@@ -34,8 +34,8 @@ Materialize exact Git bytes from only `src/`, `library/`, `tools/`, and
 directories. Keep all six case trees through independent evidence review.
 Archives containing symlinks, missing required roots, or forbidden paths refuse.
 
-Every case uses `src/main.lkj` and the physical historical
-`library/lib.lkj` on each side. Within each selected pair the library Git tree
+Every case uses `src/main.vva` and the physical historical
+`library/lib.vva` on each side. Within each selected pair the library Git tree
 is unchanged. No source adaptation, legacy extension copy, synthetic root,
 configuration switch, fallback library, omitted off-root language file, or
 historical Rust compilation is allowed. The exact historical logic remains the
@@ -46,9 +46,9 @@ Preparation amendment v2 changes the process working directory to the exact
 executed from that directory, is exactly:
 
 ```text
-COPIED_PRODUCER edit src/main.lkj
+COPIED_PRODUCER edit src/main.vva
   --source-dir CASE/before
-  --against src/main.lkj
+  --against src/main.vva
   --library-dir CASE/before/library
   --against-library-dir CASE/after/library
   --inline-limit 0
@@ -119,7 +119,7 @@ A launched case passes only when all of these hold:
    replay proof whose desired and candidate canonical checked-meaning hashes
    are equal.
 2. Every changed path under `src/` or `library/`, plus every changed
-   `.lkj` or `.rs` path anywhere in the commit, is covered by an applied
+   `.vva` or `.rs` path anywhere in the commit, is covered by an applied
    file fact. The complete Git changed-path list and required subset are both
    retained. None of the six selected cases requires a filename projection.
 3. Each reported before hash equals the actual first-parent Git blob. Each
@@ -133,7 +133,7 @@ A launched case passes only when all of these hold:
 
 This establishes **complete changed-language coverage plus selected-root
 canonical checked-meaning identity**, in domain
-`lkjscript-checked-meaning-1`. It does not establish raw serialized IR byte
+`velvalia-checked-meaning-1`. It does not establish raw serialized IR byte
 identity, equivalence of every possible root/configuration, or reproduction of
 non-language Git effects. Exact published text equality to the desired commit
 is recorded separately; it is not an acceptance prerequisite.
@@ -151,15 +151,15 @@ original four-case experiment and its three refusals are not rerun or erased.
 After explicit worker release, run the checked-in harness once with a new output:
 
 ```sh
-bench/compiler-strict-recent.sh /home/coder/workspace/lkjscript \
-  /home/coder/workspace/lkjscript/target/lkjscript \
+bench/compiler-strict-recent.sh /home/coder/workspace/velvalia \
+  /home/coder/workspace/velvalia/target/velvalia \
   adc0b26f2c6db38710971b48ca88a6598078537959e04accbaae60a07a82ccc7 \
   4f8c213559b7de96b3b6bd6199da661dfc95f778 \
   bench/compiler-strict-recent.tsv \
   > bench/compiler-strict-recent.launch.log \
   2> bench/compiler-strict-recent.launch.err
 perl bench/compiler-strict-recent-audit.pl --report \
-  /home/coder/workspace/lkjscript bench/compiler-strict-recent.tsv \
+  /home/coder/workspace/velvalia bench/compiler-strict-recent.tsv \
   > bench/compiler-strict-recent.proofs.tsv \
   2> bench/compiler-strict-recent.audit.log
 ```

@@ -1,16 +1,16 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="lkjscript: a meaning-oriented language and application platform. Explore the language, its implementation and its current limits."><title>Typed form handling · lkjscript</title><link rel="stylesheet" href="/assets/site.css"></head><body><a class="skip" href="#content">Skip to content</a><header><a class="brand" href="/">lkj<span>script</span><span class="badge">EXPERIMENTAL</span></a><nav aria-label="Primary"><a href="/docs/start">Learn</a><a href="/docs/direction">Design</a><a href="/docs/status">Status</a><a href="https://github.com/lkjsxc/lkjscript">Source ↗</a></nav></header><main id="content"><div class="docs"><aside class="sidebar"><p class="eyebrow">DOCUMENTATION</p><a href="/docs/start">Your first program</a><a href="/docs/web">Build for the web</a><a href="/docs/http">HTTP applications</a><a href="/docs/forms" aria-current="page">Typed form handling</a><a href="/docs/direction">Language direction</a><a href="/docs/architecture">Architecture</a><a href="/docs/status">Development status</a><a href="/docs/security">Trust and security</a><a class="source-link" href="https://github.com/lkjsxc/lkjscript/blob/2e72b47897452627e41c48e6311373927110e9c7/docs/guides/native-forms.md">View this source ↗</a></aside><div class="document"><div class="document-meta"><span>REPOSITORY SNAPSHOT</span><a href="/search">Search ↗</a></div><article><h1 id="bounded-native-form-encoding-and-strict-input">Bounded native form encoding and strict input</h1>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="velvalia: a meaning-oriented language and application platform. Explore the language, its implementation and its current limits."><title>Typed form handling · velvalia</title><link rel="stylesheet" href="/assets/site.css"></head><body><a class="skip" href="#content">Skip to content</a><header><a class="brand" href="/">vva<span>script</span><span class="badge">EXPERIMENTAL</span></a><nav aria-label="Primary"><a href="/docs/start">Learn</a><a href="/docs/direction">Design</a><a href="/docs/status">Status</a><a href="https://github.com/lkjsxc/velvalia">Source ↗</a></nav></header><main id="content"><div class="docs"><aside class="sidebar"><p class="eyebrow">DOCUMENTATION</p><a href="/docs/start">Your first program</a><a href="/docs/web">Build for the web</a><a href="/docs/http">HTTP applications</a><a href="/docs/forms" aria-current="page">Typed form handling</a><a href="/docs/direction">Language direction</a><a href="/docs/architecture">Architecture</a><a href="/docs/status">Development status</a><a href="/docs/security">Trust and security</a></aside><div class="document"><div class="document-meta"><span>REPOSITORY SNAPSHOT</span><a href="/search">Search ↗</a></div><article><h1 id="bounded-native-form-encoding-and-strict-input">Bounded native form encoding and strict input</h1>
 <p>This guide requires <strong>v0.1.46 or a compatible successor</strong>. The official immutable
 v0.1.45 binary does not recognize <code>core.bytes.from-list</code> or
 <code>core.bytes.to-text-result</code> and correctly rejects the new closure. Application
 use requires a compatible executable, not Cargo or a compiler checkout at runtime.
-The <a href="https://github.com/lkjsxc/lkjscript/blob/2e72b47897452627e41c48e6311373927110e9c7/docs/campaigns/202609250926.md">original campaign</a> owns the decoder observations.
-The <a href="https://github.com/lkjsxc/lkjscript/blob/2e72b47897452627e41c48e6311373927110e9c7/docs/campaigns/202609261045.md">encoding continuation</a> proves the new library on
+The original campaign owns the decoder observations.
+The encoding continuation proves the new library on
 unchanged public v0.1.47, from fresh authorship through detached execution.
-The <a href="https://github.com/lkjsxc/lkjscript/blob/2e72b47897452627e41c48e6311373927110e9c7/docs/guides/native-editor.md">durable editor</a> consumes it for authenticated, conditional
+The durable editor consumes it for authenticated, conditional
 saves. Public v0.1.46 now supplies the required operations; the
-<a href="https://github.com/lkjsxc/lkjscript/blob/2e72b47897452627e41c48e6311373927110e9c7/docs/release.md">release record</a> retains its distinct distribution evidence.</p>
+release record retains its distinct distribution evidence.</p>
 <h2 id="a-library-not-a-form-specific-runtime-primitive">A library, not a form-specific runtime primitive</h2>
-<p>The <a href="https://github.com/lkjsxc/lkjscript/blob/2e72b47897452627e41c48e6311373927110e9c7/docs/guides/examples/form-codec.lkjc">literal library</a> exports ordinary nominal data:</p>
+<p>The literal library exports ordinary nominal data:</p>
 <pre><code class="language-text">field { name: Text, value: Text }
 result = valid(List&lt;field&gt;) | invalid(Text)
 encoding = valid(Bytes) | invalid(Text)
@@ -20,10 +20,10 @@ encode(fields: List&lt;field&gt;, maximum-bytes: I64, maximum-fields: I64) -&gt;
 lookup(fields: List&lt;field&gt;, name: Text) -&gt; selection
 </code></pre>
 <p>Its state machine, percent decoding/encoding, limits and error policy are ordinary
-pure lkjscript. The kernel contributes only general byte construction and checked
+pure velvalia. The kernel contributes only general byte construction and checked
 UTF-8 conversion. There is no form-specific opcode, HTTP adapter parser, JSON/base64
 round trip, external executable or language-to-language source generator.</p>
-<p>The <a href="https://github.com/lkjsxc/lkjscript/blob/2e72b47897452627e41c48e6311373927110e9c7/docs/guides/examples/form-consumer.lkjc">consumer</a> imports the exact library, projects its
+<p>The consumer imports the exact library, projects its
 nominal fields into an application-owned structural report and exposes individual
 and batch command targets. It does not inherit filesystem/network authority.</p>
 <h2 id="construct-a-body-or-query-without-interpolating-values">Construct a body or query without interpolating values</h2>
@@ -123,31 +123,31 @@ and <code>name: Text</code>. Its application-owned report uses <code>state</code
 bodies have state <code>invalid</code> with the decoding error, distinct from <code>missing</code>.
 The public library itself returns the typed <code>selection</code> variant above.</p>
 <p>For example, run the consumer with these direct argument records:</p>
-<pre><code class="language-sh">lkjscript --project consumer run lookup \
+<pre><code class="language-sh">velvalia --project consumer run lookup \
   --arguments '[[{"name":"title","value":""}],"title"]'
 </code></pre>
 <p>This returns <code>{"state":"present","value":""}</code>. No Bytes adaptation, network grant
 or secret is needed. Existing exact suppliers do not automatically acquire <code>lookup</code>:
 review and stage the new ordinary library before accepting consumers that use it.
-The <a href="https://github.com/lkjsxc/lkjscript/blob/2e72b47897452627e41c48e6311373927110e9c7/docs/campaigns/202609280200.md">selection continuation</a> owns source acceptance and
+The selection continuation owns source acceptance and
 published-runtime interoperability separately from the earlier codec evidence.</p>
 <h2 id="author-and-import-through-the-public-product">Author and import through the public product</h2>
 <p>In a fresh owned directory, create a command library, obtain its revision and replace
 only <code>LIBRARY_BASE</code> in the literal library proposal with that exact revision:</p>
-<pre><code class="language-sh">lkjscript new forms --template command --name forms
-lkjscript --project forms status
-lkjscript --project forms change plan --input-file forms.lkjc --output forms.plan
+<pre><code class="language-sh">velvalia new forms --template command --name forms
+velvalia --project forms status
+velvalia --project forms change plan --input-file forms.vvac --output forms.plan
 </code></pre>
 <p>Review the original declarations and complete exported plan before applying its
 returned token to the identical input. Then check and export the accepted package:</p>
-<pre><code class="language-sh">lkjscript --project forms change apply --input-file forms.lkjc --plan PLAN_TOKEN
-lkjscript --project forms check
-lkjscript --project forms package current export --kind transport --output forms.lkjp
-lkjscript --project forms build --output forms.lkja
-lkjscript new consumer --template command --name form-consumer
-lkjscript --project consumer status
-lkjscript --project consumer package dependency stage \
-  --transport LIBRARY_TRANSPORT --input-file forms.lkjp
+<pre><code class="language-sh">velvalia --project forms change apply --input-file forms.vvac --plan PLAN_TOKEN
+velvalia --project forms check
+velvalia --project forms package current export --kind transport --output forms.vvap
+velvalia --project forms build --output forms.vvaa
+velvalia new consumer --template command --name form-consumer
+velvalia --project consumer status
+velvalia --project consumer package dependency stage \
+  --transport LIBRARY_TRANSPORT --input-file forms.vvap
 </code></pre>
 <p>The export supplies exact package, semantic revision, package revision and transport
 values. Substitute those metadata fields and the consumer base into the separate
@@ -164,7 +164,7 @@ An empty valid body is distinguished by <code>valid=true</code>.</p>
 <code>encode-arguments.json</code>:</p>
 <pre><code class="language-json">[[{"name":"tag","value":"猫 + Rust"},{"name":"tag","value":"a&amp;b"}],8192,64]
 </code></pre>
-<pre><code class="language-sh">lkjscript --project consumer run encode \
+<pre><code class="language-sh">velvalia --project consumer run encode \
   --arguments-file encode-arguments.json --result-file encoded.json
 </code></pre>
 <p>The native result body contains the wire example above. Only the external JSON
@@ -178,7 +178,7 @@ upgrade is implied merely by updating a documentation example.</p>
 <p>Keep the executable, built consumer bundle and its command deployment descriptor.
 The relative artifact path belongs to that descriptor. Detached execution does not
 need the library producer, consumer authoring graph, transport staging or proposal
-files. The maintained <a href="https://github.com/lkjsxc/lkjscript/blob/2e72b47897452627e41c48e6311373927110e9c7/tests/public_cli/native_forms.rs">public CLI test</a>
+files. The maintained public CLI test
 exercises this path with an isolated copied executable and an empty PATH.</p>
 <h2 id="what-an-http-application-must-still-own">What an HTTP application must still own</h2>
 <p>Read a bounded request body only after admitting method, origin, host and content
@@ -193,36 +193,36 @@ see the <a href="https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Reque
 Persistent actions additionally need exact-base conditional updates, a completed
 transaction outcome and explicit conflict/error responses. This codec does not
 claim those application properties, accounts, multipart uploads, browser end-to-end
-coverage or a finished stateful framework. The separate <a href="https://github.com/lkjsxc/lkjscript/blob/2e72b47897452627e41c48e6311373927110e9c7/docs/guides/native-editor.md">durable editor</a>
+coverage or a finished stateful framework. The separate durable editor
 now supplies and tests a small explicit admission/transaction/UI composition rather
 than putting those policies inside this codec.</p>
 <h2 id="compose-a-stateless-post-receiver">Compose a stateless POST receiver</h2>
-<p>The <a href="https://github.com/lkjsxc/lkjscript/blob/2e72b47897452627e41c48e6311373927110e9c7/docs/guides/examples/form-http.lkjc">HTTP receiver literal</a> imports the accepted consumer's
-public <code>report</code> function. It is ordinary lkjscript and uses only the existing HTTP
+<p>The HTTP receiver literal imports the accepted consumer's
+public <code>report</code> function. It is ordinary velvalia and uses only the existing HTTP
 runner and bounded byte-stream capability. Export the accepted consumer transport:</p>
-<pre><code class="language-sh">lkjscript --project consumer package current export \
-  --kind transport --output consumer.lkjp
-lkjscript new receiver --template http --name form-receiver
-lkjscript --project receiver status
-lkjscript --project receiver package dependency stage \
-  --transport CONSUMER_TRANSPORT --input-file consumer.lkjp
+<pre><code class="language-sh">velvalia --project consumer package current export \
+  --kind transport --output consumer.vvap
+velvalia new receiver --template http --name form-receiver
+velvalia --project receiver status
+velvalia --project receiver package dependency stage \
+  --transport CONSUMER_TRANSPORT --input-file consumer.vvap
 </code></pre>
 <p>Bind the literal's <code>SITE_BASE</code>, <code>CONSUMER_PACKAGE_REVISION</code>, <code>CONSUMER_PACKAGE</code> and
 <code>CONSUMER_REVISION</code> to those observed values, replacing longer placeholders first.
 Plan/review/apply the unchanged bound proposal, then check and build:</p>
-<pre><code class="language-sh">lkjscript --project receiver change plan \
-  --input-file form-http-bound.lkjc --output form-http.plan
+<pre><code class="language-sh">velvalia --project receiver change plan \
+  --input-file form-http-bound.vvac --output form-http.plan
 # Review the complete proposal and plan, then use the returned plan token.
-lkjscript --project receiver change apply \
-  --input-file form-http-bound.lkjc --plan PLAN_TOKEN
-lkjscript --project receiver check
-lkjscript --project receiver build --output application.lkja
+velvalia --project receiver change apply \
+  --input-file form-http-bound.vvac --plan PLAN_TOKEN
+velvalia --project receiver check
+velvalia --project receiver build --output application.vvaa
 </code></pre>
 <p>Copy the generated service descriptor beside the executable and bundle. Set its
-artifact to <code>application.lkja</code>, target to <code>form-http</code>, and
+artifact to <code>application.vvaa</code>, target to <code>form-http</code>, and
 <code>http.maximum_request_body_bytes</code> to 8192. Keep the generated <code>127.0.0.1:0</code>
 listener, stream grant and independent runtime policies. Invoke
-<code>lkjscript serve --deployment service.deployment.json</code> and use the reported local
+<code>velvalia serve --deployment service.deployment.json</code> and use the reported local
 address. No public listener or external service configuration is required.</p>
 <p>POST <code>/decode</code> returns a JSON report, HTTP 200 for valid input and 400 for malformed
 form data. The transport rejects a body over 8192 bytes with 413. This diagnostic
@@ -239,11 +239,11 @@ shutdown. Its HTTP statuses are twenty 200, six 400, four 404, one 413 and four 
 Both shutdowns leave no active/queued tasks or cleanup failures. The same retained
 executable also passes a separate 688-case detached command oracle. These historical
 decoder observations remain at the
-<a href="https://github.com/lkjsxc/lkjscript/blob/2e72b47897452627e41c48e6311373927110e9c7/docs/campaigns/202609250926.md">original campaign</a>; they are not reattributed to a later
+original campaign; they are not reattributed to a later
 library revision, nor are they throughput, accessibility or live-browser claims.</p>
 <p>The encoding extension added 18 literal native tests. At that revision, its library,
 consumer and receiver closures passed 124, 125 and 129 graph tests respectively, with pure
-reference/VM agreement. The <a href="https://github.com/lkjsxc/lkjscript/blob/2e72b47897452627e41c48e6311373927110e9c7/tests/public_cli/native_form_encoding.rs">maintained encoding workflows</a>
+reference/VM agreement. The maintained encoding workflows
 compare 674 independent expected cases through both project and source-free command
 paths, then check 205 detached encode/decode roundtrips. Exact bytes are checked
 before roundtrips so mutually incorrect codecs cannot validate one another.
@@ -259,7 +259,7 @@ and receiver are ordinary native programs; the test's independent Rust client
 transports their bytes. This
 is not a claim of a native outbound HTTP client or browser end-to-end coverage.
 The then-unchanged durable editor was also checked against that newly authored exact
-supplier. <a href="https://github.com/lkjsxc/lkjscript/blob/2e72b47897452627e41c48e6311373927110e9c7/docs/campaigns/202609261045.md">Encoding evidence</a> retains the actual runtime,
+supplier. Encoding evidence retains the actual runtime,
 source identities, operational batch-boundary failure and corrected test scope.</p>
 <p>An additional observation uses the unchanged official v0.1.47 executable to create
 and review both ordinary packages, check their 124/125 tests, export/import, build,
@@ -270,7 +270,7 @@ an application dependency. This is one published-runtime interoperability witnes
 not an assumption that every older executable supports the same operations.</p>
 <p>This receiver merely reports supplied values and saves nothing. It has no account,
 session, origin authorization or durable action. It does not make a POST endpoint
-safe for a later effectful application. The separate <a href="https://github.com/lkjsxc/lkjscript/blob/2e72b47897452627e41c48e6311373927110e9c7/docs/guides/native-editor.md">native editor</a>
+safe for a later effectful application. The separate native editor
 now composes explicit access/origin policy and conflict-aware durable saves;
 those application guarantees remain at that workload's owner, not in this codec.</p>
 </article></div></div></main><footer><span>Built in Rust. No browser JavaScript.</span><span>Documentation snapshot · <code>2e72b47897452627e41c48e6311373927110e9c7</code></span><a href="/docs/security">Trust boundaries</a></footer></body></html>

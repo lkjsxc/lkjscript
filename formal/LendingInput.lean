@@ -1,7 +1,7 @@
 import Lending
 import Bundle
 
-namespace Lkj.Lending
+namespace Vva.Lending
 open Calls Input
 
 private def component (types : List String) (i : Nat) (kind : String) (permission : String := "shared") : Option Nat := do
@@ -224,4 +224,4 @@ theorem file_lending (lines : List String) (caller pc target first second dst : 
 
 #print axioms file_lending
 #print axioms transfer_origin
-end Lkj.Lending
+end Vva.Lending

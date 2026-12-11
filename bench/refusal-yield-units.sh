@@ -18,7 +18,7 @@ new_store() {
 }
 unit_check() {
     local source=$1 log=$2
-    timeout 180 "$compiler" check-units units.lkj --source-dir "$source" \
+    timeout 180 "$compiler" check-units units.vva --source-dir "$source" \
         --library-dir "$library" "${store[@]}" >"$log.out" 2>"$log.err"
 }
 unit_baseline() {
@@ -31,10 +31,10 @@ unit_baseline() {
     esac
     new_store "$dir/baseline-store"
     for phase in cold warm; do
-        timeout 180 "$compiler" build-units units.lkj --source-dir "$dir" \
+        timeout 180 "$compiler" build-units units.vva --source-dir "$dir" \
             --library-dir "$library" "${store[@]}" --grant output --stats \
             -o "$dir/unit-$phase" >"$dir/unit-$phase.stats" 2>"$dir/unit-$phase.err"
-        if grep -qvE "^LKJSCRIPT_(STATS|STORE_IO) " "$dir/unit-$phase.err"; then fail "unexpected baseline build stderr: $dir/$phase"; fi
+        if grep -qvE "^VELVALIA_(STATS|STORE_IO) " "$dir/unit-$phase.err"; then fail "unexpected baseline build stderr: $dir/$phase"; fi
         case $phase in
             cold) grep -Fq "checked=$total reused=0 emitted=$total" "$dir/unit-$phase.stats" ;;
             warm) grep -Fq "checked=0 reused=$total emitted=0" "$dir/unit-$phase.stats" ;;
@@ -116,38 +116,38 @@ score_units() {
         grep -Eq '^error\[E[0-9]{4}\]:|clippy::' "$dir/clippy.err" || fail "unclassified Clippy failure: $dir"
     fi
     status=0
-    timeout 180 "$compiler" check "$dir/main.lkj" --library-dir "$library" --no-store \
+    timeout 180 "$compiler" check "$dir/main.vva" --library-dir "$library" --no-store \
         >"$dir/whole-check.out" 2>"$dir/whole-check.err" || status=$?
     input=$(admission "$status" "$dir/whole-check")
     status=0
-    timeout 180 "$compiler" certificate main.lkj --against main.lkj --source-dir "$dir" \
+    timeout 180 "$compiler" certificate main.vva --against main.vva --source-dir "$dir" \
         --against-source-dir "$parent" --library-dir "$library" --against-library-dir "$library" \
         --no-store "$flag" --format json --limit 100000 \
         >"$dir/whole.json" 2>"$dir/whole.err" || status=$?
     whole=$(verdict "$input" "$status" "$dir/whole" "$dir/whole-check")
 
     mkdir "$dir/unit-candidate" "$dir/unit-edit"
-    cp "$parent/"*.lkj "$dir/unit-candidate/"
-    cp "$dir/"*.lkj "$dir/unit-edit/"
-    # The frozen environment edit is in whole/main.lkj, which is NOT a unit.
+    cp "$parent/"*.vva "$dir/unit-candidate/"
+    cp "$dir/"*.vva "$dir/unit-edit/"
+    # The frozen environment edit is in whole/main.vva, which is NOT a unit.
     # Project the same capability argument and operation onto the actual entry
     # app::main, under the identical stdout-only ceiling.
     if [[ $id == broad-environment-bounded ]]; then
-        replace_once "$dir/unit-edit/app.lkj" 'pub fn main(mut output: Stdout) {' \
+        replace_once "$dir/unit-edit/app.vva" 'pub fn main(mut output: Stdout) {' \
             'pub fn main(mut output: Stdout, mut value: Environment) { let _ = value.get();'
     fi
     for phase in cold warm; do
         new_store "$dir/$phase-check-store"
-        cp "$parent/"*.lkj "$dir/unit-candidate/"
+        cp "$parent/"*.vva "$dir/unit-candidate/"
         if [[ $phase == warm ]]; then
             unit_check "$parent" "$dir/warm-parent"
             unit_check "$dir/unit-candidate" "$dir/warm-original"
             for log in "$dir/warm-parent" "$dir/warm-original"; do
-                [[ ! -s $log.err ]] && grep -Eq "^LKJSCRIPT_UNITS checked=[0-9]+ reused=[0-9]+ emitted=0 total=$total$" "$log.out" ||
+                [[ ! -s $log.err ]] && grep -Eq "^VELVALIA_UNITS checked=[0-9]+ reused=[0-9]+ emitted=0 total=$total$" "$log.out" ||
                     fail "unconfirmed warm population: $log"
             done
         fi
-        cp "$dir/unit-edit/"*.lkj "$dir/unit-candidate/"
+        cp "$dir/unit-edit/"*.vva "$dir/unit-candidate/"
         status=0
         unit_check "$dir/unit-candidate" "$dir/$phase-check" || status=$?
         input=$(admission "$status" "$dir/$phase-check")
@@ -156,7 +156,7 @@ score_units() {
         # uses the store above, including the mutated candidate if admitted.
         if [[ $phase == cold ]]; then new_store "$dir/cold-policy-store"; fi
         status=0
-        timeout 180 "$compiler" certificate units.lkj --against units.lkj --unit-builds \
+        timeout 180 "$compiler" certificate units.vva --against units.vva --unit-builds \
             --source-dir "$dir/unit-candidate" --against-source-dir "$parent" \
             --library-dir "$library" --against-library-dir "$library" "${store[@]}" \
             "$flag" --format json --limit 100000 \
@@ -209,7 +209,7 @@ Regenerate from the repository root containing this scorer, using an executable
 built from the recorded compiler revision:
 
 \`\`\`sh
-bench/refusal-yield.sh --units target/lkjscript $main_rev > docs/refusal-yield-units.md
+bench/refusal-yield.sh --units target/velvalia $main_rev > docs/refusal-yield-units.md
 \`\`\`
 
 Four preselected pairs from the existing [corpus](../bench/refusal-yield-corpus/broad-edits.sh);

@@ -6,9 +6,9 @@ The source tree is `626c9c1f234f4d003a08820d9b69840535eff8b8`. Library remains `
 
 ## Retained language delta
 
-Both the immediate-parent-to-commit and adoption-baseline-to-commit Git numstats yield exactly **564 added + 21 deleted = 585 retained .lkj lines**, across the same ten audited paths. The prior 24-operation proof therefore closes at **585 / 585 credited retained lines**, with no uncovered delta.
+Both the immediate-parent-to-commit and adoption-baseline-to-commit Git numstats yield exactly **564 added + 21 deleted = 585 retained .vva lines**, across the same ten audited paths. The prior 24-operation proof therefore closes at **585 / 585 credited retained lines**, with no uncovered delta.
 
-The sole added .lkj path is `src/semantic_tests/reference_capture.lkj`. No other .lkj evidence file was added, modified or deleted in this commit. The complete changed src/library/tests path set also equals the ten audited language paths. Shell tools, documentation, JSON/text captures and archives are not language-line credit.
+The sole added .vva path is `src/semantic_tests/reference_capture.vva`. No other .vva evidence file was added, modified or deleted in this commit. The complete changed src/library/tests path set also equals the ten audited language paths. Shell tools, documentation, JSON/text captures and archives are not language-line credit.
 
 The committed copies of the original adoption acceptance, source inventory and manifest are byte-identical to the frozen originals. This closure leaves the original source-publication proof, projection qualifications and query-audit package unchanged.
 

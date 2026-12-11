@@ -11,9 +11,9 @@ esac
 # This is a correspondence review trigger, not a proof of source translation.
 digest=$(
     {
-        awk '/^fn disjoint_partitions\(/,/^}/; /^fn overlaps_sources\(/,/^}/; /^                if \*name == IntrinsicOp::DisjointMut \{/,/^                } else if /' src/check/kernel.lkj
-        awk '/^    pub\(super\) fn has_partition\(/,/^    }/' src/check/kernel/scoped.lkj
-        awk '/^pub\(super\) fn fresh_site\(/,/^}/' src/check/kernel/separation.lkj
+        awk '/^fn disjoint_partitions\(/,/^}/; /^fn overlaps_sources\(/,/^}/; /^                if \*name == IntrinsicOp::DisjointMut \{/,/^                } else if /' src/check/kernel.vva
+        awk '/^    pub\(super\) fn has_partition\(/,/^    }/' src/check/kernel/scoped.vva
+        awk '/^pub\(super\) fn fresh_site\(/,/^}/' src/check/kernel/separation.vva
     } | sha256sum
 )
 case "$digest" in

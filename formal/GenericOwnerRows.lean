@@ -7,7 +7,7 @@ determine numeric call targets and exact imported signatures. No function-name
 prefix is interpreted as a principal. This fixture fragment handles direct
 calls and binds; indirect invocation uses the separately bound callable. -/
 namespace GenericOwnerRows
-open GenericOwners Lkj.Input
+open GenericOwners Vva.Input
 
 structure FunctionRows where
   name : String

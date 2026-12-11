@@ -1,0 +1,438 @@
+//! Fixed schema-10 fingerprint vectors, independently checked from AST coordinates.
+use crate::{ast, elaborate, resolve, source};
+
+fn multi_inputs() -> Vec<(String, Vec<u8>)> {
+    vec![
+        ("src/main.vva".to_string(), "mod alpha;\nmod empty;\nmod beta;\ntrait Contract { fn declared(&self) -> i64; }\nfn first(value:i64)->i64 { value + 1i64 }\nfn second(value:i64)->i64 { value + 2i64 }\npub fn main()->i64 { first(1i64)+second(2i64)+alpha::left()+beta::right() }\n".as_bytes().to_vec()),
+        ("src/beta.vva".to_string(), "pub fn right()->i64 { 26i64 }\n".as_bytes().to_vec()),
+        ("src/empty.vva".to_string(), "pub const FLAG: bool = true;\n".as_bytes().to_vec()),
+        ("src/alpha.vva".to_string(), "pub fn left()->i64 { 10i64 }\n".as_bytes().to_vec()),
+        ("unused-note.bin".to_string(), vec![0u8, 255u8, 65u8, 124u8]),
+        ("unused-empty.bin".to_string(), Vec::<u8>::new()),
+    ]
+}
+
+fn include_inputs() -> Vec<(String, Vec<u8>)> {
+    vec![
+        ("inc/main.vva".to_string(), "mod child;\npub fn main()->u64 { include_bytes!(\"child.vva\")[0] as u64 + include_bytes!(\"data.bin\")[0] as u64 + include_str!(\"message.txt\").len() as u64 }\n".as_bytes().to_vec()),
+        ("inc/child.vva".to_string(), "pub fn answer()->i64 { 40i64 }\n".as_bytes().to_vec()),
+        ("inc/data.bin".to_string(), vec![0u8, 255u8, 10u8, 3u8]),
+        ("inc/message.txt".to_string(), "π\n".as_bytes().to_vec()),
+    ]
+}
+
+fn case_name(case: usize) -> String {
+    match case {
+        0 => "multi-base".to_string(),
+        1 => "multi-reversed-functions".to_string(),
+        2 => "duplicate-parsed-later".to_string(),
+        3 => "duplicate-parsed-first".to_string(),
+        4 => "missing-bodyless-source".to_string(),
+        5 => "duplicate-first-truncated".to_string(),
+        6 => "ignored-invalid-function-file".to_string(),
+        7 => "reversed-body-bounds".to_string(),
+        8 => "body-past-eof".to_string(),
+        9 => "overlapping-bodies".to_string(),
+        10 => "type-past-eof".to_string(),
+        11 => "unparsed-order".to_string(),
+        12 => "unparsed-duplicate".to_string(),
+        13 => "include-base".to_string(),
+        14 => "include-parsed-body".to_string(),
+        15 => "include-binary-payload".to_string(),
+        16 => "include-string-payload".to_string(),
+        _ => panic!("unknown fingerprint fixture {case}"),
+    }
+}
+
+fn resolved(root: &str, inputs: &[(String, Vec<u8>)]) -> (ast::Program, Vec<ast::ExprId>) {
+    // Raw loading preserves the binary include containing 0xff. A SourceBundle
+    // contains UTF-8 Strings and cannot represent this exact fixed input.
+    let parsed = source::load_report(
+        root,
+        None,
+        &mut |path: &str| -> Result<Option<Vec<u8>>, String> {
+            for (name, bytes) in inputs {
+                if name.as_str() == path {
+                    return Ok(Some(bytes.clone()));
+                }
+            }
+            Ok(None)
+        },
+    );
+    assert!(parsed.diagnostics.is_empty());
+    (resolve::resolve(&parsed.program).unwrap(), parsed.included_literals)
+}
+
+fn function_index(program: &ast::Program, name: &str) -> usize {
+    for (index, function) in program.functions.iter().enumerate() {
+        if function.name.as_str() == name {
+            return index;
+        }
+    }
+    panic!("missing fixture function {name}")
+}
+
+fn file_index(program: &ast::Program, path: &str) -> usize {
+    for (index, file) in program.files.iter().enumerate() {
+        if file.path.as_str() == path {
+            return index;
+        }
+    }
+    panic!("missing fixture source {path}")
+}
+
+fn input_length(inputs: &[(String, Vec<u8>)], path: &str) -> usize {
+    for (name, bytes) in inputs {
+        if name.as_str() == path {
+            return bytes.len();
+        }
+    }
+    panic!("missing fixture input {path}")
+}
+
+fn prepend(
+    inputs: Vec<(String, Vec<u8>)>, path: &str, bytes: Vec<u8>,
+) -> Vec<(String, Vec<u8>)> {
+    let mut result = vec![(path.to_string(), bytes)];
+    for input in inputs {
+        result.push(input);
+    }
+    result
+}
+
+fn fixture(case: usize) -> (ast::Program, Vec<(String, Vec<u8>)>, Vec<ast::ExprId>) {
+    assert!(case < 17usize);
+    let mut inputs = if case < 13usize { multi_inputs() } else { include_inputs() };
+    // Include payloads must change before parsing so their expanded AST literals
+    // agree with the exact modified input bytes.
+    if case == 14usize {
+        assert_eq!(inputs[1].0, "inc/child.vva");
+        inputs[1].1 = "pub fn answer()->i64 { 41i64 }\n".as_bytes().to_vec();
+    } else if case == 15usize {
+        assert_eq!(inputs[2].0, "inc/data.bin");
+        inputs[2].1 = vec![1u8, 255u8, 10u8, 3u8];
+    } else if case == 16usize {
+        assert_eq!(inputs[3].0, "inc/message.txt");
+        inputs[3].1 = "ρ\n".as_bytes().to_vec();
+    }
+    let (mut program, included) = if case < 13usize {
+        resolved("src/main.vva", &inputs)
+    } else {
+        resolved("inc/main.vva", &inputs)
+    };
+
+    match case {
+        1 => {
+            // This permutes fingerprint coordinates, not an admitted source AST.
+            let mut reversed: Vec<ast::Function> = Vec::new();
+            while let Some(function) = program.functions.pop() {
+                reversed.push(function);
+            }
+            program.functions = reversed;
+            let mut reversed_owners = Vec::new();
+            while let Some(owner) = program.function_owners.pop() {
+                reversed_owners.push(owner);
+            }
+            program.function_owners = reversed_owners;
+        }
+        2 => {
+            inputs.push((
+                "src/alpha.vva".to_string(),
+                "ignored later duplicate\n".as_bytes().to_vec(),
+            ));
+        }
+        3 => {
+            inputs = prepend(
+                inputs, "src/alpha.vva",
+                "pub fn left()->i64 { 11i64 }\n".as_bytes().to_vec(),
+            );
+        }
+        4 => {
+            let mut kept = Vec::new();
+            let mut removed = 0usize;
+            for input in inputs {
+                if input.0 == "src/empty.vva" {
+                    removed += 1usize;
+                } else {
+                    kept.push(input);
+                }
+            }
+            assert_eq!(removed, 1usize);
+            inputs = kept;
+        }
+        5 => {
+            inputs = prepend(inputs, "src/alpha.vva", Vec::new());
+        }
+        6 => {
+            let first = function_index(&program, "first");
+            let invalid_file = program.files.len();
+            let invalid_body = program.blocks.len();
+            program.functions[first].span.file = invalid_file;
+            program.functions[first].body = Some(invalid_body);
+        }
+        7 => {
+            let first = function_index(&program, "first");
+            let body = program.functions[first].body.unwrap();
+            program.blocks[body].span.start = program.blocks[body].span.end + 1usize;
+        }
+        8 => {
+            let first = function_index(&program, "first");
+            let body = program.functions[first].body.unwrap();
+            program.blocks[body].span.end = input_length(&inputs, "src/main.vva") + 1usize;
+        }
+        9 => {
+            let first = function_index(&program, "first");
+            let second = function_index(&program, "second");
+            let first_body = program.functions[first].body.unwrap();
+            let second_body = program.functions[second].body.unwrap();
+            program.blocks[second_body].span.start = program.blocks[first_body].span.start;
+        }
+        10 => {
+            let file = file_index(&program, "src/main.vva");
+            let mut selected = None;
+            for index in 0usize..program.types.len() {
+                if program.types[index].span.file == file {
+                    selected = Some(index);
+                    break;
+                }
+            }
+            let index = selected.unwrap();
+            program.types[index].span.end = input_length(&inputs, "src/main.vva") + 1usize;
+        }
+        11 => {
+            let last = inputs.pop().unwrap();
+            let previous = inputs.pop().unwrap();
+            assert_eq!(last.0, "unused-empty.bin");
+            assert_eq!(previous.0, "unused-note.bin");
+            inputs.push(last);
+            inputs.push(previous);
+        }
+        12 => {
+            inputs.push(("unused-note.bin".to_string(), vec![1u8, 2u8]));
+        }
+        _ => {}
+    }
+    (program, inputs, included)
+}
+
+fn record(case: usize) -> String {
+    let (program, inputs, included) = fixture(case);
+    let fingerprint = elaborate::incremental::fingerprint(&program, &inputs, &included);
+    let must_refuse = case == 4usize || case == 5usize || case == 7usize
+        || case == 8usize || case == 9usize || case == 10usize;
+    assert_eq!(fingerprint.is_none(), must_refuse, "fixed fingerprint outcome");
+    let mut out = format!("case {case} {}\n", case_name(case));
+    match fingerprint {
+        None => out.push_str("none\n"),
+        Some(value) => {
+            out.push_str(&format!("some {} {}\n", value.shape.as_str(), value.bodies.len()));
+            for (index, body) in value.bodies.iter().enumerate() {
+                if body.is_empty() {
+                    out.push_str(&format!("body {index} empty\n"));
+                } else {
+                    out.push_str(&format!("body {index} {}\n", body.as_str()));
+                }
+            }
+        }
+    }
+    out.push_str("end\n");
+    out
+}
+
+/// The baseline harness calls this; it never calls expected() or run().
+pub fn dump() -> String {
+    let mut out = "velvalia-fingerprint-goldens 1\n".to_string();
+    for case in 0usize..17usize {
+        out.push_str(&record(case));
+    }
+    out.push_str("complete 17\n");
+    out
+}
+
+/// Fixed schema-10 records are checked independently from exported AST coordinates.
+/// The body hashes and refusal outcomes retain the previous fixed contract.
+fn expected(case: usize) -> String {
+    match case {
+        0usize => "case 0 multi-base\nsome 0b5dbe6d287850c1fb3cfab5b54f1907eb9af829bbbe62b509d06288f4222622 6\nbody 0 empty\nbody 1 4cbba832175686dacb7e8f39a244ed8b4f33239a65f284e31c1253848d318e95\nbody 2 3ef043c83bc7c7e5f1646595d391eeded8d1501ef6628cbcd5e0cf9dd4176579\nbody 3 366d80ad3b958cbdd4249af7ba4b709b9b6fa55b504ee045cf2ef842bc8c0a3a\nbody 4 9f3ca80399c69a3f9a93915e5754ffa5e21bd62e17bc94e8f76f6ce130307551\nbody 5 f04df8fd64b957042c2b62f3ca5821196676aa7024b94e7c45a68dc4558a41e1\nend\n".to_string(),
+        1usize => "case 1 multi-reversed-functions\nsome 338abcc1d489831c5290c9912ad9e90202ccf7317969a5fd5f1768bc4d16a811 6\nbody 0 f04df8fd64b957042c2b62f3ca5821196676aa7024b94e7c45a68dc4558a41e1\nbody 1 9f3ca80399c69a3f9a93915e5754ffa5e21bd62e17bc94e8f76f6ce130307551\nbody 2 366d80ad3b958cbdd4249af7ba4b709b9b6fa55b504ee045cf2ef842bc8c0a3a\nbody 3 3ef043c83bc7c7e5f1646595d391eeded8d1501ef6628cbcd5e0cf9dd4176579\nbody 4 4cbba832175686dacb7e8f39a244ed8b4f33239a65f284e31c1253848d318e95\nbody 5 empty\nend\n".to_string(),
+        2usize => "case 2 duplicate-parsed-later\nsome 0b5dbe6d287850c1fb3cfab5b54f1907eb9af829bbbe62b509d06288f4222622 6\nbody 0 empty\nbody 1 4cbba832175686dacb7e8f39a244ed8b4f33239a65f284e31c1253848d318e95\nbody 2 3ef043c83bc7c7e5f1646595d391eeded8d1501ef6628cbcd5e0cf9dd4176579\nbody 3 366d80ad3b958cbdd4249af7ba4b709b9b6fa55b504ee045cf2ef842bc8c0a3a\nbody 4 9f3ca80399c69a3f9a93915e5754ffa5e21bd62e17bc94e8f76f6ce130307551\nbody 5 f04df8fd64b957042c2b62f3ca5821196676aa7024b94e7c45a68dc4558a41e1\nend\n".to_string(),
+        3usize => "case 3 duplicate-parsed-first\nsome 0b5dbe6d287850c1fb3cfab5b54f1907eb9af829bbbe62b509d06288f4222622 6\nbody 0 empty\nbody 1 4cbba832175686dacb7e8f39a244ed8b4f33239a65f284e31c1253848d318e95\nbody 2 3ef043c83bc7c7e5f1646595d391eeded8d1501ef6628cbcd5e0cf9dd4176579\nbody 3 366d80ad3b958cbdd4249af7ba4b709b9b6fa55b504ee045cf2ef842bc8c0a3a\nbody 4 9f3ca80399c69a3f9a93915e5754ffa5e21bd62e17bc94e8f76f6ce130307551\nbody 5 20df9286b5b47e7f8d1c878dfba28ed577d2c52dc3aaf66e4aa4f50097420cde\nend\n".to_string(),
+        4usize => "case 4 missing-bodyless-source\nnone\nend\n".to_string(),
+        5usize => "case 5 duplicate-first-truncated\nnone\nend\n".to_string(),
+        6usize => "case 6 ignored-invalid-function-file\nsome 8fcf8762f7c75385c25a80e70fad2873cacde297484e3b494c84bcbc0026a720 6\nbody 0 empty\nbody 1 empty\nbody 2 3ef043c83bc7c7e5f1646595d391eeded8d1501ef6628cbcd5e0cf9dd4176579\nbody 3 366d80ad3b958cbdd4249af7ba4b709b9b6fa55b504ee045cf2ef842bc8c0a3a\nbody 4 9f3ca80399c69a3f9a93915e5754ffa5e21bd62e17bc94e8f76f6ce130307551\nbody 5 f04df8fd64b957042c2b62f3ca5821196676aa7024b94e7c45a68dc4558a41e1\nend\n".to_string(),
+        7usize => "case 7 reversed-body-bounds\nnone\nend\n".to_string(),
+        8usize => "case 8 body-past-eof\nnone\nend\n".to_string(),
+        9usize => "case 9 overlapping-bodies\nnone\nend\n".to_string(),
+        10usize => "case 10 type-past-eof\nnone\nend\n".to_string(),
+        11usize => "case 11 unparsed-order\nsome 847f572e633b783c6ae22a1f70f1a4843e4a8863e2787964d059a43e082548bf 6\nbody 0 empty\nbody 1 4cbba832175686dacb7e8f39a244ed8b4f33239a65f284e31c1253848d318e95\nbody 2 3ef043c83bc7c7e5f1646595d391eeded8d1501ef6628cbcd5e0cf9dd4176579\nbody 3 366d80ad3b958cbdd4249af7ba4b709b9b6fa55b504ee045cf2ef842bc8c0a3a\nbody 4 9f3ca80399c69a3f9a93915e5754ffa5e21bd62e17bc94e8f76f6ce130307551\nbody 5 f04df8fd64b957042c2b62f3ca5821196676aa7024b94e7c45a68dc4558a41e1\nend\n".to_string(),
+        12usize => "case 12 unparsed-duplicate\nsome 23d9c34e8a27f76306a376f778a428c671bad21ada074c0e35338b0a6c6e2af4 6\nbody 0 empty\nbody 1 4cbba832175686dacb7e8f39a244ed8b4f33239a65f284e31c1253848d318e95\nbody 2 3ef043c83bc7c7e5f1646595d391eeded8d1501ef6628cbcd5e0cf9dd4176579\nbody 3 366d80ad3b958cbdd4249af7ba4b709b9b6fa55b504ee045cf2ef842bc8c0a3a\nbody 4 9f3ca80399c69a3f9a93915e5754ffa5e21bd62e17bc94e8f76f6ce130307551\nbody 5 f04df8fd64b957042c2b62f3ca5821196676aa7024b94e7c45a68dc4558a41e1\nend\n".to_string(),
+        13usize => "case 13 include-base\nsome 69e7951e6542159b33c2824e28c78b95e7d058d4dea0f7414db8952fd4945d31 2\nbody 0 1086b8a175d4faf302d9cba3952e6c5993afba025c2123560d2f0b6bdfbe979b\nbody 1 6de380ea28ddebf42cafa84572c96a2784d6421fb89134ebd0daca249516e6ee\nend\n".to_string(),
+        14usize => "case 14 include-parsed-body\nsome 341768faf8f33fbbb7bf73d9f9b9d5356822250d86a7d0a59aa4a218f927b217 2\nbody 0 1086b8a175d4faf302d9cba3952e6c5993afba025c2123560d2f0b6bdfbe979b\nbody 1 7c661f9a5e9dbdc8c3c46376af8060132c245f34dd18859e01cfaa6e9ffbfb49\nend\n".to_string(),
+        15usize => "case 15 include-binary-payload\nsome 935d0d8bf701784f90557cfc6ceed1d2577b1212a43daf0c592e9fe97e6b1037 2\nbody 0 1086b8a175d4faf302d9cba3952e6c5993afba025c2123560d2f0b6bdfbe979b\nbody 1 6de380ea28ddebf42cafa84572c96a2784d6421fb89134ebd0daca249516e6ee\nend\n".to_string(),
+        16usize => "case 16 include-string-payload\nsome ed5f5659a10439abaf2005337a169288f82589be86ca01227a705d809afc3a8d 2\nbody 0 1086b8a175d4faf302d9cba3952e6c5993afba025c2123560d2f0b6bdfbe979b\nbody 1 6de380ea28ddebf42cafa84572c96a2784d6421fb89134ebd0daca249516e6ee\nend\n".to_string(),
+        _ => panic!("unknown fingerprint golden {case}"),
+    }
+}
+
+fn assert_case(case: usize) {
+    assert_eq!(record(case), expected(case), "fixed complete fingerprint vector");
+}
+
+fn fixed_topology_vectors() {
+    lexical_topology();
+    derived_topology();
+    iteration_topology();
+    for case in vec![0usize, 1usize, 6usize] {
+        assert_case(case);
+    }
+    // Independently encoded off-mode vector: only the explicit mode word changes.
+    let (mut program, inputs, included) = fixture(0usize);
+    let enabled = elaborate::incremental::fingerprint(&program, &inputs, &included).unwrap();
+    program.configuration.debug_assertions = false;
+    let disabled = elaborate::incremental::fingerprint(&program, &inputs, &included).unwrap();
+    assert_eq!(disabled.shape, "b5a35340e8181018cb396e1f526111d68c7543b57fcec47981b3e1eaf9eea2dc", "explicit debug assertions off topology");
+    assert_eq!(enabled.bodies, disabled.bodies, "configuration preserves body hashes");
+    // Doctest is independently bound even though ordinary commands disable it.
+    program.configuration.doctest = true;
+    let doctest_off = elaborate::incremental::fingerprint(&program, &inputs, &included).unwrap();
+    assert_eq!(doctest_off.shape, "7efa50d20410a403a3523dee3bb6897569db31936944028c1247e39d6882877e", "explicit doctest with debug assertions off topology");
+    assert_eq!(disabled.bodies, doctest_off.bodies, "doctest preserves body hashes");
+    program.configuration.debug_assertions = true;
+    let doctest_on = elaborate::incremental::fingerprint(&program, &inputs, &included).unwrap();
+    assert_eq!(doctest_on.shape, "176a7ae1fbc307e39009fc133bc50181d588a27bec63d40607e2e632d737cb04", "explicit doctest with debug assertions on topology");
+    assert_eq!(enabled.bodies, doctest_on.bodies, "doctest preserves body hashes");
+    // Independently encoded doc words distinguish all existing configuration modes.
+    program.configuration.doc = true;
+    program.configuration.debug_assertions = false;
+    program.configuration.doctest = false;
+    let doc_0_0 = elaborate::incremental::fingerprint(&program, &inputs, &included).unwrap();
+    assert_eq!(doc_0_0.shape, "742a6d4768c4ff381c94c12b6faa52713cb9d4edfc8853276c6a8f6177c78173", "explicit doc topology 0/0");
+    assert_eq!(enabled.bodies, doc_0_0.bodies, "doc preserves body hashes");
+    program.configuration.debug_assertions = false;
+    program.configuration.doctest = true;
+    let doc_0_1 = elaborate::incremental::fingerprint(&program, &inputs, &included).unwrap();
+    assert_eq!(doc_0_1.shape, "53393b3f860f0e747e83e77d3bf55af46c016a0167840dedc2d601a6519ba7bf", "explicit doc topology 0/1");
+    assert_eq!(enabled.bodies, doc_0_1.bodies, "doc preserves body hashes");
+    program.configuration.debug_assertions = true;
+    program.configuration.doctest = false;
+    let doc_1_0 = elaborate::incremental::fingerprint(&program, &inputs, &included).unwrap();
+    assert_eq!(doc_1_0.shape, "78b2ea6a1bf1767cec8eb34830c1ffc2dd813a6aa03ab8b65c0729ae386f333a", "explicit doc topology 1/0");
+    assert_eq!(enabled.bodies, doc_1_0.bodies, "doc preserves body hashes");
+    program.configuration.debug_assertions = true;
+    program.configuration.doctest = true;
+    let doc_1_1 = elaborate::incremental::fingerprint(&program, &inputs, &included).unwrap();
+    assert_eq!(doc_1_1.shape, "41f1769b29b0f713d5df9c0972e6918d707b2a62c5f81e665fe95b2e7c03dc48", "explicit doc topology 1/1");
+    assert_eq!(enabled.bodies, doc_1_1.bodies, "doc preserves body hashes");
+
+}
+fn input_selection_and_extra_order() {
+    for case in vec![2usize, 3usize, 4usize, 5usize, 11usize, 12usize] {
+        assert_case(case);
+    }
+}
+fn region_and_type_refusals() {
+    for case in vec![7usize, 8usize, 9usize, 10usize] {
+        assert_case(case);
+    }
+}
+fn expanded_include_vectors() {
+    for case in vec![13usize, 14usize, 15usize, 16usize] {
+        assert_case(case);
+    }
+}
+pub fn run() -> usize {
+    fixed_topology_vectors();
+    input_selection_and_extra_order();
+    region_and_type_refusals();
+    expanded_include_vectors();
+    4usize
+}
+
+fn derived_topology() {
+    let before = derived_fingerprint(0, 1);
+    let edited_body = derived_fingerprint(0, 2);
+    let edited_declaration = derived_fingerprint(2, 1);
+    assert_eq!(before.shape, edited_body.shape, "an authored body edit preserves topology");
+    assert_ne!(before.bodies, edited_body.bodies, "the authored body edit changes its digest");
+    assert_ne!(before.shape, edited_declaration.shape, "the derive input belongs to the topology");
+    assert_eq!(before.bodies, edited_declaration.bodies, "generated bodies have no editable slots");
+}
+
+fn derived_fingerprint(discriminant: u8, result: i64) -> elaborate::incremental::Fingerprint {
+    let text: String = format!("#[repr(u8)] #[derive(Debug, Hash)] enum Choice {{ First = {discriminant}u8, Second = 1u8 }} fn main() -> i64 {{ {result}i64 }}");
+    let root = "derived.vva";
+    let parsed = source::load_report(root, Some("$std/lib.vva"), &mut |path: &str| -> Result<Option<Vec<u8>>, String> {
+        if path == "derived.vva" { Ok(Some(text.as_bytes().to_vec())) } else { Ok(crate::embedded::library(path)) }
+    });
+    assert!(parsed.diagnostics.is_empty());
+    let program = resolve::resolve(&parsed.program).unwrap();
+    let mut inputs = vec![(root.to_string(), text.as_bytes().to_vec())];
+    for file in &program.files {
+        if file.path != root {
+            inputs.push((file.path.clone(), crate::embedded::library(&file.path).unwrap()));
+        }
+    }
+    let debug = function_index(&program, "fmt");
+    let hash = function_index(&program, "hash");
+    let debug_span = program.blocks[program.functions[debug].body.unwrap()].span;
+    let hash_span = program.blocks[program.functions[hash].body.unwrap()].span;
+    assert_eq!(debug_span.start, hash_span.start, "the derives share a declaration anchor");
+    assert_eq!(debug_span.end, hash_span.end, "the derives share a declaration extent");
+    let fingerprint = elaborate::incremental::fingerprint(&program, &inputs, &parsed.included_literals).unwrap();
+    assert!(fingerprint.bodies[debug].is_empty() && fingerprint.bodies[hash].is_empty());
+    fingerprint
+}
+
+fn lexical_topology() {
+    let inputs = vec![("scope.vva".to_string(),
+        "mod a { pub fn value() -> i64 { 1i64 } } mod b { pub fn value() -> i64 { 2i64 } } pub fn main() -> i64 { use a::value; { use b::value; value() } }".as_bytes().to_vec())];
+    let (program, included) = resolved("scope.vva", &inputs);
+    let before = elaborate::incremental::fingerprint(&program, &inputs, &included).unwrap();
+    let mut nested = None;
+    for (id, block) in program.blocks.iter().enumerate() {
+        if block.parent.is_some() { nested = Some(id); }
+    }
+    let edited = vec![("scope.vva".to_string(),
+        "mod a { pub fn value() -> i64 { 1i64 } } mod b { pub fn value() -> i64 { 2i64 } } pub fn main() -> i64 { use a::value; { use a::value; value() } }".as_bytes().to_vec())];
+    let (edited_program, edited_included) = resolved("scope.vva", &edited);
+    let after = elaborate::incremental::fingerprint(&edited_program, &edited, &edited_included).unwrap();
+    assert_eq!(before.shape, after.shape, "same-width local import preserves topology");
+    for (index, function) in program.functions.iter().enumerate() {
+        if function.name == "main" { assert_ne!(before.bodies[index], after.bodies[index]); }
+        else { assert_eq!(before.bodies[index], after.bodies[index]); }
+    }
+    let id = nested.unwrap();
+    let mut changed = program.clone();
+    changed.blocks[id].parent = None;
+    assert_ne!(before.shape, elaborate::incremental::fingerprint(&changed, &inputs, &included).unwrap().shape);
+    changed = program.clone();
+    changed.blocks[id].scope = program.scopes.len();
+    assert_ne!(before.shape, elaborate::incremental::fingerprint(&changed, &inputs, &included).unwrap().shape);
+    changed = program.clone();
+    let mut expression = None;
+    for (index, node) in program.exprs.iter().enumerate() {
+        if node.block == Some(id) { expression = Some(index); }
+    }
+    changed.exprs[expression.unwrap()].block = None;
+    assert_ne!(before.shape, elaborate::incremental::fingerprint(&changed, &inputs, &included).unwrap().shape);
+}
+
+fn iteration_topology() {
+    let mut shapes = Vec::new();
+    let mut body_hashes = Vec::new();
+    for text in vec![
+        "fn main() { for v in 0i64..4i64 { let x: i64 = v + 1; } }".to_string(),
+        "fn main() { for v in 0i64..4i64 { let x: i64 = v - 1; } }".to_string(),
+        "fn main() { for v in 0i64..4i64 { let x: u64 = v + 1; } }".to_string(),
+    ] {
+        let inputs = vec![("main.vva".to_string(), text.as_bytes().to_vec())];
+        let (program, included) = resolved("main.vva", &inputs);
+        assert!(!program.for_patterns.is_empty());
+        let fingerprint = elaborate::incremental::fingerprint(&program, &inputs, &included).unwrap();
+        shapes.push(fingerprint.shape);
+        body_hashes.push(fingerprint.bodies);
+    }
+    assert_eq!(shapes[0usize], shapes[1usize], "iteration annotation is not written source");
+    assert_ne!(body_hashes[0usize], body_hashes[1usize]);
+    assert_ne!(shapes[0usize], shapes[2usize], "written type still invalidates");
+}

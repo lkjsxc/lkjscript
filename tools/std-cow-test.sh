@@ -24,7 +24,7 @@ cleanup() {
     if ((status)); then
         [[ ! -s $work/error ]] || tail -n 30 "$work/error" >&2
     fi
-    if [[ ${LKJSCRIPT_STD_COW_KEEP:-0} == 1 ]]; then
+    if [[ ${VELVALIA_STD_COW_KEEP:-0} == 1 ]]; then
         printf 'retained_fixture=%s\n' "$work" >&2
     else
         rm -rf -- "$work"
@@ -38,7 +38,7 @@ fail() { printf 'std-cow: %s\n' "$*" >&2; exit 1; }
 suites=(tests/conformance/std_cow tests/conformance/std_collections)
 sources=()
 for suite in "${suites[@]}"; do
-    found=("$suite"/*.lkj)
+    found=("$suite"/*.vva)
     [[ -f ${found[0]} ]] || fail "missing cases in $suite"
     sources+=("${found[@]}")
 done
@@ -105,8 +105,8 @@ for mode in off on; do
         entry=$(sed -n 's|^// entry: ||p' "$source")
         entry_flags=()
         [[ -z $entry ]] || entry_flags=(--entry "$entry")
-        name=$(basename "$(dirname "$source")").$(basename "$source" .lkj).$mode
-        ir=$work/$name.lkjir
+        name=$(basename "$(dirname "$source")").$(basename "$source" .vva).$mode
+        ir=$work/$name.vvair
         "$compiler" ir "$source" --library-dir "$library" --debug-assertions "$mode" \
             --no-store "${entry_flags[@]}" -o "$ir" > "$work/output" 2> "$work/error" \
             || fail "$source/$mode IR export"
@@ -127,29 +127,29 @@ for mode in off on; do
         done
     done
     collection=tests/conformance/std_collections
-    exact_refusal "$collection/deque_borrow_conflict.lkj" \
-        "$collection/deque_borrow_conflict.lkj:8:5: E_BORROW deque conflicts with shared borrow held by value (created at 7:17)" "$mode"
-    exact_refusal "$collection/deque_heap_view.lkj" \
-        "$library/vec_deque.lkj:7:12: E_BORROW views cannot be stored in Box, Vec, or owned arrays; help: store an owned String/value or an owner index, and keep views in locals or view structs" "$mode"
-    exact_refusal "$collection/rev_owner_drop.lkj" \
-        "$collection/rev_owner_drop.lkj:8:10: E_BORROW values conflicts with shared borrow held by value (created at 6:17)" "$mode"
-    exact_refusal "$collection/rev_requires_both_ends.lkj" \
-        "$library/iter.lkj:649:6: E_TRAIT Forward does not implement \$std::iter::DoubleEndedIterator" "$mode"
+    exact_refusal "$collection/deque_borrow_conflict.vva" \
+        "$collection/deque_borrow_conflict.vva:8:5: E_BORROW deque conflicts with shared borrow held by value (created at 7:17)" "$mode"
+    exact_refusal "$collection/deque_heap_view.vva" \
+        "$library/vec_deque.vva:7:12: E_BORROW views cannot be stored in Box, Vec, or owned arrays; help: store an owned String/value or an owner index, and keep views in locals or view structs" "$mode"
+    exact_refusal "$collection/rev_owner_drop.vva" \
+        "$collection/rev_owner_drop.vva:8:10: E_BORROW values conflicts with shared borrow held by value (created at 6:17)" "$mode"
+    exact_refusal "$collection/rev_requires_both_ends.vva" \
+        "$library/iter.vva:649:6: E_TRAIT Forward does not implement \$std::iter::DoubleEndedIterator" "$mode"
     cow=tests/conformance/std_cow
-    exact_refusal "$cow/reject_borrow_escape.lkj" \
-        "$cow/reject_borrow_escape.lkj:5:17: E_UNSUPPORTED mixed static and dynamic result constraints need reference-leaf contracts" "$mode"
-    exact_refusal "$cow/reject_clone_without_bound.lkj" \
-        "$cow/reject_clone_without_bound.lkj:8:35: E_TRAIT NoClone does not implement \$std::borrow::ToOwned" "$mode"
-    exact_refusal "$cow/reject_from_escape.lkj" \
-        "$cow/reject_from_escape.lkj:4:1: E_BORROW returned view differs from its declared source" "$mode"
-    exact_refusal "$cow/reject_owned_after_move.lkj" \
-        "$cow/reject_owned_after_move.lkj:8:5: E_MOVE value is uninitialized or moved on a reachable path" "$mode"
-    exact_refusal "$cow/reject_owned_mismatch.lkj" \
-        "$cow/reject_owned_mismatch.lkj:7:31: E_TYPE variant field 0 type differs" "$mode"
-    exact_refusal "$cow/reject_intrinsic_vec_import.lkj" \
-        "$cow/reject_intrinsic_vec_import.lkj:3:1: E_UNSUPPORTED import aliases for intrinsic types or functions are not implemented" "$mode"
-    exact_refusal "$cow/reject_shared_mutation.lkj" \
-        "$cow/reject_shared_mutation.lkj:8:5: E_BORROW assignment through an immutable place" "$mode"
+    exact_refusal "$cow/reject_borrow_escape.vva" \
+        "$cow/reject_borrow_escape.vva:5:17: E_UNSUPPORTED mixed static and dynamic result constraints need reference-leaf contracts" "$mode"
+    exact_refusal "$cow/reject_clone_without_bound.vva" \
+        "$cow/reject_clone_without_bound.vva:8:35: E_TRAIT NoClone does not implement \$std::borrow::ToOwned" "$mode"
+    exact_refusal "$cow/reject_from_escape.vva" \
+        "$cow/reject_from_escape.vva:4:1: E_BORROW returned view differs from its declared source" "$mode"
+    exact_refusal "$cow/reject_owned_after_move.vva" \
+        "$cow/reject_owned_after_move.vva:8:5: E_MOVE value is uninitialized or moved on a reachable path" "$mode"
+    exact_refusal "$cow/reject_owned_mismatch.vva" \
+        "$cow/reject_owned_mismatch.vva:7:31: E_TYPE variant field 0 type differs" "$mode"
+    exact_refusal "$cow/reject_intrinsic_vec_import.vva" \
+        "$cow/reject_intrinsic_vec_import.vva:3:1: E_UNSUPPORTED import aliases for intrinsic types or functions are not implemented" "$mode"
+    exact_refusal "$cow/reject_shared_mutation.vva" \
+        "$cow/reject_shared_mutation.vva:8:5: E_BORROW assignment through an immutable place" "$mode"
     if [[ -n $witness ]]; then
         for optimization in 0 3; do
             for suite in "${suites[@]}"; do

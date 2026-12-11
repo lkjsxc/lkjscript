@@ -3,7 +3,7 @@ Date: 2026-11-18 UTC
                https://wayland.freedesktop.org
                Bug reports to: https://gitlab.freedesktop.org/wayland/weston/issues/
                Build: 13.0.0
-[12:20:48.940] Command line: /home/coder/workspace/lkjbrowser/.deps/root/usr/bin/weston --backend=headless --renderer=pixman --width=320 --height=240 --shell=/home/coder/workspace/lkjbrowser/.deps/root/usr/lib/x86_64-linux-gnu/weston/kiosk-shell.so --socket=image-frame --idle-time=0 --no-config --debug --log=/home/coder/workspace/lkjscript-programs-anonymous-20261118/target/anonymous-image-control/evidence/weston.log
+[12:20:48.940] Command line: /home/coder/workspace/lkjbrowser/.deps/root/usr/bin/weston --backend=headless --renderer=pixman --width=320 --height=240 --shell=/home/coder/workspace/lkjbrowser/.deps/root/usr/lib/x86_64-linux-gnu/weston/kiosk-shell.so --socket=image-frame --idle-time=0 --no-config --debug --log=/home/coder/workspace/velvalia-programs-anonymous-20261118/target/anonymous-image-control/evidence/weston.log
 [12:20:48.940] OS: Linux, 7.3.4-arch1-1, #1 SMP PREEMPT_DYNAMIC Wed, 11 Nov 2026 19:02:39 +0000, x86_64
 [12:20:48.940] Flight recorder: enabled
 [12:20:48.940] Starting with no config file.
@@ -33,7 +33,7 @@ Date: 2026-11-18 UTC
                https://wayland.freedesktop.org
                Bug reports to: https://gitlab.freedesktop.org/wayland/weston/issues/
                Build: 13.0.0
-[12:21:24.465] Command line: /home/coder/workspace/lkjbrowser/.deps/root/usr/bin/weston --backend=headless --renderer=pixman --width=320 --height=240 --shell=/home/coder/workspace/lkjbrowser/.deps/root/usr/lib/x86_64-linux-gnu/weston/kiosk-shell.so --socket=image-frame --idle-time=0 --no-config --debug --log=/home/coder/workspace/lkjscript-programs-anonymous-20261118/target/anonymous-image-control/evidence/weston.log
+[12:21:24.465] Command line: /home/coder/workspace/lkjbrowser/.deps/root/usr/bin/weston --backend=headless --renderer=pixman --width=320 --height=240 --shell=/home/coder/workspace/lkjbrowser/.deps/root/usr/lib/x86_64-linux-gnu/weston/kiosk-shell.so --socket=image-frame --idle-time=0 --no-config --debug --log=/home/coder/workspace/velvalia-programs-anonymous-20261118/target/anonymous-image-control/evidence/weston.log
 [12:21:24.465] OS: Linux, 7.3.4-arch1-1, #1 SMP PREEMPT_DYNAMIC Wed, 11 Nov 2026 19:02:39 +0000, x86_64
 [12:21:24.465] Flight recorder: enabled
 [12:21:24.465] Starting with no config file.
@@ -63,7 +63,7 @@ Date: 2026-11-18 UTC
                https://wayland.freedesktop.org
                Bug reports to: https://gitlab.freedesktop.org/wayland/weston/issues/
                Build: 13.0.0
-[12:23:24.755] Command line: /home/coder/workspace/lkjbrowser/.deps/root/usr/bin/weston --modules=/home/coder/workspace/lkjscript-programs-anonymous-20261118/target/anonymous-weston-api/weston-input.so --backend=headless --renderer=pixman --width=320 --height=240 --shell=/home/coder/workspace/lkjbrowser/.deps/root/usr/lib/x86_64-linux-gnu/weston/kiosk-shell.so --socket=image-frame --idle-time=0 --no-config --debug --log=/home/coder/workspace/lkjscript-programs-anonymous-20261118/target/anonymous-image-control/evidence/weston.log
+[12:23:24.755] Command line: /home/coder/workspace/lkjbrowser/.deps/root/usr/bin/weston --modules=/home/coder/workspace/velvalia-programs-anonymous-20261118/target/anonymous-weston-api/weston-input.so --backend=headless --renderer=pixman --width=320 --height=240 --shell=/home/coder/workspace/lkjbrowser/.deps/root/usr/lib/x86_64-linux-gnu/weston/kiosk-shell.so --socket=image-frame --idle-time=0 --no-config --debug --log=/home/coder/workspace/velvalia-programs-anonymous-20261118/target/anonymous-image-control/evidence/weston.log
 [12:23:24.755] OS: Linux, 7.3.4-arch1-1, #1 SMP PREEMPT_DYNAMIC Wed, 11 Nov 2026 19:02:39 +0000, x86_64
 [12:23:24.755] Flight recorder: enabled
 [12:23:24.755] Starting with no config file.
@@ -86,7 +86,7 @@ Date: 2026-11-18 UTC
                presentation clock: CLOCK_MONOTONIC_RAW, id 4
                presentation clock resolution: 0.000000001 s
 [12:23:24.757] Loading module '/home/coder/workspace/lkjbrowser/.deps/root/usr/lib/x86_64-linux-gnu/weston/kiosk-shell.so'
-[12:23:24.757] Loading module '/home/coder/workspace/lkjscript-programs-anonymous-20261118/target/anonymous-weston-api/weston-input.so'
+[12:23:24.757] Loading module '/home/coder/workspace/velvalia-programs-anonymous-20261118/target/anonymous-weston-api/weston-input.so'
 [12:23:24.757] Detected a monitor change on head 'headless', not bothering to do anything about it.
 [12:23:24.777] libwayland: error in client communication (pid 2349321)
 [12:23:24.780] caught signal 15
@@ -95,7 +95,7 @@ Date: 2026-11-18 UTC
                https://wayland.freedesktop.org
                Bug reports to: https://gitlab.freedesktop.org/wayland/weston/issues/
                Build: 13.0.0
-[12:26:17.251] Command line: /home/coder/workspace/lkjbrowser/.deps/root/usr/bin/weston --backend=headless --renderer=pixman --width=320 --height=240 --shell=/home/coder/workspace/lkjbrowser/.deps/root/usr/lib/x86_64-linux-gnu/weston/kiosk-shell.so --socket=sealed-frame --idle-time=0 --no-config --debug --log=/home/coder/workspace/lkjscript-programs-anonymous-20261118/bench/anonymous-files-data/image-buffer/observed/weston.log
+[12:26:17.251] Command line: /home/coder/workspace/lkjbrowser/.deps/root/usr/bin/weston --backend=headless --renderer=pixman --width=320 --height=240 --shell=/home/coder/workspace/lkjbrowser/.deps/root/usr/lib/x86_64-linux-gnu/weston/kiosk-shell.so --socket=sealed-frame --idle-time=0 --no-config --debug --log=/home/coder/workspace/velvalia-programs-anonymous-20261118/bench/anonymous-files-data/image-buffer/observed/weston.log
 [12:26:17.251] OS: Linux, 7.3.4-arch1-1, #1 SMP PREEMPT_DYNAMIC Wed, 11 Nov 2026 19:02:39 +0000, x86_64
 [12:26:17.251] Flight recorder: enabled
 [12:26:17.251] Starting with no config file.

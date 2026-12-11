@@ -6,8 +6,8 @@ root=$PWD
 gate_started_ns=$(date +%s%N)
 out=$root/target/lower-refine/check
 lean=${LEAN:-lean}
-compiler=${LKJSCRIPT_COMPILER:-$root/target/lkjscript}
-export LKJSCRIPT_GATE_JOBS=4
+compiler=${VELVALIA_COMPILER:-$root/target/velvalia}
+export VELVALIA_GATE_JOBS=4
 case "$("$lean" --version)" in "Lean (version 4.19.0,"*) ;; *) exit 1;; esac
 lean=$(command -v "$lean")
 test -x "$compiler"
@@ -35,18 +35,18 @@ compile() {
     "$lean" -DwarningAsError=true -o "$out/lean/LowerControls.olean" formal/lower-refine/Controls.lean
     /usr/bin/time -a -o "$out/timings.tsv" -f 'actual-bytes\t%e\t%M' \
         node formal/lower-refine/replay.mjs "$compiler" "$lean" "$out/replay"
-    if [[ ${LKJSCRIPT_OBSERVE_ELF:-0} == 1 ]]; then
+    if [[ ${VELVALIA_OBSERVE_ELF:-0} == 1 ]]; then
         /usr/bin/time -a -o "$out/timings.tsv" -f 'exact-image-observation\t%e\t%M' \
             node formal/lower-refine/observe.mjs "$out/replay"
     fi
 } 2>&1 | tee "$out/lean.log"
 awk -f formal/check-axiom-log.awk "$out/lean.log" "$out/replay/lean.log"
-for theorem in Lkj.LowerArith.native_checked_correct Lkj.LowerArith.native_trap_iff \
-    Lkj.LowerMachine.track_sound Lkj.LowerMachine.run_sound Lkj.LowerMachine.every_prefix \
-    Lkj.LowerDecode.decoded_targets Lkj.LowerDecode.decoded_frame_preserved \
-    Lkj.LowerValidate.every_finite_execution_refines \
-    Lkj.LowerValidate.validated_terminal_exists \
-    Lkj.LowerGuard.checked_execution_refines Lkj.LowerGuard.every_guard_execution; do
+for theorem in Vva.LowerArith.native_checked_correct Vva.LowerArith.native_trap_iff \
+    Vva.LowerMachine.track_sound Vva.LowerMachine.run_sound Vva.LowerMachine.every_prefix \
+    Vva.LowerDecode.decoded_targets Vva.LowerDecode.decoded_frame_preserved \
+    Vva.LowerValidate.every_finite_execution_refines \
+    Vva.LowerValidate.validated_terminal_exists \
+    Vva.LowerGuard.checked_execution_refines Vva.LowerGuard.every_guard_execution; do
     rg -F "'$theorem'" "$out/lean.log" >/dev/null
 done
 printf "'good' depends on axioms:\n[propext,\n Quot.sound]\n" > "$out/audit-good.log"

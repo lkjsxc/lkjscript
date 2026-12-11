@@ -1,14 +1,14 @@
 # Beyond-Rust census
 
 The [source census](../../docs/real-programs.md) measures distance from real Rust. This
-corpus measures the other direction: what lkjscript can check that Rust cannot. Each entry
+corpus measures the other direction: what velvalia can check that Rust cannot. Each entry
 is a small real program in one axis:
 
-- `right.lkj` must be accepted and print any expected output on both engines.
+- `right.vva` must be accepted and print any expected output on both engines.
   `right.units` builds a unit graph and checks the expected native output.
-- Each `wrong-*.lkj` or staged `wrong-*.sed` edit is a twin that Rust accepts
-  or detects only at runtime. lkjscript must refuse it at `check` or `build-units`.
-- an optional `control-*.lkj` must stay accepted, so a twin's refusal is not a blanket ban;
+- Each `wrong-*.vva` or staged `wrong-*.sed` edit is a twin that Rust accepts
+  or detects only at runtime. velvalia must refuse it at `check` or `build-units`.
+- an optional `control-*.vva` must stay accepted, so a twin's refusal is not a blanket ban;
 - `NOTE.md` names the closest Rust program and why Rust cannot refuse the twin.
 
 Score the corpus with the built compiler:
@@ -50,20 +50,20 @@ control counts for the write frame and header rejection.
 
 ### Frozen specimens
 
-- The [deadline queue](../../library/timers.lkj) preserves `positions[heap[i].slot] == i`
+- The [deadline queue](../../library/timers.vva) preserves `positions[heap[i].slot] == i`
   for every live heap index after an update. Exercise both directions of reheapification
   and replacement by the last entry on removal.
-- In [compiler unit projection](../../src/check/kernel/units/projection.lkj), a selected
+- In [compiler unit projection](../../src/check/kernel/units/projection.vva), a selected
   function's result retains its nominal type across a nonidentity `type_map`. Use two
   same-layout nominal types, a swapped in-range destination ordinal and a declaration
   reorder that preserves identity.
 
 Both specimens are recorded for later work.
 
-Run each supplemental probe with `target/lkjscript test PATH` to check both engines.
+Run each supplemental probe with `target/velvalia test PATH` to check both engines.
 
-- A conditionally selected short frame traps at the precondition. [Frame probe](09-static-preconditions/boundary-conditional-frame.lkj)
-- A call that passes a known foreign handle is refused. [Handle probe](15-arena-identity/boundary-selected-handle.lkj)
+- A conditionally selected short frame traps at the precondition. [Frame probe](09-static-preconditions/boundary-conditional-frame.vva)
+- A call that passes a known foreign handle is refused. [Handle probe](15-arena-identity/boundary-selected-handle.vva)
 
 ## Headers
 

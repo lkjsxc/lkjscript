@@ -15,11 +15,11 @@ include all eight original successes. The two windows and producers differ;
 their counts are separate and are not additive.
 
 **Thirty whole-commit replays remain unmet.** Seven of the counted revisions
-also changed 30 `.lkj` or `.rs` paths outside `src/` and `library/`, in tests,
+also changed 30 `.vva` or `.rs` paths outside `src/` and `library/`, in tests,
 tools, benchmarks or witness code. Those changes are outside this campaign's
 acceptance condition and were not replayed. The [outside-language-path table](compiler-self-history.outside-language.tsv)
 records them exactly. The remaining 23 counted cases have every changed
-`.lkj`/`.rs` path within the compiler scope; this does not add a claim about
+`.vva`/`.rs` path within the compiler scope; this does not add a claim about
 non-language documentation or host-tool changes.
 
 ## Frozen population and execution
@@ -47,17 +47,17 @@ threshold adjustment or eligibility change during the campaign. A clean-stop
 request arrived while ordinal 103 was running; that command supplied success
 thirty and the campaign exited normally, without interruption.
 
-The root policy remains `src/main.lkj` when both revisions contain it,
-otherwise the common `src/lib.lkj` root. The filename projection retains each
-historical `.rs` file byte for byte and adds a byte-identical `.lkj` copy;
+The root policy remains `src/main.vva` when both revisions contain it,
+otherwise the common `src/lib.vva` root. The filename projection retains each
+historical `.rs` file byte for byte and adds a byte-identical `.vva` copy;
 compiler string literals remain untouched. Both historical library roots are
 used when present. Otherwise both sides use the same frozen compiler's embedded
 library. Only `src/`, `library/`, `tools/` and `tests/` are materialized.
 No service, data directory, repository metadata or generation-one tree is copied
 or run.
 
-All thirty counted cases used `src/main.lkj` and historical library roots.
-Twenty-two had the native `.lkj` projection; eight recorded the legacy
+All thirty counted cases used `src/main.vva` and historical library roots.
+Twenty-two had the native `.vva` projection; eight recorded the legacy
 `.rs`-copy projection. Across all attempts, 59 selected the CLI root and 44
 the library root; 82 used historical libraries and 21 the frozen embedded
 compatibility environment. These distinctions remain in every measurement row.
@@ -72,8 +72,8 @@ transaction source-before=HEX source-after=HEX mode=apply
 ```
 
 The first line compares the driver's **canonical checked-meaning identity** in
-domain `lkjscript-checked-meaning-1`. It is not a claim of byte-identical
-serialized `.lkjir`, whose diagnostic paths can differ between the two
+domain `velvalia-checked-meaning-1`. It is not a claim of byte-identical
+serialized `.vvair`, whose diagnostic paths can differ between the two
 checkouts. Both sides were checked under the same frozen current compiler and
 selected libraries; historical compiler binaries and historical behavioral
 gates are outside this experiment.
@@ -85,7 +85,7 @@ filename, with only the stated `.rs` filename projection, to occur in the
 transaction's exact file facts. A successful compilation or equality for a
 smaller root alone is insufficient.
 
-The [retained-proof auditor](https://github.com/lkjsxc/lkjscript/blob/589e11b5a5ede874d05917c2c8b9227c7af62fc5/bench/compiler-self-history-audit.pl) checks the
+The [retained-proof auditor](https://github.com/lkjsxc/velvalia/blob/589e11b5a5ede874d05917c2c8b9227c7af62fc5/bench/compiler-self-history-audit.pl) checks the
 retained population/order against their frozen hashes, the recorded producer
 and bounds, nonempty proof, equal desired/candidate hashes, apply marker,
 operation count and changed-file coverage. It verified all thirty successes.
@@ -94,11 +94,11 @@ parents, canonical identities, source hashes and stdout/stderr hashes.
 
 A separate read-only audit compared the complete population/order with Git and
 checked the actual retained executable digest. The reproducible
-[file auditor](https://github.com/lkjsxc/lkjscript/blob/589e11b5a5ede874d05917c2c8b9227c7af62fc5/bench/compiler-self-history-file-audit.pl) reads Git blobs and the
+[file auditor](https://github.com/lkjsxc/velvalia/blob/589e11b5a5ede874d05917c2c8b9227c7af62fc5/bench/compiler-self-history-file-audit.pl) reads Git blobs and the
 published file facts: all 63 historical-before hashes match. Published after
 hashes match exact target text for **48 of 63 files** and differ for **15**.
 Those results are retained in [file proofs](compiler-self-history.file-proofs.tsv)
-and [the file-audit summary](https://github.com/lkjsxc/lkjscript/blob/589e11b5a5ede874d05917c2c8b9227c7af62fc5/bench/compiler-self-history.file-audit.log).
+and [the file-audit summary](https://github.com/lkjsxc/velvalia/blob/589e11b5a5ede874d05917c2c8b9227c7af62fc5/bench/compiler-self-history.file-audit.log).
 Canonical checked-meaning equality is the acceptance proof; exact target-text
 reproduction is not established for those fifteen files.
 
@@ -132,7 +132,7 @@ doubled for legacy copies (at least 128 MiB), the compiler bytes and a
 No setup failure, memory refusal, timeout or implementation-failure row occurred.
 The worker has exited. After acceptance, the final owned source trees, store,
 private key, internal compiler copy and armed stop marker were removed. The
-[cleanup record](https://github.com/lkjsxc/lkjscript/blob/589e11b5a5ede874d05917c2c8b9227c7af62fc5/bench/compiler-self-history.cleanup.meta) retains that result. One
+[cleanup record](https://github.com/lkjsxc/velvalia/blob/589e11b5a5ede874d05917c2c8b9227c7af62fc5/bench/compiler-self-history.cleanup.meta) retains that result. One
 verified compiler copy remains outside Git solely as the frozen input for a
 separately assessed continuation; intentional text evidence remains preserved.
 
@@ -167,7 +167,7 @@ transaction E_REPLAY_MEANING desired=8d56c213f6c47430eb7098d532dcd23a4356be69c59
 ```
 
 It remains an equality-guard refusal, with no causal attribution or retry.
-The [exact diagnostic](https://github.com/lkjsxc/lkjscript/blob/589e11b5a5ede874d05917c2c8b9227c7af62fc5/bench/compiler-self-history.tsv.logs/074-cc9e7b83374a9e09a8aa7816d5353e578e09327c.err)
+The [exact diagnostic](https://github.com/lkjsxc/velvalia/blob/589e11b5a5ede874d05917c2c8b9227c7af62fc5/bench/compiler-self-history.tsv.logs/074-cc9e7b83374a9e09a8aa7816d5353e578e09327c.err)
 and empty stdout are preserved.
 
 ## Counted commits
@@ -216,11 +216,11 @@ materialized source scopes. Choose a fresh output prefix:
 
 ```sh
 mkdir -p target
-LKJSCRIPT_HISTORY_HEAD=a4fd685a9bb2e7736110a4ed2a43651dfe040d56 \
-LKJSCRIPT_HISTORY_MEMORY_BYTES=4294967296 \
-LKJSCRIPT_HISTORY_TIMEOUT_SECONDS=900 \
-LKJSCRIPT_HISTORY_STORE_BYTES=2147483648 \
-LKJSCRIPT_HISTORY_KEEP_FIXTURE=1 \
+VELVALIA_HISTORY_HEAD=a4fd685a9bb2e7736110a4ed2a43651dfe040d56 \
+VELVALIA_HISTORY_MEMORY_BYTES=4294967296 \
+VELVALIA_HISTORY_TIMEOUT_SECONDS=900 \
+VELVALIA_HISTORY_STORE_BYTES=2147483648 \
+VELVALIA_HISTORY_KEEP_FIXTURE=1 \
 bash bench/compiler-self-history-harness.sh replay . /path/to/frozen-compiler \
   /private/replay.key target/compiler-self-history.tsv 30 300
 ```
@@ -239,12 +239,12 @@ the ordered-candidate SHA-256 is
 Retained records include the [300 revisions](compiler-self-history.revisions),
 [197 ordered candidates](compiler-self-history.order),
 [measurements](compiler-self-history.tsv),
-[campaign metadata](https://github.com/lkjsxc/lkjscript/blob/589e11b5a5ede874d05917c2c8b9227c7af62fc5/bench/compiler-self-history.tsv.meta),
+[campaign metadata](https://github.com/lkjsxc/velvalia/blob/589e11b5a5ede874d05917c2c8b9227c7af62fc5/bench/compiler-self-history.tsv.meta),
 [publication/equality proofs](compiler-self-history.proofs.tsv),
-[audit output](https://github.com/lkjsxc/lkjscript/blob/589e11b5a5ede874d05917c2c8b9227c7af62fc5/bench/compiler-self-history.audit.log),
-[run metadata](https://github.com/lkjsxc/lkjscript/blob/589e11b5a5ede874d05917c2c8b9227c7af62fc5/bench/compiler-self-history.run.meta),
-[overall timing](https://github.com/lkjsxc/lkjscript/blob/589e11b5a5ede874d05917c2c8b9227c7af62fc5/bench/compiler-self-history.run.time),
-[progress log](https://github.com/lkjsxc/lkjscript/blob/589e11b5a5ede874d05917c2c8b9227c7af62fc5/bench/compiler-self-history.run.log),
+[audit output](https://github.com/lkjsxc/velvalia/blob/589e11b5a5ede874d05917c2c8b9227c7af62fc5/bench/compiler-self-history.audit.log),
+[run metadata](https://github.com/lkjsxc/velvalia/blob/589e11b5a5ede874d05917c2c8b9227c7af62fc5/bench/compiler-self-history.run.meta),
+[overall timing](https://github.com/lkjsxc/velvalia/blob/589e11b5a5ede874d05917c2c8b9227c7af62fc5/bench/compiler-self-history.run.time),
+[progress log](https://github.com/lkjsxc/velvalia/blob/589e11b5a5ede874d05917c2c8b9227c7af62fc5/bench/compiler-self-history.run.log),
 [raw-record SHA-256 manifest](compiler-self-history.raw.sha256) and all per-attempt
 [stdout, stderr, timing, changed-path and scope records](compiler-self-history.tsv.logs).
 No private key, store record, source fixture or executable is part of this report.

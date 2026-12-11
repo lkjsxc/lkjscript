@@ -22,8 +22,8 @@ that campaign, rerun any of its 103 attempts, or claim whole-commit reproduction
   once, unless setup/resource failure or an implementation failure blocks the
   segment. Every refusal remains a recorded observation.
 - Acceptance requires nonempty actual publication, equal canonical
-  `lkjscript-checked-meaning-1` identities, coverage of every changed
-  `src/` or `library/` path, and coverage of every changed `.lkj` or
+  `velvalia-checked-meaning-1` identities, coverage of every changed
+  `src/` or `library/` path, and coverage of every changed `.vva` or
   `.rs` path anywhere in the repository. Non-language documentation and
   host-tool changes remain outside this language-source claim.
 

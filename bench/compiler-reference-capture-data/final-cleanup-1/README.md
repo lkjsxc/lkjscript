@@ -4,7 +4,7 @@
 
 ## Exact scope and retained recovery
 
-The scope is the ten directory roots and nine literal top-level files in `expected-scope.json`, all directly under `/home/coder/workspace/lkjscript/target`. The expected population is **4,532 regular files, 354,054,095 logical bytes and 145 directories**. There is no prefix-based removal or recursive deletion primitive.
+The scope is the ten directory roots and nine literal top-level files in `expected-scope.json`, all directly under `/home/coder/workspace/velvalia/target`. The expected population is **4,532 regular files, 354,054,095 logical bytes and 145 directories**. There is no prefix-based removal or recursive deletion primitive.
 
 The seven original roots use the independently produced Perl map, SHA-256 `036832967ed5d4cc55e27c109bea315bac79877ad80636bfea5f81de3cca7bc1`. The three auxiliary roots and nine literal files use the direct committed coordinates in the expected scope. All current retention is pinned to `9326dbaab1bf6832b9f35dc156e12d0d62eccd9e`; original provider descriptors retain their exact `d84cac6e` and historical seed revisions.
 
@@ -34,10 +34,10 @@ After root reviews, commits and explicitly releases the exact controls, the only
 
 ```sh
 perl bench/compiler-reference-capture-data/final-cleanup-1/guard.pl \
-  --release /home/coder/workspace/lkjscript/bench/compiler-reference-capture-data/final-cleanup-1/release.json \
+  --release /home/coder/workspace/velvalia/bench/compiler-reference-capture-data/final-cleanup-1/release.json \
   --execute-after-root-release
 ```
 
 The template must not be passed as an actual release. The final approval commit and explicit release reference are supplied by root after review.
 
-The canonical `target/lkjscript`, unlisted target entries, credentials, stores outside the literal scopes, other projects and worktrees remain excluded. The helper performs no process, descriptor or syscall observation and no compiler/native execution.
+The canonical `target/velvalia`, unlisted target entries, credentials, stores outside the literal scopes, other projects and worktrees remain excluded. The helper performs no process, descriptor or syscall observation and no compiler/native execution.

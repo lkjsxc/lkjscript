@@ -10,8 +10,8 @@ my ($path,$expected)=@ARGV;
 open my $in,'<',$path or die $!;
 my ($stats,$summary,%rows);
 while (<$in>) {
-    if (s/^LKJSCRIPT_STATS //) { die "duplicate stats\n" if $stats; $stats=decode_json($_); }
-    elsif (s/^LKJSCRIPT_STORE_IO //) {
+    if (s/^VELVALIA_STATS //) { die "duplicate stats\n" if $stats; $stats=decode_json($_); }
+    elsif (s/^VELVALIA_STORE_IO //) {
         my $row=decode_json($_);
         my $category=$row->{category};
         if ($category eq 'summary') { die "duplicate summary\n" if $summary; $summary=$row; }

@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
-cd /home/coder/workspace/lkjscript-replace-call-landing-20261118
+cd /home/coder/workspace/velvalia-replace-call-landing-20261118
 proof="$PWD/target/replace-call-landing/serial-gate"
 store="$PWD/target/replace-call-landing/fresh-store"
-lock=/home/coder/workspace/prompts/talk/lkjscript-gate.lock
+lock=/home/coder/workspace/prompts/talk/velvalia-gate.lock
 expected_input=b38830634201d4a8974c6a2b7afc05bc76b3927a
 expected_base=e414aeddbb2ec6985fd564c96a44a4f583b6ba1b
 expected_reviewed=ecd0ff6d0e2210be5b7eaed9770b675b7c070554
@@ -17,8 +17,8 @@ git merge-base --is-ancestor 7f87d6d7b73365a6d9976c367823d48343a6b347 HEAD
 git diff --exit-code "$expected_reviewed" -- src library tests witness examples
 git diff --exit-code "$expected_base" -- tools/macro-origin-test.sh
 test "$(git diff "$expected_base" -- src library | sha256sum | cut -d' ' -f1)" = 9c90f2ed55346a356a919a1cedcaa6195524ddf8ba5867647aeb4f13b9b43bac
-printf '%s  %s\n' "$expected_seed" seed/lkjscript.gz | sha256sum --check
-test "$(gzip -dc seed/lkjscript.gz | sha256sum | cut -d' ' -f1)" = "$expected_producer"
+printf '%s  %s\n' "$expected_seed" seed/velvalia.gz | sha256sum --check
+test "$(gzip -dc seed/velvalia.gz | sha256sum | cut -d' ' -f1)" = "$expected_producer"
 test ! -e "$store"
 test ! -e "$proof"
 mkdir -p "$proof"
@@ -52,7 +52,7 @@ date -u +%Y-%m-%dT%H:%M:%SZ > "$proof/gate-started-at.txt"
 cat /proc/loadavg > "$proof/gate-load-before.txt"
 printf 'gate_start input=%s workers=4 fresh_store=true\n' "$expected_input"
 gate_result=0
-setsid /usr/bin/time -f 'wall_seconds=%e user_seconds=%U system_seconds=%S max_rss_kib=%M exit=%x' -o "$proof/gate.time" env LKJSCRIPT_GATE_JOBS=4 LKJSCRIPT_STORE="$store" bash tools/check.sh > "$proof/full-gate.log" 2>&1 &
+setsid /usr/bin/time -f 'wall_seconds=%e user_seconds=%U system_seconds=%S max_rss_kib=%M exit=%x' -o "$proof/gate.time" env VELVALIA_GATE_JOBS=4 VELVALIA_STORE="$store" bash tools/check.sh > "$proof/full-gate.log" 2>&1 &
 child_pid=$!
 printf '%s\n' "$child_pid" > "$proof/gate-process-group.txt"
 wait "$child_pid" || gate_result=$?
@@ -63,18 +63,18 @@ cat /proc/loadavg > "$proof/gate-load-after.txt"
 cat "$proof/gate.time"
 tail -n 10 "$proof/full-gate.log"
 if ((gate_result)); then exit "$gate_result"; fi
-printf '%s  %s\n' "$expected_producer" target/lkjscript | sha256sum --check
-printf '%s  %s\n' "$expected_seed" seed/lkjscript.gz | sha256sum --check
-gzip -dc seed/lkjscript.gz | cmp - target/lkjscript
+printf '%s  %s\n' "$expected_producer" target/velvalia | sha256sum --check
+printf '%s  %s\n' "$expected_seed" seed/velvalia.gz | sha256sum --check
+gzip -dc seed/velvalia.gz | cmp - target/velvalia
 printf 'bootstrap_matches_decoded_seed=byte-identical\n' > "$proof/bootstrap-equality.txt"
-sha256sum target/lkjscript seed/lkjscript.gz > "$proof/output.sha256"
+sha256sum target/velvalia seed/velvalia.gz > "$proof/output.sha256"
 test "$(git rev-parse HEAD)" = "$expected_input"
 git status --porcelain=v1 --untracked-files=all > "$proof/worktree-after-gate.txt"
 test ! -s "$proof/worktree-after-gate.txt"
 date -u +%Y-%m-%dT%H:%M:%SZ > "$proof/standalone-started-at.txt"
 cat /proc/loadavg > "$proof/standalone-load-before.txt"
 standalone_result=0
-setsid /usr/bin/time -f 'wall_seconds=%e user_seconds=%U system_seconds=%S max_rss_kib=%M exit=%x' -o "$proof/standalone.time" bash tools/real-programs-test.sh target/lkjscript > "$proof/standalone.log" 2>&1 &
+setsid /usr/bin/time -f 'wall_seconds=%e user_seconds=%U system_seconds=%S max_rss_kib=%M exit=%x' -o "$proof/standalone.time" bash tools/real-programs-test.sh target/velvalia > "$proof/standalone.log" 2>&1 &
 child_pid=$!
 wait "$child_pid" || standalone_result=$?
 child_pid=

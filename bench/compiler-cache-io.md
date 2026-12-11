@@ -34,11 +34,11 @@ The source census is frozen at `b7e8ed035d155e75438406c7474a747220ff9537`,
 src tree `68b8a295a2c8671c3a574ddd71e7c5b15ce80430`, library tree
 `25bdb8ff8567b941790d3951c78e896b23e26e8e`. Census digest:
 `50e65ac7f82785b37781379e111196474a5eb2ff3faef863d1e50607ba5eadf4`.
-The instrumented producer differs only in `src/store.lkj` and driver stats
+The instrumented producer differs only in `src/store.vva` and driver stats
 reporting: final file hashes `9231ed34c66dbfe554045b520435418913a41b90280c62a42f6d4d14bebca3d4`
 and `0b9a7784c025264a8b63d5101cb1089e9567a4e735a19e6c014aac4f6088c1e1`.
 Construction commands and costs are separate in the
-[setup evidence](https://github.com/lkjsxc/lkjscript/blob/589e11b5a5ede874d05917c2c8b9227c7af62fc5/bench/compiler-cache-io.setup.log).
+[setup evidence](https://github.com/lkjsxc/velvalia/blob/589e11b5a5ede874d05917c2c8b9227c7af62fc5/bench/compiler-cache-io.setup.log).
 
 The actual main-root census contains 88,488 lines, 3,634,522 bytes, 171 files,
 3,425 functions, 50,622 source call sites, 143 generic functions, 2,197 nominal
@@ -145,7 +145,7 @@ assigned to a payload.
 ## Counter contract and verification
 
 `Store::enable_io_stats()` opts in; `Store::io_report()` returns the bounded
-machine-readable rows appended after the unchanged `LKJSCRIPT_STATS` row.
+machine-readable rows appended after the unchanged `VELVALIA_STATS` row.
 Normal output remains unchanged. Namespace families are fixed; the report
 contains no raw source, key, payload, physical path or namespace digest.
 
@@ -180,7 +180,7 @@ and refused before the controls ran (0.12 s, load12.40→12.40). It was correcte
 to the existing `std::sha256` export; no production change was needed.
 
 The existing store attack suite initially stopped at a diagnostic comparison
-because it removed only `LKJSCRIPT_STATS` lines (15.30 s, load10.68→10.24).
+because it removed only `VELVALIA_STATS` lines (15.30 s, load10.68→10.24).
 After extending that one filter to the new declared row prefix, the complete
 suite passed: **49.08 s GNU / 49.09 s launch wall**, load **6.86→7.11**,
 including hostile entries, rejection, unavailable storage, exact byte
@@ -188,7 +188,7 @@ reproduction and concurrent publication. A temporary second worker was allocated
 for that existing suite, then released before this one-worker campaign.
 
 Every retained production-source change was applied through checked operations:
-**642/642 added/deleted .lkj lines**, 46 successful operations in requests
+**642/642 added/deleted .vva lines**, 46 successful operations in requests
 2/4/5/6. Requests1/3 refused unsupported source conveniences and left both files
 unchanged. Independent review checked the request/apply hashes and complete
 parent-to-final file chain; the [operation manifest](compiler-cache-io.operations.tsv)

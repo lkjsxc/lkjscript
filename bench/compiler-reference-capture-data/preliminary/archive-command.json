@@ -12,7 +12,7 @@
       "-n",
       "-6"
    ],
-   "output" : "/home/coder/workspace/lkjscript/target/compiler-reference-capture-preliminary-retention-1/preliminary-roots.tar.gz",
+   "output" : "/home/coder/workspace/velvalia/target/compiler-reference-capture-preliminary-retention-1/preliminary-roots.tar.gz",
    "tar" : [
       "tar",
       "--sort=name",
@@ -25,11 +25,11 @@
       "--verbatim-files-from",
       "--null",
       "-C",
-      "/home/coder/workspace/lkjscript",
+      "/home/coder/workspace/velvalia",
       "-cf",
       "-",
       "-T",
-      "/home/coder/workspace/lkjscript/target/compiler-reference-capture-preliminary-retention-1/archive-members.nul"
+      "/home/coder/workspace/velvalia/target/compiler-reference-capture-preliminary-retention-1/archive-members.nul"
    ],
    "termination_grace_seconds" : 10,
    "watchdog_seconds" : 900

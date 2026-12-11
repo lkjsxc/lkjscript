@@ -2,11 +2,11 @@
 
 **Proposal only; none of these owned scopes has been deleted.** This is one closure bundle, with no new deletion guard or campaign.
 
-The released main-target V2 cleanup completed successfully: **21,076 files / 112 directories / 779,287,389 logical bytes**, exit 0, **8.17 s**, load **0.96 / 1.57 / 1.95 → 0.97 / 1.55 / 1.94**. All six main-target absences were independently verified as ENOENT. Standard `target/lkjscript` remains 32,584,542 bytes, SHA-256 `6cd52308aba91d6f84396e6f999ffba6d97eb7ccbacbb6bec654c31fee7bdacc`. All 39 original committed retention records verify. The original compilation failure remains a separate preserved attempt.
+The released main-target V2 cleanup completed successfully: **21,076 files / 112 directories / 779,287,389 logical bytes**, exit 0, **8.17 s**, load **0.96 / 1.57 / 1.95 → 0.97 / 1.55 / 1.94**. All six main-target absences were independently verified as ENOENT. Standard `target/velvalia` remains 32,584,542 bytes, SHA-256 `6cd52308aba91d6f84396e6f999ffba6d97eb7ccbacbb6bec654c31fee7bdacc`. All 39 original committed retention records verify. The original compilation failure remains a separate preserved attempt.
 
 ## Remaining owned scope
 
-The six paths below are relative to `/home/coder/workspace/lkjscript-compiler-copy-sites-native-20261116/target`.
+The six paths below are relative to `/home/coder/workspace/velvalia-compiler-copy-sites-native-20261116/target`.
 
 | Scope | Files | Directories | Logical bytes |
 |---|---:|---:|---:|

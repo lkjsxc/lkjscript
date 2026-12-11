@@ -1,7 +1,7 @@
 import SealedInvariants
 
 /-! Whole-receiver updates of independently owned, alias-free handle slots. -/
-namespace Lkj.Sealed.Mutation
+namespace Vva.Sealed.Mutation
 
 open Invariant (Related)
 
@@ -378,4 +378,4 @@ theorem opacity {p : Provider P} {q : Provider Q} (hp : Linked req edge p laws c
 #print axioms preservation
 #print axioms opacity
 
-end Lkj.Sealed.Mutation
+end Vva.Sealed.Mutation

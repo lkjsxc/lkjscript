@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 export LC_ALL=C
-cd /home/coder/workspace/lkjscript
+cd /home/coder/workspace/velvalia
 capture="$PWD/target/compiler-scalar-trial-capture.20261116-1"
 command=(bash bench/compiler_scalar_simplify.sh --pin "$PWD/bench/compiler-scalar-simplify-data/producer-pin.json" --results target/compiler-scalar-simplify.20261116-1)
 printf '%s\0' "${command[@]}" > "$capture/argv"

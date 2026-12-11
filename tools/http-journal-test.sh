@@ -1,9 +1,9 @@
 #!/bin/sh
-# The native lkjscript supervisor owns and reaps every journal process.
+# The native velvalia supervisor owns and reaps every journal process.
 # One final campaign uses 1,000 random write kills and 1,000 recovery kills.
 set -eu
 cd "$(dirname "$0")/.."
-compiler=target/lkjscript
+compiler=target/velvalia
 cycles=1000
 seed=6840227782638526189
 while [ "$#" -gt 0 ]; do
@@ -53,13 +53,13 @@ mkdir "$journal_work/data"
 # Keep the complete per-byte token and durable-head tests in this explicit campaign.
 unit_load_before=$(cat /proc/loadavg)
 unit_started_ns=$(date +%s%N)
-"$compiler" test examples/journal/main.lkj --library-dir library --jobs 1
+"$compiler" test examples/journal/main.vva --library-dir library --jobs 1
 printf 'Journal full source tests: %s ms; load %s -> %s\n' \
     "$((($(date +%s%N)-unit_started_ns)/1000000))" "$unit_load_before" "$(cat /proc/loadavg)"
-"$compiler" build examples/journal/main.lkj --library-dir library \
+"$compiler" build examples/journal/main.vva --library-dir library \
     --grant output --grant "root=$journal_absolute/data" \
     --grant listener=127.0.0.1:0 --grant clock --grant ready --grant stop --grant entropy -o "$journal_work/server"
-"$compiler" build tools/http-journal-test.lkj --library-dir library -o "$journal_work/supervisor"
+"$compiler" build tools/http-journal-test.vva --library-dir library -o "$journal_work/supervisor"
 printf 'Journal campaign: %s write kills + %s recovery kills; seed %s; UTC %s; loadavg %s\n' \
     "$cycles" "$cycles" "$seed" "$(date -u +%FT%TZ)" "$(cat /proc/loadavg)"
 : >"$journal_work/output"

@@ -1,7 +1,7 @@
 #!/bin/sh
 # Focused HTTP journal framing, durability, corruption and single-writer cases.
 set -eu
-compiler=target/lkjscript
+compiler=target/velvalia
 engine=native
 while [ "$#" -gt 0 ]; do
     case "$1" in
@@ -60,12 +60,12 @@ trap 'exit 143' TERM
 mkdir "$probe/data"
 printf 'abandoned unpublished key' >"$probe/data/.session-key-next"
 if [ "$engine" = interpreter ]; then printf '60\n120\n120\n' >"$probe/data/.http-policy"; fi
-"$compiler" build tools/http-journal-cases.lkj --library-dir library -o "$client"
-"$compiler" build examples/journal/token.lkj --library-dir library \
+"$compiler" build tools/http-journal-cases.vva --library-dir library -o "$client"
+"$compiler" build examples/journal/token.vva --library-dir library \
     --grant output --grant errors --grant input --grant root="$probe/data" \
     --grant entropy --grant clock -o "$issuer"
 if [ "$engine" = native ]; then
-    "$compiler" build examples/journal/main.lkj --library-dir library \
+    "$compiler" build examples/journal/main.vva --library-dir library \
         --grant output --grant root="$probe/data" --grant listener=127.0.0.1:0 \
         --grant clock --grant ready --grant stop --grant entropy -o "$server"
 fi
@@ -76,7 +76,7 @@ start() {
     if [ "$engine" = native ]; then
         "$server" >"$probe/startup" 2>"$probe/stderr" &
     else
-        "$compiler" run examples/journal/main.lkj --engine interpreter --library-dir library \
+        "$compiler" run examples/journal/main.vva --engine interpreter --library-dir library \
             --grant output --grant root="$probe/data" --grant listener=127.0.0.1:0 \
             --grant clock --grant ready --grant stop --grant entropy >"$probe/startup" 2>"$probe/stderr" &
     fi
@@ -141,7 +141,7 @@ fail_start() {
     if [ "$engine" = native ]; then
         timeout --kill-after=5s 120s "$server" >"$probe/failure-out" 2>"$probe/failure-err" || failure_status=$?
     else
-        timeout --kill-after=5s 120s "$compiler" run examples/journal/main.lkj --engine interpreter --library-dir library \
+        timeout --kill-after=5s 120s "$compiler" run examples/journal/main.vva --engine interpreter --library-dir library \
             --grant output --grant root="$probe/data" --grant listener=127.0.0.1:0 \
             --grant clock --grant ready --grant stop --grant entropy >"$probe/failure-out" 2>"$probe/failure-err" || failure_status=$?
     fi

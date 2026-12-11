@@ -82,10 +82,10 @@ The exact checkpoint is
 | Source | `d01c7eb47d92c7aefc7490b83f9bbc05025f6197871a7f90c51dfcad1576bb2b` |
 | Checked IR | `4613bd709ee1d9238dca31e51b25d091abcd21a77f018090fedb8db8032c0fa2` |
 | Producer | `34491766f5258dd3af3caf92db6b92dfeba09b405c00a8dd19cd955205c0d377` |
-| Fixture | `/home/coder/workspace/lkjscript-compiler-query-container-20261116/target/compiler-query-current-run.TDPm4g` |
+| Fixture | `/home/coder/workspace/velvalia-compiler-query-container-20261116/target/compiler-query-current-run.TDPm4g` |
 | External private-key directory | `/tmp/compiler-query-current-key.seAq58` |
-| Original evidence | `/home/coder/workspace/lkjscript-compiler-query-container-20261116/target/compiler-query-current-62fa76f4` |
-| New continuation evidence | `/home/coder/workspace/lkjscript-compiler-query-container-20261116/target/compiler-query-current-continuation-62fa76f4` |
+| Original evidence | `/home/coder/workspace/velvalia-compiler-query-container-20261116/target/compiler-query-current-62fa76f4` |
+| New continuation evidence | `/home/coder/workspace/velvalia-compiler-query-container-20261116/target/compiler-query-current-continuation-62fa76f4` |
 
 No key contents are copied. After explicit root release, use:
 
@@ -103,7 +103,7 @@ scheduled requests; it does not authorize a rebuild.
 
 Timed query argv, cwd, timing boundaries and resource limits are copied from the
 original harness. The source cwd is the owned archive; the entry is
-`src/main.lkj`, library selector `library`, and source grant `.` with no
+`src/main.vva`, library selector `library`, and source grant `.` with no
 `--source-dir`. Every query uses the exact explicit pin, 96 facts and 32,768
 total output bytes. Core depth is 1; supplemental depth is 2. Each command has
 2 GiB address space, 30 seconds and a 10-second termination grace. The default

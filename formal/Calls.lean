@@ -1,6 +1,6 @@
 import Scalar
 
-namespace Lkj.Calls
+namespace Vva.Calls
 
 inductive Expr where
   | arg (i : Nat)
@@ -666,4 +666,4 @@ def closedGraph (fs : List Function) : Bool :=
 #print axioms CheckedOp.exactFits
 #print axioms CheckedOp.normal
 #print axioms checked_result_agreement
-end Lkj.Calls
+end Vva.Calls

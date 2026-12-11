@@ -1,6 +1,6 @@
 # Write frame for a mutable receiver
 
-[`http_server::Connection::clamp_deadline`](../../../library/http_server.lkj)
+[`http_server::Connection::clamp_deadline`](../../../library/http_server.vva)
 may write only `self.expires`, including when invoked through a forwarder.
 The census appends a private-module probe to a copy of the production server.
 Both engines exercise the no-drain, clamp and no-clamp cases. The lawful

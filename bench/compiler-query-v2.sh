@@ -22,7 +22,7 @@ if [[ ${1-} == --cleanup ]]; then
     printf 'removed interrupted tree; checkpoint=%s; timed logs remain beside results\n' "$evidence"
     exit 0
 fi
-compiler=target/lkjscript
+compiler=target/velvalia
 revision=20d5f7e98fe4501d441b3ac357733a8a7ba942e7
 expected_producer=
 results=target/compiler-query-v2.tsv
@@ -89,8 +89,8 @@ measure() {
     after=$(load)
     printf '%s\t%s\t%s\t%s\t%s\n' "$status" "$started" "$finished" "$before" "$after" > "$results.raw/$tag.capture"
 }
-build_common=(build src/main.lkj --source-dir "$run/source" --library-dir "$run/source/library"
-    --runtime-source "$run/source/library/runtime.lkj" --store "$run/store" --store-key "$run/key"
+build_common=(build src/main.vva --source-dir "$run/source" --library-dir "$run/source/library"
+    --runtime-source "$run/source/library/runtime.vva" --store "$run/store" --store-key "$run/key"
     --store-bytes 2147483648 --index --inline-limit 0 --stats -o "$run/image")
 for phase in cold-index unchanged-index; do
     measure "$phase" 6442450944 900 "$run/producer" "${build_common[@]}"
@@ -101,9 +101,9 @@ sub read_text { open my $f,'<:raw',shift or die $!; local $/; return <$f>; }
 my ($status,$start,$finish,$before,$after)=split /\t/,read_text("$results.raw/$phase.capture");
 chomp $after; $before=~s/ /\//g; $after=~s/ /\//g;
 my $out=read_text("$results.raw/$phase.stdout"); my $err=read_text("$results.raw/$phase.stderr");
-my ($json)=$err=~/LKJSCRIPT_STATS (\{[^\n]*\})/; my $stats=defined($json)?decode_json($json):{};
+my ($json)=$err=~/VELVALIA_STATS (\{[^\n]*\})/; my $stats=defined($json)?decode_json($json):{};
 my ($wall,$user,$kernel,$rss)=read_text("$results.raw/$phase.time")=~/([\d.]+) ([\d.]+) ([\d.]+) (\d+)\n?\z/;
-my ($snapshot,$source,$ir)=$out=~/LKJSCRIPT_SNAPSHOT ([0-9a-f]{64}) source=([0-9a-f]{64}) checked-ir=([0-9a-f]{64})/;
+my ($snapshot,$source,$ir)=$out=~/VELVALIA_SNAPSHOT ([0-9a-f]{64}) source=([0-9a-f]{64}) checked-ir=([0-9a-f]{64})/;
 my @errors; push @errors,"exit=$status" if $status; push @errors,"missing stats" unless defined $json;
 push @errors,"missing timing" unless defined $rss; push @errors,"missing snapshot" unless defined $ir;
 my ($image_bytes,$image_hash)=('NA','NA');
@@ -135,7 +135,7 @@ PERL
 done
 IFS=$'\t' read -r snapshot source_digest checked_ir image_digest < "$run/pins"
 printf 'snapshot_sha256=%s\nsource_sha256=%s\nchecked_ir_sha256=%s\nimage_sha256=%s\n' "$snapshot" "$source_digest" "$checked_ir" "$image_digest" >> "$results.meta"
-query_common=(query src/main.lkj --source-dir "$run/source" --library-dir "$run/source/library"
+query_common=(query src/main.vva --source-dir "$run/source" --library-dir "$run/source/library"
     --store "$run/store" --store-key "$run/key" --store-bytes 2147483648
     --snapshot "$snapshot" --depth 1 --limit 96 --bytes 32768 --stats)
 ordinal=0
@@ -153,7 +153,7 @@ sub read_text { open my $f,'<:raw',shift or die $!; local $/; return <$f>; }
 my ($status,$start,$finish,$before,$after)=split /\t/,read_text("$results.raw/$tag.capture");
 chomp $after; $before=~s/ /\//g; $after=~s/ /\//g;
 my $answer=read_text("$results.raw/$tag.stdout"); my $err=read_text("$results.raw/$tag.stderr");
-my ($json)=$err=~/LKJSCRIPT_STATS (\{[^\n]*\})/; my $stats=defined($json)?decode_json($json):{};
+my ($json)=$err=~/VELVALIA_STATS (\{[^\n]*\})/; my $stats=defined($json)?decode_json($json):{};
 my ($wall,$user,$kernel,$rss)=read_text("$results.raw/$tag.time")=~/([\d.]+) ([\d.]+) ([\d.]+) (\d+)\n?\z/;
 my ($header)=$answer=~/\A([^\n]*)\n/; $header//='';
 my ($producer)=$header=~/\bproducer=([0-9a-f]{64})(?: |$)/;

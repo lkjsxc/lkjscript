@@ -8,7 +8,7 @@ mkdir -p target
 work=$(mktemp -d "$PWD/target/immutable-statics.XXXXXX")
 trap 'rm -rf -- "$work"' EXIT
 fail() { printf 'immutable statics: %s\n' "$*" >&2; cat "$work/error" >&2; exit 1; }
-source=tests/conformance/pass/immutable_statics.lkj
+source=tests/conformance/pass/immutable_statics.vva
 fixtures=tests/fixtures/immutable_statics
 cases=(mutable cell ref_cell atomic thread_local runtime_initializer relocation overflow)
 causes=(
@@ -28,10 +28,10 @@ rust_refusals=0
 rust_boundaries=0
 for mode in off on; do
     "$compiler" ir "$source" --library-dir library --debug-assertions "$mode" --no-store \
-        -o "$work/value.lkjir" 2> "$work/error" || fail "$mode IR emission"
-    for input in "$source" "$work/value.lkjir"; do
+        -o "$work/value.vvair" 2> "$work/error" || fail "$mode IR emission"
+    for input in "$source" "$work/value.vvair"; do
         flags=()
-        [[ $input != *.lkj ]] || flags=(--library-dir library --debug-assertions "$mode")
+        [[ $input != *.vva ]] || flags=(--library-dir library --debug-assertions "$mode")
         for engine in native interpreter; do
             for limit in 0 64; do
                 value=$("$compiler" run "$input" --entry probe --engine "$engine" "${flags[@]}" \
@@ -43,7 +43,7 @@ for mode in off on; do
     done
     for index in "${!cases[@]}"; do
         name=${cases[index]}
-        fixture=$fixtures/$name.lkj
+        fixture=$fixtures/$name.vva
         status=0
         "$compiler" check "$fixture" --library-dir library --debug-assertions "$mode" --no-store \
             > "$work/output" 2> "$work/error" || status=$?
@@ -60,7 +60,7 @@ for mode in off on; do
         [[ $("$work/witness") == 42 ]] || fail "Rust $mode/opt$opt value"
         rust_values=$((rust_values + 1))
         for name in "${cases[@]}"; do
-            cp "$fixtures/$name.lkj" "$work/witness.rs"
+            cp "$fixtures/$name.vva" "$work/witness.rs"
             status=0
             "$rustc" --edition=2021 --crate-type lib -Awarnings -C "opt-level=$opt" -C "debug-assertions=$mode" \
                 "$work/witness.rs" -o "$work/witness.rlib" 2> "$work/error" || status=$?
@@ -84,8 +84,8 @@ for mode in off on; do
     done
 done
 
-sed '/^fn /,$d' tests/reference/scalar.lkjir > "$work/header"
-cat "$work/header" - > "$work/valid.lkjir" <<'IR'
+sed '/^fn /,$d' tests/reference/scalar.vvair > "$work/header"
+cat "$work/header" - > "$work/valid.vvair" <<'IR'
 type "shared i64" ref shared 3
 fn "probe" 0 3
 local "storage" 7 let
@@ -97,12 +97,12 @@ local "value" 3 let
 endfn
 IR
 for engine in native interpreter; do
-    value=$("$compiler" run "$work/valid.lkjir" --engine "$engine" --no-store 2> "$work/error") || fail "direct IR $engine"
+    value=$("$compiler" run "$work/valid.vvair" --engine "$engine" --no-store 2> "$work/error") || fail "direct IR $engine"
     [[ $value == 42 ]] || fail "direct IR $engine expected 42"
 done
-sed 's/2a00000000000000/2a/' "$work/valid.lkjir" > "$work/layout.lkjir"
-sed '/^@3:1 drop 0/i @3:1 assign 1 0 deref' "$work/valid.lkjir" > "$work/write.lkjir"
-cat "$work/header" - > "$work/effect.lkjir" <<'IR'
+sed 's/2a00000000000000/2a/' "$work/valid.vvair" > "$work/layout.vvair"
+sed '/^@3:1 drop 0/i @3:1 assign 1 0 deref' "$work/valid.vvair" > "$work/write.vvair"
+cat "$work/header" - > "$work/effect.vvair" <<'IR'
 type "world" world
 type "shared world" ref shared 7
 fn "probe" 0 3
@@ -115,7 +115,7 @@ endfn
 IR
 for name in layout write effect; do
     status=0
-    "$compiler" check "$work/$name.lkjir" --no-store > "$work/output" 2> "$work/error" || status=$?
+    "$compiler" check "$work/$name.vvair" --no-store > "$work/output" 2> "$work/error" || status=$?
     [[ $status == 1 && ! -s $work/output ]] || fail "forged IR $name admitted"
     case $name in
         layout) grep -Fq 'E_IMAGE_DATA image initializer does not match its declared type' "$work/error" ;;
@@ -125,5 +125,5 @@ for name in layout write effect; do
 done
 printf 'ok immutable statics: %s source/IR values, %s located refusals, 2 direct IR values, 3 forged IR refusals\n' \
     "$source_values" "$refusals"
-[[ -z $rustc ]] || printf 'ok Rust 2021 opt0/opt3: %s matching values, %s matching refusals, %s lkjscript boundaries\n' \
+[[ -z $rustc ]] || printf 'ok Rust 2021 opt0/opt3: %s matching values, %s matching refusals, %s velvalia boundaries\n' \
     "$rust_values" "$rust_refusals" "$rust_boundaries"

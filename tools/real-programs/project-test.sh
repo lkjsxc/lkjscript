@@ -16,16 +16,16 @@ test_project() (
     sanitize_project_git
     umask 022
     local tmp source checks=0 rc
-    tmp=$(mktemp -d "${TMPDIR:-/tmp}/lkj-project-test.XXXXXX")
+    tmp=$(mktemp -d "${TMPDIR:-/tmp}/vva-project-test.XXXXXX")
     source=$tmp/source
     trap 'rc=$?; if ((rc)); then cat "$tmp/stderr" 2>/dev/null || :; fi; rm -rf -- "$tmp"; exit "$rc"' EXIT
     trap 'exit 130' INT
     trap 'exit 143' HUP TERM
     "$compiler" build "$project_source" --entry self_checks --library-dir "$repo/library" --no-store \
         --grant output --grant errors --grant status -o "$tmp/self-checks"
-    "$compiler" build "$repo/tools/real-programs/project-test.lkj" --library-dir "$repo/library" --no-store \
-        --grant arguments --grant fixture=env:LKJSCRIPT_PROJECT_TEST_ROOT --grant output --grant errors --grant status -o "$tmp/validate"
-    validate() { LKJSCRIPT_PROJECT_TEST_ROOT=$tmp "$tmp/validate" "$@"; }
+    "$compiler" build "$repo/tools/real-programs/project-test.vva" --library-dir "$repo/library" --no-store \
+        --grant arguments --grant fixture=env:VELVALIA_PROJECT_TEST_ROOT --grant output --grant errors --grant status -o "$tmp/validate"
+    validate() { VELVALIA_PROJECT_TEST_ROOT=$tmp "$tmp/validate" "$@"; }
     invoke() { "$built/host" "$built/project" "$@"; }
     pass() {
         invoke "$@" > "$tmp/stdout" 2> "$tmp/stderr" || { cat "$tmp/stderr" >&2; return 1; }
@@ -83,12 +83,12 @@ test_project() (
     refuse 'existing DEST rejected' '' "$source" "$tmp/first"
     pass --verify "$source" "$tmp/first"
     check 'existing DEST not cleaned' test "$(field aliases)" = 1
-    rm "$tmp/first/src/lib.lkj"; printf 'changed alias\n' > "$tmp/first/src/lib.lkj"
+    rm "$tmp/first/src/lib.vva"; printf 'changed alias\n' > "$tmp/first/src/lib.vva"
     refuse 'changed alias rejected' '' --verify "$source" "$tmp/first"
-    check 'failed verify leaves destination' test -f "$tmp/first/src/lib.lkj"
+    check 'failed verify leaves destination' test -f "$tmp/first/src/lib.vva"
     printf '%s' "$rust" > "$tmp/original"
     check 'alias replacement preserves source' cmp "$tmp/original" "$lib"
-    printf '%s' "$rust" > "$tmp/first/src/lib.lkj"
+    printf '%s' "$rust" > "$tmp/first/src/lib.vva"
     refuse 'identical copy rejected' '' --verify "$source" "$tmp/first"
     rm -rf "$tmp/first" "$tmp/second"
     chmod 655 "$lib"; pass "$source" "$tmp/nonowner-added"
@@ -113,13 +113,13 @@ test_project() (
     printf '%s' "$rust" > "$lib"; gitp update-index --no-assume-unchanged -- src/lib.rs
     printf 'staged asset\n' > "$source/asset.bin"; gitp add -- asset.bin; cp "$tmp/asset" "$source/asset.bin"
     refuse 'dirty index rejected' '' "$source" "$tmp/dirty-index"; gitp reset --quiet HEAD -- asset.bin
-    printf 'collision\n' > "$source/src/lib.lkj"; commit 'collision fixture'
+    printf 'collision\n' > "$source/src/lib.vva"; commit 'collision fixture'
     refuse 'suffix collision rejected' '' "$source" "$tmp/collision"
     check 'collision before creation' absent "$tmp/collision"
-    gitp rm --quiet -- src/lib.lkj; commit 'remove collision'
+    gitp rm --quiet -- src/lib.vva; commit 'remove collision'
     ln -s lib.rs "$source/src/link.rs"; commit 'symlink fixture'; pass "$source" "$tmp/symlink"
     check 'safe file symlink preserved' report "$tmp/symlink" create 3 2 1
-    link_alias() { [[ -L $tmp/symlink/src/link.lkj && $(stat -c '%d:%i' "$source/src/link.rs") == "$(stat -c '%d:%i' "$tmp/symlink/src/link.lkj")" && $(readlink "$tmp/symlink/src/link.lkj") == lib.rs ]]; }
+    link_alias() { [[ -L $tmp/symlink/src/link.vva && $(stat -c '%d:%i' "$source/src/link.rs") == "$(stat -c '%d:%i' "$tmp/symlink/src/link.vva")" && $(readlink "$tmp/symlink/src/link.vva") == lib.rs ]]; }
     check 'symlink alias has original inode' link_alias
     rm -rf "$tmp/symlink"; mkdir "$source/bench" "$source/test-pages"
     local html=$'<p>fixture</p>\n'
@@ -153,7 +153,7 @@ test_project() (
 absolute|/outside-fixture|absolute
 escape|../../outside-fixture|escapes SOURCE
 dangling|missing|dangling or untracked
-new-alias|../src/lib.lkj|dangling or untracked
+new-alias|../src/lib.vva|dangling or untracked
 new-manifest|../projection.json|dangling or untracked
 directory-cycle|..|cyclic directory symlink
 LINKS
@@ -209,7 +209,7 @@ FAULT
         (
             end=$((SECONDS+20))
             while kill -0 "$pid" 2>/dev/null; do
-                if [[ -L $tmp/SIG$signal/000-link.lkj ]]; then kill -s "$signal" "$pid"; : > "$tmp/sent"; exit 0; fi
+                if [[ -L $tmp/SIG$signal/000-link.vva ]]; then kill -s "$signal" "$pid"; : > "$tmp/sent"; exit 0; fi
                 if ((SECONDS>=end)); then kill -KILL "$pid" 2>/dev/null || :; exit 1; fi
                 sleep 0.001
             done
@@ -241,9 +241,9 @@ FAULT
 if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
     set -euo pipefail
     repo=$(cd -- "$(dirname -- "$0")/../.." && pwd)
-    compiler=${1:-"$repo/target/lkjscript"}; (($#==0)) || shift
+    compiler=${1:-"$repo/target/velvalia"}; (($#==0)) || shift
     case "$compiler" in /*) ;; *) compiler="$PWD/$compiler" ;; esac
-    project_source=$repo/tools/real-programs/project.lkj
+    project_source=$repo/tools/real-programs/project.vva
     if (($#)); then [[ $# == 2 && $1 == --project ]]; project_source=$2; fi
     work=$(mktemp -d)
     trap 'rm -rf -- "$work"' EXIT

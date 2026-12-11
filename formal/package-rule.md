@@ -68,7 +68,7 @@ for limits and supported operations. The bounded Lean judgment below still
 covers the one-parameter transfer case.
 
 A typed package envelope extends checked unit IR around its monomorphic
-Program projections. The existing .lkjir rows describe those projections.
+Program projections. The existing .vvair rows describe those projections.
 Raw controls parse them and pass untrusted descriptors to the same kernel.
 An empty nominal is a parameter only inside a validated descriptor.
 
@@ -119,7 +119,7 @@ native key retains actual specialized code and fresh concrete layouts.
 
 A private template edit must preserve client body admission, re-emit changed
 code and agree with a same-path empty-store build. The package-aware linked-unit
-interpreter used by `src/package_rule_main.lkj` obtains its permission table from
+interpreter used by `src/package_rule_main.vva` obtains its permission table from
 `unit_bindings_with_packages`. This route runs correspondence and concrete
 instance-body checking before interpretation; it is not independent of those
 kernel checks. Each frame's function ID selects its principal and optional exact
@@ -176,7 +176,7 @@ The proof boundary is explicit:
   seals and primitive indices, but erases parsed record field names and has no
   must-consume flag. Production's full substituted Type equality is stronger.
 - **Primitive table and quotation.** `canonicalPrimitiveCount` is pinned to the
-  seven entries of `src/ir.lkj::primitives()`: (), bool, i32, i64, usize, u8, f64.
+  seven entries of `src/ir.vva::primitives()`: (), bool, i32, i64, usize, u8, f64.
   Changes require updating the constant and fixture headers. `QuoteIR.lean`,
   which turns fixture bytes into Lean strings, and agreement with the production
   primitive table are unverified source-to-model obligations.

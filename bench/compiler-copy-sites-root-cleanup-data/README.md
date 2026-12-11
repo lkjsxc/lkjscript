@@ -6,7 +6,7 @@ This bundle proposes one enumerated cleanup after root reviews and commits the e
 
 ## Exact scope
 
-All paths below are beneath `/home/coder/workspace/lkjscript/target`. Every directory and regular file is listed in [full-inventory.tsv](https://github.com/lkjsxc/lkjscript/blob/589e11b5a5ede874d05917c2c8b9227c7af62fc5/bench/compiler-copy-sites-root-cleanup-data/full-inventory.tsv); each regular file has SHA-256 and Git blob identity, plus device, inode, ownership, mode, link count, size, block count, mtime and ctime.
+All paths below are beneath `/home/coder/workspace/velvalia/target`. Every directory and regular file is listed in [full-inventory.tsv](https://github.com/lkjsxc/velvalia/blob/589e11b5a5ede874d05917c2c8b9227c7af62fc5/bench/compiler-copy-sites-root-cleanup-data/full-inventory.tsv); each regular file has SHA-256 and Git blob identity, plus device, inode, ownership, mode, link count, size, block count, mtime and ctime.
 
 | Scope | Files | Directories | Logical bytes | Allocated bytes |
 |---|---:|---:|---:|---:|
@@ -20,7 +20,7 @@ All paths below are beneath `/home/coder/workspace/lkjscript/target`. Every dire
 
 There are no symlinks or special entries. Every regular file has one link. The completed hash pass checked each file's initial metadata before and after reading it. Read atime is deliberately not part of the guard. The inventory SHA-256 is `e50bebef5501856268d0cb9459b9dd4465246cf8d49273803c4076c7dc934736`.
 
-The standard `target/lkjscript`, every other target scope, cohort 2 run/evidence, extractor/census proposals, all worktrees, shared parent directories, global store key, operation credentials, services/data and `.generation-one` are outside this cleanup. The two inventoried 6cd compiler copies remain present until explicit release.
+The standard `target/velvalia`, every other target scope, cohort 2 run/evidence, extractor/census proposals, all worktrees, shared parent directories, global store key, operation credentials, services/data and `.generation-one` are outside this cleanup. The two inventoried 6cd compiler copies remain present until explicit release.
 
 ## Exact recovery and new retention
 
@@ -30,8 +30,8 @@ The existing source/proposal archives recover the original failed candidates and
 
 | Live relative path | Bytes | SHA-256 |
 |---|---:|---|
-| compiler-copy-sites-integrated/src/native/cache.lkj | 16,862 | 2d5a6636f17c5d2e4f980537f10462f395f6135b5a3781b07ac8c7af0d7ec3cc |
-| compiler-copy-sites-integrated/src/native/profiling.lkj | 41,975 | a57da9cbc0627bdc83e416e4c2675c10e46270082e2cdfa4d3f65344c80af44e |
+| compiler-copy-sites-integrated/src/native/cache.vva | 16,862 | 2d5a6636f17c5d2e4f980537f10462f395f6135b5a3781b07ac8c7af0d7ec3cc |
+| compiler-copy-sites-integrated/src/native/profiling.vva | 41,975 | a57da9cbc0627bdc83e416e4c2675c10e46270082e2cdfa4d3f65344c80af44e |
 
 Root selected **all 71 remaining non-product gaps** for retention: those two projections, 62 logs, and seven other observations/metadata files. `retained-inputs.json` enumerates their exact paths, sizes and hashes. Their total is **259,435 bytes**.
 
@@ -43,13 +43,13 @@ The existing `bench/compiler-copy-sites-data/roles.samples.gz` independently dec
 
 ### Canonical recovery is exact and separate from disposal
 
-Git object `7d0731e99aeaf241c4334fc5ff065a341fb388c8:seed/lkjscript.gz` is 6,547,345 bytes with SHA-256 `505be947525d53b4db1bff6c85cb77622cb2f5dc7e7d7fe92b772ee3b8ffc3e2`. It decompresses to exactly 32,584,542 bytes, SHA-256 `6cd52308aba91d6f84396e6f999ffba6d97eb7ccbacbb6bec654c31fee7bdacc`.
+Git object `7d0731e99aeaf241c4334fc5ff065a341fb388c8:seed/velvalia.gz` is 6,547,345 bytes with SHA-256 `505be947525d53b4db1bff6c85cb77622cb2f5dc7e7d7fe92b772ee3b8ffc3e2`. It decompresses to exactly 32,584,542 bytes, SHA-256 `6cd52308aba91d6f84396e6f999ffba6d97eb7ccbacbb6bec654c31fee7bdacc`.
 
-That exact byte sequence matches both `compiler-copy-sites-integration-evidence/compiler` and `compiler-copy-sites-gate.ccpzZ9/canonical`; the two gate seed gzip files also match the committed compressed bytes. No compiler image was executed to establish this recovery. Both live compiler copies remain untouched until root explicitly releases their removal. The ordinary canonical path `target/lkjscript` is outside the literal scopes.
+That exact byte sequence matches both `compiler-copy-sites-integration-evidence/compiler` and `compiler-copy-sites-gate.ccpzZ9/canonical`; the two gate seed gzip files also match the committed compressed bytes. No compiler image was executed to establish this recovery. Both live compiler copies remain untouched until root explicitly releases their removal. The ordinary canonical path `target/velvalia` is outside the literal scopes.
 
 ## Explicit disposable products
 
-The remaining **18,621 files / 686,883,145 bytes** are enumerated in [disposable.json](https://github.com/lkjsxc/lkjscript/blob/589e11b5a5ede874d05917c2c8b9227c7af62fc5/bench/compiler-copy-sites-root-cleanup-data/disposable.json), not inferred again at cleanup time. Their hashes identify exactly what would be discarded; they do not make these bytes recoverable.
+The remaining **18,621 files / 686,883,145 bytes** are enumerated in [disposable.json](https://github.com/lkjsxc/velvalia/blob/589e11b5a5ede874d05917c2c8b9227c7af62fc5/bench/compiler-copy-sites-root-cleanup-data/disposable.json), not inferred again at cleanup time. Their hashes identify exactly what would be discarded; they do not make these bytes recoverable.
 
 | Product class | Files | Bytes |
 |---|---:|---:|

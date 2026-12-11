@@ -1,4 +1,4 @@
-=== original ordinal 106 revision 892b46da28c0e7a9dd529e7167dd763defabcc39 parent b83b6dd5dc235daaef0483d10342988f7712085c root src/lib.lkj ===
+=== original ordinal 106 revision 892b46da28c0e7a9dd529e7167dd763defabcc39 parent b83b6dd5dc235daaef0483d10342988f7712085c root src/lib.vva ===
 892b46da28c0e7a9dd529e7167dd763defabcc39:src/platform/compiler/mod.rs-20-pub(crate) mod manifest;
 892b46da28c0e7a9dd529e7167dd763defabcc39:src/platform/compiler/mod.rs-21-#[cfg(test)]
 892b46da28c0e7a9dd529e7167dd763defabcc39:src/platform/compiler/mod.rs:22:pub(crate) mod selfhost_input;
@@ -11,114 +11,114 @@
 892b46da28c0e7a9dd529e7167dd763defabcc39:src/platform/execution/normalized/tests.rs-10-
 892b46da28c0e7a9dd529e7167dd763defabcc39:src/platform/execution/normalized/tests.rs-11-#[path = "region_persistence_tests.rs"]
 
-=== original ordinal 108 revision 81048410169c593a251af05697f7953db5324808 parent f307bb3e849a378e82e53c6eeaf530056fba6490 root src/main.lkj ===
+=== original ordinal 108 revision 81048410169c593a251af05697f7953db5324808 parent f307bb3e849a378e82e53c6eeaf530056fba6490 root src/main.vva ===
 81048410169c593a251af05697f7953db5324808:src/semantic_tests/optimizer.rs-1-//! Independent admission, fallback and original-IR/native optimization contracts.
 81048410169c593a251af05697f7953db5324808:src/semantic_tests/optimizer.rs-2-use crate::{check, frontend, interpreter, ir, ir_text, native, optimizer, reuse, runtime, source};
 81048410169c593a251af05697f7953db5324808:src/semantic_tests/optimizer.rs:3:mod forwarding;
 81048410169c593a251af05697f7953db5324808:src/semantic_tests/optimizer.rs-4-
 81048410169c593a251af05697f7953db5324808:src/semantic_tests/optimizer.rs-5-fn compiled_files(root: &str, files: Vec<source::SourceInput>) -> reuse::Checked {
 
-=== original ordinal 110 revision 7b6d333b0853094725c191b2503cf247ecc128c4 parent 685764ae21557e868c313c9b8a5d20f9117cb832 root src/main.lkj ===
-7b6d333b0853094725c191b2503cf247ecc128c4:src/elaborate.lkj-25-mod scoped_locals;
-7b6d333b0853094725c191b2503cf247ecc128c4:src/elaborate.lkj-26-mod sequences;
-7b6d333b0853094725c191b2503cf247ecc128c4:src/elaborate.lkj:27:pub mod semantic;
-7b6d333b0853094725c191b2503cf247ecc128c4:src/elaborate.lkj-28-mod static_lifetimes;
-7b6d333b0853094725c191b2503cf247ecc128c4:src/elaborate.lkj-29-mod sugars;
+=== original ordinal 110 revision 7b6d333b0853094725c191b2503cf247ecc128c4 parent 685764ae21557e868c313c9b8a5d20f9117cb832 root src/main.vva ===
+7b6d333b0853094725c191b2503cf247ecc128c4:src/elaborate.vva-25-mod scoped_locals;
+7b6d333b0853094725c191b2503cf247ecc128c4:src/elaborate.vva-26-mod sequences;
+7b6d333b0853094725c191b2503cf247ecc128c4:src/elaborate.vva:27:pub mod semantic;
+7b6d333b0853094725c191b2503cf247ecc128c4:src/elaborate.vva-28-mod static_lifetimes;
+7b6d333b0853094725c191b2503cf247ecc128c4:src/elaborate.vva-29-mod sugars;
 --
-7b6d333b0853094725c191b2503cf247ecc128c4:src/elaborate/definition_types.lkj-11-mod projection_equations;
-7b6d333b0853094725c191b2503cf247ecc128c4:src/elaborate/definition_types.lkj-12-mod source_types;
-7b6d333b0853094725c191b2503cf247ecc128c4:src/elaborate/definition_types.lkj:13:mod semantic;
-7b6d333b0853094725c191b2503cf247ecc128c4:src/elaborate/definition_types.lkj-14-
-7b6d333b0853094725c191b2503cf247ecc128c4:src/elaborate/definition_types.lkj-15-type Variable = usize;
+7b6d333b0853094725c191b2503cf247ecc128c4:src/elaborate/definition_types.vva-11-mod projection_equations;
+7b6d333b0853094725c191b2503cf247ecc128c4:src/elaborate/definition_types.vva-12-mod source_types;
+7b6d333b0853094725c191b2503cf247ecc128c4:src/elaborate/definition_types.vva:13:mod semantic;
+7b6d333b0853094725c191b2503cf247ecc128c4:src/elaborate/definition_types.vva-14-
+7b6d333b0853094725c191b2503cf247ecc128c4:src/elaborate/definition_types.vva-15-type Variable = usize;
 --
-7b6d333b0853094725c191b2503cf247ecc128c4:src/lib.lkj-30-pub mod structure_edit;
-7b6d333b0853094725c191b2503cf247ecc128c4:src/lib.lkj-31-pub mod structure_write;
-7b6d333b0853094725c191b2503cf247ecc128c4:src/lib.lkj:32:pub mod semantic;
-7b6d333b0853094725c191b2503cf247ecc128c4:src/lib.lkj-33-pub mod semantic_facts;
-7b6d333b0853094725c191b2503cf247ecc128c4:src/lib.lkj-34-pub mod source;
+7b6d333b0853094725c191b2503cf247ecc128c4:src/lib.vva-30-pub mod structure_edit;
+7b6d333b0853094725c191b2503cf247ecc128c4:src/lib.vva-31-pub mod structure_write;
+7b6d333b0853094725c191b2503cf247ecc128c4:src/lib.vva:32:pub mod semantic;
+7b6d333b0853094725c191b2503cf247ecc128c4:src/lib.vva-33-pub mod semantic_facts;
+7b6d333b0853094725c191b2503cf247ecc128c4:src/lib.vva-34-pub mod source;
 --
-7b6d333b0853094725c191b2503cf247ecc128c4:src/main.lkj-35-pub mod structure_edit;
-7b6d333b0853094725c191b2503cf247ecc128c4:src/main.lkj-36-pub mod structure_write;
-7b6d333b0853094725c191b2503cf247ecc128c4:src/main.lkj:37:pub mod semantic;
-7b6d333b0853094725c191b2503cf247ecc128c4:src/main.lkj-38-pub mod semantic_facts;
-7b6d333b0853094725c191b2503cf247ecc128c4:src/main.lkj-39-pub mod semantic_store;
+7b6d333b0853094725c191b2503cf247ecc128c4:src/main.vva-35-pub mod structure_edit;
+7b6d333b0853094725c191b2503cf247ecc128c4:src/main.vva-36-pub mod structure_write;
+7b6d333b0853094725c191b2503cf247ecc128c4:src/main.vva:37:pub mod semantic;
+7b6d333b0853094725c191b2503cf247ecc128c4:src/main.vva-38-pub mod semantic_facts;
+7b6d333b0853094725c191b2503cf247ecc128c4:src/main.vva-39-pub mod semantic_store;
 --
-7b6d333b0853094725c191b2503cf247ecc128c4:src/native.lkj-19-mod intrinsics;
-7b6d333b0853094725c191b2503cf247ecc128c4:src/native.lkj-20-mod layout;
-7b6d333b0853094725c191b2503cf247ecc128c4:src/native.lkj:21:pub mod semantic;
-7b6d333b0853094725c191b2503cf247ecc128c4:src/native.lkj-22-mod ownership;
-7b6d333b0853094725c191b2503cf247ecc128c4:src/native.lkj-23-pub(crate) mod platform;
+7b6d333b0853094725c191b2503cf247ecc128c4:src/native.vva-19-mod intrinsics;
+7b6d333b0853094725c191b2503cf247ecc128c4:src/native.vva-20-mod layout;
+7b6d333b0853094725c191b2503cf247ecc128c4:src/native.vva:21:pub mod semantic;
+7b6d333b0853094725c191b2503cf247ecc128c4:src/native.vva-22-mod ownership;
+7b6d333b0853094725c191b2503cf247ecc128c4:src/native.vva-23-pub(crate) mod platform;
 --
-7b6d333b0853094725c191b2503cf247ecc128c4:src/semantic.lkj-3-use crate::{ast as a, ir, json, names, resolve, sha256, syntax};
-7b6d333b0853094725c191b2503cf247ecc128c4:src/semantic.lkj-4-use std::collections::{BTreeMap, BTreeSet};
-7b6d333b0853094725c191b2503cf247ecc128c4:src/semantic.lkj:5:mod references;
-7b6d333b0853094725c191b2503cf247ecc128c4:src/semantic.lkj-6-use references::*;
-7b6d333b0853094725c191b2503cf247ecc128c4:src/semantic.lkj-7-
+7b6d333b0853094725c191b2503cf247ecc128c4:src/semantic.vva-3-use crate::{ast as a, ir, json, names, resolve, sha256, syntax};
+7b6d333b0853094725c191b2503cf247ecc128c4:src/semantic.vva-4-use std::collections::{BTreeMap, BTreeSet};
+7b6d333b0853094725c191b2503cf247ecc128c4:src/semantic.vva:5:mod references;
+7b6d333b0853094725c191b2503cf247ecc128c4:src/semantic.vva-6-use references::*;
+7b6d333b0853094725c191b2503cf247ecc128c4:src/semantic.vva-7-
 
-=== original ordinal 115 revision 47e989412e40ad2fd6ab75240f5c6a31d922288c parent 7668bb9d0d314fed7b3adcaf9767cb8e74bb2528 root src/lib.lkj ===
+=== original ordinal 115 revision 47e989412e40ad2fd6ab75240f5c6a31d922288c parent 7668bb9d0d314fed7b3adcaf9767cb8e74bb2528 root src/lib.vva ===
 47e989412e40ad2fd6ab75240f5c6a31d922288c:src/platform/compiler/tests.rs-5-
 47e989412e40ad2fd6ab75240f5c6a31d922288c:src/platform/compiler/tests.rs-6-#[path = "link_projection_tests.rs"]
 47e989412e40ad2fd6ab75240f5c6a31d922288c:src/platform/compiler/tests.rs:7:mod link_projection_tests;
 47e989412e40ad2fd6ab75240f5c6a31d922288c:src/platform/compiler/tests.rs-8-
 47e989412e40ad2fd6ab75240f5c6a31d922288c:src/platform/compiler/tests.rs-9-#[path = "link_projection_measurement_tests.rs"]
 
-=== original ordinal 122 revision 52e3e11cd45dd4f05b7bffbf12c8f6ea986cf645 parent 227987594673468c991fb8154f7b3b5bb0d8082c root src/lib.lkj ===
+=== original ordinal 122 revision 52e3e11cd45dd4f05b7bffbf12c8f6ea986cf645 parent 227987594673468c991fb8154f7b3b5bb0d8082c root src/lib.vva ===
 
-=== original ordinal 127 revision 685764ae21557e868c313c9b8a5d20f9117cb832 parent 4800a7f8e1e71b308ccf1c5ccbd87db7873471f9 root src/main.lkj ===
-685764ae21557e868c313c9b8a5d20f9117cb832:src/driver.lkj-1-// Command line and orchestration for the complete owned toolchain.
-685764ae21557e868c313c9b8a5d20f9117cb832:src/driver.lkj:2:mod structure;
-685764ae21557e868c313c9b8a5d20f9117cb832:src/driver.lkj-3-use crate::{
-685764ae21557e868c313c9b8a5d20f9117cb832:src/driver.lkj-4-    ast, backend, check, driver_host, elaborate, embedded, interpreter, ir, ir_text, json, runtime,
+=== original ordinal 127 revision 685764ae21557e868c313c9b8a5d20f9117cb832 parent 4800a7f8e1e71b308ccf1c5ccbd87db7873471f9 root src/main.vva ===
+685764ae21557e868c313c9b8a5d20f9117cb832:src/driver.vva-1-// Command line and orchestration for the complete owned toolchain.
+685764ae21557e868c313c9b8a5d20f9117cb832:src/driver.vva:2:mod structure;
+685764ae21557e868c313c9b8a5d20f9117cb832:src/driver.vva-3-use crate::{
+685764ae21557e868c313c9b8a5d20f9117cb832:src/driver.vva-4-    ast, backend, check, driver_host, elaborate, embedded, interpreter, ir, ir_text, json, runtime,
 --
-685764ae21557e868c313c9b8a5d20f9117cb832:src/lib.lkj-27-#[path = "../library/sha256.lkj"]
-685764ae21557e868c313c9b8a5d20f9117cb832:src/lib.lkj-28-pub mod sha256;
-685764ae21557e868c313c9b8a5d20f9117cb832:src/lib.lkj:29:pub mod meaning;
-685764ae21557e868c313c9b8a5d20f9117cb832:src/lib.lkj:30:pub mod structure_edit;
-685764ae21557e868c313c9b8a5d20f9117cb832:src/lib.lkj:31:pub mod structure_write;
-685764ae21557e868c313c9b8a5d20f9117cb832:src/lib.lkj-32-pub mod semantic;
-685764ae21557e868c313c9b8a5d20f9117cb832:src/lib.lkj-33-pub mod semantic_facts;
+685764ae21557e868c313c9b8a5d20f9117cb832:src/lib.vva-27-#[path = "../library/sha256.vva"]
+685764ae21557e868c313c9b8a5d20f9117cb832:src/lib.vva-28-pub mod sha256;
+685764ae21557e868c313c9b8a5d20f9117cb832:src/lib.vva:29:pub mod meaning;
+685764ae21557e868c313c9b8a5d20f9117cb832:src/lib.vva:30:pub mod structure_edit;
+685764ae21557e868c313c9b8a5d20f9117cb832:src/lib.vva:31:pub mod structure_write;
+685764ae21557e868c313c9b8a5d20f9117cb832:src/lib.vva-32-pub mod semantic;
+685764ae21557e868c313c9b8a5d20f9117cb832:src/lib.vva-33-pub mod semantic_facts;
 --
-685764ae21557e868c313c9b8a5d20f9117cb832:src/main.lkj-32-pub mod runtime_diagnostics;
-685764ae21557e868c313c9b8a5d20f9117cb832:src/main.lkj-33-pub use std::sha256;
-685764ae21557e868c313c9b8a5d20f9117cb832:src/main.lkj:34:pub mod meaning;
-685764ae21557e868c313c9b8a5d20f9117cb832:src/main.lkj:35:pub mod structure_edit;
-685764ae21557e868c313c9b8a5d20f9117cb832:src/main.lkj:36:pub mod structure_write;
-685764ae21557e868c313c9b8a5d20f9117cb832:src/main.lkj-37-pub mod semantic;
-685764ae21557e868c313c9b8a5d20f9117cb832:src/main.lkj-38-pub mod semantic_facts;
+685764ae21557e868c313c9b8a5d20f9117cb832:src/main.vva-32-pub mod runtime_diagnostics;
+685764ae21557e868c313c9b8a5d20f9117cb832:src/main.vva-33-pub use std::sha256;
+685764ae21557e868c313c9b8a5d20f9117cb832:src/main.vva:34:pub mod meaning;
+685764ae21557e868c313c9b8a5d20f9117cb832:src/main.vva:35:pub mod structure_edit;
+685764ae21557e868c313c9b8a5d20f9117cb832:src/main.vva:36:pub mod structure_write;
+685764ae21557e868c313c9b8a5d20f9117cb832:src/main.vva-37-pub mod semantic;
+685764ae21557e868c313c9b8a5d20f9117cb832:src/main.vva-38-pub mod semantic_facts;
 
-=== original ordinal 144 revision 16055fc067748b8c42cdcf56cf94906f417cac82 parent 6632d1ca5b9d336ff7014e017a25ef1792b81de2 root src/main.lkj ===
-16055fc067748b8c42cdcf56cf94906f417cac82:src/lib.lkj-27-#[path = "../library/sha256.lkj"]
-16055fc067748b8c42cdcf56cf94906f417cac82:src/lib.lkj-28-pub mod sha256;
-16055fc067748b8c42cdcf56cf94906f417cac82:src/lib.lkj:29:pub mod semantic;
-16055fc067748b8c42cdcf56cf94906f417cac82:src/lib.lkj:30:pub mod semantic_facts;
-16055fc067748b8c42cdcf56cf94906f417cac82:src/lib.lkj-31-pub mod source;
-16055fc067748b8c42cdcf56cf94906f417cac82:src/lib.lkj-32-pub mod syntax;
+=== original ordinal 144 revision 16055fc067748b8c42cdcf56cf94906f417cac82 parent 6632d1ca5b9d336ff7014e017a25ef1792b81de2 root src/main.vva ===
+16055fc067748b8c42cdcf56cf94906f417cac82:src/lib.vva-27-#[path = "../library/sha256.vva"]
+16055fc067748b8c42cdcf56cf94906f417cac82:src/lib.vva-28-pub mod sha256;
+16055fc067748b8c42cdcf56cf94906f417cac82:src/lib.vva:29:pub mod semantic;
+16055fc067748b8c42cdcf56cf94906f417cac82:src/lib.vva:30:pub mod semantic_facts;
+16055fc067748b8c42cdcf56cf94906f417cac82:src/lib.vva-31-pub mod source;
+16055fc067748b8c42cdcf56cf94906f417cac82:src/lib.vva-32-pub mod syntax;
 --
-16055fc067748b8c42cdcf56cf94906f417cac82:src/main.lkj-32-pub mod runtime_diagnostics;
-16055fc067748b8c42cdcf56cf94906f417cac82:src/main.lkj-33-pub use std::sha256;
-16055fc067748b8c42cdcf56cf94906f417cac82:src/main.lkj:34:pub mod semantic;
-16055fc067748b8c42cdcf56cf94906f417cac82:src/main.lkj:35:pub mod semantic_facts;
-16055fc067748b8c42cdcf56cf94906f417cac82:src/main.lkj:36:pub mod semantic_store;
-16055fc067748b8c42cdcf56cf94906f417cac82:src/main.lkj:37:pub mod semantic_query;
-16055fc067748b8c42cdcf56cf94906f417cac82:src/main.lkj-38-pub mod source;
-16055fc067748b8c42cdcf56cf94906f417cac82:src/main.lkj-39-pub mod store;
+16055fc067748b8c42cdcf56cf94906f417cac82:src/main.vva-32-pub mod runtime_diagnostics;
+16055fc067748b8c42cdcf56cf94906f417cac82:src/main.vva-33-pub use std::sha256;
+16055fc067748b8c42cdcf56cf94906f417cac82:src/main.vva:34:pub mod semantic;
+16055fc067748b8c42cdcf56cf94906f417cac82:src/main.vva:35:pub mod semantic_facts;
+16055fc067748b8c42cdcf56cf94906f417cac82:src/main.vva:36:pub mod semantic_store;
+16055fc067748b8c42cdcf56cf94906f417cac82:src/main.vva:37:pub mod semantic_query;
+16055fc067748b8c42cdcf56cf94906f417cac82:src/main.vva-38-pub mod source;
+16055fc067748b8c42cdcf56cf94906f417cac82:src/main.vva-39-pub mod store;
 --
-16055fc067748b8c42cdcf56cf94906f417cac82:src/native.lkj-19-mod intrinsics;
-16055fc067748b8c42cdcf56cf94906f417cac82:src/native.lkj-20-mod layout;
-16055fc067748b8c42cdcf56cf94906f417cac82:src/native.lkj:21:pub mod semantic;
-16055fc067748b8c42cdcf56cf94906f417cac82:src/native.lkj-22-mod ownership;
-16055fc067748b8c42cdcf56cf94906f417cac82:src/native.lkj-23-pub(crate) mod platform;
+16055fc067748b8c42cdcf56cf94906f417cac82:src/native.vva-19-mod intrinsics;
+16055fc067748b8c42cdcf56cf94906f417cac82:src/native.vva-20-mod layout;
+16055fc067748b8c42cdcf56cf94906f417cac82:src/native.vva:21:pub mod semantic;
+16055fc067748b8c42cdcf56cf94906f417cac82:src/native.vva-22-mod ownership;
+16055fc067748b8c42cdcf56cf94906f417cac82:src/native.vva-23-pub(crate) mod platform;
 
-=== original ordinal 152 revision d6ff7809e49caf2c268ffe7d57b2ceae57f27bc8 parent d654a960cc50e4fad8dccad64f3b7fcad250bd5b root src/main.lkj ===
-d6ff7809e49caf2c268ffe7d57b2ceae57f27bc8:src/structure_refactor_cases.lkj-4-mod json; mod names; mod optimizer; mod resolve; mod reuse; mod runtime_memory;
-d6ff7809e49caf2c268ffe7d57b2ceae57f27bc8:src/structure_refactor_cases.lkj-5-mod native; mod x86; mod child_image; mod entry_grants; mod runtime; mod runtime_diagnostics; mod semantic; mod source; mod syntax;
-d6ff7809e49caf2c268ffe7d57b2ceae57f27bc8:src/structure_refactor_cases.lkj:6:mod structure_edit; mod structure_refactor;
-d6ff7809e49caf2c268ffe7d57b2ceae57f27bc8:src/structure_refactor_cases.lkj-7-pub use std::sha256;
-d6ff7809e49caf2c268ffe7d57b2ceae57f27bc8:src/structure_refactor_cases.lkj-8-pub fn main(mut world: World) { cases::run(&mut world); }
+=== original ordinal 152 revision d6ff7809e49caf2c268ffe7d57b2ceae57f27bc8 parent d654a960cc50e4fad8dccad64f3b7fcad250bd5b root src/main.vva ===
+d6ff7809e49caf2c268ffe7d57b2ceae57f27bc8:src/structure_refactor_cases.vva-4-mod json; mod names; mod optimizer; mod resolve; mod reuse; mod runtime_memory;
+d6ff7809e49caf2c268ffe7d57b2ceae57f27bc8:src/structure_refactor_cases.vva-5-mod native; mod x86; mod child_image; mod entry_grants; mod runtime; mod runtime_diagnostics; mod semantic; mod source; mod syntax;
+d6ff7809e49caf2c268ffe7d57b2ceae57f27bc8:src/structure_refactor_cases.vva:6:mod structure_edit; mod structure_refactor;
+d6ff7809e49caf2c268ffe7d57b2ceae57f27bc8:src/structure_refactor_cases.vva-7-pub use std::sha256;
+d6ff7809e49caf2c268ffe7d57b2ceae57f27bc8:src/structure_refactor_cases.vva-8-pub fn main(mut world: World) { cases::run(&mut world); }
 
-=== original ordinal 154 revision 3556e5824c77ddfe2d18322fe35d5f6de947a679 parent d225e8cbe643ee7e1e99b1d345a482e127e5b3b3 root src/lib.lkj ===
+=== original ordinal 154 revision 3556e5824c77ddfe2d18322fe35d5f6de947a679 parent d225e8cbe643ee7e1e99b1d345a482e127e5b3b3 root src/lib.vva ===
 
-=== original ordinal 157 revision acf740271957297971e379efb90c74ef392316a7 parent 7f7cdc776cea74b9f6bedf42ffde10bb261f2dd1 root src/lib.lkj ===
+=== original ordinal 157 revision acf740271957297971e379efb90c74ef392316a7 parent 7f7cdc776cea74b9f6bedf42ffde10bb261f2dd1 root src/lib.vva ===
 acf740271957297971e379efb90c74ef392316a7:src/platform/compiler/elf_x86_64.rs-25-mod profiling;
 acf740271957297971e379efb90c74ef392316a7:src/platform/compiler/elf_x86_64.rs-26-mod runtime;
 acf740271957297971e379efb90c74ef392316a7:src/platform/compiler/elf_x86_64.rs:27:mod scalar_abi;
@@ -127,7 +127,7 @@ acf740271957297971e379efb90c74ef392316a7:src/platform/compiler/elf_x86_64.rs:29:
 acf740271957297971e379efb90c74ef392316a7:src/platform/compiler/elf_x86_64.rs-30-#[cfg(all(test, target_os = "linux", target_arch = "x86_64"))]
 acf740271957297971e379efb90c74ef392316a7:src/platform/compiler/elf_x86_64.rs-31-mod scalar_pool_tests;
 
-=== original ordinal 184 revision 411886df565d2875ad2c35e6ee8992ee4ed2f9ce parent ef1eaa0f6e77454064245b80e898dc61851d4eb1 root src/lib.lkj ===
+=== original ordinal 184 revision 411886df565d2875ad2c35e6ee8992ee4ed2f9ce parent ef1eaa0f6e77454064245b80e898dc61851d4eb1 root src/lib.vva ===
 411886df565d2875ad2c35e6ee8992ee4ed2f9ce:src/platform/change/mod.rs-108-
 411886df565d2875ad2c35e6ee8992ee4ed2f9ce:src/platform/change/mod.rs-109-#[cfg(test)]
 411886df565d2875ad2c35e6ee8992ee4ed2f9ce:src/platform/change/mod.rs:110:mod tests;

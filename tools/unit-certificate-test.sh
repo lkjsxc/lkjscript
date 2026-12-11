@@ -3,52 +3,52 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export LC_ALL=C
-compiler=$(realpath "${1:-target/lkjscript}")
+compiler=$(realpath "${1:-target/velvalia}")
 library=$PWD/library
 umask 077
 mkdir -p target
 work=$(mktemp -d "$PWD/target/unit-certificate.XXXXXX")
-trap 'status=$?; if ((status)) || [[ ${LKJSCRIPT_UNIT_CERTIFICATE_KEEP:-0} == 1 ]]; then echo "unit certificate fixture: $work" >&2; else rm -rf "$work"; fi' EXIT
+trap 'status=$?; if ((status)) || [[ ${VELVALIA_UNIT_CERTIFICATE_KEEP:-0} == 1 ]]; then echo "unit certificate fixture: $work" >&2; else rm -rf "$work"; fi' EXIT
 mkdir "$work/store"
 head -c 32 /dev/urandom > "$work/key"
 store=(--store "$work/store" --store-key "$work/key")
 for variant in s-parent s-body s-interface s-generic s-guard; do
     mkdir "$work/$variant"
-    cp examples/schedule_units/*.lkj "$work/$variant/"
+    cp examples/schedule_units/*.vva "$work/$variant/"
 done
 for variant in d-parent d-widen d-guard; do
     mkdir "$work/$variant"
-    cp examples/document_units/*.lkj "$work/$variant/"
+    cp examples/document_units/*.vva "$work/$variant/"
 done
 warm() {
-    "$compiler" check-units units.lkj --source-dir "$work/$1" --library-dir "$library" "${store[@]}"
+    "$compiler" check-units units.vva --source-dir "$work/$1" --library-dir "$library" "${store[@]}"
 }
 # Warm the parent and candidate before a concrete body edit, at their own roots.
 warm s-parent >"$work/s-parent.warm"
 warm s-body >"$work/s-body.baseline"
-sed -i 's/{} days/{} day(s)/' "$work/s-body/core.lkj"
-/usr/bin/time -f '%e' -o "$work/s-body.recheck.time" "$compiler" check-units units.lkj --source-dir "$work/s-body" --library-dir "$library" "${store[@]}" >"$work/s-body.warm"
+sed -i 's/{} days/{} day(s)/' "$work/s-body/core.vva"
+/usr/bin/time -f '%e' -o "$work/s-body.recheck.time" "$compiler" check-units units.vva --source-dir "$work/s-body" --library-dir "$library" "${store[@]}" >"$work/s-body.warm"
 grep -F 'checked=1 reused=7' "$work/s-body.warm"
-sed -i 's/pub fn days(value: usize)/pub fn days(value: usize, suffix: \&str)/; s/format!("{} days", value)/format!("{} {}", value, suffix)/' "$work/s-interface/core.lkj"
-sed -i -E 's/days\((project.horizon|summary.wait|entry.delay)\)/days(\1, "days")/g' "$work/s-interface/report.lkj"
-sed -i 's/items.push(item);/let value = item; items.push(value);/' "$work/s-generic/core.lkj"
-sed -i '/#\[ensures(result >= left)\]/d' "$work/s-guard/core.lkj"
-sed -i 's/#\[authority()\]/#[authority(stdout_write)]/' "$work/d-widen/app.lkj"
-sed -i '/#\[requires(depth <= 8usize)\]/d' "$work/d-guard/components.lkj"
+sed -i 's/pub fn days(value: usize)/pub fn days(value: usize, suffix: \&str)/; s/format!("{} days", value)/format!("{} {}", value, suffix)/' "$work/s-interface/core.vva"
+sed -i -E 's/days\((project.horizon|summary.wait|entry.delay)\)/days(\1, "days")/g' "$work/s-interface/report.vva"
+sed -i 's/items.push(item);/let value = item; items.push(value);/' "$work/s-generic/core.vva"
+sed -i '/#\[ensures(result >= left)\]/d' "$work/s-guard/core.vva"
+sed -i 's/#\[authority()\]/#[authority(stdout_write)]/' "$work/d-widen/app.vva"
+sed -i '/#\[requires(depth <= 8usize)\]/d' "$work/d-guard/components.vva"
 for variant in s-interface s-generic s-guard d-parent d-widen d-guard; do
     warm "$variant" >"$work/$variant.warm"
 done
 unit() {
     local variant=$1 parent=$2
     shift 2
-    "$compiler" certificate units.lkj --against units.lkj --unit-builds --source-dir "$work/$variant" \
+    "$compiler" certificate units.vva --against units.vva --unit-builds --source-dir "$work/$variant" \
         --against-source-dir "$work/$parent" --library-dir "$library" --against-library-dir "$library" \
         "${store[@]}" "$@"
 }
 whole() {
     local variant=$1 parent=$2
     shift 2
-    "$compiler" certificate whole.lkj --against whole.lkj --source-dir "$work/$variant" \
+    "$compiler" certificate whole.vva --against whole.vva --source-dir "$work/$variant" \
         --against-source-dir "$work/$parent" --library-dir "$library" --against-library-dir "$library" \
         --no-store "$@"
 }
@@ -96,20 +96,20 @@ unit d-widen d-parent --policy --limit 0 >/dev/null
 # human output, although all category counts and JSON rows remain present.
 for variant in p-parent p-effect; do
     mkdir "$work/$variant"
-    cat >"$work/$variant/units.lkj" <<'MANIFEST'
-const UNITS: &[&str] = &["app=app.lkj"];
+    cat >"$work/$variant/units.vva" <<'MANIFEST'
+const UNITS: &[&str] = &["app=app.vva"];
 const DEPENDS: &[&str] = &[];
 const ENTRY: &str = "app::main";
 MANIFEST
 done
-cat >"$work/p-parent/app.lkj" <<'SOURCE'
+cat >"$work/p-parent/app.vva" <<'SOURCE'
 fn old_only() -> i64 { 1 }
 pub fn main(mut world: World) {
     assert_eq!(old_only(), 1);
     world.stdout().write(b"ok");
 }
 SOURCE
-cat >"$work/p-effect/app.lkj" <<'SOURCE'
+cat >"$work/p-effect/app.vva" <<'SOURCE'
 fn new_only() -> i64 { 2 }
 pub fn main(mut world: World) {
     assert_eq!(new_only(), 2);

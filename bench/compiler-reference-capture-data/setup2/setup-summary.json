@@ -43,7 +43,7 @@
       },
       {
          "bytes" : 1039,
-         "path" : "artifacts/factory-main.original.lkj",
+         "path" : "artifacts/factory-main.original.vva",
          "sha256" : "7f7d43c94196d6ef9641bebf3f764fc5f3691f84c3bc8dcd137c7deb4eedd07a"
       },
       {
@@ -83,7 +83,7 @@
       },
       {
          "bytes" : 20625,
-         "path" : "artifacts/scale-generator-source.lkj",
+         "path" : "artifacts/scale-generator-source.vva",
          "sha256" : "557d6b124fe739f17c678c77b92e5f6259d87ebca69c2a56aca411071c5ff1e9"
       },
       {
@@ -103,7 +103,7 @@
    },
    "candidate" : "not used or authorized by setup",
    "comparison_executed" : false,
-   "factory_recovery" : "compiler-source.tar plus exact scale-generator-source.lkj; only src/main.lkj differs; full before/after manifests and diff retained",
+   "factory_recovery" : "compiler-source.tar plus exact scale-generator-source.vva; only src/main.vva differs; full before/after manifests and diff retained",
    "generated" : {
       "lines" : 100000,
       "source_bytes" : 3923070,

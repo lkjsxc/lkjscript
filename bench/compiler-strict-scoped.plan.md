@@ -81,12 +81,12 @@ SHA-256 `dbefff80f9fd1164e81bf429a73a5978ef783868312309578e06cdf5ea1e4d21`.
 
 | Order | Revision | Complete changed-language paths |
 | --- | --- | --- |
-| 1 | `9047a677f9a353ae13883b4998adf9da2fc67b48` | `src/semantic_facts.lkj` |
-| 2 | `de65c09bab9d336e10dcfe245058d4ee14b3aea2` | `src/structure_edit.lkj`, `src/structure_write.lkj` |
-| 3 | `0a410badb7e96ed9f6cf185df7d1f781d71c5fdb` | `src/ast.lkj`, `src/semantic.lkj`, `src/source.lkj`, `src/structure_edit.lkj`, `src/structure_replay.lkj` |
-| 4 | `c5f67a5583aaba6dd338ba3e7278fdc775f36731` | `src/structure_write.lkj` |
-| 5 | `ba27e90add8c1a28e7d2c03984dbaa4aed1a8e72` | `src/semantic_store.lkj` |
-| 6 | `71e821dfcaaf6a7940ed67bb7d2d3a721c169922` | `src/driver.lkj`, `src/store.lkj` |
+| 1 | `9047a677f9a353ae13883b4998adf9da2fc67b48` | `src/semantic_facts.vva` |
+| 2 | `de65c09bab9d336e10dcfe245058d4ee14b3aea2` | `src/structure_edit.vva`, `src/structure_write.vva` |
+| 3 | `0a410badb7e96ed9f6cf185df7d1f781d71c5fdb` | `src/ast.vva`, `src/semantic.vva`, `src/source.vva`, `src/structure_edit.vva`, `src/structure_replay.vva` |
+| 4 | `c5f67a5583aaba6dd338ba3e7278fdc775f36731` | `src/structure_write.vva` |
+| 5 | `ba27e90add8c1a28e7d2c03984dbaa4aed1a8e72` | `src/semantic_store.vva` |
+| 6 | `71e821dfcaaf6a7940ed67bb7d2d3a721c169922` | `src/driver.vva`, `src/store.vva` |
 
 Use each revision's first parent as the before tree. Archive exact Git bytes
 from `src/`, `library/`, `tools/` and `tests/` into fresh,
@@ -95,14 +95,14 @@ symlinks, forbidden paths and missing roots. There is no historical-language
 adaptation, filename projection, synthetic root, configuration switch, omitted
 off-root language path, fallback library or historical Rust compilation.
 
-Every command uses the existing `src/main.lkj` root and exact physical
+Every command uses the existing `src/main.vva` root and exact physical
 historical library on each side. The library tree is unchanged within each pair.
 The exact command, from physical cwd `CASE/after`, is:
 
 ```text
-COPIED_PRODUCER edit src/main.lkj
+COPIED_PRODUCER edit src/main.vva
   --source-dir CASE/before
-  --against src/main.lkj
+  --against src/main.vva
   --against-source-dir CASE/after
   --library-dir CASE/before/library
   --against-library-dir CASE/after/library
@@ -170,7 +170,7 @@ pass. A remaining intent stops the sequence.
 A case passes only if the command exits zero, reports exactly one applied
 transaction, and reports a nonempty replay proof with equal desired/candidate
 canonical checked-meaning hashes. Every changed path under `src/` or
-`library/`, plus every changed `.lkj` or `.rs` path anywhere in
+`library/`, plus every changed `.vva` or `.rs` path anywhere in
 the commit, must have a published file fact. All twelve selected path
 occurrences remain required; no off-root file can be dropped.
 
@@ -184,7 +184,7 @@ before archives to their Git parent plus only the explicitly proven published
 file changes; every other archived byte/path must be unchanged.
 
 The claim is **complete changed-language coverage plus selected-root canonical
-checked-meaning identity**, domain `lkjscript-checked-meaning-1`. It is not
+checked-meaning identity**, domain `velvalia-checked-meaning-1`. It is not
 raw serialized IR byte identity, equivalence of all roots/configurations or
 reproduction of non-language Git effects. Exact published target-text equality
 is recorded separately and is not an acceptance prerequisite.
@@ -202,17 +202,17 @@ After the future producer addendum and explicit worker release, invoke the new
 harness exactly once with the released binary and full source/hash pins:
 
 ```sh
-bench/compiler-strict-scoped.sh /home/coder/workspace/lkjscript \
+bench/compiler-strict-scoped.sh /home/coder/workspace/velvalia \
   RELEASED_GATED_BINARY RELEASED_SHA256 RELEASED_SOURCE_COMMIT \
   bench/compiler-strict-scoped.tsv \
   > bench/compiler-strict-scoped.launch.log \
   2> bench/compiler-strict-scoped.launch.err
 perl bench/compiler-strict-scoped-audit.pl --report \
-  /home/coder/workspace/lkjscript bench/compiler-strict-scoped.tsv \
+  /home/coder/workspace/velvalia bench/compiler-strict-scoped.tsv \
   > bench/compiler-strict-scoped.proofs.tsv \
   2> bench/compiler-strict-scoped.audit.log
 perl bench/compiler-strict-scoped-state.pl \
-  /home/coder/workspace/lkjscript bench/compiler-strict-scoped.tsv \
+  /home/coder/workspace/velvalia bench/compiler-strict-scoped.tsv \
   > bench/compiler-strict-scoped.state-audit.log
 ```
 

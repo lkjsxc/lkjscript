@@ -2,7 +2,7 @@
 # Sequential fixed-byte SHA attribution; native, optional Rust witness, and profile.
 set -euo pipefail
 task_root=$(cd "$(dirname "$0")/.." && pwd)
-compiler="$task_root/target/lkjscript"
+compiler="$task_root/target/velvalia"
 input=
 previous=
 repeats=20
@@ -44,14 +44,14 @@ trap 'exit 143' TERM
 ulimit -v "$((memory_mib * 1024))"
 cp --reflink=auto -- "$input" "$run/input"
 cp -a -- "$task_root/library" "$run/library"
-cp -- "$task_root/bench/hash.lkj" "$run/workload.lkj"
+cp -- "$task_root/bench/hash.vva" "$run/workload.vva"
 expected=$(sha256sum "$run/input" | cut -d ' ' -f 1)
 {
     printf 'input_sha256=%s\ninput_bytes=%s\nrepeats=%s\nmemory_mib=%s\n' "$expected" "$input_bytes" "$repeats" "$memory_mib"
     printf 'producer_sha256=%s\n' "$(sha256sum "$compiler" | cut -d ' ' -f 1)"
     if [[ -n $previous ]]; then printf 'previous_sha256=%s\n' "$(sha256sum "$previous" | cut -d ' ' -f 1)"; fi
-    printf 'sha_source_sha256=%s\n' "$(sha256sum "$run/library/sha256.lkj" | cut -d ' ' -f 1)"
-    printf 'workload_sha256=%s\n' "$(sha256sum "$run/workload.lkj" | cut -d ' ' -f 1)"
+    printf 'sha_source_sha256=%s\n' "$(sha256sum "$run/library/sha256.vva" | cut -d ' ' -f 1)"
+    printf 'workload_sha256=%s\n' "$(sha256sum "$run/workload.vva" | cut -d ' ' -f 1)"
     printf 'rust_flags=edition2024 overflow-checks=yes panic=abort codegen-units=1\n'
     printf 'no_mir_flags=RUSTC_BOOTSTRAP=1 -Zinline-mir=no\n'
     printf 'no_llvm_flags=--force-remove-attribute=alwaysinline --force-attribute=noinline\n'
@@ -73,20 +73,20 @@ build() {
         return "$status"
     fi
 }
-build native "$compiler" build "$run/workload.lkj" --library-dir "$run/library" --no-store -o "$run/native"
-build profile "$compiler" build "$run/workload.lkj" --library-dir "$run/library" --no-store --profile -o "$run/profile"
+build native "$compiler" build "$run/workload.vva" --library-dir "$run/library" --no-store -o "$run/native"
+build profile "$compiler" build "$run/workload.vva" --library-dir "$run/library" --no-store --profile -o "$run/profile"
 routes=(native)
 if [[ -n $previous ]]; then
-    build previous "$previous" build "$run/workload.lkj" --library-dir "$run/library" --no-store -o "$run/previous"
+    build previous "$previous" build "$run/workload.vva" --library-dir "$run/library" --no-store -o "$run/previous"
     routes=(previous native previous native previous native)
 fi
 if ((witness)) && command -v rustc >/dev/null; then
     rustc --version >> "$results.meta"
     {
         printf '#[path="%s/witness/bridge/output.rs"] mod host;\n' "$task_root"
-        printf '#[path="%s/library/sha256.lkj"] mod sha256;\n' "$run"
+        printf '#[path="%s/library/sha256.vva"] mod sha256;\n' "$run"
         printf 'mod case {\nuse crate::host::World;\n'
-        sed -e 's|^//!|//|' -e 's|use std::sha256::Sha256;|use crate::sha256::Sha256;|' "$run/workload.lkj"
+        sed -e 's|^//!|//|' -e 's|use std::sha256::Sha256;|use crate::sha256::Sha256;|' "$run/workload.vva"
         printf '}\nfn main() { host::enter(case::main); }\n'
     } > "$run/witness.rs"
     flags=(--edition=2024 -A warnings -C overflow-checks=yes -C panic=abort -C codegen-units=1)

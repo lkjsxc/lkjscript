@@ -8,14 +8,14 @@ and emitter run in the mutation worker, with one cached runtime per worker.
 Commands run from the repository root:
 
 ```sh
-target/lkjscript generate values 601 100 -o target/generated
-target/lkjscript generate ownership 601 100 -o target/generated
-target/lkjscript generate sugar 1301 216 -o target/generated
-target/lkjscript generate closures 1501 44 -o target/generated
-target/lkjscript generate integers 0 0 -o target/generated
-target/lkjscript test target/generated --jobs 8
-target/lkjscript mutate 1701 32768 --jobs 8 -o target/mutation
-target/lkjscript reduce target/mutation/finding-17.lkjir --entry probe -o target/reduced.lkjir
+target/velvalia generate values 601 100 -o target/generated
+target/velvalia generate ownership 601 100 -o target/generated
+target/velvalia generate sugar 1301 216 -o target/generated
+target/velvalia generate closures 1501 44 -o target/generated
+target/velvalia generate integers 0 0 -o target/generated
+target/velvalia test target/generated --jobs 8
+target/velvalia mutate 1701 32768 --jobs 8 -o target/mutation
+target/velvalia reduce target/mutation/finding-17.vvair --entry probe -o target/reduced.vvair
 ```
 
 Source families are values, ownership, output, drops, sugar and closures; all
@@ -42,7 +42,7 @@ cannot replace executable evidence. `--reference SOURCE` also compares against a
 fixed independent expansion that agrees on both routes. Exit status and program
 stderr are compared separately from compiler diagnostics.
 
-Implementation lives in src/test_generators.lkj and src/test_generators/.
+Implementation lives in src/test_generators.vva and src/test_generators/.
 `generate --self-test` checks deterministic mutation replay, stale edit detection,
 authority exclusion, outcome classification and balanced reduction boundaries.
 

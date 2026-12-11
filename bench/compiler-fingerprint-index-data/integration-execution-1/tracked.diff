@@ -1,10 +1,10 @@
-diff --git a/src/elaborate/incremental.lkj b/src/elaborate/incremental.lkj
+diff --git a/src/elaborate/incremental.vva b/src/elaborate/incremental.vva
 index 1b40e2ad0..fc2b83f2c 100644
---- a/src/elaborate/incremental.lkj
-+++ b/src/elaborate/incremental.lkj
+--- a/src/elaborate/incremental.vva
++++ b/src/elaborate/incremental.vva
 @@ -55,18 +55,40 @@ fn take_words(input: &mut Reader<'_>) -> Option<Vec<usize>> {
  pub fn fingerprint(source: &a::Program, inputs: &[(String, Vec<u8>)]) -> Option<Fingerprint> {
-     let mut data = b"lkjscript-front-topology-2"[..].to_vec();
+     let mut data = b"velvalia-front-topology-2"[..].to_vec();
      let mut bodies = vec![String::new(); source.functions.len()];
 +    // Locate each path once without changing the first-match input contract.
 +    let mut first_input: BTreeMap<String, usize> = BTreeMap::new();
@@ -56,10 +56,10 @@ index 1b40e2ad0..fc2b83f2c 100644
          if node.span.start > node.span.end || node.span.end > raw.len() { return None; }
          bytes(&mut data, &raw[node.span.start..node.span.end]);
      }
-diff --git a/src/semantic_main.lkj b/src/semantic_main.lkj
+diff --git a/src/semantic_main.vva b/src/semantic_main.vva
 index a4ebaeabc..ded151656 100644
---- a/src/semantic_main.lkj
-+++ b/src/semantic_main.lkj
+--- a/src/semantic_main.vva
++++ b/src/semantic_main.vva
 @@ -49,7 +49,7 @@ fn closed_sources(shard: usize) {
      assert!(errors.is_empty());
      assert_eq!(count, 134usize);
@@ -69,10 +69,10 @@ index a4ebaeabc..ded151656 100644
  pub fn closed_source_0() { closed_sources(0usize); }
  pub fn closed_source_1() { closed_sources(1usize); }
  pub fn closed_source_2() { closed_sources(2usize); }
-diff --git a/src/semantic_tests.lkj b/src/semantic_tests.lkj
+diff --git a/src/semantic_tests.vva b/src/semantic_tests.vva
 index 39d12274d..17671d185 100644
---- a/src/semantic_tests.lkj
-+++ b/src/semantic_tests.lkj
+--- a/src/semantic_tests.vva
++++ b/src/semantic_tests.vva
 @@ -145,6 +145,7 @@ pub fn core() -> usize {
      count += function_owners::run();
      count += library_demand::run();

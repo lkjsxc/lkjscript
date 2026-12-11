@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 [[ $# -le 2 ]] || { printf 'usage: %s [compiler [rustc]]\n' "$0" >&2; exit 2; }
-compiler=$(realpath "${1:-target/lkjscript}")
+compiler=$(realpath "${1:-target/velvalia}")
 witness=${2:-}
 if [[ -n $witness ]]; then witness=$(command -v "$witness"); fi
 root=$PWD
@@ -17,7 +17,7 @@ cleanup() {
             if [[ -s $work/$name ]]; then tail -n 35 "$work/$name" >&2; fi
         done
     fi
-    if [[ ${LKJSCRIPT_IMPORT_PRECEDENCE_KEEP:-0} == 1 ]]; then
+    if [[ ${VELVALIA_IMPORT_PRECEDENCE_KEEP:-0} == 1 ]]; then
         printf 'retained_import_precedence_fixture=%s\n' "$work" >&2
     else
         rm -rf -- "$work"
@@ -31,7 +31,7 @@ fail() { printf 'import-precedence: %s\n' "$*" >&2; exit 1; }
 values=0
 refusals=0
 boundaries=0
-for source in tests/conformance/import_precedence/*.lkj; do
+for source in tests/conformance/import_precedence/*.vva; do
     expectation=$(sed -n 's|^// expect: ||p' "$source")
     case "$expectation" in
         'value '*) values=$((values + 1)) ;;
@@ -49,9 +49,9 @@ for mode in off on; do
     "$compiler" test tests/conformance/import_precedence --library-dir "$root/library" \
         --debug-assertions "$mode" --jobs 2 --no-store > "$work/output" 2> "$work/error" || fail "native/interpreter $mode"
     cat "$work/output"
-    cp "$work/output" "$work/lkjscript-$mode.output"
-    cp "$work/error" "$work/lkjscript-$mode.error"
-    for source in tests/conformance/import_precedence/*.lkj; do
+    cp "$work/output" "$work/velvalia-$mode.output"
+    cp "$work/error" "$work/velvalia-$mode.error"
+    for source in tests/conformance/import_precedence/*.vva; do
         grep -Fq '"rustAccept":true' "$source" || continue
         reason=$(sed -n 's|^// boundary: ||p' "$source")
         [[ -n $reason ]] || fail "missing boundary cause: $source"
@@ -71,7 +71,7 @@ if [[ -n $witness ]]; then
     printf 'case\tdebug_assertions\topt_level\tclassification\tresult\n' > "$work/rust-matrix.tsv"
     for mode in off on; do
         for level in 0 3; do
-            for source in tests/conformance/import_precedence/*.lkj; do
+            for source in tests/conformance/import_precedence/*.vva; do
                 name=${source##*/}
                 expectation=$(sed -n 's|^// expect: ||p' "$source")
                 boundary=0

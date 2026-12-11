@@ -1,6 +1,6 @@
 import LowerValidate
 namespace LowerControls
-open Lkj
+open Vva
 def p : IRStep.Program :=
   ⟨.vector,[⟨0,.i64,false⟩],[.op (.literal 0 42),.ret 0]⟩
 def ordinary : List LowerDecode.Byte := [0xb8,42,0,0,0,0x48,0x89,0xec,0x5d,0xc3]

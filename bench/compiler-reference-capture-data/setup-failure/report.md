@@ -27,9 +27,9 @@ This conclusion uses the fixed control flow, retained commands/statuses and actu
 | Original artifact | Bytes | Recovery |
 |---|---:|---|
 | producer-A | 32,584,542 | Exact baseline identity `6cd52308…bdacc`; recover from the committed seed gzip below |
-| artifacts/baseline-A.gz | 6,547,345 | Byte-equal to `7d0731e9:seed/lkjscript.gz`, SHA `505be947…ffc3e2` |
+| artifacts/baseline-A.gz | 6,547,345 | Byte-equal to `7d0731e9:seed/velvalia.gz`, SHA `505be947…ffc3e2` |
 | artifacts/compiler-source.tar | 10,741,760 | SHA `79aa24a9…71d806`; existing committed preliminary archive member |
-| artifacts/scale-generator-source.lkj | 20,625 | Byte-equal to `0b0b2780:bench/scale.lkj`, SHA `557d6b12…ff1e9` |
+| artifacts/scale-generator-source.vva | 20,625 | Byte-equal to `0b0b2780:bench/scale.vva`, SHA `557d6b12…ff1e9` |
 | artifacts/shape | 68,884 | Byte-equal to the pinned `0b0b2780` shape blob, SHA `0457f8f9…072c` |
 
 The actual producer-A bytes match the frozen complete SHA-256 and size. The audit did not decompress it again. Compiler source recovery is the member `target/compiler-reference-capture-preparation-1/source.tar` in committed `bench/compiler-reference-capture-data/preliminary/preliminary-roots.tar.gz` (7,839,018 bytes; SHA `35ced5f584174c20a884dd3feeb988c188bf4350d0276831a6c52ac15e7088bc`). Its existing committed byte-equality proof matches the actual copied tar; this audit also checked the exact committed recovery archive digest. No duplicate archive, gzip or extraction was produced.

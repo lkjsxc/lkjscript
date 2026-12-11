@@ -131,7 +131,7 @@ static unsigned hex_digit(char digit) {
 static int channel_packet(const char *manifest) {
     require(strlen(manifest)==64,"manifest identity must be 32 bytes");
     unsigned char bytes[72]={0};
-    memcpy(bytes,"LKJCHD1",7);
+    memcpy(bytes,"VVACHD1",7);
     for(size_t i=0;i<32;i++) bytes[8+i]=(unsigned char)((hex_digit(manifest[2*i])<<4)|hex_digit(manifest[2*i+1]));
     bytes[40]=1; bytes[48]=17; /* one descriptor, Channel ABI kind 17 */
     return memory("programs-witness-packet",bytes,sizeof(bytes),0,1);

@@ -13,7 +13,7 @@ Preparation only. The original five parent files remain untouched.
   and later semantic-test/operation integration points. It is a preparation
   description, not a serialized edit request or an execution release.
 
-The wire starts `lkjscript-fingerprint-goldens 1`, then each ordinal/name followed
+The wire starts `velvalia-fingerprint-goldens 1`, then each ordinal/name followed
 by `none` or `some SHAPE COUNT`, every indexed `body INDEX DIGEST|empty`, and
 `end`. It terminates `complete 17`. Empty body keys are explicit. Root must
 retain and review the complete old-function output before replacing `expected`;

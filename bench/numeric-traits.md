@@ -14,13 +14,13 @@ Seed gzip SHA-256: 7291c450fe4ce9c01463d72cb5e7f0f2b12d1fd2a12991d2da3b9e867aaf1
 
 ## Validation
 
-The focused numeric population passes 37 cases / 74 engine routes. Rust covers 13 values/output cases and 24 verdicts: 20 matching refusals and four Rust-accepted LKJ boundaries. The unchanged prior population passes 200 cases / 400 routes. First bits and RHS checks are one case / two routes each; the four range-repair cases are eight routes. The closed source proof contains 200 core and 536 source cases (736 total). Numeric query/edit evidence and retained core/defaults/origins proofs are separate; only the explicit core-unit artifacts establish cold/warm unit behavior.
+The focused numeric population passes 37 cases / 74 engine routes. Rust covers 13 values/output cases and 24 verdicts: 20 matching refusals and four Rust-accepted VVA boundaries. The unchanged prior population passes 200 cases / 400 routes. First bits and RHS checks are one case / two routes each; the four range-repair cases are eight routes. The closed source proof contains 200 core and 536 source cases (736 total). Numeric query/edit evidence and retained core/defaults/origins proofs are separate; only the explicit core-unit artifacts establish cold/warm unit behavior.
 
 The actual four-worker full gate passes in 1382.636 seconds with 6840 fresh case requests and zero request reuse. Its current IR artifact records 128 mutants and 0 findings. The separate real-program run passes 18 provenance controls, eight original Levenshtein tests on each engine, and 7,239 native corpus rows. Pending populations remain in their separate raw receipts; they are not added together.
 
 Twelve unchanged-source observations across six projected roots give nom 45 -> 45 classified, 0 prior-unclassified, 0 recovery; dom 39 -> 39 classified, 0 prior-unclassified, 0 recovery; sozu 968 -> 968 classified, 34 prior-unclassified, 18 recovery. The actual changed diagnostic-stream count is 0; new unclassified identities are zero. Original source/projection bytes are unchanged. These refusals do not admit a whole foreign root or execute nom's own tests.
 
-The exact logs, immutable fixture lists, producer identities, source/unit/query receipts, and canonical provenance are retained in [validation](https://github.com/lkjsxc/lkjscript/blob/589e11b5a5ede874d05917c2c8b9227c7af62fc5/bench/numeric-traits-data/validation.json). Published core128 is the prior completed proof; numeric exact-head hosted CI is recorded separately after publication.
+The exact logs, immutable fixture lists, producer identities, source/unit/query receipts, and canonical provenance are retained in [validation](https://github.com/lkjsxc/velvalia/blob/589e11b5a5ede874d05917c2c8b9227c7af62fc5/bench/numeric-traits-data/validation.json). Published core128 is the prior completed proof; numeric exact-head hosted CI is recorded separately after publication.
 
 ## Located boundaries
 

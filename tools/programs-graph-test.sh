@@ -3,7 +3,7 @@
 # Optional --witness compiles exactly the same arena/graph source with Rust.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-compiler=target/lkjscript
+compiler=target/velvalia
 nodes=1000000
 mutations=2000
 seed=6840227782638526189
@@ -63,33 +63,33 @@ test ! -s "$work/interpreter.err"
 printf 'ok document revision, layout and teardown on both engines\n'
 
 "$compiler" build examples/object_graph --library-dir library --no-store -o "$work/graph" 2>"$work/build.err"
-"$compiler" test examples/object_graph/main.lkj --library-dir library --no-store --jobs 1
+"$compiler" test examples/object_graph/main.vva --library-dir library --no-store --jobs 1
 # Module-private exhaustion/affine cases use the shipped operations and tests;
 # only the copied module's runtime leaf delegates to the real std primitive.
-sed 's/panic!("unsealed arena primitive")/std::arena::__lkjscript_arena_incarnation()/' \
-    library/arena.lkj >"$work/arena.lkj"
-cat >"$work/arena_main.lkj" <<'SOURCE'
+sed 's/panic!("unsealed arena primitive")/std::arena::__velvalia_arena_incarnation()/' \
+    library/arena.vva >"$work/arena.vva"
+cat >"$work/arena_main.vva" <<'SOURCE'
 pub use std::Option;
 mod arena;
 SOURCE
-"$compiler" test "$work/arena_main.lkj" --library-dir library --no-store --jobs 1
+"$compiler" test "$work/arena_main.vva" --library-dir library --no-store --jobs 1
 # Same-Kind handles cross an authenticated unit interface. Each of the two
 # units independently specializes Arena::new; the linked image has one mint.
 unit_fixture="$PWD/tests/fixtures/arena_identity_units"
 mkdir "$work/arena-unit-store"
 head -c 32 /dev/urandom >"$work/arena-unit-key"
-"$compiler" build-units units.lkj --source-dir "$unit_fixture" --library-dir "$PWD/library" \
+"$compiler" build-units units.vva --source-dir "$unit_fixture" --library-dir "$PWD/library" \
     --store "$work/arena-unit-store" --store-key "$work/arena-unit-key" --grant output -o "$work/arena-unit"
 "$work/arena-unit" >"$work/arena-unit-native"
-"$compiler" run "$unit_fixture/whole.lkj" --library-dir library --no-store --grant output \
+"$compiler" run "$unit_fixture/whole.vva" --library-dir library --no-store --grant output \
     --engine interpreter >"$work/arena-unit-interpreter"
 printf 'ok arena identity across units\n' | cmp - "$work/arena-unit-native"
 cmp "$work/arena-unit-native" "$work/arena-unit-interpreter"
-"$compiler" test tests/diagnostics/graph_receiver_argument.lkj --library-dir library --no-store --jobs 1
-"$compiler" test tests/diagnostics/graph_handle_kind.lkj --library-dir library --no-store --jobs 1
-"$compiler" test tests/diagnostics/graph_immutable_arguments.lkj --library-dir library --no-store --jobs 1
-"$compiler" test tests/diagnostics/graph_uninitialized_inference.lkj --library-dir library --no-store --jobs 1
-"$compiler" test tests/diagnostics/graph_output_result.lkj --library-dir library --no-store --jobs 1
+"$compiler" test tests/diagnostics/graph_receiver_argument.vva --library-dir library --no-store --jobs 1
+"$compiler" test tests/diagnostics/graph_handle_kind.vva --library-dir library --no-store --jobs 1
+"$compiler" test tests/diagnostics/graph_immutable_arguments.vva --library-dir library --no-store --jobs 1
+"$compiler" test tests/diagnostics/graph_uninitialized_inference.vva --library-dir library --no-store --jobs 1
+"$compiler" test tests/diagnostics/graph_output_result.vva --library-dir library --no-store --jobs 1
 "$compiler" authority examples/object_graph --library-dir library >"$work/authority"
 for kind in Arguments Stdout; do grep -Fq "$kind" "$work/authority"; done
 for small_seed in 1 17 6840227782638526189; do
@@ -120,9 +120,9 @@ if [[ "$witness" = yes ]]; then
     # Independent Rust implementation of the one runtime leaf; graph and arena
     # operations and their tests remain the same.
     sed 's/panic!("unsealed arena primitive")/NEXT.fetch_update(std::sync::atomic::Ordering::Relaxed, std::sync::atomic::Ordering::Relaxed, |n| n.checked_add(1)).expect("arena incarnation exhausted") + 1/' \
-        library/arena.lkj >"$work/arena.rs"
+        library/arena.vva >"$work/arena.rs"
     printf '\nstatic NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);\n' >>"$work/arena.rs"
-    cp examples/object_graph/graph.lkj "$work/graph.rs"
+    cp examples/object_graph/graph.vva "$work/graph.rs"
     cat >"$work/witness.rs" <<'RUST'
 #![allow(dead_code)]
 pub use std::option::Option;

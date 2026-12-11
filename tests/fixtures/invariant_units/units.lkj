@@ -1,3 +1,0 @@
-const UNITS: &[&str] = &["percent=percent.lkj", "app=app.lkj"];
-const DEPENDS: &[&str] = &["app=percent"];
-const ENTRY: &str = "app::main";

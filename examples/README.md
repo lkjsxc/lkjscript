@@ -4,25 +4,25 @@ Run these commands from the repository root after `sh tools/bootstrap.sh`.
 
 ## Hello
 
-`hello.lkj` writes through an owned `Stdout` derived from its `World` entry:
+`hello.vva` writes through an owned `Stdout` derived from its `World` entry:
 
 ```sh
-target/lkjscript run examples/hello.lkj
-target/lkjscript run examples/hello.lkj --engine interpreter
+target/velvalia run examples/hello.vva
+target/velvalia run examples/hello.vva --engine interpreter
 ```
 
 ## Document revision
 
-[`document_tree`](document_tree/main.lkj) revises a garden work plan in place.
+[`document_tree`](document_tree/main.vva) revises a garden work plan in place.
 Heading, paragraph and checklist components own their data. A shared arena
 owns the nodes, and generational handles keep their identities through a move
 and reject stale edits after a deletion. A layout pass wraps paragraphs and
 maps each surviving node to its line range.
 
 ```sh
-target/lkjscript check examples/document_tree
-target/lkjscript run examples/document_tree
-target/lkjscript run examples/document_tree --engine interpreter
+target/velvalia check examples/document_tree
+target/velvalia run examples/document_tree
+target/velvalia run examples/document_tree --engine interpreter
 ```
 
 The manifest grants only `Stdout`. Both methods declare empty authority ceilings
@@ -31,7 +31,7 @@ destroys the tree before writing the report.
 
 ## Independently checked document units
 
-[`document_units`](document_units/units.lkj) retains the document revision
+[`document_units`](document_units/units.vva) retains the document revision
 behavior while separating `components` (owned `Box<dyn Component>` nodes in an
 arena) from `app` (the only `Stdout` owner). Both trait methods inherit
 `requires`/`ensures` predicates from their declarations and carry empty host
@@ -39,11 +39,11 @@ authority ceilings. The app mutates the graph, renders the layout and prints.
 
 ```sh
 key=$(sh tools/store-key.sh)
-target/lkjscript build-units units.lkj --source-dir examples/document_units \
+target/velvalia build-units units.vva --source-dir examples/document_units \
     --store target/store --store-key "$key" --grant output -o target/document-units
 target/document-units
-target/lkjscript run examples/document_units --engine interpreter
-bash tools/document-units-test.sh target/lkjscript
+target/velvalia run examples/document_units --engine interpreter
+bash tools/document-units-test.sh target/velvalia
 ```
 
 The focused test asserts byte-for-byte native/interpreter output, independent
@@ -52,7 +52,7 @@ rejection of modified authenticated imported predicate/authority graphs.
 
 ## Independently checked scheduling units
 
-[`schedule_units`](schedule_units/units.lkj) parses a line-oriented work plan,
+[`schedule_units`](schedule_units/units.vva) parses a line-oriented work plan,
 resolves task references, detects cycles, schedules people around dependencies,
 weekends and holidays, and renders workload, deadline and timeline reports.
 It also renders parse and validation errors from two invalid inputs. The eight
@@ -61,11 +61,11 @@ Only the app owns stdout authority; the remaining units have empty ceilings.
 
 ```sh
 key=$(sh tools/store-key.sh)
-target/lkjscript build-units units.lkj --source-dir examples/schedule_units \
+target/velvalia build-units units.vva --source-dir examples/schedule_units \
     --store target/store --store-key "$key" --grant output -o target/schedule-units
 target/schedule-units
-target/lkjscript run examples/schedule_units --engine interpreter
-bash tools/schedule-units-test.sh target/lkjscript
+target/velvalia run examples/schedule_units --engine interpreter
+bash tools/schedule-units-test.sh target/velvalia
 ```
 
 The test compares the linked unit executable, whole native executable and
@@ -74,7 +74,7 @@ observable core-only edit, its certificate, and rejection of widened authority.
 
 ## HTTP documents
 
-`http.lkj` serves files below a granted `Directory`. Its entry declares the six
+`http.vva` serves files below a granted `Directory`. Its entry declares the six
 capabilities it needs:
 
 ```rust
@@ -90,16 +90,16 @@ The executable has no `World`, process capability or ambient filesystem access.
 Inspect authority from checked source or from its checked IR:
 
 ```sh
-target/lkjscript authority examples/http.lkj
-target/lkjscript ir examples/http.lkj -o target/http.lkjir
-target/lkjscript authority target/http.lkjir
+target/velvalia authority examples/http.vva
+target/velvalia ir examples/http.vva -o target/http.vvair
+target/velvalia authority target/http.vvair
 ```
 
 Build with each entry grant supplied explicitly. Port zero asks the kernel to
 choose a free local port; the program prints `port NUMBER` after startup.
 
 ```sh
-target/lkjscript build examples/http.lkj --profile \
+target/velvalia build examples/http.vva --profile \
     --grant output --grant root=docs \
     --grant listener=127.0.0.1:0 --grant clock --grant ready --grant stop -o target/http
 target/http
@@ -108,7 +108,7 @@ target/http
 From another terminal, substitute the printed port:
 
 ```sh
-target/lkjscript build tools/http-get.lkj --grant output --grant input \
+target/velvalia build tools/http-get.vva --grant output --grant input \
     --grant target=127.0.0.1:NUMBER -o target/http-get
 printf 'GET /language.md HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' | target/http-get
 ```
@@ -118,7 +118,7 @@ grant: `--profile` writes `target/http.samples.PID`, where PID has twenty decima
 digits. The file contains its function map and remains readable after termination.
 
 ```sh
-target/lkjscript profile target/http.samples.PID
+target/velvalia profile target/http.samples.PID
 ```
 
 ### Request behavior
@@ -171,14 +171,14 @@ backpressure through `ReadBuffer::write_some` and an owned `WriteCursor`.
 response, a later read that starts another request, and a fresh request after idle.
 The native HTTP gate runs these cases after its functional server exits.
 
-`library/http_server.lkj` shares the connection engine through an ordinary generic handler;
-`http.lkj` supplies the static-file handler and `journal/main.lkj` supplies the journal.
-`library/http_protocol.lkj` parses requests with the handler's allowed method list. Its native test functions
+`library/http_server.vva` shares the connection engine through an ordinary generic handler;
+`http.vva` supplies the static-file handler and `journal/main.vva` supplies the journal.
+`library/http_protocol.vva` parses requests with the handler's allowed method list. Its native test functions
 cover request syntax and incremental header recognition through both execution
 routes:
 
 ```sh
-target/lkjscript test library/http_protocol.lkj --jobs 1
+target/velvalia test library/http_protocol.vva --jobs 1
 ```
 
 ### Graceful stop
@@ -213,7 +213,7 @@ after consumption. A repeated signal during final cleanup does not change exit 0
 ```sh
 sh tools/http-stop.sh
 # Select a compiler:
-sh tools/http-stop.sh --compiler target/lkjscript
+sh tools/http-stop.sh --compiler target/velvalia
 # Tiny interpreted consumer smoke using the published broker endpoint:
 sh tools/http-stop.sh --engine interpreter
 ```
@@ -231,13 +231,13 @@ Their clients, server/broker, port, FIFO and temporary files are removed afterwa
 
 `Connector` grants one numeric IPv4 TCP destination. Its `connect()` method returns
 an owned `File` stream; the caller cannot substitute another destination.
-`tools/http-get.lkj` accepts a raw request on its granted input and writes one
+`tools/http-get.vva` accepts a raw request on its granted input and writes one
 framed response to its granted output. It recognizes HEAD and Content-Length.
 
-`tools/http-test.lkj` connects directly through lkjscript and checks GET/HEAD bytes
+`tools/http-test.vva` connects directly through velvalia and checks GET/HEAD bytes
 and headers, missing files, traversal and symlinks, malformed requests, request
 bodies, a 65,537-byte header, persistent requests and pipelining.
-`tools/http-load.lkj` holds one TCP connection open, pipelines requests, and checks
+`tools/http-load.vva` holds one TCP connection open, pipelines requests, and checks
 every response's status, framing and exact body against its granted fixture.
 It reports elapsed monotonic nanoseconds, requests/second and the validation mode.
 The default `--verification full` compares every body byte. `--verification framing`
@@ -269,7 +269,7 @@ Temporary documents and executables are removed on success and interruption.
 
 ## Many clients and hostile peers
 
-`tools/http-concurrency.lkj` drives ten persistent connections concurrently, with
+`tools/http-concurrency.vva` drives ten persistent connections concurrently, with
 32 requests in flight per connection and a 40,108-byte response. Every response
 checks status, length and connection policy and drains the full body. It brackets
 the silent-peer measurement with unloaded measurements, then exercises a header
@@ -293,7 +293,7 @@ test workload and compiler; they do not alter language resource rules.
 
 ## Durable HTTP journal
 
-`journal/main.lkj` accepts JSON entries, retains the latest version of each entry in an
+`journal/main.vva` accepts JSON entries, retains the latest version of each entry in an
 in-memory index, and stores every mutation in an append-only log beneath its granted
 `Directory`. Its entry grants are output, root directory, listener, clock, readiness, Stop and
 Entropy. The latter initializes the durable session-signing key. The granted root is writable
@@ -301,7 +301,7 @@ and should be a private directory used by one journal.
 
 ```sh
 mkdir -p target/journal-data
-target/lkjscript build examples/journal/main.lkj \
+target/velvalia build examples/journal/main.vva \
     --grant output --grant root=target/journal-data \
     --grant listener=127.0.0.1:0 --grant clock --grant ready --grant stop --grant entropy -o target/journal
 target/journal
@@ -312,11 +312,11 @@ and `stop-target PID`. After that first startup, issue a write token from a sepa
 program that receives the signing-key directory:
 
 ```sh
-target/lkjscript build examples/journal/token.lkj \
+target/velvalia build examples/journal/token.vva \
     --grant output --grant errors --grant input --grant root=target/journal-data \
     --grant entropy --grant clock -o target/journal-token
 journal_token=$(printf '3600\n' | target/journal-token)
-target/lkjscript build tools/http-get.lkj --grant output --grant input \
+target/velvalia build tools/http-get.vva --grant output --grant input \
     --grant target=127.0.0.1:NUMBER -o target/journal-get
 printf 'POST /entries HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer %s\r\nContent-Type: application/json\r\nContent-Length: 16\r\nConnection: close\r\n\r\n{"text":"hello"}' "$journal_token" | target/journal-get
 ```
@@ -391,14 +391,14 @@ key described above is stored alongside them:
 | `.head-next` | The exclusive-create staging name for atomic manifest replacement. |
 
 A record contains a 40-byte header, the raw UTF-8 text, and a 32-byte SHA-256
-digest of header and text. The header begins with `LKJLOG01` and contains four
+digest of header and text. The header begins with `VVALOG01` and contains four
 little-endian u64 fields: text length, ID, revision, and operation (1 append,
 2 replace). The implementation uses `std::sha256`, shared with the compiler.
 
 For each mutation, the server writes the complete log record and syncs the log.
 It then creates `.head-next` exclusively, writes and syncs it, renames it over
 `head`, and syncs the directory. Only after those operations succeed does it
-queue the 201 or 200 response. The manifest starts with `LKJHEAD1`, followed by
+queue the 201 or 200 response. The manifest starts with `VVAHEAD1`, followed by
 log end offset, revision and next ID as little-endian u64 values, the last record's
 32-byte digest, and SHA-256 of those first 64 bytes. Manifest replacement never
 exposes a partly written manifest to a reader opening `head`.
@@ -435,7 +435,7 @@ and exits as described in the graceful-stop section.
 
 ### Focused journal checks
 
-`tools/http-journal-cases.lkj` uses the lkjscript HTTP client to check append,
+`tools/http-journal-cases.vva` uses the velvalia HTTP client to check append,
 replace, exact Unicode/control-character roundtrips, pipelining, reads, ranges,
 HEAD and strict JSON input. Its shell supervisor checks single-writer refusal,
 three incomplete-tail boundaries, abandoned staging files, adoption of a complete
@@ -451,7 +451,7 @@ sh tools/http-journal-cases.sh
 # Small interpreted CRUD, pipeline and restart smoke:
 sh tools/http-journal-cases.sh --engine interpreter
 # Select the compiler under review:
-sh tools/http-journal-cases.sh --compiler target/lkjscript
+sh tools/http-journal-cases.sh --compiler target/velvalia
 ```
 
 The wrapper kills and reaps its crash-test servers, then asks the final server
@@ -467,7 +467,7 @@ Run the final stress campaign separately from the ordinary gate:
 sh tools/http-journal-test.sh --cycles 1000
 ```
 
-The lkjscript supervisor creates 128 entries, then runs 1,000 rounds. Each round
+The velvalia supervisor creates 128 entries, then runs 1,000 rounds. Each round
 first receives a new acknowledged mutation, starts pipelined append/replace load,
 and sends SIGKILL at a seeded random deadline with a complete request still in
 flight. It next kills recovery after a randomly selected observed replay
@@ -491,10 +491,10 @@ honor successful sync operations; this campaign does not emulate a host power cu
 
 ## Documentation-origin candidate
 
-`site/main.lkj` embeds the exact twelve-path public documentation snapshot and computes
+`site/main.vva` embeds the exact twelve-path public documentation snapshot and computes
 dynamic search, with explicit Listener, Clock, Readiness, Stop and output grants. [site.md](site.md) explains the captured content, text helpers,
 independent live parity, offline regression checks and temporary systemd proof.
-The candidate unit is [lkjscript-site.service](lkjscript-site.service); the
+The candidate unit is [velvalia-site.service](velvalia-site.service); the
 [24-line switch and rollback procedure](site-switch.md) is for Claude to execute.
 The live origin and /opt are left untouched during preparation.
 
@@ -504,7 +504,7 @@ The live origin and /opt are left untouched during preparation.
 ForeignCommand snapshot of `/usr/bin/git`, one ReadDirectory root and an explicit
 NullDevice. The kernel profile denies outside-root file content, sockets,
 filesystem mutation, descendants and privilege regain; the caller supplies the
-deadline. It is a separate authority model from checked lkjscript children.
+deadline. It is a separate authority model from checked velvalia children.
 Runtime staging, exact report limits and the adversarial proof are in
 [foreign-child.md](foreign-child.md). Run `bash tools/foreign-child-test.sh` for
 the compiler-only three-engine Git proof; unsupported kernel profiles refuse

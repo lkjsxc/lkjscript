@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-compiler=${1:-target/lkjscript}
+compiler=${1:-target/velvalia}
 root=$(pwd)
 suite_started_ns=$(date +%s%N)
 suite_load_before=$(cat /proc/loadavg)
 adoption_reuse=()
-if [[ -n "${LKJSCRIPT_STORE:-}" && -n "${LKJSCRIPT_STORE_KEY:-}" ]]; then
-    adoption_reuse=(--store "$LKJSCRIPT_STORE" --store-key "$LKJSCRIPT_STORE_KEY")
+if [[ -n "${VELVALIA_STORE:-}" && -n "${VELVALIA_STORE_KEY:-}" ]]; then
+    adoption_reuse=(--store "$VELVALIA_STORE" --store-key "$VELVALIA_STORE_KEY")
 fi
 if [[ "$compiler" != /* ]]; then compiler="$root/$compiler"; fi
 work=$(mktemp -d "$root/target/program-directory.XXXXXX")
@@ -25,14 +25,14 @@ mkdir -p "$program/data" "$program/other" "$work/store"
 printf '42\n' > "$program/data/number"
 printf '7\n' > "$program/other/number"
 head -c 32 /dev/urandom > "$work/key"
-cat > "$program/program.lkj" <<'SOURCE'
-const SOURCE: &str = "main.lkj";
+cat > "$program/program.vva" <<'SOURCE'
+const SOURCE: &str = "main.vva";
 const ENTRY: &str = "main";
 const GRANTS: &[&str] = &["out", "root=data"];
-const CASES: &[&str] = &["cases.lkj"];
+const CASES: &[&str] = &["cases.vva"];
 SOURCE
-cp "$program/program.lkj" "$work/manifest"
-cat > "$program/main.lkj" <<'SOURCE'
+cp "$program/program.vva" "$work/manifest"
+cat > "$program/main.vva" <<'SOURCE'
 mod helper;
 pub fn main(mut out: Stdout, mut root: Directory) {
     assert_eq!(helper::answer(), 42);
@@ -41,8 +41,8 @@ pub fn main(mut out: Stdout, mut root: Directory) {
     out.write(&bytes);
 }
 SOURCE
-printf 'pub fn answer() -> i64 { 42 }\n' > "$program/helper.lkj"
-cat > "$program/cases.lkj" <<'SOURCE'
+printf 'pub fn answer() -> i64 { 42 }\n' > "$program/helper.vva"
+cat > "$program/cases.vva" <<'SOURCE'
 // expect: value 42
 pub fn probe() -> i64 { 42 }
 SOURCE
@@ -53,31 +53,31 @@ reject() {
     if "$compiler" "$@" >"$work/errors" 2>&1; then fail "$label was accepted"; fi
     grep -Fq "$expected" "$work/errors" || fail "$label did not name $expected"
 }
-cp "$program/main.lkj" "$program/renamed.rs"
+cp "$program/main.vva" "$program/renamed.rs"
 reject source-suffix E_SOURCE_EXTENSION check "$program/renamed.rs"
 rm "$program/renamed.rs"
-mv "$program/helper.lkj" "$program/helper.rs"
-reject module-suffix E_MODULE_MISSING check "$program/main.lkj"
+mv "$program/helper.vva" "$program/helper.rs"
+reject module-suffix E_MODULE_MISSING check "$program/main.vva"
 reject directory-module-suffix E_MODULE_MISSING check "$program"
-mv "$program/helper.rs" "$program/helper.lkj"
+mv "$program/helper.rs" "$program/helper.vva"
 "$compiler" check "$program" > "$work/check"
 test ! -s "$work/check" || fail 'directory check printed output'
-"$compiler" ir "$program" -o "$work/directory.lkjir"
-"$compiler" check "$work/directory.lkjir"
-"$compiler" ir main.lkj --source-dir "$program" -o "$work/source.lkjir"
-cmp "$work/source.lkjir" "$work/directory.lkjir"
+"$compiler" ir "$program" -o "$work/directory.vvair"
+"$compiler" check "$work/directory.vvair"
+"$compiler" ir main.vva --source-dir "$program" -o "$work/source.vvair"
+cmp "$work/source.vvair" "$work/directory.vvair"
 "$compiler" build "$program" -o "$work/image"
 (cd /; "$work/image") > "$work/output"
 cmp "$program/data/number" "$work/output"
 "$compiler" authority "$program" > "$work/authority"
-grep -Fq "$program/program.lkj" "$work/authority" || fail 'authority omitted manifest'
+grep -Fq "$program/program.vva" "$work/authority" || fail 'authority omitted manifest'
 grep -Fq 'root=data' "$work/authority" || fail 'authority omitted configured value'
 "$compiler" test "$program" --jobs 1 > "$work/tests"
 grep -Fq '2 route checks' "$work/tests" || fail 'directory cases missed an executor'
-sed 's/"cases.lkj"/"."/' "$work/manifest" > "$program/program.lkj"
+sed 's/"cases.vva"/"."/' "$work/manifest" > "$program/program.vva"
 "$compiler" test "$program" --jobs 1 > "$work/tests"
 grep -Fq '2 route checks' "$work/tests" || fail 'directory case collection did not run'
-cp "$work/manifest" "$program/program.lkj"
+cp "$work/manifest" "$program/program.vva"
 "$compiler" build "$program"
 cmp "$work/image" "$program/program.elf"
 
@@ -85,72 +85,72 @@ cmp "$work/image" "$program/program.elf"
 # have a different meaning even with the same source root, entry and spellings.
 reuse=(--store "$work/store" --store-key "$work/key")
 "$compiler" build "$program" "${reuse[@]}" -o "$work/cached"
-"$compiler" build main.lkj --source-dir "$program" --entry main --grant out --grant root=data \
+"$compiler" build main.vva --source-dir "$program" --entry main --grant out --grant root=data \
     "${reuse[@]}" -o "$work/direct"
-"$compiler" build main.lkj --source-dir "$program" --entry main --grant out --grant root=data \
+"$compiler" build main.vva --source-dir "$program" --entry main --grant out --grant root=data \
     --no-store -o "$work/reference"
 cmp "$work/direct" "$work/reference"
-sed 's/root=data/root=other/' "$work/manifest" > "$program/program.lkj"
+sed 's/root=data/root=other/' "$work/manifest" > "$program/program.vva"
 "$compiler" build "$program" "${reuse[@]}" -o "$work/cached"
 (cd /; "$work/cached") > "$work/output"
 cmp "$program/other/number" "$work/output"
-cp "$work/manifest" "$program/program.lkj"
+cp "$work/manifest" "$program/program.vva"
 
 # An existing env: directory grant selects its value at invocation; it is not
 # a manifest-relative path. The same built image must observe either directory.
-sed 's/root=data/root=env:LKJSCRIPT_PROGRAM_DIRECTORY_ROOT/' "$work/manifest" > "$program/program.lkj"
+sed 's/root=data/root=env:VELVALIA_PROGRAM_DIRECTORY_ROOT/' "$work/manifest" > "$program/program.vva"
 "$compiler" build "$program" "${reuse[@]}" -o "$work/environment"
 "$compiler" authority "$program" > "$work/authority"
-grep -Fq 'root=env:LKJSCRIPT_PROGRAM_DIRECTORY_ROOT' "$work/authority" || fail 'authority lost the environment grant'
+grep -Fq 'root=env:VELVALIA_PROGRAM_DIRECTORY_ROOT' "$work/authority" || fail 'authority lost the environment grant'
 for selection in data other; do
-    (cd /; env LKJSCRIPT_PROGRAM_DIRECTORY_ROOT="$program/$selection" "$work/environment") > "$work/output"
+    (cd /; env VELVALIA_PROGRAM_DIRECTORY_ROOT="$program/$selection" "$work/environment") > "$work/output"
     cmp "$program/$selection/number" "$work/output"
 done
 for engine in native interpreter; do
-    env LKJSCRIPT_PROGRAM_DIRECTORY_ROOT="$program/other" "$compiler" run "$program" --engine "$engine" --no-store > "$work/output"
+    env VELVALIA_PROGRAM_DIRECTORY_ROOT="$program/other" "$compiler" run "$program" --engine "$engine" --no-store > "$work/output"
     cmp "$program/other/number" "$work/output"
 done
-sed 's/root=data/root=env:/' "$work/manifest" > "$program/program.lkj"
+sed 's/root=data/root=env:/' "$work/manifest" > "$program/program.vva"
 reject empty-environment 'directory environment grant needs one nonempty variable name' build "$program"
-cp "$work/manifest" "$program/program.lkj"
+cp "$work/manifest" "$program/program.vva"
 
 for command in check ir build test authority; do
-    sed 's/"out", "root=data"/"out"/' "$work/manifest" > "$program/program.lkj"
+    sed 's/"out", "root=data"/"out"/' "$work/manifest" > "$program/program.vva"
     reject "missing-$command" 'missing --grant root' "$command" "$program"
-    grep -Fq "$program/program.lkj" "$work/errors" || fail 'missing grant omitted manifest'
-    grep -Fq 'main.lkj::main(out, root)' "$work/errors" || fail 'missing grant omitted entry signature'
-    sed 's/"out", "root=data"/"out", "root=data", "clock"/' "$work/manifest" > "$program/program.lkj"
+    grep -Fq "$program/program.vva" "$work/errors" || fail 'missing grant omitted manifest'
+    grep -Fq 'main.vva::main(out, root)' "$work/errors" || fail 'missing grant omitted entry signature'
+    sed 's/"out", "root=data"/"out", "root=data", "clock"/' "$work/manifest" > "$program/program.vva"
     reject "extra-$command" 'unknown grant clock' "$command" "$program"
-    grep -Fq "$program/program.lkj" "$work/errors" || fail 'unused grant omitted manifest'
-    grep -Fq 'main.lkj::main(out, root)' "$work/errors" || fail 'unused grant omitted entry signature'
+    grep -Fq "$program/program.vva" "$work/errors" || fail 'unused grant omitted manifest'
+    grep -Fq 'main.vva::main(out, root)' "$work/errors" || fail 'unused grant omitted entry signature'
 done
-cp "$work/manifest" "$program/program.lkj"
-sed 's/ENTRY: \&str = "main"/ENTRY: \&str = "absent"/' "$work/manifest" > "$program/program.lkj"
+cp "$work/manifest" "$program/program.vva"
+sed 's/ENTRY: \&str = "main"/ENTRY: \&str = "absent"/' "$work/manifest" > "$program/program.vva"
 reject unknown-entry 'E_ENTRY unknown function absent' check "$program"
-cp "$work/manifest" "$program/program.lkj"
+cp "$work/manifest" "$program/program.vva"
 reject check-override-grant 'E_USAGE --grant requires' check "$program" --grant out
 reject ir-override-entry E_PROGRAM ir "$program" --entry main
 reject check-override-root E_PROGRAM check "$program" --source-dir "$program"
 reject override-grant E_PROGRAM build "$program" --grant out
 reject override-entry E_PROGRAM authority "$program" --entry main
 reject override-root E_PROGRAM test "$program" --source-dir "$program"
-sed 's/expect: value 42/expect: value 41/' "$program/cases.lkj" > "$work/bad-case"
-cp "$work/bad-case" "$program/cases.lkj"
+sed 's/expect: value 42/expect: value 41/' "$program/cases.vva" > "$work/bad-case"
+cp "$work/bad-case" "$program/cases.vva"
 reject case-failure E_TEST test "$program" --jobs 1
 
-sed 's/SOURCE: \&str = "main.lkj"/SOURCE: \&str = "..\/main.lkj"/' "$work/manifest" > "$program/program.lkj"
+sed 's/SOURCE: \&str = "main.vva"/SOURCE: \&str = "..\/main.vva"/' "$work/manifest" > "$program/program.vva"
 reject build-source-escape E_PROGRAM build "$program"
 reject source-escape E_PROGRAM check "$program"
-sed 's/\&\["cases.lkj"\]/\&["..\/cases.lkj"]/' "$work/manifest" > "$program/program.lkj"
+sed 's/\&\["cases.vva"\]/\&["..\/cases.vva"]/' "$work/manifest" > "$program/program.vva"
 reject case-escape E_PROGRAM test "$program"
-sed '/const CASES/d' "$work/manifest" > "$program/program.lkj"
+sed '/const CASES/d' "$work/manifest" > "$program/program.vva"
 reject missing-cases 'missing CASES' authority "$program"
-cp "$work/manifest" "$program/program.lkj"
-printf 'const ENTRY: &str = "main";\n' >> "$program/program.lkj"
+cp "$work/manifest" "$program/program.vva"
+printf 'const ENTRY: &str = "main";\n' >> "$program/program.vva"
 reject duplicate-entry 'duplicate ENTRY' build "$program"
-sed 's/SOURCE: \&str = "main.lkj"/SOURCE: \&str = choose()/' "$work/manifest" > "$program/program.lkj"
+sed 's/SOURCE: \&str = "main.vva"/SOURCE: \&str = choose()/' "$work/manifest" > "$program/program.vva"
 reject literal-only 'SOURCE must be a string literal' build "$program"
-sed 's/GRANTS: \&\[\&str\]/GRANTS: bool/' "$work/manifest" > "$program/program.lkj"
+sed 's/GRANTS: \&\[\&str\]/GRANTS: bool/' "$work/manifest" > "$program/program.vva"
 reject manifest-type 'GRANTS must have type &[&str]' build "$program"
 
 # The final manifest refusal was expected; do not print it for a later failure.
@@ -161,8 +161,8 @@ reject manifest-type 'GRANTS must have type &[&str]' build "$program"
 printf 'Program directory fixture %s ms; load %s -> %s\n' \
     "$((($(date +%s%N) - suite_started_ns) / 1000000))" "$suite_load_before" "$(cat /proc/loadavg)"
 for adopted in examples/site examples/journal examples/desk; do
-    if [[ ! -f "$adopted/program.lkj" ]]; then
-        printf 'pending program-directory %s: supply SOURCE, ENTRY, GRANTS and CASES in program.lkj\n' "$adopted"
+    if [[ ! -f "$adopted/program.vva" ]]; then
+        printf 'pending program-directory %s: supply SOURCE, ENTRY, GRANTS and CASES in program.vva\n' "$adopted"
         continue
     fi
     adopted_started_ns=$(date +%s%N)
@@ -177,5 +177,5 @@ for adopted in examples/site examples/journal examples/desk; do
         "$((($(date +%s%N) - adopted_built_ns) / 1000000))" \
         "$adopted_load_before" "$adopted_load_built" "$(cat /proc/loadavg)"
 done
-bash tools/programs-unit-cases.sh "$compiler" src/programs_directory_cases.lkj
+bash tools/programs-unit-cases.sh "$compiler" src/programs_directory_cases.vva
 printf 'ok program directories (checking, IR export, module discovery, cases, authority, exact grants, invocation environment, literal source, isolated cache identity)\n'

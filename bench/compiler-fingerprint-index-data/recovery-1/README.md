@@ -26,7 +26,7 @@ The golden executable was retained exactly once as artifacts/golden-image-99a179
 
 ## Explicit pending comparison
 
-The owned baseline compiler is the only row marked **pending direct seed-expansion comparison**. Its current32,588,975 bytes hash to b01eabfa…; its provider is e5294c339d9aefbbafc2e951c997f4fefabcc9ad:seed/lkjscript.gz. The6,551,428-byte compressed Git blob hashes to c7912e43…. The expanded identity agrees with the committed golden producer pin.
+The owned baseline compiler is the only row marked **pending direct seed-expansion comparison**. Its current32,588,975 bytes hash to b01eabfa…; its provider is e5294c339d9aefbbafc2e951c997f4fefabcc9ad:seed/velvalia.gz. The6,551,428-byte compressed Git blob hashes to c7912e43…. The expanded identity agrees with the committed golden producer pin.
 
 This task did **not** expand that seed, rebuild b01, or compare its expanded bytes anew. The map therefore identifies the exact known recovery provider without upgrading it to a new direct-byte proof. Baseline A remains in its original location and must remain available until the comparison has its own producer and root separately releases cleanup.
 

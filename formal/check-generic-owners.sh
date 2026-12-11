@@ -23,8 +23,8 @@ for name in Scalar Native Input UnitSeal OpaqueAdmission UnitSealRows GenericOwn
 done
 modules=()
 entries=()
-for path in tests/fixtures/generic-owners/*.lkjir; do
-    stem=${path##*/}; stem=${stem%.lkjir}
+for path in tests/fixtures/generic-owners/*.vvair; do
+    stem=${path##*/}; stem=${stem%.vvair}
     name=GenericOwnerFile_${stem//-/_}
     "$lean" --run formal/QuoteIR.lean "$path" "$tmp/$name.lean" GenericOwnerRows "$name"
     compile "$name" "$tmp/$name.lean"

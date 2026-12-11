@@ -3,7 +3,7 @@ import IRStepConcrete
 
 /-! Independent register/flag machine and proved partial evaluation.
 Unknown incoming values are never guessed. Undefined flags remain absent. -/
-namespace Lkj.LowerMachine
+namespace Vva.LowerMachine
 open IRStepConcrete
 abbrev Reg := Fin 16
 inductive Key where
@@ -290,7 +290,7 @@ theorem unknown_related (entry : Nat) (cells : Key → Cell) :
 #print axioms unknown_related
 
 /-- Body invariants for the ordinary unprofiled, no-grant, zero-argument closed
-terminal entry in src/native/platform.lkj. RSP/RBP retain the selected frame,
+terminal entry in src/native/platform.vva. RSP/RBP retain the selected frame,
 R12 retains the runtime context, and R13 retains the runtime stack floor.
 The admitted caller records RAX through R12 and completes; incoming RBX/R14/R15
 values are dead on that normal-return path. R14/R15 carry metadata on the
@@ -440,4 +440,4 @@ theorem trace_preservesABI {code s post r}
 #print axioms step_preservesABI
 #print axioms trace_preservesABI
 
-end Lkj.LowerMachine
+end Vva.LowerMachine

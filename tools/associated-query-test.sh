@@ -2,7 +2,7 @@
 # Exact associated-call source evidence and conservative refactoring consumers.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-compiler=${1:-target/lkjscript}
+compiler=${1:-target/velvalia}
 mode=${2:-cases}
 case "$compiler" in /*) ;; *) compiler="$PWD/$compiler";; esac
 [[ $mode == cases || $mode == baseline ]] || exit 2
@@ -11,12 +11,12 @@ fixture=$(mktemp -d "$PWD/target/compiler-associated-cases.XXXXXX")
 trap 'if [[ ${COMPILER_ASSOCIATED_KEEP:-0} == 1 ]]; then printf "retained_fixture=%s\\n" "$fixture" >&2; else rm -rf "$fixture"; fi' EXIT HUP INT TERM
 mkdir "$fixture/project" "$fixture/store"
 head -c 32 /dev/urandom > "$fixture/key"
-common=(main.lkj --source-dir "$fixture/project" --no-library --store "$fixture/store" --store-key "$fixture/key")
-"$compiler" build tools/associated-query-fixtures.lkj --no-store \
+common=(main.vva --source-dir "$fixture/project" --no-library --store "$fixture/store" --store-key "$fixture/key")
+"$compiler" build tools/associated-query-fixtures.vva --no-store \
     --grant argv --grant input --grant output --grant error --grant status -o "$fixture/data"
 publish() {
     "$compiler" build "${common[@]}" --index -o "$fixture/image" > "$fixture/index"
-    snapshot=$(awk '$1=="LKJSCRIPT_SNAPSHOT" { print $2 }' "$fixture/index")
+    snapshot=$(awk '$1=="VELVALIA_SNAPSHOT" { print $2 }' "$fixture/index")
     [[ ${#snapshot} == 64 ]]
     query outline crate --depth 8 > "$fixture/outline"
 }
@@ -42,23 +42,23 @@ rename() {
     "$fixture/data" rename "$1" "$2" > "$fixture/request"
     "$compiler" edit "${common[@]}" --request "$fixture/request" > "$fixture/plan"
     grep -q 'mode=apply' "$fixture/plan"
-    [[ ! -e $fixture/project/.lkjscript-edit.pending ]]
+    [[ ! -e $fixture/project/.velvalia-edit.pending ]]
 }
 value() {
-    [[ $("$compiler" run "$fixture/project/main.lkj" --no-library --no-store) == "$1" ]]
-    [[ $("$compiler" run "$fixture/project/main.lkj" --no-library --no-store --engine interpreter) == "$1" ]]
+    [[ $("$compiler" run "$fixture/project/main.vva" --no-library --no-store) == "$1" ]]
+    [[ $("$compiler" run "$fixture/project/main.vva" --no-library --no-store --engine interpreter) == "$1" ]]
 }
 refuse_rename() {
-    cp "$fixture/project/main.lkj" "$fixture/unchanged"
+    cp "$fixture/project/main.vva" "$fixture/unchanged"
     "$fixture/data" rename "$1" changed > "$fixture/request"
     if "$compiler" edit "${common[@]}" --request "$fixture/request" > "$fixture/plan" 2> "$fixture/error"; then
         echo 'associated call lacking a proved source target was renamed' >&2; exit 1
     fi
     grep -q E_EDIT_REFERENCES "$fixture/error"
-    cmp "$fixture/unchanged" "$fixture/project/main.lkj"
-    [[ ! -e $fixture/project/.lkjscript-edit.pending ]]
+    cmp "$fixture/unchanged" "$fixture/project/main.vva"
+    [[ ! -e $fixture/project/.velvalia-edit.pending ]]
 }
-cat > "$fixture/project/main.lkj" <<'SOURCE'
+cat > "$fixture/project/main.vva" <<'SOURCE'
 struct Widget {}
 impl Widget {
     fn pair(a: i64, b: i64) -> i64 { a * 10i64 + b }
@@ -86,11 +86,11 @@ combine=$(identity '::combine')
 "$fixture/data" change-signature "$combine" > "$fixture/request"
 "$compiler" edit "${common[@]}" --request "$fixture/request" > "$fixture/plan"
 value 12
-grep -q 'Widget::combine' "$fixture/project/main.lkj"
-grep -q 'Self::combine' "$fixture/project/main.lkj"
+grep -q 'Widget::combine' "$fixture/project/main.vva"
+grep -q 'Self::combine' "$fixture/project/main.vva"
 
 # A trait default can call a required associated function through rigid Self.
-cat > "$fixture/project/main.lkj" <<'SOURCE'
+cat > "$fixture/project/main.vva" <<'SOURCE'
 trait Maker { fn make() -> i64; fn again() -> i64 { Self::make() } }
 struct Concrete {}
 impl Maker for Concrete { fn make() -> i64 { 9i64 } }
@@ -98,7 +98,7 @@ fn main() -> i64 { Concrete::again() }
 SOURCE
 value 9
 
-cat > "$fixture/project/main.lkj" <<'SOURCE'
+cat > "$fixture/project/main.vva" <<'SOURCE'
 trait Maker {
     fn make() -> i64;
 }
@@ -113,10 +113,10 @@ query instances idle > "$fixture/instances"
 if grep -q 'level=checked-ir.*fact=instances' "$fixture/instances"; then exit 1; fi
 rename Maker::make fabricate_value
 value 9
-grep -q 'T::fabricate_value()' "$fixture/project/main.lkj"
-grep -q 'Concrete::fabricate_value()' "$fixture/project/main.lkj"
+grep -q 'T::fabricate_value()' "$fixture/project/main.vva"
+grep -q 'Concrete::fabricate_value()' "$fixture/project/main.vva"
 
-cat > "$fixture/project/main.lkj" <<'SOURCE'
+cat > "$fixture/project/main.vva" <<'SOURCE'
 struct Original {}
 impl Original { fn make() -> i64 { 11i64 } }
 type Alias = Original;
@@ -131,11 +131,11 @@ make=$(identity '::make')
 uses "$make" 2
 rename "$make" fabricate_value
 value 22
-grep -q 'Alias::fabricate_value()' "$fixture/project/main.lkj"
-grep -q 'Visible::fabricate_value()' "$fixture/project/main.lkj"
-grep -q 'use crate::Original as Visible' "$fixture/project/main.lkj"
+grep -q 'Alias::fabricate_value()' "$fixture/project/main.vva"
+grep -q 'Visible::fabricate_value()' "$fixture/project/main.vva"
+grep -q 'use crate::Original as Visible' "$fixture/project/main.vva"
 
-cat > "$fixture/project/main.lkj" <<'SOURCE'
+cat > "$fixture/project/main.vva" <<'SOURCE'
 struct Local {}
 impl Local { fn from_bits(value: u64) -> i64 { value as i64 } }
 mod shadow {
@@ -150,10 +150,10 @@ from_bits=$(identity '::from_bits')
 uses "$from_bits" 1
 rename "$from_bits" reconstruct_value
 value 7
-grep -q 'f64::reconstruct_value(7u64)' "$fixture/project/main.lkj"
-grep -q 'f64::from_bits(0u64)' "$fixture/project/main.lkj"
+grep -q 'f64::reconstruct_value(7u64)' "$fixture/project/main.vva"
+grep -q 'f64::from_bits(0u64)' "$fixture/project/main.vva"
 
-cat > "$fixture/project/main.lkj" <<'SOURCE'
+cat > "$fixture/project/main.vva" <<'SOURCE'
 struct Fixed {}
 impl Fixed { fn make() -> i64 { 5i64 } }
 struct Family<T> { value: T }
@@ -172,11 +172,11 @@ make=$(identity '::make')
 uses "$make" 1
 rename "$make" make_nested_value
 value 5
-grep -Fq 'fn nested() -> i64 { Fixed::make_nested_value() }' "$fixture/project/main.lkj"
-grep -Fq '#[allow(clippy::all, reason = "nested declaration")]' "$fixture/project/main.lkj"
-grep -Fq '#[allow(clippy::all, reason = "nested call")]' "$fixture/project/main.lkj"
+grep -Fq 'fn nested() -> i64 { Fixed::make_nested_value() }' "$fixture/project/main.vva"
+grep -Fq '#[allow(clippy::all, reason = "nested declaration")]' "$fixture/project/main.vva"
+grep -Fq '#[allow(clippy::all, reason = "nested call")]' "$fixture/project/main.vva"
 
-cat > "$fixture/project/main.lkj" <<'SOURCE'
+cat > "$fixture/project/main.vva" <<'SOURCE'
 struct Fixed {}
 impl Fixed { fn make() -> i64 { 5i64 } }
 fn lifetime_only<'a>(value: &'a i64) -> i64 { Fixed::make() + *value }
@@ -188,7 +188,7 @@ uses "$make" 1
 rename "$make" fabricate_value
 value 12
 
-cat > "$fixture/project/main.lkj" <<'SOURCE'
+cat > "$fixture/project/main.vva" <<'SOURCE'
 struct Boxed<T> { value: T }
 impl<T> Boxed<T> { fn make(value: T) -> Self { Self { value } } }
 fn generic<T>(value: T) -> Boxed<T> { Boxed::<T>::make(value) }
@@ -203,16 +203,16 @@ value 3
 grep -Eq '"build_reused":1' "$fixture/warm-stats"
 query type generic > "$fixture/generic-type"
 grep -Fq 'Boxed<T>' "$fixture/generic-type"
-cp "$fixture/project/main.lkj" "$fixture/unchanged"
+cp "$fixture/project/main.vva" "$fixture/unchanged"
 printf '%s\n' '{"version":1,"operations":[{"op":"replace-body","id":"generic","source":"{ Boxed::make::<T>(value) }"}]}' > "$fixture/request"
 if "$compiler" edit "${common[@]}" --request "$fixture/request" > "$fixture/plan" 2> "$fixture/error"; then
     echo 'receiver arguments moved onto a nongeneric method were accepted' >&2; exit 1
 fi
 grep -Eq 'E_TYPE|E_EDIT_CHECK' "$fixture/error"
-cmp "$fixture/unchanged" "$fixture/project/main.lkj"
-[[ ! -e $fixture/project/.lkjscript-edit.pending ]]
+cmp "$fixture/unchanged" "$fixture/project/main.vva"
+[[ ! -e $fixture/project/.velvalia-edit.pending ]]
 
-cat > "$fixture/project/main.lkj" <<'SOURCE'
+cat > "$fixture/project/main.vva" <<'SOURCE'
 struct Fixed {}
 impl Fixed { fn make() -> i64 { 5i64 } }
 struct Family<T> { value: T }
@@ -225,7 +225,7 @@ uses "$make" 0
 refuse_rename "$make"
 value 5
 
-cat > "$fixture/project/main.lkj" <<'SOURCE'
+cat > "$fixture/project/main.vva" <<'SOURCE'
 struct Boxed<T> { value: T }
 impl<T> Boxed<T> { fn make(value: T) -> Self { Self { value } } }
 fn main() -> i64 { let value = Boxed::<i64>::make(4i64); value.value }

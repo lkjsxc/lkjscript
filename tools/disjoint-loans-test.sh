@@ -7,10 +7,10 @@ cd "$(dirname "$0")/.."
 compiler=$(realpath "$1")
 [[ -x $compiler ]] || exit 2
 mkdir -p target
-out=${LKJSCRIPT_DISJOINT_OUT:-$(mktemp -d "$PWD/target/disjoint-loans.XXXXXX")}
+out=${VELVALIA_DISJOINT_OUT:-$(mktemp -d "$PWD/target/disjoint-loans.XXXXXX")}
 mkdir -p "$out"
 out=$(realpath "$out")
-limit=${LKJSCRIPT_DISJOINT_TIMEOUT:-120}
+limit=${VELVALIA_DISJOINT_TIMEOUT:-120}
 printf 'case\tphase\tstatus\tverdict\n' > "$out/results.tsv"
 sha256sum "$compiler" > "$out/compiler.sha256"
 failed=0
@@ -53,7 +53,7 @@ phase() {
 }
 check_case() {
     local source=$1 kind=$2 expected=$3 name=${1##*/}
-    name=${name%.lkj}; name=${name%.lkjir}
+    name=${name%.vva}; name=${name%.vvair}
     mkdir -p "$out/$name"
     local grants=()
     if [[ $kind == output ]]; then
@@ -74,17 +74,17 @@ check_case() {
         phase "$name" "$kind" "$expected" image "$out/$name/image"
     fi
 }
-for source in tests/conformance/disjoint_loans/*.lkj tests/conformance/disjoint_loans/*.lkjir; do
+for source in tests/conformance/disjoint_loans/*.vva tests/conformance/disjoint_loans/*.vvair; do
     read -r kind expected _ < <(sed -n -E 's@^(//|#) expect: @@p' "$source")
     check_case "$source" "$kind" "$expected"
 done
-for source in tests/disjoint-loans/corpus/*.lkj tests/gap-census/minimal/swap-remove.lkj tests/gap-census/minimal/vec-insert.lkj; do
+for source in tests/disjoint-loans/corpus/*.vva tests/gap-census/minimal/swap-remove.vva tests/gap-census/minimal/vec-insert.vva; do
     check_case "$source" value 42
 done
 # Fixed slots now support owned consumption; dynamic indexed moves still refuse.
-check_case tests/gap-census/desired/32-owned-array.lkj value 42
-check_case tests/gap-census/minimal/affine-array-destructure.lkj value 42
-check_case tests/gap-census/minimal/owned-array-iterator.lkj value 42
+check_case tests/gap-census/desired/32-owned-array.vva value 42
+check_case tests/gap-census/minimal/affine-array-destructure.vva value 42
+check_case tests/gap-census/minimal/owned-array-iterator.vva value 42
 
 # This route bypasses checker admission deliberately. It must independently
 # check the primitive, cell identity and active loans; no native unchecked run.
@@ -92,7 +92,7 @@ while IFS='|' read -r name kind expected; do
     [[ -n $name ]] || continue
     if [[ $kind == value ]]; then printf '%s\n' "$expected" > "$out/$name/expected"; fi
     phase "$name" "$kind" "$expected" unchecked-interpreter "$compiler" run \
-        "tests/conformance/disjoint_loans/$name.lkjir" --engine interpreter --unchecked-ir --no-store
+        "tests/conformance/disjoint_loans/$name.vvair" --engine interpreter --unchecked-ir --no-store
 done <<'CASES'
 raw_pair|value|42
 raw_equal|trap|R0003
@@ -114,13 +114,13 @@ mkdir -p "$out/checkpoint/store"
 (umask 077; head -c 32 /dev/urandom > "$out/checkpoint/key")
 trap 'rm -f "$out/checkpoint/key"' EXIT
 for reuse in cold warm; do
-    "$compiler" ir tests/conformance/disjoint_loans/generic_affine.lkj \
+    "$compiler" ir tests/conformance/disjoint_loans/generic_affine.vva \
         --library-dir library --store "$out/checkpoint/store" --store-key "$out/checkpoint/key" \
-        --stats -o "$out/checkpoint-$reuse.lkjir" \
+        --stats -o "$out/checkpoint-$reuse.vvair" \
         > "$out/checkpoint/$reuse.stdout" 2> "$out/checkpoint/$reuse.stderr"
-    check_case "$out/checkpoint-$reuse.lkjir" value 42
+    check_case "$out/checkpoint-$reuse.vvair" value 42
 done
-cmp "$out/checkpoint-cold.lkjir" "$out/checkpoint-warm.lkjir"
+cmp "$out/checkpoint-cold.vvair" "$out/checkpoint-warm.vvair"
 if ! rg -q '"front_reused":[1-9][0-9]*' "$out/checkpoint/warm.stderr" \
     || ! rg -q '"checked_reused":0([,}])' "$out/checkpoint/warm.stderr" \
     || ! rg -q '"checked_rechecked":[1-9][0-9]*' "$out/checkpoint/warm.stderr"; then
@@ -131,7 +131,7 @@ fi
 sh tools/check-independence.sh
 if ((failed)); then printf '%s failures; logs: %s\n' "$failed" "$out" >&2; exit 1; fi
 # Exercise ordinary round-trip admission, optimizer rechecking and residual trap witnesses.
-"$compiler" test tests/conformance/disjoint_loans --no-store --jobs "${LKJSCRIPT_GATE_JOBS:-4}" --inline-limit 64 > "$out/conformance.log" 2>&1 || {
+"$compiler" test tests/conformance/disjoint_loans --no-store --jobs "${VELVALIA_GATE_JOBS:-4}" --inline-limit 64 > "$out/conformance.log" 2>&1 || {
     cat "$out/conformance.log" >&2; exit 1;
 }
 printf 'ok disjoint loans: %s phase checks; logs: %s\n' "$(($(wc -l < "$out/results.tsv")-1))" "$out"

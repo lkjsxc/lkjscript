@@ -24,7 +24,7 @@
 -            die "unexpected store activity $key\n" if exists($stats->{$key}) && $stats->{$key}!=0;
 +            die "unexpected store activity $key\n" if exists($stats->{$key}) && (!unsigned_json_integer($stats->{$key}) || $stats->{$key}!=0);
          }
-         die "unexpected cache attribution row\n" if ($stdout."\n".$stderr)=~/^LKJSCRIPT_CACHE_IO(?:_SUMMARY)? /m;
+         die "unexpected cache attribution row\n" if ($stdout."\n".$stderr)=~/^VELVALIA_CACHE_IO(?:_SUMMARY)? /m;
          die "successful output missing\n" unless$row->{output_slot_retained};
          my$image=read_regular($entry->{retained_output});
          die "image is not ELF or emitted size differs\n" unless substr($image,0,4)eq"\x7fELF"

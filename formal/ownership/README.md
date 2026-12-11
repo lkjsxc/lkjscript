@@ -1,7 +1,7 @@
 # Disjoint ownership models
 
 Run `LEAN=/path/to/lean bash formal/check-ownership.sh` with Lean 4.19.0 and a
-bootstrapped compiler. Set `LKJSCRIPT_COMPILER` to select a different binary.
+bootstrapped compiler. Set `VELVALIA_COMPILER` to select a different binary.
 The runner checks the proof axioms, exercises closed controls, and recompiles
 four altered decisions against their named counterexamples. It quotes the
 entire checked or refused fixture file and binds function-table index, numeric
@@ -29,9 +29,9 @@ files stay under `target/formal-ownership.*`.
   intersect. Refill requires definite absence.
 
 The proof transcribes the intrinsic and return cases in
-[`check_function_body`](../../src/check/kernel.lkj), field-path overlap,
+[`check_function_body`](../../src/check/kernel.vva), field-path overlap,
 `access`, `merge` and `forget` for slot state, and the contract, freshness and
-instantiation checks in [`separation.lkj`](../../src/check/kernel/separation.lkj).
+instantiation checks in [`separation.vva`](../../src/check/kernel/separation.vva).
 It also uses the production interpreter's pre-selection guard as the reference
 for the flat-index cases. The emitted fixtures pin selected sites. The raw twins
 bind local operands and rule verdicts on small straight-line examples.

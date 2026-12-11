@@ -7,7 +7,7 @@
       "id" : "P",
       "inode" : 37770618,
       "mode" : "0700",
-      "path" : "/home/coder/workspace/lkjscript/target/compiler-fingerprint-index-preparation-1",
+      "path" : "/home/coder/workspace/velvalia/target/compiler-fingerprint-index-preparation-1",
       "uid" : 1001
    },
    {
@@ -18,7 +18,7 @@
       "id" : "G",
       "inode" : 37789198,
       "mode" : "0700",
-      "path" : "/home/coder/workspace/lkjscript/target/compiler-fingerprint-index-golden-1",
+      "path" : "/home/coder/workspace/velvalia/target/compiler-fingerprint-index-golden-1",
       "uid" : 1001
    },
    {
@@ -29,7 +29,7 @@
       "id" : "I",
       "inode" : 37840123,
       "mode" : "0700",
-      "path" : "/home/coder/workspace/lkjscript/target/compiler-fingerprint-index-integration-1",
+      "path" : "/home/coder/workspace/velvalia/target/compiler-fingerprint-index-integration-1",
       "uid" : 1001
    }
 ]

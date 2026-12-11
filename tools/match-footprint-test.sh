@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 [[ $# -le 3 ]] || { printf 'usage: %s [compiler [rustc [baseline-compiler]]]\n' "$0" >&2; exit 2; }
-compiler=$(realpath "${1:-target/lkjscript}")
+compiler=$(realpath "${1:-target/velvalia}")
 witness=${2:-}
 baseline=${3:-}
 [[ -z $witness ]] || witness=$(command -v "$witness")
@@ -19,7 +19,7 @@ cleanup() {
             [[ ! -s $work/$log ]] || tail -n 25 "$work/$log" >&2
         done
     fi
-    if [[ ${LKJSCRIPT_MATCH_KEEP:-0} == 1 ]]; then printf 'retained_fixture=%s\n' "$work" >&2
+    if [[ ${VELVALIA_MATCH_KEEP:-0} == 1 ]]; then printf 'retained_fixture=%s\n' "$work" >&2
     else rm -rf -- "$work"; fi
     exit "$status"
 }
@@ -28,16 +28,16 @@ trap 'exit 130' INT
 trap 'exit 143' HUP TERM
 fail() { printf 'match-footprint: %s\n' "$*" >&2; exit 1; }
 mkdir "$work/cases" "$work/edit"
-cp tests/fixtures/match_footprint/*.lkj "$work/cases/"
+cp tests/fixtures/match_footprint/*.vva "$work/cases/"
 verifier_compiler=${baseline:-$compiler}
-"$verifier_compiler" build tests/fixtures/match_footprint_verify.lkj --library-dir "$library" --no-store \
+"$verifier_compiler" build tests/fixtures/match_footprint_verify.vva --library-dir "$library" --no-store \
     -o "$work/verify" > "$work/verifier-output" 2> "$work/verifier-error" || fail 'independent verifier build'
 head -c 32 /dev/urandom > "$work/edit-key"
 printf '%s\n' '{"version":1,"operations":[{"op":"replace-body","id":"probe","source":"{ 0i64 }"}]}' > "$work/edit-request"
 inventories=0 refusals=0 values=0 rust_values=0 rust_refusals=0 rust_boundaries=0
 for mode in off on; do
-    for source in "$work/cases/"*.lkj; do
-        name=$(basename "$source" .lkj)
+    for source in "$work/cases/"*.vva; do
+        name=$(basename "$source" .vva)
         [[ $name != valid ]] || continue
         status=0
         "$compiler" check "$source" --library-dir "$library" --debug-assertions "$mode" --no-store \
@@ -77,33 +77,33 @@ for mode in off on; do
             cmp "$work/destination-before" "$work/destination" || fail 'refused publication changed destination'
             refusals=$((refusals + 1))
         done
-        cp "$source" "$work/edit/main.lkj"
+        cp "$source" "$work/edit/main.vva"
         cp "$source" "$work/edit-before"
         for apply in dry-run apply; do
             flags=()
             [[ $apply != dry-run ]] || flags=(--dry-run)
             status=0
-            "$compiler" edit main.lkj --source-dir "$work/edit" --library-dir "$library" \
+            "$compiler" edit main.vva --source-dir "$work/edit" --library-dir "$library" \
                 --debug-assertions "$mode" --no-store --store-key "$work/edit-key" --request "$work/edit-request" \
                 "${flags[@]}" > "$work/output" 2> "$work/error" || status=$?
             [[ $status == 1 && ! -s $work/output ]] || fail "$name/$mode/$apply edited refused source"
-            grep -Fqx -- "main.lkj:$cause" "$work/error" || fail "edit lost original cause"
-            cmp "$work/edit-before" "$work/edit/main.lkj" || fail 'refused edit changed source'
-            [[ ! -e $work/edit/.lkjscript-edit.pending ]] || fail 'refused edit left pending publication'
+            grep -Fqx -- "main.vva:$cause" "$work/error" || fail "edit lost original cause"
+            cmp "$work/edit-before" "$work/edit/main.vva" || fail 'refused edit changed source'
+            [[ ! -e $work/edit/.velvalia-edit.pending ]] || fail 'refused edit left pending publication'
             refusals=$((refusals + 1))
         done
     done
-    "$compiler" ir "$work/cases/valid.lkj" --library-dir "$library" --debug-assertions "$mode" --no-store \
-        -o "$work/valid-$mode.lkjir" > "$work/output" 2> "$work/error" || fail 'admitted twin IR'
+    "$compiler" ir "$work/cases/valid.vva" --library-dir "$library" --debug-assertions "$mode" --no-store \
+        -o "$work/valid-$mode.vvair" > "$work/output" 2> "$work/error" || fail 'admitted twin IR'
     if [[ -n $baseline ]]; then
-        "$baseline" ir "$work/cases/valid.lkj" --library-dir "$library" --debug-assertions "$mode" --no-store \
-            -o "$work/baseline.lkjir" > "$work/output" 2> "$work/error" || fail 'baseline twin IR'
-        cmp "$work/baseline.lkjir" "$work/valid-$mode.lkjir" || fail 'accepted IR changed'
+        "$baseline" ir "$work/cases/valid.vva" --library-dir "$library" --debug-assertions "$mode" --no-store \
+            -o "$work/baseline.vvair" > "$work/output" 2> "$work/error" || fail 'baseline twin IR'
+        cmp "$work/baseline.vvair" "$work/valid-$mode.vvair" || fail 'accepted IR changed'
     fi
     for engine in native interpreter; do
-        for input in "$work/cases/valid.lkj" "$work/valid-$mode.lkjir"; do
+        for input in "$work/cases/valid.vva" "$work/valid-$mode.vvair"; do
             input_flags=()
-            [[ $input != *.lkj ]] || input_flags=(--library-dir "$library" --debug-assertions "$mode")
+            [[ $input != *.vva ]] || input_flags=(--library-dir "$library" --debug-assertions "$mode")
             value=$("$compiler" run "$input" --entry probe "${input_flags[@]}" \
                 --no-store --engine "$engine" 2> "$work/error") || fail 'admitted twin route'
             [[ $value == 42 ]] || fail 'admitted twin value'
@@ -112,8 +112,8 @@ for mode in off on; do
     done
     if [[ -n $witness ]]; then
         for opt in 0 3; do
-            for source in "$work/cases/"*.lkj; do
-                name=$(basename "$source" .lkj)
+            for source in "$work/cases/"*.vva; do
+                name=$(basename "$source" .vva)
                 cat "$source" > "$work/rust.rs"
                 printf '\nfn main() { println!("{}", probe()); }\n' >> "$work/rust.rs"
                 status=0
@@ -136,15 +136,15 @@ done
 [[ $inventories == 58 && $refusals == 348 && $values == 8 ]] || fail "fixture inventory changed"
 mkdir "$work/tree"
 cp -a src library "$work/tree/"
-sed -i 's/parser.complete_match_footprints();/parser.footprint_checked_completion();/' "$work/tree/src/syntax.lkj"
-cat tests/fixtures/match_footprint_rollback.lkj >> "$work/tree/src/syntax.lkj"
-sed '/^pub fn main(world: World)/,$d' src/main.lkj > "$work/tree/src/match_footprint_main.lkj"
-cat tests/fixtures/match_footprint_internal.lkj >> "$work/tree/src/match_footprint_main.lkj"
+sed -i 's/parser.complete_match_footprints();/parser.footprint_checked_completion();/' "$work/tree/src/syntax.vva"
+cat tests/fixtures/match_footprint_rollback.vva >> "$work/tree/src/syntax.vva"
+sed '/^pub fn main(world: World)/,$d' src/main.vva > "$work/tree/src/match_footprint_main.vva"
+cat tests/fixtures/match_footprint_internal.vva >> "$work/tree/src/match_footprint_main.vva"
 engines=(native)
 # Compiler-in-interpreter replay is deliberately outside the serialized gate.
 [[ -z $witness ]] || engines+=(interpreter)
 for engine in "${engines[@]}"; do
-    "$compiler" run src/match_footprint_main.lkj --source-dir "$work/tree" --library-dir "$work/tree/library" \
+    "$compiler" run src/match_footprint_main.vva --source-dir "$work/tree" --library-dir "$work/tree/library" \
         --no-store --engine "$engine" > "$work/internal-output" 2> "$work/internal-error" || fail "internal rollback and lexical contexts $engine"
     [[ $(<"$work/internal-output") == 22 ]] || fail 'internal control count'
     printf 'ok match footprint internal: 22 rollback, lexical context and declaration controls (%s)\n' "$engine"

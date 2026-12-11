@@ -1,6 +1,6 @@
 import SealedOwners
 
-namespace Lkj.Sealed.Invariant
+namespace Vva.Sealed.Invariant
 
 /-- All fields of Physical are ordinary machine values. The private model can
     itself fail on a physical input outside the declared invariant. -/
@@ -146,4 +146,4 @@ theorem ofAllPhysical (link : Sealed.Linked req edge p laws c) :
 #print axioms linkLawPreservation
 #print axioms linkedOpacity
 #print axioms reuse
-end Lkj.Sealed.Invariant
+end Vva.Sealed.Invariant

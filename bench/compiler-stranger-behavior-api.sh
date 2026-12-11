@@ -6,10 +6,10 @@ seed=$3
 cd "$tree"
 # The test root retains the exact historical module graph. Only the test entry
 # is new; the historical compiler sources and source API remain unchanged.
-sed '/^pub fn main(mut world:/,$d; /^pub fn main(world:/,$d' src/main.lkj > src/behavior_probe.lkj
+sed '/^pub fn main(mut world:/,$d; /^pub fn main(world:/,$d' src/main.vva > src/behavior_probe.vva
 case "$id" in
 11)
-    cat >> src/behavior_probe.lkj <<'SOURCE'
+    cat >> src/behavior_probe.vva <<'SOURCE'
 pub fn main(mut world: World) {
     assert!(resolve::intrinsic_name("bool"));
     assert!(resolve::intrinsic_name("u8"));
@@ -87,7 +87,7 @@ pub fn main(mut world: World) {
 SOURCE
     ;;
 20)
-    cat >> src/behavior_probe.lkj <<'SOURCE'
+    cat >> src/behavior_probe.vva <<'SOURCE'
 pub fn main(mut world: World) {
     let text = "// café\nfn callee(value: i64) -> i64 { value + 1i64 }\nfn main() -> i64 { callee(41i64) }";
     let parsed = syntax::parse(text).unwrap_or_else(|_| panic!("parse"));
@@ -122,7 +122,7 @@ SOURCE
 *) exit 2;;
 esac
 # Missing expected API is a behavioral refusal, not a successful build.
-if ! "$seed" build src/behavior_probe.lkj --library-dir library --runtime-source library/runtime.lkj -o behavior-probe --no-store > api-build.log 2>&1; then
+if ! "$seed" build src/behavior_probe.vva --library-dir library --runtime-source library/runtime.vva -o behavior-probe --no-store > api-build.log 2>&1; then
     cat api-build.log >&2
     if [[ $id == 11 ]] && grep -Eq 'intrinsic_(name|method_name)' api-build.log; then exit 1; fi
     if [[ $id == 20 ]] && grep -Eq 'catalog_items|references_recorded' api-build.log; then exit 1; fi

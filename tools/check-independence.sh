@@ -12,5 +12,5 @@ awk '
   }
 }
 END { if (bad) exit 1 }
-' src/interpreter.lkj src/interpreter/*.lkj src/runtime_memory.lkj
+' src/interpreter.vva src/interpreter/*.vva src/runtime_memory.vva
 printf 'ok independent interpreter imports\n'

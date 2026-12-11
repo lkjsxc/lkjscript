@@ -64,17 +64,17 @@ snapshot that was retained only before those writes.
 
 ## Source operations and independently checked provenance
 
-All 802 retained production .lkj lines are operation-backed:
+All 802 retained production .vva lines are operation-backed:
 
 | File | Retained added + deleted lines |
 | --- | ---: |
-| src/store.lkj | 671 |
-| src/semantic_store.lkj | 117 |
-| src/semantic_query.lkj | 8 |
-| src/driver.lkj | 6 |
+| src/store.vva | 671 |
+| src/semantic_store.vva | 117 |
+| src/semantic_query.vva | 8 |
+| src/driver.vva | 6 |
 | **Production total** | **802** |
 
-The standalone src/query_store_cases.lkj migration contributes another
+The standalone src/query_store_cases.vva migration contributes another
 143 retained lines (109 added, 34 deleted), also through checked operations.
 It required a separate archived root because the old standalone root could not
 compile against the already changed Store API. The archived root's selected
@@ -85,7 +85,7 @@ were transferred; the repeated Store dependency edits are not double-counted.
 Main source used 62 successful requested operations. The separate case root
 used five case operations, then one case-only correction. Its 47 repeated
 Store operations validate that root and earn no additional production-line
-credit. The final retained src .lkj total is 945/945 lines. Generated specimens
+credit. The final retained src .vva total is 945/945 lines. Generated specimens
 inside evidence, shell/Perl helpers and reports are outside this denominator.
 
 | Request | Result | Wall s | Peak KiB | Load before → after |
@@ -180,7 +180,7 @@ The first migrated standalone fixture used the wrong domain preimage for its
 v2-shaped envelope. Those earlier passes demonstrate rejection of that malformed
 keyed envelope, not rejection of a valid historical v2 cursor.
 The old v2 key derivation uses raw
-lkjscript-semantic-cursor-question-2 bytes before framed producer/question fields.
+velvalia-semantic-cursor-question-2 bytes before framed producer/question fields.
 A case-only checked operation corrected the fixture, and the final inline64
 Store run passed with that exact historical preimage. The subsequent tiny
 oracle also authenticates an actual cursor emitted by the unchanged v2 ADC

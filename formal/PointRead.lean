@@ -4,7 +4,7 @@ import Lending
 /-! The only check whose redundancy follows from the loop certificate is
 the comparison with the current descriptor's element count. Both reads below
 resolve the same generation, path, permission, lifetime and backing element. -/
-namespace Lkj.PointRead
+namespace Vva.PointRead
 open Bounds PointFacts
 
 structure Address where
@@ -58,4 +58,4 @@ theorem file_read_agreement (rows : List String) (fn pc : Nat) (h : checkAt rows
 
 #print axioms same_element
 #print axioms file_read_agreement
-end Lkj.PointRead
+end Vva.PointRead

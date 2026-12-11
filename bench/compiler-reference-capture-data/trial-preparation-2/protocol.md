@@ -12,18 +12,18 @@ The original prospective design is plan.md SHA-256 249af04e480480490f059b89af48b
 
 ## Immutable inputs and producers
 
-All input reads use /home/coder/workspace/lkjscript/target/compiler-reference-capture-measurement-2. The harness never writes there. All new files go under the initially absent sibling /home/coder/workspace/lkjscript/target/compiler-reference-capture-comparison-2.
+All input reads use /home/coder/workspace/velvalia/target/compiler-reference-capture-measurement-2. The harness never writes there. All new files go under the initially absent sibling /home/coder/workspace/velvalia/target/compiler-reference-capture-comparison-2.
 
 | Input | Exact source and entry | Frozen recovery |
 | --- | --- | --- |
-| new-100k | generated-100k/main.lkj;169 source files,100000 lines,3923070 source bytes;170 regular members including workload.txt | generated-100k.tar.gz SHA-256 57ead08d82ea53ba4d833b2689cbf1158550931b8cf288aac3363644d2dab07c,405428 B; member JSON cfc023b8d4224c66853c1545b6cdca391203f32c94654d7d9c51c77f6b694cb7 |
-| compiler | compiler-input/src/main.lkj;1742 source/library/tests members from c887b7c5aca7bb80d70ca26d7dfdf1a44213a163 | compiler-source.tar SHA-256 79aa24a9eb6f8e7940b4424fc20839759a79dd8d480b1b746f7e29b17171d806,10741760 B; member JSON 2e2e0ec2121c90767780b063cfba0cbe048f9d39914a3c0294e4e42641dcde4c |
+| new-100k | generated-100k/main.vva;169 source files,100000 lines,3923070 source bytes;170 regular members including workload.txt | generated-100k.tar.gz SHA-256 57ead08d82ea53ba4d833b2689cbf1158550931b8cf288aac3363644d2dab07c,405428 B; member JSON cfc023b8d4224c66853c1545b6cdca391203f32c94654d7d9c51c77f6b694cb7 |
+| compiler | compiler-input/src/main.vva;1742 source/library/tests members from c887b7c5aca7bb80d70ca26d7dfdf1a44213a163 | compiler-source.tar SHA-256 79aa24a9eb6f8e7940b4424fc20839759a79dd8d480b1b746f7e29b17171d806,10741760 B; member JSON 2e2e0ec2121c90767780b063cfba0cbe048f9d39914a3c0294e4e42641dcde4c |
 
-Both inputs use the same explicit physical compiler-input/library directory and compiler-input/library/runtime.lkj, runtime SHA-256 eeeb173d23c597d7b666aca949a32ba171fa5407be4173ad4626abe1ad295d14. Source selectors and output pathname are identical across all six builds of an input.
+Both inputs use the same explicit physical compiler-input/library directory and compiler-input/library/runtime.vva, runtime SHA-256 eeeb173d23c597d7b666aca949a32ba171fa5407be4173ad4626abe1ad295d14. Source selectors and output pathname are identical across all six builds of an input.
 
 A is the exact baseline 6cd52308aba91d6f84396e6f999ffba6d97eb7ccbacbb6bec654c31fee7bdacc,32584542 B, source d461c2d98e93aeed6061508ee80ab36b9eeaa04f, source tree c710586b4d1b7ab476fd179a7d2c699477a2054a. Its independently recovered setup copy is verified and copied to comparison-2/producer-A.
 
-B is b01eabfa60015ad93d86dd991f5f64a59754811062b578e12737e2feb4e0d5db,32588975 B, source bd8a9050a3786de9f227c6c4037f5acd43205f71, source tree 626c9c1f234f4d003a08820d9b69840535eff8b8. It is recovered directly from e5294c339d9aefbbafc2e951c997f4fefabcc9ad:seed/lkjscript.gz, compressed SHA-256 c7912e43e0bbb26f814008a6616f3e8b2e4dbe09b45166e5b9523ce0461018ae/6551428 B. Both compressed and decoded identities are checked before the owned producer-B is created. No mutable target/lkjscript is executed and no producer is rebuilt.
+B is b01eabfa60015ad93d86dd991f5f64a59754811062b578e12737e2feb4e0d5db,32588975 B, source bd8a9050a3786de9f227c6c4037f5acd43205f71, source tree 626c9c1f234f4d003a08820d9b69840535eff8b8. It is recovered directly from e5294c339d9aefbbafc2e951c997f4fefabcc9ad:seed/velvalia.gz, compressed SHA-256 c7912e43e0bbb26f814008a6616f3e8b2e4dbe09b45166e5b9523ce0461018ae/6551428 B. Both compressed and decoded identities are checked before the owned producer-B is created. No mutable target/velvalia is executed and no producer is rebuilt.
 
 Both producers were constructed with the established producer inline64 policy. Both have library tree 25bdb8ff8567b941790d3951c78e896b23e26e8e. Measured outputs always request inline0; no scalar-simplify or additional pass is enabled.
 
@@ -37,7 +37,7 @@ The command template is:
 
     PRODUCER build ENTRY --source-dir INPUT
       --library-dir SETUP/compiler-input/library
-      --runtime-source SETUP/compiler-input/library/runtime.lkj
+      --runtime-source SETUP/compiler-input/library/runtime.vva
       --no-store --inline-limit 0 --stats -o FIXED_OUTPUT
 
 Cwd is that input’s exact source root and stdin is /dev/null. Fixed outputs are comparison-2/outputs/new-100k.image and comparison-2/outputs/compiler.image. Completed slots are copied to distinct images/NN-input-label.image before another build can reuse the fixed pathname. Each input’s first successful A1 establishes its output reference. Every later image is compared using full bytes, as well as recording its size/digest.

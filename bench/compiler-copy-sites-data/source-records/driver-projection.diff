@@ -1,7 +1,7 @@
-diff --git a/target/compiler-copy-sites-integrated/src/driver.lkj b/src/driver.lkj
+diff --git a/target/compiler-copy-sites-integrated/src/driver.vva b/src/driver.vva
 index 4e3f6c1b..2de543fa 100644
---- a/target/compiler-copy-sites-integrated/src/driver.lkj
-+++ b/src/driver.lkj
+--- a/target/compiler-copy-sites-integrated/src/driver.vva
++++ b/src/driver.vva
 @@ -986,6 +986,7 @@ fn native_run(
      Ok(outcome)
  }
