@@ -2,7 +2,7 @@
 use super::*;
 impl<H: Host> Interpreter<'_, H> {
     pub(super) fn callable_target(&self, reference: &Reference) -> Result<usize, RunError> {
-        let index = reference.callable.ok_or_else(|| self.invalid("callable has no target"))?;
+        let index = reference.callable.get().ok_or_else(|| self.invalid("callable has no target"))?;
         let TypeKind::Function { params, result, authority } = self.kind(reference.referent)? else {
             return Err(self.invalid("callable reference has another referent"));
         };
