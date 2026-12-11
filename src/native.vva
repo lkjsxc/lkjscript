@@ -40,6 +40,7 @@ mod readiness;
 mod storage;
 mod storage_plan;
 mod lifecycle;
+pub(crate) mod uefi;
 pub mod profiling;
 mod registers;
 mod scalar;
