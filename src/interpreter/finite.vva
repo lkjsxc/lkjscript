@@ -78,7 +78,7 @@ pub(crate) fn invoke(program: &Program, entry: usize, argument: Argument, trace_
             }
             let cell = vm.allocate(inner, Some(Value::Aggregate { variant: None, fields: cells }), false)?;
             receiver = Some(cell);
-            let access = Access { callable: None, witness: None, extent: None, cell, ty: inner,
+            let access = Access { callable: Slot::none(), witness: Slot::none(), extent: Span::none(), cell, ty: inner,
                 permissions: Vec::new(), writable: mutable };
             vm.borrow(&access, inner, mutable)?
         }
