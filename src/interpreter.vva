@@ -424,11 +424,53 @@ struct SequenceExtent {
     start: usize,
     count: usize,
 }
+/// An optional table index without an enum tag. Function and witness indices
+/// address in-memory tables, so `usize::MAX` is never a real index.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Slot {
+    raw: usize,
+}
+impl Slot {
+    fn none() -> Slot {
+        Slot { raw: usize::MAX }
+    }
+    fn some(index: usize) -> Slot {
+        Slot { raw: index }
+    }
+    fn get(self) -> Option<usize> {
+        if self.raw == usize::MAX { None } else { Some(self.raw) }
+    }
+    fn is_some(self) -> bool {
+        self.raw != usize::MAX
+    }
+}
+/// An optional sequence extent without an enum tag. An empty extent
+/// (`count == 0`) is real and differs from none (the whole sequence), so none
+/// is `start == usize::MAX`, which no in-memory sequence can begin at.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Span {
+    start: usize,
+    count: usize,
+}
+impl Span {
+    fn none() -> Span {
+        Span { start: usize::MAX, count: 0 }
+    }
+    fn some(extent: SequenceExtent) -> Span {
+        Span { start: extent.start, count: extent.count }
+    }
+    fn get(self) -> Option<SequenceExtent> {
+        if self.start == usize::MAX { None } else { Some(SequenceExtent { start: self.start, count: self.count }) }
+    }
+    fn is_some(self) -> bool {
+        self.start != usize::MAX
+    }
+}
 #[derive(Clone)]
 struct Reference {
-    callable: Option<usize>,
-    witness: Option<usize>,
-    extent: Option<SequenceExtent>,
+    callable: Slot,
+    witness: Slot,
+    extent: Span,
     target: Location,
     identity: u64,
     tag: usize,
@@ -504,7 +546,7 @@ struct Cell {
     immutable: bool,
 }
 struct Loan {
-    extent: Option<SequenceExtent>,
+    extent: Span,
     target: Location,
     identity: u64,
     mutable: bool,
@@ -514,9 +556,9 @@ struct Loan {
 }
 #[derive(Clone)]
 struct Access {
-    callable: Option<usize>,
-    witness: Option<usize>,
-    extent: Option<SequenceExtent>,
+    callable: Slot,
+    witness: Slot,
+    extent: Span,
     cell: Location,
     ty: usize,
     permissions: Vec<usize>,
@@ -1205,9 +1247,9 @@ impl<H: Host> Interpreter<'_, H> {
         self.access(access, mutable, true)?;
         let extent = if matches!(self.kind(referent)?, TypeKind::Slice { .. } | TypeKind::Str) {
             let count = self.sequence(access)?.len();
-            Some(access.extent.unwrap_or(SequenceExtent { start: 0, count }))
+            Span::some(access.extent.get().unwrap_or(SequenceExtent { start: 0, count }))
         } else {
-            None
+            Span::none()
         };
         let tag = if let Some(tag) = self.free_tags.pop() {
             tag
@@ -1333,9 +1375,9 @@ impl<H: Host> Interpreter<'_, H> {
             .ok_or_else(|| self.invalid("local index is not declared"))?;
         let declaration = &self.program.functions[frame.function].locals[local];
         Ok(Access {
-            callable: None,
-            witness: None,
-            extent: None,
+            callable: Slot::none(),
+            witness: Slot::none(),
+            extent: Span::none(),
             cell,
             ty: declaration.ty,
             permissions: Vec::new(),
@@ -1374,16 +1416,16 @@ impl<H: Host> Interpreter<'_, H> {
                         access.ty = *inner;
                     }
                     (TypeKind::Box { inner }, Value::Box(child)) => {
-                        access.extent = None;
+                        access.extent = Span::none();
                         access.cell = *child;
                         access.ty = *inner;
                     }
                     (TypeKind::Box { inner }, Value::DynBox { child, witness }) => {
                         self.dyn_box(*inner, *child, *witness)?;
-                        access.extent = None;
+                        access.extent = Span::none();
                         access.cell = *child;
                         access.ty = *inner;
-                        access.witness = Some(*witness);
+                        access.witness = Slot::some(*witness);
                     }
                     (TypeKind::Guard { .. }, Value::Guard(_)) => {
                         access = self.guard_access(&access)?;
@@ -1402,7 +1444,7 @@ impl<H: Host> Interpreter<'_, H> {
                             .get(*index)
                             .ok_or_else(|| self.invalid("unknown field"))?
                             .ty;
-                        access.extent = None;
+                        access.extent = Span::none();
                         access.cell = *values
                             .get(*index)
                             .ok_or_else(|| self.invalid("missing field storage"))?;
@@ -1412,7 +1454,7 @@ impl<H: Host> Interpreter<'_, H> {
                             return Err(self.invalid("array slot is outside its declared length"));
                         }
                         access.ty = *inner;
-                        access.extent = None;
+                        access.extent = Span::none();
                         access.cell = *values.get(*index)
                             .ok_or_else(|| self.invalid("missing array slot storage"))?;
                     }
@@ -1437,7 +1479,7 @@ impl<H: Host> Interpreter<'_, H> {
                             .and_then(|variant| variant.fields.get(*index))
                             .ok_or_else(|| self.invalid("unknown variant field"))?
                             .ty;
-                        access.extent = None;
+                        access.extent = Span::none();
                         access.cell = *fields
                             .get(*index)
                             .ok_or_else(|| self.invalid("missing variant storage"))?;
@@ -1463,7 +1505,7 @@ impl<H: Host> Interpreter<'_, H> {
                     access.cell = *elements
                         .get(*index as usize)
                         .ok_or_else(|| self.trap(3, "index out of bounds"))?;
-                    access.extent = None;
+                    access.extent = Span::none();
                     access.ty = inner;
                 }
             }
@@ -2038,9 +2080,9 @@ impl<H: Host> Interpreter<'_, H> {
             }
             self.push_work(Work::Drop(DropWork {
                 access: Access {
-                    callable: None,
-                    witness: None,
-                    extent: None,
+                    callable: Slot::none(),
+                    witness: Slot::none(),
+                    extent: Span::none(),
                     cell: child,
                     ty,
                     permissions: Vec::new(),
@@ -2078,7 +2120,7 @@ impl<H: Host> Interpreter<'_, H> {
             Value::Sequence(elements) | Value::ReadRegion {bytes:elements,..} => elements,
             _ => return Err(self.invalid("view requires sequence storage")),
         };
-        let extent = access.extent.unwrap_or(SequenceExtent {
+        let extent = access.extent.get().unwrap_or(SequenceExtent {
             start: 0,
             count: elements.len(),
         });
@@ -2097,9 +2139,9 @@ impl<H: Host> Interpreter<'_, H> {
         let mut bytes = Vec::new();
         for element in elements {
             let element_access = Access {
-                callable: None,
-                witness: None,
-                extent: None,
+                callable: Slot::none(),
+                witness: Slot::none(),
+                extent: Span::none(),
                 cell: *element,
                 ty: ir::U8,
                 permissions: access.permissions.clone(),
@@ -2455,7 +2497,7 @@ impl<H: Host> Interpreter<'_, H> {
                 let selected = [elements[left], elements[right]];
                 let mut fields = Vec::new();
                 for child in selected.as_slice() {
-                    let place = Access { callable: None, witness: None, extent: None,
+                    let place = Access { callable: Slot::none(), witness: Slot::none(), extent: Span::none(),
                         cell: *child, ty: element, permissions: access.permissions.clone(), writable: true };
                     let value = self.borrow(&place, element, true)?;
                     fields.push(self.allocate(reference, Some(value), false)?);
@@ -2694,9 +2736,9 @@ impl<H: Host> Interpreter<'_, H> {
                     }
                 };
                 let access = Access {
-                    callable: None,
-                    witness: None,
-                    extent: None,
+                    callable: Slot::none(),
+                    witness: Slot::none(),
+                    extent: Span::none(),
                     cell,
                     ty: inner,
                     permissions: Vec::new(),
@@ -2820,8 +2862,8 @@ impl<H: Host> Interpreter<'_, H> {
                         }
                     }
                 }
-                source.extent = Some(SequenceExtent {
-                    start: source.extent.map_or(0, |extent| extent.start) + start as usize,
+                source.extent = Span::some(SequenceExtent {
+                    start: source.extent.get().map_or(0, |extent| extent.start) + start as usize,
                     count: (end - start) as usize,
                 });
                 let reference = self.borrow(&source, inner, mutable)?;
@@ -2934,7 +2976,7 @@ impl<H: Host> Interpreter<'_, H> {
                     return Err(self.invalid("dynamic binding requires a thin concrete reference"));
                 }
                 reference.referent = interface;
-                reference.witness = Some(witness);
+                reference.witness = Slot::some(witness);
                 self.dyn_reference(&reference)?;
                 self.put_local(&frame, dst, Value::Reference(reference))?;
             }
@@ -2963,7 +3005,7 @@ impl<H: Host> Interpreter<'_, H> {
                 let (payload, mutable) = self.reference_type(receiver_ty)?;
                 if mutable != reference.mutable { return Err(self.invalid("dynamic invocation receiver mode differs")); }
                 reference.referent = payload;
-                reference.witness = None;
+                reference.witness = Slot::none();
                 let mut values = vec![(receiver_ty, Value::Reference(reference))];
                 for arg in args { values.push(self.take_local(&frame, arg)?); }
                 let destination = self.local(&frame, dst)?.cell;
@@ -2985,7 +3027,7 @@ impl<H: Host> Interpreter<'_, H> {
                 };
                 self.reference_access(&reference)?;
                 reference.referent = signature;
-                reference.callable = Some(function);
+                reference.callable = Slot::some(function);
                 self.callable_target(&reference)?;
                 self.put_local(&frame, dst, Value::Reference(reference))?;
             }
@@ -3002,7 +3044,7 @@ impl<H: Host> Interpreter<'_, H> {
                 let environment_ty = declaration.locals[0].ty;
                 let inner = match self.kind(environment_ty)? { TypeKind::Ref { inner, .. } => *inner, _ => unreachable!() };
                 reference.referent = inner;
-                reference.callable = None;
+                reference.callable = Slot::none();
                 let mut values = vec![(environment_ty, Value::Reference(reference))];
                 for arg in args { values.push(self.take_local(&frame, arg)?); }
                 let destination = self.local(&frame, dst)?.cell;
@@ -3567,9 +3609,9 @@ pub(crate) fn assert_reference_reuse() {
     };
     let old = reference_probe_checked(interpreter.allocate(ir::I64, Some(Value::Bits(1)), false));
     let old_access = Access {
-        callable: None,
-        witness: None,
-        extent: None,
+        callable: Slot::none(),
+        witness: Slot::none(),
+        extent: Span::none(),
         cell: old,
         ty: ir::I64,
         permissions: Vec::new(),
@@ -3594,9 +3636,9 @@ pub(crate) fn assert_reference_reuse() {
     assert!(error.kind == ErrorKind::Interpreter(InterpreterError::DanglingReference));
     reference_probe_checked(interpreter.release_reference(&stale));
     let access = Access {
-        callable: None,
-        witness: None,
-        extent: None,
+        callable: Slot::none(),
+        witness: Slot::none(),
+        extent: Span::none(),
         cell: replacement,
         ty: ir::I64,
         permissions: Vec::new(),
@@ -3617,9 +3659,9 @@ pub(crate) fn assert_reference_reuse() {
     reference_probe_checked(interpreter.release_reference(&current));
     let other = reference_probe_checked(interpreter.allocate(ir::I64, Some(Value::Bits(3)), false));
     let other_access = Access {
-        callable: None,
-        witness: None,
-        extent: None,
+        callable: Slot::none(),
+        witness: Slot::none(),
+        extent: Span::none(),
         cell: other,
         ty: ir::I64,
         permissions: Vec::new(),

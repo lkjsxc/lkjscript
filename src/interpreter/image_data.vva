@@ -1,8 +1,8 @@
 //! Decode static storage directly into immutable interpreter cells.
-use super::{Access, Host, Interpreter, Location, RunError, TypeKind, Value, ir, scalar};
+use super::{Access, Host, Interpreter, Location, RunError, Slot, Span, TypeKind, Value, ir, scalar};
 
 pub(super) fn image_access(cell: Location, ty: usize) -> Access {
-    Access { callable: None, witness: None, extent: None, cell, ty, permissions: Vec::new(), writable: false }
+    Access { callable: Slot::none(), witness: Slot::none(), extent: Span::none(), cell, ty, permissions: Vec::new(), writable: false }
 }
 
 impl<H: Host> Interpreter<'_, H> {
