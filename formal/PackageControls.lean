@@ -55,6 +55,31 @@ theorem certified_family_only (member : row ∈ certificate.candidate.body.rows)
     (access : row.op.access = some brand) : brand = ⟨"owner","Vault"⟩ :=
   certified_access certificate member access
 
+/-- Give each index a valid alternative so only the descriptor selects the pair. -/
+private def makeWithAlternatives : List String :=
+  let (decls,code) := (rows "template-make").dropLast.span (fun s => (Vva.Input.words s).head? != some "fn")
+  decls ++ ["type \"Other<T>\" struct sealed move \"value\" 7"] ++ code ++
+    ["fn \"helper\" 0 0","local \"$\" 0 let","@13:1 unit 0","@14:1 return 0","endfn"]
+
+theorem exact_template_member_required :
+    (template (makeWithAlternatives ++ ["seal-members 8 0"]) makeTemplateDesc).isSome = true ∧
+    (template makeWithAlternatives makeTemplateDesc).isNone = true ∧
+    ["seal-members 9 0","seal-members 8 1"].all (fun row =>
+      let input := makeWithAlternatives ++ [row]
+      (program input).isSome && (template input makeTemplateDesc).isNone) = true := by decide +kernel
+
+theorem invalid_members_refused :
+    [["seal-members 7 0"],["seal-members 8 2"],["seal-members 8"],["seal-members 8 0 1"],
+     ["fn \"empty\" 0 0","endfn","seal-members 8 2"],
+     ["seal-members 8 0","seal-members 8 0"]].all (fun suffix =>
+      (program (makeWithAlternatives ++ suffix)).isNone) = true := by decide +kernel
+
+theorem client_member_refused :
+    let input := rows "client-i64" ++ ["seal-members 7 2"]
+    (program input).isSome = true ∧
+    (candidate (rows "template-make") input makeTemplateDesc (makeDesc "client-i64") "client").isNone = true ∧
+    (client input (makeDesc "client-i64") 2).isNone = true := by decide +kernel
+
 /-- Exact-brand permissions distinguish two families of the same principal. -/
 theorem same_principal_other_family_refused :
     clientBodyOK [⟨"owner","Vault"⟩]
@@ -318,6 +343,9 @@ theorem drop_take_package_judgment :
 #print axioms decoded_make_instance
 #print axioms i64_item_copy_drop_admitted
 #print axioms certified_family_only
+#print axioms exact_template_member_required
+#print axioms invalid_members_refused
+#print axioms client_member_refused
 #print axioms same_principal_other_family_refused
 #print axioms changed_instruction_decodes
 #print axioms changed_instruction_refused

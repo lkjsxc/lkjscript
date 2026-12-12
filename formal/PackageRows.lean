@@ -81,6 +81,7 @@ structure Program where
   types : List Decl
   destructors : List (Nat × Nat)
   functions : List Function
+  sealMember : Option (Nat × Nat)
   deriving DecidableEq, Repr
 
 private def functions (lines : List String) : Option (List Function) := do
@@ -141,13 +142,30 @@ def program (rows : List String) : Option Program := do
   let drops ← dropRows.mapM fun r => do
     let ["destructor",ty,fn] := words r | none
     return (← n ty,← n fn)
+  -- The transfer fixtures declare at most one member after the last function.
+  let (body,members) := body.span (fun s => (words s).head? != some "seal-members")
   let fs ← functions body
+  let member ← match members with
+    | [] => pure none
+    | [row] => do
+      let ["seal-members",ty,fn] := words row | none
+      let i ← n ty
+      let j ← n fn
+      guard ((← ts[i]?).sealed && !(← fs[j]?).rows.isEmpty)
+      pure (some (i,j))
+    | _ => none
   guard (!fs.isEmpty && drops.all (fun (ty,fn) => ty < ts.length && fn < fs.length))
   guard ((drops.map Prod.fst).eraseDups.length == drops.length)
   for f in fs do
     guard (f.result < ts.length && f.locals.all (· < ts.length))
     let _ ← f.rows.mapM (rawRow fs.length f)
-  return ⟨ts,drops,fs⟩
+  return ⟨ts,drops,fs,member⟩
+
+/-- The fixture clients import the family and cannot declare local members. -/
+private def clientProgram (rows : List String) : Option Program := do
+  let p ← program rows
+  guard p.sealMember.isNone
+  return p
 
 private def ownedGraph (p : Program) (principal : String) : Nat → Nat → Option (Bool × List String)
   | 0,_ => none
@@ -280,6 +298,7 @@ that destroy T, trap or branch are outside this decoded admission predicate. -/
 def template (rows : List String) (d : Descriptor) : Option Template := do
   guard d.mapping.isNone
   let p ← program rows
+  guard (p.sealMember == some (d.representation,d.function))
   let param ← p.types[d.argument]?
   guard (param.shape == .record [] && !param.copy && !param.sealed &&
     !(p.destructors.lookup d.argument).isSome && representation p d.argument d.representation)
@@ -318,7 +337,7 @@ def candidate (ownerRows clientRows : List String) (td id : Descriptor)
     (consumer : String) : Option (Template × Actual × Instance) := do
   let t ← template ownerRows td
   let p ← program ownerRows
-  let q ← program clientRows
+  let q ← clientProgram clientRows
   let map ← id.mapping
   guard (schema p q t id map)
   let facts ← actual q consumer id.argument
@@ -332,7 +351,7 @@ def admitted (ownerRows clientRows : List String) (td id : Descriptor) (consumer
 /-- Ordinary client rows receive only their explicitly permitted full brands,
 regardless of names or the existence of a certified operation next to them. -/
 def client (rows : List String) (d : Descriptor) (function : Nat) : Option Body := do
-  body (← program rows) function d.argument d.representation d.brand false
+  body (← clientProgram rows) function d.argument d.representation d.brand false
 
 def clientAdmitted (rows : List String) (d : Descriptor) (function : Nat) (permitted : List Brand) : Bool :=
   ((client rows d function).map (fun f => clientBodyOK permitted f.rows)).getD false

@@ -149,6 +149,10 @@ inhabitants for make and take at i64, an affine Item, and a client-Drop Item,
 as well as the private scalar edit. These are transfers of an actual with Drop;
 they do not execute its destructor in Lean.
 
+Run `bash formal/check-package-rule.sh` with Lean 4.19.0 after changing the
+package fixtures or their IR format. The script quotes each file and the
+descriptor table afresh, then checks the proof and its axiom dependencies.
+
 The decoded template predicate requires the make/take-shaped signature and a
 successful normal token return. It no longer assumes `destroyed == 0` separately:
 that conclusion follows from token conservation and the normal-return premise.
@@ -162,6 +166,10 @@ The proof boundary is explicit:
   consumed; unknown rows are refused. The admitted template decoder supports
   straight-line scalar/record rows, not production If/Else/Loop/Break, unary or
   float execution. Scalar tokens are retained without proving scalar semantics.
+- **Seal membership.** Each owner template ends with one
+  `seal-members TYPE FUNCTION` row. Both slots must match the descriptor and
+  select a sealed type and a function with a body. The imported-family clients
+  in this fragment cannot declare local members.
 - **Declared versus authenticated identity.** Lean descriptors supply the brand
   used to label accesses. Its Instance record has a declared brand, whereas the
   production PackageInstance obtains the original owner from authenticated
