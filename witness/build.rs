@@ -142,6 +142,7 @@ fn rust_bindings(input: &Path, text: String) -> String {
     // Source capability prelude names are explicit only in the Rust mirror.
     // Child modules using super::* inherit these same real host types.
     for (file, names) in [
+        ("src/source.vva", "File"),
         ("src/native/records.vva", "File, World"),
         ("src/native/units/image_tables.vva", "File"),
         ("src/driver/units/inputs_disk.vva", "File"),
