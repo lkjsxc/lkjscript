@@ -25,25 +25,25 @@ const VECTOR: u64 = 0x20;
 
 const COM1: u64 = 0x3f8;
 
-fn out(a: &mut Assembler, port: u64, byte: u64) {
+pub(super) fn out(a: &mut Assembler, port: u64, byte: u64) {
     a.immediate(D, port);
     a.immediate(A, byte);
     a.raw(&[0xee]); // out dx, al
 }
 
-fn phase(a: &mut Assembler, state: u64, fail: usize) {
+pub(super) fn phase(a: &mut Assembler, state: u64, fail: usize) {
     a.load(A, CONTEXT, PHASE);
     a.immediate(R11, state);
     a.compare(A, R11);
     a.condition(5, fail);
 }
 
-fn set_phase(a: &mut Assembler, state: u64) {
+pub(super) fn set_phase(a: &mut Assembler, state: u64) {
     a.immediate(A, state);
     a.store(CONTEXT, PHASE, A);
 }
 
-fn token(a: &mut Assembler, address: u8, word: u64, fail: usize) {
+pub(super) fn token(a: &mut Assembler, address: u8, word: u64, fail: usize) {
     a.load(A, address, 0);
     a.immediate(R11, word);
     a.compare(A, R11);
@@ -175,6 +175,11 @@ fn split(a: &mut Assembler, fail: usize) {
     a.store(DI, 0, A);
     a.immediate(A, 4);
     a.store(DI, 8, A);
+    serial_setup(a);
+    a.ret();
+}
+
+pub(super) fn serial_setup(a: &mut Assembler) {
     out(a, COM1 + 1, 0); // disable UART interrupts
     out(a, COM1 + 3, 0x80); // divisor latch
     out(a, COM1, 1);
@@ -182,7 +187,6 @@ fn split(a: &mut Assembler, fail: usize) {
     out(a, COM1 + 3, 3); // 8N1, divisor latch closed
     out(a, COM1 + 2, 7); // enable FIFO and clear it
     out(a, COM1 + 4, 3);
-    a.ret();
 }
 
 fn serial(a: &mut Assembler, read: bool, fail: usize) {
@@ -203,6 +207,19 @@ fn serial(a: &mut Assembler, read: bool, fail: usize) {
         a.raw(&[0xee]); // out dx, al
     }
     a.ret();
+}
+
+pub(super) fn pic_setup(a: &mut Assembler) {
+    out(a, 0x20, 0x11);
+    out(a, 0xa0, 0x11);
+    out(a, 0x21, VECTOR);
+    out(a, 0xa1, VECTOR + 8);
+    out(a, 0x21, 4);
+    out(a, 0xa1, 2);
+    out(a, 0x21, 1);
+    out(a, 0xa1, 1);
+    out(a, 0xa1, 0xff);
+    out(a, 0x21, 0xff);
 }
 
 fn timer(a: &mut Assembler, p: Platform, site: Span, fail: usize) {
@@ -231,16 +248,7 @@ fn timer(a: &mut Assembler, p: Platform, site: Span, fail: usize) {
     a.memory(&[0x0f, 0x01], 3, CONTEXT, IDTR, false); // lidt [r12 + IDTR]
 
     // Reinitialize the two 8259s. All IRQs except the optional PIT edge stay masked.
-    out(a, 0x20, 0x11);
-    out(a, 0xa0, 0x11);
-    out(a, 0x21, VECTOR);
-    out(a, 0xa1, VECTOR + 8);
-    out(a, 0x21, 4);
-    out(a, 0xa1, 2);
-    out(a, 0x21, 1);
-    out(a, 0xa1, 1);
-    out(a, 0xa1, 0xff);
-    out(a, 0x21, 0xff);
+    pic_setup(a);
     out(a, 0x43, 0x30); // PIT channel 0, lsb/msb, one shot in mode 0
     out(a, 0x40, 0);
     out(a, 0x40, 0x40);
@@ -290,6 +298,7 @@ pub(super) fn emit(a: &mut Assembler, p: Platform, label: usize, leaf: Leaf, sit
         Leaf::Read => serial(a, true, fail),
         Leaf::Write => serial(a, false, fail),
         Leaf::Wait => timer(a, p, site, fail),
+        _ => unreachable!(),
     }
     a.bind(fail);
     a.immediate(A, 0); // target-specific machine leaf refusal

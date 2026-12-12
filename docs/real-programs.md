@@ -210,7 +210,7 @@ dangling, cyclic, untracked or alias-only targets and gitlinks. Review also
 corrected Git owner-execute interpretation and UTF-8 entry/path handling.
 The native real-program gate runs the checked source census (19 self-tests,
 6 exact package-report controls and 21 refusals). Run it with
-`tools/real-programs/census.sh [--source-root REL] [--test-root REL] PACKAGE_ROOT`.
+`tools/real-programs/census.sh [--source-root REL] [--test-root REL] [--velvalia] PACKAGE_ROOT`.
 The separate host-tool checks run 81 projection and 68 probe
 controls, including exact diagnostic bytes and non-ASCII roots. Sources must be
 quiescent during projection and census; neither is a hostile concurrent-namespace

@@ -5,19 +5,18 @@
 - One opcode table drives scalar-fact invalidation and Lean transfer decoding.
   The gate checks 48 fields, loans and slots.
 - Direct calls refuse provable overflow.
-- [Unit laws](units.md) replay cold and warm. Reader checks exits.
-  HTTP checks 256 bytes at one call. Quota pins signed bounds.
-- Generic function items are callable. Diagnostics locate arguments or name lending callees.
+- [Unit laws](units.md) replay cold and warm for Reader exits, the 256-byte
+  HTTP call domain and signed Quota bounds.
+- Callable generic items report argument locations or lending callees.
 - Trait defaults and mixed-type operators lower to checked calls.
   [Operator cases](../tests/conformance/operator_traits/)
 
 [Refusal yield](refusal-yield.md) · [Authenticated unit refusal yield](refusal-yield-units.md)
 
-- Both engines enforce guards across units.
-  [Specifications](language.md#function-specifications)
+- Both engines enforce [cross-unit guards](language.md#function-specifications).
 - [Ceilings](language.md#declared-authority-ceilings) preserve callers after in-ceiling edits.
 - [Arena brands](language.md#branded-arena-handles) refuse foreign handles.
-- World pipes and Unix listeners run on both engines. [Capabilities](language.md#world-and-capabilities)
+- Both engines run [World pipes and Unix listeners](language.md#world-and-capabilities).
 - Borrowed and owned dyn passed five IR refusals and 24 Rust drop-order comparisons.
   [Trait objects](language.md#owned-trait-objects)
 - Checked calls allow helper appends to `?Drop` batches and refuse payload
@@ -27,10 +26,9 @@
   [Package rule](../formal/package-rule.md)
 - Ordered owned packages prove integer and small fieldless-enum comparisons.
   [Package checking](ir.md#checked-owned-family-packages)
-- Const nominal types and checked array products lower to monomorphic IR.
-  [Contract](language.md#inference-generics-and-traits)
-- `disjoint_mut(i, j)` lends Vec, array and slice elements from the owner.
-  Affine `swap_remove` and `insert` use checked source operations.
+- Const nominal types and checked array products lower to [monomorphic IR](language.md#inference-generics-and-traits).
+- `disjoint_mut(i, j)` lends Vec, array and slice elements. Affine `swap_remove`
+  and `insert` use checked source operations.
   [Qualification](../tests/disjoint-loans/README.md)
 - Fixed-array borrows use checked slots for in-bounds literals.
 - Ordinary lifetimes carry two checked disjoint mutable results from one exclusive input.
@@ -39,24 +37,23 @@
   [Ordering, permutation and cleanup](../tests/collection-ordering/README.md)
 - Fixed arrays support consuming iteration. Cleanup refuses mixed whole and partial moves.
   [Drop and refusal controls](../tests/affine-arrays/README.md)
-- Private checker edits reuse neighboring units.
-  [Checker partition](units.md#real-compiler-checker-partition)
+- Private checker edits [reuse neighboring units](units.md#real-compiler-checker-partition).
 - Warm replay took 9.52 s and parsing reused 312/313 packs.
   [Warm recheck](../bench/compiler-warm-check.md) · [Unit scale](../bench/unit-scale.md)
 - `contracts-unchanged` accepts moved guards and atomically refuses graph edits or deletion.
   [Checked editing](structure.md#inspecting-function-specifications)
 - Checked cells preserve 112 objects and 7,352 item identities.
   [Pinned census](real-programs.md#checked-cells-in-the-pinned-census)
-- Sealed invariants check owner boundaries and discharge Reader checks.
-  [Invariants](ir.md#mutable-sealed-invariants)
+- [Sealed invariants](ir.md#mutable-sealed-invariants) check owner boundaries and discharge Reader checks.
+- UEFI M1 owns page tables and runs a checked ring-3 child with affine frames.
+  [Machine contract](uefi.md#m1-memory-and-child-route)
 
 ## Next
 
-Extend witness coverage before library-scale packages. Measure definition-only
-replay and unspecialized bodies.
+Extend witness coverage before library-scale packages. Measure
+definition-only replay and unspecialized bodies.
 
-Prove callable input regions.
-Lending `Fn` and `FnMut` use checked argument origins on both engines.
+Prove callable input regions. Both engines check lending `Fn` and `FnMut` origins.
 [Declared regions and closures](language.md#declared-regions-and-closures)
 
 ## Programs

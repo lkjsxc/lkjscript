@@ -1,4 +1,4 @@
-//! Lexical Rust source inventory; no Rust parser or compiler semantics.
+//! Lexical Rust and velvalia source inventory without compiler semantics.
 use std::json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sha256;
@@ -6,7 +6,7 @@ mod census_data;
 use census_data::{XID_START, XID_CONTINUE, STANDARD, SELF_SOURCE, LIMITATIONS};
 
 const FEATURES: &str = "macro_rules_definitions macro_invocations nonbuiltin_macro_invocations derive_attributes derived_traits test_attributes async await dyn unsafe extern";
-const HELP: &str = "Usage: census.sh [--source-root REL] [--test-root REL] [--self-test] PACKAGE_ROOT\nOnly .rs files are inventoried. Test roots override source roots. Symlinks fail.\nCounts are lexical inventories, not compiler refusals or macro expansions.\n";
+const HELP: &str = "Usage: census.sh [--source-root REL] [--test-root REL] [--self-test] [--velvalia] PACKAGE_ROOT\nInventory .rs files by default or .vva files with --velvalia. Test roots override source roots. Symlinks fail.\nCounts are lexical inventories, not compiler refusals or macro expansions.\n";
 
 fn hex_digit(b: u8) -> u32 {
     if b <= b'9' { (b - b'0') as u32 } else { (b - b'a' + 10u8) as u32 }
@@ -612,7 +612,7 @@ fn entry_kind(dir: &mut ReadDirectory, name: &str) -> Result<u8,String> {
 fn special_entry(kind: u8) -> bool {
     matches!(kind, 1u8 | 2u8 | 6u8 | 12u8 | 14u8)
 }
-fn visit(dir: &mut ReadDirectory, package: &str, relative: &str,
+fn visit(dir: &mut ReadDirectory, package: &str, relative: &str, suffix: &str,
     external: bool, files: &mut BTreeMap<String,bool>) -> Result<(),String> {
     for entry in entries(dir)? {
         let name = String::from_utf8(entry.name).map_err(|_| -> String { "non-UTF-8 file name under selected roots".to_string() })?;
@@ -620,8 +620,8 @@ fn visit(dir: &mut ReadDirectory, package: &str, relative: &str,
         if entry.kind == 10u8 { return Err(symlink_reason(package,child.as_str(),false)); }
         if entry.kind == 4u8 {
             let mut sub = dir.open_directory(name.as_str()).map_err(|errno: i64| -> String { format!("open {child}: errno {errno}") })?;
-            visit(&mut sub,package,child.as_str(),external,files)?;
-        } else if entry.kind == 8u8 && child.as_str().ends_with(".rs") {
+            visit(&mut sub,package,child.as_str(),suffix,external,files)?;
+        } else if entry.kind == 8u8 && child.as_str().ends_with(suffix) {
             files.insert(child,external);
         } else if entry.kind != 8u8 && !special_entry(entry.kind) {
             return Err(format!("unknown directory entry type: {child}"));
@@ -629,9 +629,9 @@ fn visit(dir: &mut ReadDirectory, package: &str, relative: &str,
     }
     Ok(())
 }
-fn select_root(root: &mut ReadDirectory, package: &str, relative: &str,
+fn select_root(root: &mut ReadDirectory, package: &str, relative: &str, suffix: &str,
     external: bool, files: &mut BTreeMap<String,bool>) -> Result<(),String> {
-    if relative == "." { return visit(root,&format!("{package}/."),relative,external,files); }
+    if relative == "." { return visit(root,&format!("{package}/."),relative,suffix,external,files); }
     let mut dir = root.open_directory(".").map_err(|errno: i64| -> String { format!("open package: errno {errno}") })?;
     let mut parts = relative.split('/');
     let mut part = parts.next().unwrap();
@@ -644,13 +644,13 @@ fn select_root(root: &mut ReadDirectory, package: &str, relative: &str,
         let next = parts.next();
         if kind != 4u8 {
             if next.is_some() { return Err(format!("not a directory root component: {part}")); }
-            if kind == 8u8 && relative.ends_with(".rs") { files.insert(relative.to_string(),external); }
+            if kind == 8u8 && relative.ends_with(suffix) { files.insert(relative.to_string(),external); }
             return Ok(());
         }
         dir = dir.open_directory(part).map_err(|errno: i64| -> String { format!("open {relative}: errno {errno}") })?;
         match next {
             Some(name) => part = name,
-            None => return visit(&mut dir,package,relative,external,files),
+            None => return visit(&mut dir,package,relative,suffix,external,files),
         }
     }
 }
@@ -698,21 +698,25 @@ fn feature_fields(sites: Vec<Vec<Value>>) -> Value {
     }
     object(result)
 }
-fn conventions() -> Value {
+fn conventions(velvalia: bool) -> Value {
+    let limits = if velvalia {
+        LIMITATIONS.replace(".rs roots", ".vva roots").as_str().replace("other Rust syntax", "other syntax")
+    } else { LIMITATIONS.to_string() };
     object(vec![
         field("physical_lines",string("LF terminators plus one unterminated final line; empty file is zero")),
         field("locations",string("one-based lines and Unicode-scalar columns in original UTF-8 source")),
         field("inline_tests",string("remain in source files; external_test is determined only by selected roots")),
         field("macro_classification",string("nonbuiltin means no lexical match to the explicit standard macro-name list; all invocations are also retained")),
         field("standard_macro_names",strings(STANDARD,' ')),
-        field("limitations",strings(LIMITATIONS,'\n')),
+        field("limitations",strings(limits.as_str(),'\n')),
     ])
 }
-fn census(root: &mut ReadDirectory, package: &str, sources: &[String], tests: &[String], controls: Option<Value>) -> Result<Value,String> {
+fn census(root: &mut ReadDirectory, package: &str, sources: &[String], tests: &[String], velvalia: bool, controls: Option<Value>) -> Result<Value,String> {
     let mut files: BTreeMap<String,bool> = BTreeMap::new();
-    for rel in sources { select_root(root,package,rel.as_str(),false,&mut files)?; }
-    for rel in tests { select_root(root,package,rel.as_str(),true,&mut files)?; }
-    if files.is_empty() { return Err("no .rs files under selected roots".to_string()); }
+    let suffix = if velvalia { ".vva" } else { ".rs" };
+    for rel in sources { select_root(root,package,rel.as_str(),suffix,false,&mut files)?; }
+    for rel in tests { select_root(root,package,rel.as_str(),suffix,true,&mut files)?; }
+    if files.is_empty() { return Err(format!("no {suffix} files under selected roots")); }
     let mut records = Vec::new();
     let mut total = Group::new();
     let mut source = Group::new();
@@ -735,10 +739,10 @@ fn census(root: &mut ReadDirectory, package: &str, sources: &[String], tests: &[
     let mut summary = total.fields();
     summary.push(field("source",object(source.fields())));
     summary.push(field("external_test",object(test.fields())));
-    let mut result = vec![field("schema",num(1usize)),field("inventory_kind",string("lexical_rust_source")),
+    let mut result = vec![field("schema",num(1usize)),field("inventory_kind",string(if velvalia { "lexical_velvalia_source" } else { "lexical_rust_source" })),
         field("scope",object(vec![field("source_roots",string_array(sources)),field("external_test_roots",string_array(tests)),
-            field("suffix",string(".rs")),field("overlap_precedence",string("external_test"))])),
-        field("conventions",conventions()),field("summary",object(summary)),field("files",Value::Array(records))];
+            field("suffix",string(suffix)),field("overlap_precedence",string("external_test"))])),
+        field("conventions",conventions(velvalia)),field("summary",object(summary)),field("files",Value::Array(records))];
     if let Some(value) = controls { result.push(field("self_test",value)); }
     Ok(object(result))
 }
@@ -755,10 +759,12 @@ fn run(args: &mut Arguments, root: &mut ReadDirectory, package: &mut Environment
     let mut rest = 0usize;
     let mut help = false;
     let mut self_test_requested = false;
+    let mut velvalia = false;
     let mut i = 0usize;
     while i < words.len() {
         let a = words[i].as_str();
         if a == "--self-test" { self_test_requested = true; }
+        else if a == "--velvalia" { velvalia = true; }
         else if a == "--help" { help = true; }
         else if a == "--source-root" || a == "--test-root" {
             i += 1usize;
@@ -783,7 +789,7 @@ fn run(args: &mut Arguments, root: &mut ReadDirectory, package: &mut Environment
     if test_roots.is_empty() && hints.ends_with("t") { test_roots.push("tests".to_string()); }
     let sources = roots(&source_roots)?;
     let tests = roots(&test_roots)?;
-    Ok(json_line(&census(root,package_name.as_str(),&sources,&tests,controls)?))
+    Ok(json_line(&census(root,package_name.as_str(),&sources,&tests,velvalia,controls)?))
 }
 pub fn main(mut arguments: Arguments, mut root: ReadDirectory, mut package: Environment, mut defaults: Environment,
     mut output: Stdout, mut errors: Stderr, mut status: ExitStatus) {

@@ -128,7 +128,11 @@ main() {
     success prototype 41f56f6985988c41e01b91eadc5deb02d8eeb7b8a72b8b5e824824eff64c5089 "$work/prototype"
     "$runner" --help > "$work/help.out" 2>"$work/help.err"
     test ! -s "$work/help.err"
-    printf 'Usage: census.sh [--source-root REL] [--test-root REL] [--self-test] PACKAGE_ROOT\nOnly .rs files are inventoried. Test roots override source roots. Symlinks fail.\nCounts are lexical inventories, not compiler refusals or macro expansions.\n' | cmp - "$work/help.out"
+    printf 'Usage: census.sh [--source-root REL] [--test-root REL] [--self-test] [--velvalia] PACKAGE_ROOT\nInventory .rs files by default or .vva files with --velvalia. Test roots override source roots. Symlinks fail.\nCounts are lexical inventories, not compiler refusals or macro expansions.\n' | cmp - "$work/help.out"
+    "$runner" --velvalia --source-root platform/uefi --test-root tests/uefi . >"$work/uefi.out"
+    for path in platform/uefi/{kernel,machine,main,memory}.vva tests/uefi/user/success.vva; do
+        grep -Fq "\"path\" : \"$path\"" "$work/uefi.out"
+    done
     refusal root-link 'symlink root component: link' --source-root=link "$work/linked"
     refusal root-intermediate-link 'symlink root component: link/ok.rs' --source-root link/ok.rs "$work/linked"
     refusal entry-link "symlink under selected root: $work/entry-link/src/not-rust.txt" "$work/entry-link"
@@ -150,7 +154,7 @@ main() {
     refusal missing-root 'no such root component: missing' --source-root=missing "$work/package"
     refusal missing-package "cannot resolve package root: $work/missing" "$work/missing"
     refusal invalid-arg 'non-UTF-8 argument' --source-root=$'\xff' "$work/package"
-    printf 'ok source census: 19 self-tests (cached and uncached), 7 exact package reports, help and 22 refusals (including symlink cwd)\n'
+    printf 'ok source census: 19 self-tests (cached and uncached), 7 exact Rust reports, UEFI sources, help and 22 refusals (including symlink cwd)\n'
 }
 # Source only to reconstruct the same disposable fixtures for an external
 # differential comparison; the normal gate invokes main.

@@ -9,6 +9,9 @@ checker mints the wrapper that supplies IR admission authority.
 [Authenticated units](units.md) independently verify imported interface contracts;
 a unit never fabricates a whole-program admission.
 Parsing text, producing transformed IR and loading store bytes grant no authority.
+The [x86-64 UEFI target](uefi.md#sealed-machine-route) binds platform leaves
+to checked function and type slots. Its child image carries IR text and an
+entry slot so the build driver can recheck the IR and verify the native bytes.
 Source configuration and call-site file/line macros add no trusted IR operation.
 The producer selects conditional syntax and emits ordinary booleans, integers and
 text; the checker and independent interpreter apply their existing contracts.

@@ -2338,7 +2338,9 @@ storage may end before descendants referring to external owners, never before
 actual loans into that storage. Early cleanup honors carrier dependencies.
 Exact storage identity remains separate from a conservative lifetime/alias footprint.
 
-The backend selects x86-64 directly and emits static Linux ELF; encoding is separate.
+The backend selects x86-64 directly and emits static Linux ELF. The
+[UEFI and child targets](uefi.md) admit subsets of the same checked language.
+Encoding is separate.
 Calls/branches use rel32 and an unrepresentable displacement gives a located error.
 Scalars use registers or natural-width frame storage; structs/tuples/arrays/enum
 payloads and collection elements are inline. Vec is address/length/capacity; Box

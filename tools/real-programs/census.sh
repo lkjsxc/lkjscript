@@ -16,7 +16,7 @@ for word in "$@"; do
     if [[ $root_value == yes ]]; then root_value=no; continue; fi
     case "$word" in
         --help) help=yes ;;
-        --self-test|--source-root=*|--test-root=*) ;;
+        --self-test|--velvalia|--source-root=*|--test-root=*) ;;
         --source-root|--test-root) root_value=yes ;;
         -*) valid=no ;;
         *) root_arg=$word; positionals=$((positionals+1)) ;;

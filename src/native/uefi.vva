@@ -2,6 +2,8 @@
 mod pe;
 mod machine;
 mod leaves;
+mod memory;
+pub(crate) mod user;
 
 use super::{Assembler, Diagnostic, Layouts, Op, RuntimeLabels, Selection, Span, TypeKind};
 use super::{emit_function, first_site, labels, messages, platform};
@@ -22,12 +24,19 @@ pub(crate) struct Admitted<'a> {
     entry: usize,
     reachable: Vec<bool>,
     machine: Option<machine::Machine>,
+    pub(crate) memory: bool,
 }
 
 pub(crate) struct Image {
     pub(crate) bytes: Vec<u8>,
     pub(crate) platform_text: usize,
     pub(crate) checked_text: usize,
+    pub(crate) entry_text: usize,
+    pub(crate) trap_text: usize,
+    pub(crate) leaf_text: usize,
+    pub(crate) veneer_text: usize,
+    pub(crate) embedded_text: usize,
+    pub(crate) section_padding: usize,
 }
 
 fn scalar(kind: &TypeKind) -> bool {
@@ -94,6 +103,7 @@ pub(crate) fn admit<'a>(checked: &'a CheckedProgram, entry: usize, grants: &[Str
     let mut reachable = vec![false; program.functions.len()];
     let mut types = vec![false; program.types.len()];
     let mut pending = vec![entry];
+    let mut memory = false;
     reachable[entry] = true;
     while let Some(index) = pending.pop() {
         let function = &program.functions[index];
@@ -104,9 +114,11 @@ pub(crate) fn admit<'a>(checked: &'a CheckedProgram, entry: usize, grants: &[Str
         }
         if let Some(abi) = &machine {
             if let Some(leaf) = abi.leaves[index] {
+                if leaf.model_slot() >= 6 { memory = true; }
                 let missing = match leaf {
+                    machine::Leaf::Memory if !serial => Some("serial/com1"),
                     machine::Leaf::Split | machine::Leaf::Read | machine::Leaf::Write if !serial => Some("serial/com1"),
-                    machine::Leaf::Split | machine::Leaf::Wait if !timer => Some("timer"),
+                    machine::Leaf::Split | machine::Leaf::Wait | machine::Leaf::Run if !timer => Some("timer"),
                     _ => None,
                 };
                 if let Some(grant) = missing {
@@ -149,13 +161,17 @@ pub(crate) fn admit<'a>(checked: &'a CheckedProgram, entry: usize, grants: &[Str
             }
         }
     }
-    Ok(Admitted { checked, entry, reachable, machine })
+    if memory && machine.as_ref().is_some_and(|abi| abi.leaves.iter().enumerate().any(|(index, leaf)|
+        reachable[index] && matches!(leaf, Some(machine::Leaf::Split | machine::Leaf::Wait)))) {
+        return Err(Diagnostic::new(first_site(selected), "E_TARGET", "memory route owns the child timer and serial split"));
+    }
+    Ok(Admitted { checked, entry, reachable, machine, memory })
 }
 
 impl Admitted<'_> {
-    pub(crate) fn model_leaves(&self) -> Option<[Option<usize>; 6]> {
+    pub(crate) fn model_leaves(&self) -> Option<[Option<usize>; 14]> {
         let abi = self.machine.as_ref()?;
-        let mut slots = [None; 6];
+        let mut slots = [None; 14];
         for index in 0..abi.leaves.len() {
             if self.reachable[index] {
                 if let Some(leaf) = abi.leaves[index] {
@@ -166,7 +182,11 @@ impl Admitted<'_> {
         Some(slots)
     }
 
-    pub(crate) fn emit(&self) -> Result<Image, Diagnostic> {
+    pub(crate) fn emit(&self, user_code: &[u8]) -> Result<Image, Diagnostic> {
+        self.encode(user_code, false)
+    }
+
+    fn encode(&self, user_code: &[u8], child: bool) -> Result<Image, Diagnostic> {
         let program = self.checked.program();
         let mut a = Assembler::new();
         let p = platform::Platform::new(&mut a);
@@ -189,9 +209,22 @@ impl Admitted<'_> {
             messages: &trap_messages,
             source_base: 0,
         };
-        let state_bytes = if self.machine.is_some() { leaves::STATE_BYTES } else { TRAP_PAGE_BYTES };
-        let stack = emit_platform(&mut a, p, functions[self.entry], first_site(&program.functions[self.entry]), self.machine.is_some(), state_bytes);
-        let mut platform_text = a.bytes.len();
+        let text = a.label();
+        a.bind(text);
+        let user_data = a.label();
+        let state_bytes = if self.memory { memory::STATE_BYTES } else if self.machine.is_some() {
+            leaves::STATE_BYTES
+        } else { TRAP_PAGE_BYTES };
+        let site = first_site(&program.functions[self.entry]);
+        let (stack, entry_text, trap_text) = if child {
+            let (entry_text, trap_text) = user::emit_entry(&mut a, p, functions[self.entry], &trap_messages);
+            (a.label(), entry_text, trap_text)
+        } else {
+            emit_platform(&mut a, p, functions[self.entry], site, self.machine.is_some(), state_bytes, self.memory)
+        };
+        let mut leaf_text = 0usize;
+        let mut veneer_text = 0usize;
+        let mut section_padding = 0usize;
         let mut needed = self.reachable.clone();
         let mut needed_drops = vec![false; program.types.len()];
         let mut literals = BTreeMap::new();
@@ -199,24 +232,48 @@ impl Admitted<'_> {
             if self.reachable[index] {
                 if let Some(leaf) = self.machine.as_ref().and_then(|abi| abi.leaves[index]) {
                     let start = a.bytes.len();
-                    leaves::emit(&mut a, p, functions[index], leaf, first_site(&program.functions[index]));
-                    platform_text += a.bytes.len() - start;
+                    let site = first_site(&program.functions[index]);
+                    let veneers = if leaf.model_slot() >= 6 {
+                        memory::emit(&mut a, p, functions[index], leaf, site, text, user_data)
+                    } else {
+                        leaves::emit(&mut a, p, functions[index], leaf, site);
+                        0
+                    };
+                    veneer_text += veneers;
+                    leaf_text += a.bytes.len() - start - veneers;
                     continue;
                 }
                 emit_function(&mut a, p, &selection, index, &mut needed, &mut needed_drops, &mut literals)?;
             }
         }
 
+        let platform_text = entry_text + trap_text + leaf_text + veneer_text;
         let checked_text = a.bytes.len() - platform_text;
-        let data = pe::data_offset(a.bytes.len())?;
-        a.data_label(p.context, data);
-        a.data_label(stack, data + state_bytes + STACK_BYTES);
-        let bytes = pe::image(a.finish()?, state_bytes + STACK_BYTES)?;
-        Ok(Image { bytes, platform_text, checked_text })
+        let bytes = if child {
+            a.finish()?
+        } else {
+            if self.memory {
+                if a.bytes.len() > 1024 * 1024 {
+                    return Err(Diagnostic::new(site, "E_TARGET", "UEFI memory route text exceeds one MiB"));
+                }
+                while a.bytes.len() % 4096 != 0 { a.raw(&[0]); }
+                a.bind(user_data);
+                a.raw(user_code);
+                while a.bytes.len() % 4096 != 0 { a.raw(&[0]); }
+            }
+            section_padding = ((a.bytes.len() + 511) & !511) - platform_text - checked_text - user_code.len();
+            let data = pe::data_offset(a.bytes.len())?;
+            a.data_label(p.context, data);
+            a.data_label(stack, data + state_bytes + STACK_BYTES);
+            let pool_bytes = if self.memory { memory::POOL_BYTES } else { 0 };
+            pe::image(a.finish()?, state_bytes + STACK_BYTES + pool_bytes)?
+        };
+        Ok(Image { bytes, platform_text, checked_text, entry_text, trap_text, leaf_text, veneer_text,
+            embedded_text: user_code.len(), section_padding })
     }
 }
 
-fn emit_platform(a: &mut Assembler, p: platform::Platform, function: usize, site: Span, machine: bool, state_bytes: usize) -> usize {
+fn emit_platform(a: &mut Assembler, p: platform::Platform, function: usize, site: Span, machine: bool, state_bytes: usize, memory: bool) -> (usize, usize, usize) {
     let stack = a.label();
     let finish = a.label();
     let stack_trap = a.label();
@@ -237,6 +294,7 @@ fn emit_platform(a: &mut Assembler, p: platform::Platform, function: usize, site
     a.immediate(FILE, site.file as u64);
     a.jump(p.trap);
 
+    let entry_text = a.bytes.len();
     // The common prologue calls this leaf with a continuation in RAX.
     // Refuse growth without using the stack or touching argument registers.
     a.bind(p.grow_stack);
@@ -249,6 +307,7 @@ fn emit_platform(a: &mut Assembler, p: platform::Platform, function: usize, site
     a.store(CONTEXT, platform::TRAP_CODE, A);
     a.store(CONTEXT, platform::TRAP_LINE, LINE);
     a.store(CONTEXT, platform::TRAP_FILE, FILE);
+    if memory { memory::serial_trap(a); }
     a.immediate(R11, STACK_TRAP);
     a.compare(A, R11);
     a.condition(4, stack_trap);
@@ -264,5 +323,5 @@ fn emit_platform(a: &mut Assembler, p: platform::Platform, function: usize, site
     a.bind(halt);
     a.raw(&[0xf4]); // hlt
     a.jump(halt);
-    stack
+    (stack, entry_text, a.bytes.len() - entry_text)
 }
