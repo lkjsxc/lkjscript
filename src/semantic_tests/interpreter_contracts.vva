@@ -514,6 +514,10 @@ impl interpreter::Host for FailingHost {
         Err(38)
     }
     fn open_directory(&mut self, _path: &[u8]) -> Result<u64, i64> {
+        self.0.push(b'A'); // Ambient World lookup must be distinct from an entry grant.
+        Ok(1)
+    }
+    fn open_directory_grant(&mut self, _path: &[u8]) -> Result<u64, i64> {
         self.0.push(b'D');
         Ok(1)
     }
