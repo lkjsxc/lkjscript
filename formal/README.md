@@ -269,3 +269,38 @@ source rule.
 [Resolved write invalidation](write-invalidation/README.md) models dependencies
 through aggregate loans, descriptor replacement and the selected callee's
 checked write summary.
+
+## UEFI M1 frame conservation
+
+Run `LEAN=/path/to/lean sh formal/check-m1.sh` with Lean 4.19.0 after
+`sh tools/bootstrap.sh`. The script rebuilds the M1 kernel IR and success PE,
+pins their SHA-256 values, and checks sealed function slots 4–11, their trap
+sites, type slots 20–23 and the three leaf calls. It then builds the Lean
+modules in an ignored Lake package and audits every public theorem's axioms.
+
+`M1Frames.lean` models the sealed API after `Machine.memory` as ordered
+effects over a two-frame ledger, page owners and PTEs. `conservation` and
+`all_prefixes` prove that every valid state stays partitioned (free, held or
+mapped at exactly one slot) and that checked owners balance across take,
+release, map, refused map, unmap, run, close and finish. A terminal kernel trap
+has no continuation. `M1Contract.lean` states exact map acceptance, refusal
+without owner or PTE stores (including an occupied slot), the retirement order
+scrub, PTE clear, INVLPG, owner clear, held, then publish, and that `run`
+preserves every owner for each child event and deadline. A swapped layout maps
+successfully but `run` returns Unmapped. The kernel fixture and every live state
+reclaim to a finished provider. `M1Census.lean` reaches all 14 live partitions
+and counts all 6,144 map decisions.
+
+`M1Native.lean` decodes eight fixed byte regions of the success PE's map,
+unmap and run leaves. The occupied-slot branch and the retirement stores are
+decoded instruction by instruction. The other groups are compared byte for byte
+as audited units. `M1Binding.lean` proves that the emitted bytes produce the
+model's ordered trace on every valid state and call. The controls `bypass`
+(occupied branch falls through to the rights check) and `late` (INVLPG moved
+after the publish) leave the bytes decodable, but the script requires Lean to
+reject them. `late` reaches the same final state, so only the effect order
+catches it.
+
+Register meanings and the leaf-entry ABI, the semantics of the fixed byte
+groups, the firmware, page-walk and TLB hardware, and the child body are
+assumptions. The proof covers one CPU and the cc6d82f8 success image.
