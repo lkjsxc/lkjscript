@@ -55,6 +55,11 @@ reject() {
 }
 cp "$program/main.vva" "$program/renamed.rs"
 reject source-suffix E_SOURCE_EXTENSION check "$program/renamed.rs"
+# A same-named ambient program must not mask a scoped file's suffix.
+mkdir "$work/renamed.rs"
+cp "$work/manifest" "$work/renamed.rs/program.vva"
+(cd "$work" && reject scoped-source-suffix 'renamed.rs: E_SOURCE_EXTENSION' \
+    check renamed.rs --source-dir "$program" --manifest-bytes 0)
 rm "$program/renamed.rs"
 mv "$program/helper.vva" "$program/helper.rs"
 reject module-suffix E_MODULE_MISSING check "$program/main.vva"

@@ -526,6 +526,10 @@ fn scoped_input(path: &str) -> Result<String, String> {
     }
 }
 
+fn source_extension_error(path: &str) -> String {
+    format!("{path}: E_SOURCE_EXTENSION source files use .vva; checked IR uses .vvair")
+}
+
 fn input_limit(value: &str, flag: &str) -> Result<usize, String> {
     inline_limit(value).map_err(|_: String| -> String {
         format!("E_USAGE {flag} requires a nonnegative decimal byte count")
@@ -2019,6 +2023,11 @@ fn execute(world: &mut World, options: &Options, stats: &mut Stats, memo: &mut M
         let explicit_file = options.path.ends_with(".vva") || options.path.ends_with(".vvair");
         let explicit_case_directory = options.command == "test" && !options.path.starts_with('/');
         if !explicit_file && !explicit_case_directory {
+            // Diagnose a scoped file suffix without probing an ambient program.vva.
+            let (_, name) = location(&options.path);
+            if name.contains('.') && !name.ends_with('.') && source::scoped_path(&options.path).is_ok() {
+                return Err(source_extension_error(&options.path));
+            }
             return Err(format!("{}: E_PROGRAM --source-dir requires a relative source, IR or test case path", options.path));
         }
     }
@@ -2969,7 +2978,7 @@ fn compile_snapshot(
         return select_checked(checked, options, stats, memo);
     }
     if !options.path.ends_with(".vva") {
-        return Err(format!("{}: E_SOURCE_EXTENSION source files use .vva; checked IR uses .vvair", options.path));
+        return Err(source_extension_error(&options.path));
     }
     let (directory_path, root): (String, String) = match &options.source_directory {
         Some(path) => (path.to_string(), options.path.clone()),
